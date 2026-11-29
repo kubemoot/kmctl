@@ -213,7 +213,7 @@ func TestGenerate_PromptModulesAreADL(t *testing.T) {
 		if !strings.HasSuffix(m.GetName(), "-system") {
 			continue
 		}
-		for _, kw := range []string{"WHEN ", " THEN ", "NEVER ", "ASSERT "} {
+		for _, kw := range []string{"NEVER ", "ASSERT "} {
 			if !strings.Contains(c, kw) {
 				t.Errorf("specialist module %q has no %q rule", m.GetName(), strings.TrimSpace(kw))
 			}
@@ -530,27 +530,59 @@ func checkSpecialistScope(t *testing.T, s specialist, narrow, wide, bundle strin
 	if strings.Contains(bundle, s.ClusterWide.Description) {
 		t.Error("a bundle reads one namespace, so it must not carry the cluster-wide rules")
 	}
-	if strings.Contains(s.ClusterWide.Gather, "this crew's namespace") {
-		t.Error("the cluster-wide gather rules must not confine the specialist to its own namespace")
+	if strings.Contains(s.ClusterWide.Description, "this crew's namespace") {
+		t.Error("the cluster-wide description must not confine the specialist to its own namespace")
 	}
-	checkGatherTools(t, s)
 }
 
-// checkGatherTools checks that the gather rules of both scopes call only the
-// tools the specialist enables.
-func checkGatherTools(t *testing.T, s specialist) {
-	t.Helper()
-	for name, sc := range map[string]scope{"namespaced": s.Namespaced, "cluster-wide": s.ClusterWide} {
-		for _, tool := range toolNames.FindAllString(sc.Gather, -1) {
-			if !slices.Contains(s.Tools, tool) {
-				t.Errorf("the %s gather rules call %s, which the specialist does not enable", name, tool)
+// toolNames matches the tool names a prompt rule could call: what a tool does and how to
+// call it is in the tool's description, never in a prompt.
+var toolNames = regexp.MustCompile(`\b(?:pods|resources|events|workspace)_[a-z_]+\b`)
+
+// No prompt of the starter crew tells an agent which tool to call or how: a prompt states
+// the agent's role and purpose, and each tool describes itself.
+func TestGenerate_NoPromptNamesATool(t *testing.T) {
+	p := generated(t, bundle(MaxMembers))
+	for _, m := range ofKind(p, "PromptModule") {
+		c := str(&m, "spec", "content")
+		if names := toolNames.FindAllString(c, -1); len(names) > 0 {
+			t.Errorf("PromptModule %q names the tools %v", m.GetName(), names)
+		}
+	}
+	for _, s := range specialists {
+		for _, rules := range []string{s.Rules, s.Namespaced.Description, s.ClusterWide.Description} {
+			if toolNames.MatchString(rules) {
+				t.Errorf("specialist %s names a tool in %q", s.Key, rules)
 			}
 		}
 	}
 }
 
-// toolNames matches the Kubernetes MCP tool names a prompt rule calls.
-var toolNames = regexp.MustCompile(`\b(?:pods|resources|events)_[a-z_]+\b`)
+// The workspace tools describe what a call line is, once, so the reviewer's prompt does not.
+func TestGenerate_WorkspaceToolsDescribeTheCallLines(t *testing.T) {
+	p := generated(t, bundle(MaxMembers))
+	var server *unstructured.Unstructured
+	for _, m := range ofKind(p, "MCPServer") {
+		if strings.HasSuffix(m.GetName(), "-workspace-mcp") {
+			server = &m
+		}
+	}
+	if server == nil {
+		t.Fatal("no workspace MCP server")
+	}
+	overrides, _, _ := unstructured.NestedSlice(server.Object, "spec", "toolOverrides")
+	if len(overrides) != len(workspaceReadTools) {
+		t.Fatalf("toolOverrides = %d, want one for each of %v", len(overrides), workspaceReadTools)
+	}
+	for _, o := range overrides {
+		d, _ := o.(map[string]any)["description"].(string)
+		for _, want := range []string{"[CALL key=<key>", "[RESULT]", "[EMPTY RESULT]", "[FAILED RESULT]", "(args cut at <n> of <m> chars)", "stored=no", "[NOT STORED"} {
+			if !strings.Contains(d, want) {
+				t.Errorf("the %v description lacks %q", o.(map[string]any)["name"], want)
+			}
+		}
+	}
+}
 
 // An Agent describes its specialist the same way in either scope, so neither its
 // description nor its triage summary may confine it to one namespace.
@@ -830,18 +862,16 @@ func TestGenerate_PromptsNameNoRetiredMarker(t *testing.T) {
 	}
 }
 
-// The reviewer reads the same call lines the reference crews describe.
-func TestSpecialists_ReviewerNamesTheCallLines(t *testing.T) {
-	for _, want := range []string{"[WORKSPACE agent=", "[CALL key=<key> tool=<tool> args=", "[RESULT]", "[EMPTY RESULT]", "[FAILED RESULT]", "(args cut at <n> of <m> chars)", "[CALL tool=<tool>", "stored=no", "[NOT STORED"} {
-		if !strings.Contains(reviewer.Rules, want) {
-			t.Errorf("reviewer rules lack %q", want)
+// The reviewer's prompt states its role and carries no call-line format: the workspace tools
+// describe it.
+func TestSpecialists_ReviewerNamesNoCallLine(t *testing.T) {
+	for _, banned := range []string{"[WORKSPACE", "[CALL", "[RESULT]", "[EMPTY RESULT]", "[FAILED RESULT]", "stored=no", "ARTIFACT"} {
+		if strings.Contains(reviewer.Rules, banned) {
+			t.Errorf("reviewer rules carry %q: the workspace tool descriptions say it", banned)
 		}
 	}
-	if !strings.Contains(reviewer.Rules, "no [RESULT], [EMPTY RESULT] or [FAILED RESULT] block THEN") {
-		t.Error("a finding with an [EMPTY RESULT] or [FAILED RESULT] block must not count as unseen")
-	}
-	if strings.Contains(reviewer.Rules, "ARTIFACT") {
-		t.Error("reviewer rules still name the ARTIFACT marker")
+	if !strings.Contains(reviewer.Rules, "NEVER answer from a call line alone") {
+		t.Error("the reviewer must never judge from a call line alone")
 	}
 }
 
@@ -883,16 +913,17 @@ func TestGenerate_ReviewerHasAWorkspaceServer(t *testing.T) {
 	}
 }
 
-// The reviewer's prompt sends it to the workspace read tools it has, and the tools it
-// names are the ones it enables.
+// The reviewer reads stored results, and its prompt says it without naming a tool: the tools
+// it enables are the workspace read tools, and each describes itself.
 func TestSpecialists_ReviewerReadsStoredResults(t *testing.T) {
-	for _, tool := range workspaceReadTools {
-		if !strings.Contains(reviewer.Rules, tool) {
-			t.Errorf("reviewer rules do not name %s", tool)
-		}
+	if !slices.Equal(reviewer.Tools, workspaceReadTools) {
+		t.Errorf("the reviewer enables %v, want the workspace read tools %v", reviewer.Tools, workspaceReadTools)
 	}
 	if strings.Contains(reviewer.Rules, "NO tools") || strings.Contains(reviewer.Rules, "where you cannot read it") {
 		t.Error("reviewer rules still say it cannot read stored results")
+	}
+	if !strings.Contains(reviewer.Rules, "you read the stored data with your tools") {
+		t.Error("reviewer rules must say it reads stored data before it concludes")
 	}
 }
 

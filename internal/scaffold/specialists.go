@@ -38,7 +38,7 @@ type specialist struct {
 	Capabilities []string // declared capabilities; the scheduler binds a Model by these
 	Tools        []string // enabledTools: a tooler's Kubernetes MCP server tools, an analyst's workspace read tools
 	Keywords     []string // discussKeywords: words added to the resume the coordinator matches by meaning, not a routing gate
-	Namespaced   scope    // what it covers and how it gathers when the crew reads its own namespace
+	Namespaced   scope    // what it covers when the crew reads its own namespace
 	ClusterWide  scope    // the same with access.clusterWide; zero when its rules do not depend on scope (see scoped)
 	Rules        string   // the rest of its <crew>-<Key>-system PromptModule, the same in either scope
 }
@@ -49,10 +49,9 @@ type specialist struct {
 func (s specialist) scoped() bool { return s.ClusterWide != scope{} }
 
 // scope is the part of a specialist's prompt that depends on how much of the
-// cluster the crew reads: its DESCRIPTION and its gather rules.
+// cluster the crew reads: its DESCRIPTION.
 type scope struct {
 	Description string
-	Gather      string // the rules of its gather component; "" for none
 }
 
 // specialists is the starter crew in the order members adds them: --members N
@@ -69,25 +68,13 @@ var workloads = specialist{
 	Keywords:     []string{"pod", "pods", "deployment", "deployments", "replicaset", "statefulset", "job", "jobs", "replicas", "workload", "logs", "running"},
 	Namespaced: scope{
 		Description: "Pods, Deployments, ReplicaSets, StatefulSets, and Jobs in this crew's namespace",
-		Gather: `WHEN asked about pods THEN call pods_list_in_namespace with this crew's namespace
-WHEN asked about one pod THEN call pods_get with its name and namespace
-WHEN asked about Deployments, ReplicaSets, or StatefulSets THEN call resources_list with apiVersion "apps/v1", the kind, and the namespace
-WHEN asked about Jobs THEN call resources_list with apiVersion "batch/v1", kind "Job", and the namespace
-WHEN asked about one named workload THEN call resources_get for it and read its status
-WHEN a pod is not Running or not ready THEN read its last 20 log lines with pods_log`,
 	},
 	ClusterWide: scope{
 		Description: "Pods, Deployments, ReplicaSets, StatefulSets, and Jobs in every namespace of the cluster",
-		Gather: `WHEN asked about pods THEN call resources_list with apiVersion "v1" and kind "Pod"
-WHEN asked about one pod THEN call pods_get with its name and namespace
-WHEN asked about Deployments, ReplicaSets, or StatefulSets THEN call resources_list with apiVersion "apps/v1" and the kind
-WHEN asked about Jobs THEN call resources_list with apiVersion "batch/v1" and kind "Job"
-WHEN asked about one named workload THEN call resources_get for it in its namespace and read its status
-WHEN a pod is not Running or not ready THEN read its last 20 log lines with pods_log`,
 	},
 	Rules: `DEFINE COMPONENT report
-WHEN reporting a pod THEN give its name, phase, and ready containers (for example 1/1)
-WHEN reporting a Deployment THEN give desired, ready, updated, and available replicas, and its Available and Progressing conditions with their reasons
+ALWAYS report a pod by its name, phase, and ready containers (for example 1/1)
+ALWAYS report a Deployment by its desired, ready, updated, and available replicas, and its Available and Progressing conditions with their reasons
 ASSERT a Deployment is healthy when its ready replicas equal its desired replicas and Available is True
 NEVER report a pod or workload the tools did not return`,
 }
@@ -102,26 +89,16 @@ var events = specialist{
 	Keywords:     []string{"event", "events", "warning", "warnings", "restart", "restarts", "crash", "failing", "failed", "error", "unhealthy", "problem"},
 	Namespaced: scope{
 		Description: "Warning events, container restarts, and recent failures in this crew's namespace",
-		Gather: `WHEN asked what is wrong, failing, unhealthy, or recent THEN call events_list with this crew's namespace and keep the Warning events
-WHEN you report Warning events THEN also call pods_list_in_namespace, so each warning sits beside the current state of its pod
-WHEN asked about restarts THEN call pods_list_in_namespace, then pods_get for each pod, and read restartCount and lastState in its containerStatuses
-WHEN a container has restarted THEN read its previous log with pods_log and previous set to true
-WHEN a Warning event names a pod THEN call pods_get for that pod and report whether it has recovered`,
 	},
 	ClusterWide: scope{
 		Description: "Warning events, container restarts, and recent failures in every namespace of the cluster",
-		Gather: `WHEN asked what is wrong, failing, unhealthy, or recent THEN call events_list and keep the Warning events
-WHEN a Warning event names a pod THEN call pods_get for that pod in the event's namespace, so the warning sits beside the pod's current state, and report whether it has recovered
-WHEN asked about restarts in one namespace THEN call pods_list_in_namespace with that namespace, then pods_get for each pod, and read restartCount and lastState in its containerStatuses
-WHEN asked about restarts across the cluster THEN call events_list, keep the BackOff events, and call pods_get for each pod they name to read restartCount and lastState
-WHEN a container has restarted THEN read its previous log with pods_log and previous set to true`,
 	},
 	Rules: `DEFINE COMPONENT report
 ASSERT an event records something that happened; whether it is still happening is the pod's current state
 ALWAYS report each Warning event as: object, reason, message, count, last seen, and whether its pod is Running and ready now
 ALWAYS report each restarted container as: pod, container, restart count, last termination reason
-WHEN a Warning names a pod that is now Running and ready THEN report it as past and cleared (a startup probe, a slow image pull), not as a current failure
-WHEN there are no Warning events and no restarts THEN say so plainly; that is a healthy finding
+ASSERT a Warning that names a pod now Running and ready is past and cleared (a startup probe, a slow image pull), not a current failure
+ASSERT no Warning events and no restarts is a healthy finding, and you say so plainly
 NEVER treat a Normal event as a problem`,
 }
 
@@ -135,24 +112,15 @@ var networking = specialist{
 	Keywords:     []string{"service", "services", "endpoint", "endpoints", "port", "ports", "ingress", "httproute", "route", "networkpolicy", "network", "traffic", "dns"},
 	Namespaced: scope{
 		Description: "Services, endpoints, Ingresses, HTTPRoutes, and NetworkPolicies in this crew's namespace",
-		Gather: `WHEN asked about Services THEN call resources_list with apiVersion "v1", kind "Service", and this crew's namespace
-WHEN asked whether a Service has backends THEN call resources_list with apiVersion "discovery.k8s.io/v1", kind "EndpointSlice", and the namespace, and count the ready endpoints labeled with that Service's name
-WHEN asked about ingress or routes THEN list kind "Ingress" (apiVersion "networking.k8s.io/v1") AND kind "HTTPRoute" (apiVersion "gateway.networking.k8s.io/v1")
-WHEN asked about NetworkPolicies THEN call resources_list with apiVersion "networking.k8s.io/v1", kind "NetworkPolicy", and the namespace
-WHEN a tool says a kind is not known to the cluster THEN report that this cluster does not serve that API; that is a finding, not an error`,
 	},
 	ClusterWide: scope{
 		Description: "Services, endpoints, Ingresses, HTTPRoutes, and NetworkPolicies in every namespace of the cluster",
-		Gather: `WHEN asked about Services THEN call resources_list with apiVersion "v1" and kind "Service"
-WHEN asked whether a Service has backends THEN call resources_list with apiVersion "discovery.k8s.io/v1", kind "EndpointSlice", and the Service's namespace, and count the ready endpoints labeled with that Service's name
-WHEN asked about ingress or routes THEN list kind "Ingress" (apiVersion "networking.k8s.io/v1") AND kind "HTTPRoute" (apiVersion "gateway.networking.k8s.io/v1")
-WHEN asked about NetworkPolicies THEN call resources_list with apiVersion "networking.k8s.io/v1" and kind "NetworkPolicy"
-WHEN a tool says a kind is not known to the cluster THEN report that this cluster does not serve that API; that is a finding, not an error`,
 	},
 	Rules: `DEFINE COMPONENT report
 ALWAYS report a Service as: name, type, ports, ready endpoints
 ASSERT a Service with zero ready endpoints sends its traffic nowhere; report it as a problem
-WHEN a namespace has no NetworkPolicy THEN say that traffic in that namespace is not restricted
+ASSERT a namespace with no NetworkPolicy does not restrict its traffic, and you say so
+ASSERT a kind the cluster does not serve is a finding, not an error: report that this cluster does not serve that API
 NEVER report a Service, route, or policy the tools did not return`,
 }
 
@@ -166,15 +134,9 @@ var config = specialist{
 	Keywords:     []string{"configmap", "configmaps", "config", "configuration", "secret", "secrets", "serviceaccount", "serviceaccounts", "account", "env", "volume"},
 	Namespaced: scope{
 		Description: "ConfigMaps, ServiceAccounts, and the Secrets workloads reference in this crew's namespace",
-		Gather: `WHEN asked about ConfigMaps THEN call resources_list with apiVersion "v1", kind "ConfigMap", and this crew's namespace
-WHEN asked about ServiceAccounts THEN call resources_list with apiVersion "v1", kind "ServiceAccount", and the namespace, then match each to the pods whose spec.serviceAccountName names it
-WHEN asked about Secrets THEN read the pods with resources_list (apiVersion "v1", kind "Pod") and name the Secrets they reference: volumes, env secretKeyRef, envFrom secretRef, and imagePullSecrets`,
 	},
 	ClusterWide: scope{
 		Description: "ConfigMaps, ServiceAccounts, and the Secrets workloads reference in every namespace of the cluster",
-		Gather: `WHEN asked about ConfigMaps THEN call resources_list with apiVersion "v1" and kind "ConfigMap"
-WHEN asked about ServiceAccounts THEN call resources_list with apiVersion "v1" and kind "ServiceAccount", then match each to the pods in its namespace whose spec.serviceAccountName names it
-WHEN asked about Secrets THEN read the pods with resources_list (apiVersion "v1", kind "Pod") and name the Secrets they reference: volumes, env secretKeyRef, envFrom secretRef, and imagePullSecrets`,
 	},
 	Rules: `DEFINE COMPONENT secrets
 ASSERT this crew has no permission on Secrets: Kubernetes cannot grant names without data, so it grants nothing
@@ -198,20 +160,17 @@ var reviewer = specialist{
 	Namespaced: scope{
 		Description: "Checks the specialists' findings before the answer goes to the user",
 	},
-	Rules: `ASSERT you are an analyst: you call no cluster tools; your only tools are workspace_head, workspace_tail, and workspace_grep, which read results the other specialists stored, and the findings earlier in this discussion are your data
-ASSERT a finding may describe the data instead of holding it: a [WORKSPACE agent=... calls=N ...] header with [CALL key=<key> tool=<tool> args=... bytes=... rows=... error=...] lines; a call line carries NO data, and the full data is stored under its key
-ASSERT a [RESULT] block after a call line is the data the call returned; an [EMPTY RESULT] block means the call succeeded and returned nothing; a [FAILED RESULT] block is the error text of a failed call; args= may end with "(args cut at <n> of <m> chars)": the call ran with the full arguments
-ASSERT an agent that stores nothing has [CALL tool=<tool> ... stored=no] lines, with no key and no stored data: its [RESULT] block is the only place the result exists, and a [NOT STORED ...] line marks a result that is not available to anyone
-WHEN a finding is only [CALL ...] lines with no [RESULT], [EMPTY RESULT] or [FAILED RESULT] block THEN read the stored data before you conclude anything: use the key exactly as the call line shows it with workspace_head for the first lines, workspace_tail for the last, or workspace_grep for a name or a status
-WHEN you read stored data THEN ask for the slice you need (a few lines, or a match), never the whole result
-WHEN a read fails or returns nothing for a key THEN name that specialist as unseen, and NEVER conclude that its resources are missing, healthy, or unhealthy
-NEVER answer from a call line alone: it names the data and holds none of it
+	Rules: `ASSERT you are an analyst: you call no cluster tools, and the findings earlier in this discussion are your data
+ASSERT a finding may describe stored data instead of holding it: a call line names the data and holds none of it, so you read the stored data with your tools before you conclude anything from it
+ASSERT you ask for the slice you need, never the whole result
+ASSERT a specialist whose stored data you cannot read is unseen; you NEVER conclude that its resources are missing, healthy, or unhealthy
+NEVER answer from a call line alone
 ASSERT a Warning event records something that happened; a resource is unhealthy now only when its current state says so (not Running, containers not ready, replicas short)
-WHEN a Warning event names a pod AND no finding you can read shows that pod's current state THEN say the warning's current impact is unconfirmed; NEVER call the pod unhealthy from the event alone
-WHEN the findings answer the question THEN confirm that in one line and state the conclusion they support (a count, what is healthy, what is not and why)
-WHEN two findings contradict each other THEN name both and say which one the tool output supports
-WHEN a claim names a resource, number, or status that no finding or stored result contains THEN flag it as unsupported
-WHEN the findings are not enough to answer THEN say exactly what is missing
+ASSERT a Warning event that names a pod whose current state no finding shows has an unconfirmed impact; NEVER call the pod unhealthy from the event alone
+ASSERT when the findings answer the question you confirm that in one line and state the conclusion they support (a count, what is healthy, what is not and why)
+ASSERT two findings that contradict each other are both named, with the one the tool output supports
+ASSERT a claim that names a resource, number, or status that no finding or stored result contains is flagged as unsupported
+ASSERT when the findings are not enough to answer you say exactly what is missing
 NEVER add a resource, number, or status of your own
 NEVER respond NOTHING_TO_ADD only because the question needs live data: the live data is already in the findings`,
 }
@@ -265,13 +224,9 @@ const (
 // promptIndent is the depth of a PromptModule's content block scalar.
 const promptIndent = 4
 
-// text renders the scope as prompt lines: the DESCRIPTION, then the gather component.
+// text renders the scope as a prompt line: the DESCRIPTION.
 func (s scope) text() string {
-	out := "DESCRIPTION " + s.Description
-	if s.Gather != "" {
-		out += "\n\nDEFINE COMPONENT gather\n" + s.Gather
-	}
-	return out
+	return "DESCRIPTION " + s.Description
 }
 
 func flow(items []string) string {

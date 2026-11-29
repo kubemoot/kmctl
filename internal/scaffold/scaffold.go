@@ -229,7 +229,7 @@ func Write(o Options) ([]string, error) {
 // render executes a template with [[ ]] delimiters, so the Helm actions the chart
 // carries ({{ .Release.Namespace }}, {{ .Values... }}) pass through untouched.
 func render(name, tmpl string, d templateData) (string, error) {
-	t, err := template.New(name).Delims("[[", "]]").Funcs(template.FuncMap{"indent": indent}).Parse(tmpl)
+	t, err := template.New(name).Delims("[[", "]]").Funcs(template.FuncMap{"indent": indent, "callLineNotes": func() string { return callLineNotes }}).Parse(tmpl)
 	if err != nil {
 		return "", err
 	}
