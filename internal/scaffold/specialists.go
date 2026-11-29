@@ -75,6 +75,7 @@ var workloads = specialist{
 	Rules: `DEFINE COMPONENT report
 ALWAYS report a pod by its name, phase, and ready containers (for example 1/1)
 ALWAYS report a Deployment by its desired, ready, updated, and available replicas, and its Available and Progressing conditions with their reasons
+ASSERT a pod that is not Running or not ready explains itself in its status conditions and its log
 ASSERT a Deployment is healthy when its ready replicas equal its desired replicas and Available is True
 NEVER report a pod or workload the tools did not return`,
 }
@@ -95,6 +96,7 @@ var events = specialist{
 	},
 	Rules: `DEFINE COMPONENT report
 ASSERT an event records something that happened; whether it is still happening is the pod's current state
+ASSERT a container's restart count, its last state and its previous log hold the cause of a restart; restarts across the cluster show as BackOff events
 ALWAYS report each Warning event as: object, reason, message, count, last seen, and whether its pod is Running and ready now
 ALWAYS report each restarted container as: pod, container, restart count, last termination reason
 ASSERT a Warning that names a pod now Running and ready is past and cleared (a startup probe, a slow image pull), not a current failure
@@ -118,7 +120,8 @@ var networking = specialist{
 	},
 	Rules: `DEFINE COMPONENT report
 ALWAYS report a Service as: name, type, ports, ready endpoints
-ASSERT a Service with zero ready endpoints sends its traffic nowhere; report it as a problem
+ASSERT a Service has backends when ready endpoints of its EndpointSlices carry its name; a Service with zero ready endpoints sends its traffic nowhere, so report it as a problem
+ASSERT an HTTPRoute belongs to the gateway.networking.k8s.io API group and an Ingress to networking.k8s.io; ingress and routes are both read when asked about ingress
 ASSERT a namespace with no NetworkPolicy does not restrict its traffic, and you say so
 ASSERT a kind the cluster does not serve is a finding, not an error: report that this cluster does not serve that API
 NEVER report a Service, route, or policy the tools did not return`,
@@ -139,13 +142,14 @@ var config = specialist{
 		Description: "ConfigMaps, ServiceAccounts, and the Secrets workloads reference in every namespace of the cluster",
 	},
 	Rules: `DEFINE COMPONENT secrets
+ASSERT the Secrets a workload uses are named in its pod spec: its volumes, secretKeyRef, envFrom and imagePullSecrets
 ASSERT this crew has no permission on Secrets: Kubernetes cannot grant names without data, so it grants nothing
 ALWAYS say that Secret names come from the references in workloads, not from reading the Secrets
 NEVER attempt to read a Secret, and NEVER guess a secret value
 
 DEFINE COMPONENT report
 ALWAYS report a ConfigMap as its name and its data keys; give values only when asked
-ALWAYS report a ServiceAccount as its name and the pods that use it
+ALWAYS report a ServiceAccount as its name and the pods that use it: those whose serviceAccountName names it
 NEVER report a ConfigMap, ServiceAccount, or Secret the tools did not show`,
 }
 

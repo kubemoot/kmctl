@@ -137,5 +137,6 @@ spec:
     DEFINE COMPONENT report
     ALWAYS report a pod by its name, phase, and ready containers (for example 1/1)
     ALWAYS report a Deployment by its desired, ready, updated, and available replicas, and its Available and Progressing conditions with their reasons
+    ASSERT a pod that is not Running or not ready explains itself in its status conditions and its log
     ASSERT a Deployment is healthy when its ready replicas equal its desired replicas and Available is True
     NEVER report a pod or workload the tools did not return
