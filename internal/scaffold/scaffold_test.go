@@ -535,25 +535,40 @@ func checkSpecialistScope(t *testing.T, s specialist, narrow, wide, bundle strin
 	}
 }
 
-// toolNames matches the tool names a prompt rule could call: what a tool does and how to
-// call it is in the tool's description, never in a prompt.
-var toolNames = regexp.MustCompile(`\b(?:pods|resources|events|workspace)_[a-z_]+\b`)
-
-// No prompt of the starter crew tells an agent which tool to call or how: a prompt states
-// the agent's role and purpose, and each tool describes itself.
-func TestGenerate_NoPromptNamesATool(t *testing.T) {
-	p := generated(t, bundle(MaxMembers))
-	for _, m := range ofKind(p, "PromptModule") {
-		c := str(&m, "spec", "content")
-		if names := toolNames.FindAllString(c, -1); len(names) > 0 {
-			t.Errorf("PromptModule %q names the tools %v", m.GetName(), names)
+// toolNamePattern matches any tool a specialist enables, as a whole name: what a tool does and
+// how to call it is in the tool's description, never in a prompt.
+func toolNamePattern() *regexp.Regexp {
+	seen := map[string]bool{}
+	var names []string
+	for _, s := range specialists {
+		for _, tool := range s.Tools {
+			if !seen[tool] {
+				seen[tool] = true
+				names = append(names, regexp.QuoteMeta(tool))
+			}
 		}
 	}
+	slices.Sort(names)
+	return regexp.MustCompile(`\b(?:` + strings.Join(names, "|") + `)\b`)
+}
+
+// No prompt of the starter crew tells an agent which tool to call or how: a prompt states
+// the agent's role and purpose, and each tool describes itself. It holds for the bundle and for
+// both scopes of the chart.
+func TestGenerate_NoPromptNamesATool(t *testing.T) {
+	names := toolNamePattern()
+	rendered := map[string]string{}
+	for _, m := range ofKind(generated(t, bundle(MaxMembers)), "PromptModule") {
+		rendered["bundle "+m.GetName()] = str(&m, "spec", "content")
+	}
+	_, chart := flatAndChart(t, MaxMembers)
+	rendered["chart"] = chart["templates/promptmodules.yaml"]
 	for _, s := range specialists {
-		for _, rules := range []string{s.Rules, s.Namespaced.Description, s.ClusterWide.Description} {
-			if toolNames.MatchString(rules) {
-				t.Errorf("specialist %s names a tool in %q", s.Key, rules)
-			}
+		rendered["rules "+s.Key] = s.Rules + s.Namespaced.Description + s.ClusterWide.Description
+	}
+	for where, text := range rendered {
+		if found := names.FindAllString(text, -1); len(found) > 0 {
+			t.Errorf("%s names the tools %v", where, found)
 		}
 	}
 }
