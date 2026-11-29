@@ -296,14 +296,6 @@ spec:
 [[- end ]]
 `
 
-// callLineNotes is what a call line in a finding is, for the descriptions of the workspace
-// read tools: the one place it is said, so no prompt repeats it.
-const callLineNotes = `ASSERT a finding names each stored result in a call line, [CALL key=<key> tool=<tool> call=<key>.call args=... bytes=<n> rows=<n> error=...]; the line carries no data, and the key is what this tool reads
-ASSERT the call= key holds the call itself, the program, query or parameters it ran with, in full; this tool reads it like any stored result
-ASSERT a [RESULT] block after a call line holds the same data as the stored result under its key; an [EMPTY RESULT] block means the call succeeded and returned nothing; a [FAILED RESULT] block is the error text of a failed call
-ASSERT args= may end with "(args cut at <n> of <m> chars)": the call ran with the full arguments
-ASSERT an agent that stores nothing has [CALL tool=<tool> ... stored=no] lines with no key; its [RESULT] block is the only place the result exists, and a [NOT STORED ...] line marks a result that is not available to anyone`
-
 const toolsTemplate = `# The crew's tool server: the Kubernetes MCP server in read-only mode, which
 # registers only tools that do not change the cluster. It runs as the
 # [[ .Name ]]-kubernetes-mcp ServiceAccount, whose RBAC grants read access to this
@@ -360,21 +352,6 @@ spec:
     - name: WORKSPACE_BUCKET
       value: "kubemoot_workspace"
   capabilities: [data-access, data-analysis]
-  # What a call line in a finding is, said once in the descriptions of the tools that read
-  # stored results, so no prompt repeats it.
-  toolOverrides:
-    - name: workspace_head
-      description: |-
-        DESCRIPTION First N lines of a stored result, by its key, ending with a position line that gives its total line count
-[[ indent 8 callLineNotes ]]
-    - name: workspace_tail
-      description: |-
-        DESCRIPTION Last N lines of a stored result, by its key
-[[ indent 8 callLineNotes ]]
-    - name: workspace_grep
-      description: |-
-        DESCRIPTION Lines of a stored result, by its key, that match an RE2 regular expression; the reply is capped
-[[ indent 8 callLineNotes ]]
   securityContext:
     readOnlyRootFilesystem: true
     allowPrivilegeEscalation: false

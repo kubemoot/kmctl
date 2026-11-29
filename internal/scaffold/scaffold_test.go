@@ -558,28 +558,12 @@ func TestGenerate_NoPromptNamesATool(t *testing.T) {
 	}
 }
 
-// The workspace tools describe what a call line is, once, so the reviewer's prompt does not.
-func TestGenerate_WorkspaceToolsDescribeTheCallLines(t *testing.T) {
+// The chart overrides no workspace tool: the workspace server's own descriptions say what a call line is.
+func TestGenerate_WorkspaceToolsKeepTheServersDescriptions(t *testing.T) {
 	p := generated(t, bundle(MaxMembers))
-	var server *unstructured.Unstructured
 	for _, m := range ofKind(p, "MCPServer") {
-		if strings.HasSuffix(m.GetName(), "-workspace-mcp") {
-			server = &m
-		}
-	}
-	if server == nil {
-		t.Fatal("no workspace MCP server")
-	}
-	overrides, _, _ := unstructured.NestedSlice(server.Object, "spec", "toolOverrides")
-	if len(overrides) != len(workspaceReadTools) {
-		t.Fatalf("toolOverrides = %d, want one for each of %v", len(overrides), workspaceReadTools)
-	}
-	for _, o := range overrides {
-		d, _ := o.(map[string]any)["description"].(string)
-		for _, want := range []string{"[CALL key=<key>", "[RESULT]", "[EMPTY RESULT]", "[FAILED RESULT]", "(args cut at <n> of <m> chars)", "stored=no", "[NOT STORED"} {
-			if !strings.Contains(d, want) {
-				t.Errorf("the %v description lacks %q", o.(map[string]any)["name"], want)
-			}
+		if overrides, _, _ := unstructured.NestedSlice(m.Object, "spec", "toolOverrides"); len(overrides) > 0 {
+			t.Errorf("MCPServer %q overrides tool descriptions", m.GetName())
 		}
 	}
 }
