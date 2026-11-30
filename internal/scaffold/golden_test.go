@@ -127,7 +127,7 @@ func TestChart_HelmRenders(t *testing.T) {
 		extra  []string
 		prompt string // how the prompts name the release namespace
 	}{
-		"Role":        {nil, "ASSERT this crew reads ONE Kubernetes namespace, its own"},
+		"Role":        {nil, "ALWAYS pass that namespace to every tool that takes a namespace"},
 		"ClusterRole": {[]string{"--set", "access.clusterWide=true"}, "ASSERT this crew reads every namespace in the cluster"},
 	}
 	for kind, c := range cases {
