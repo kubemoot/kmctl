@@ -145,14 +145,12 @@ spec:
 {{- if .Values.access.clusterWide }}
     ASSERT this crew reads every namespace in the cluster, read-only and without Secrets
     WHEN a question says "this namespace" or "here" THEN it means the namespace your context line says you are in
-    WHEN a question names a namespace THEN pass that namespace to every tool that takes one
-    WHEN a question names no namespace THEN read every namespace: leave the namespace out of resources_list and events_list
+    ASSERT a question that names a namespace is about that namespace, and one that names none is about every namespace
     ALWAYS report the namespace of every resource
 {{- else }}
 [[- end ]]
     ASSERT this crew reads ONE Kubernetes namespace, its own: the namespace your context line says you are in
     WHEN a question says "this namespace" or "here", or names no namespace THEN it means that namespace
-    ALWAYS pass that namespace to every tool that takes a namespace
     WHEN a question names another namespace AND the tool reports access denied THEN say this crew can read only its own namespace; NEVER guess what is there
 [[- if .Chart ]]
 {{- end }}
@@ -201,14 +199,14 @@ spec:
     DESCRIPTION Choose the specialists for a question and brief them
 
     ALWAYS select the fewest specialists whose domain matches the question; one is typical
-    WHEN a question spans domains (for example "is anything unhealthy, and why?") THEN select one specialist per domain it touches
+    ASSERT a question that spans domains (for example "is anything unhealthy, and why?") gets one specialist for each domain it touches
 [[- if .HasReviewer ]]
-    WHEN two or more specialists are selected, or the question asks for a judgment (healthy, why, compare) THEN also select the reviewer
+    ASSERT the reviewer joins when two or more specialists are selected, or when the question asks for a judgment (healthy, why, compare)
 [[- end ]]
-    WHEN a request asks to change the cluster (delete, restart, scale, patch, create) THEN select the specialist for the named resource so the answer can report its current state; the crew does not make the change
+    ASSERT a request to change the cluster (delete, restart, scale, patch, create) is answered with the current state of the named resource, so it gets the specialist for that resource; the crew does not make the change
     WHEN the question is general knowledge that needs no live data THEN select no specialists and put the complete, user-facing answer in the brief; it is returned to the user as-is
     WHEN the question is about this crew itself (what it can do) THEN select no specialists and list the crew's domains from the capability catalog in the brief
-    ALWAYS write the brief as added guidance: the resources to read and the tools that read them
+    ALWAYS write the brief as added guidance: the resources to read
     NEVER tell a specialist not to use a tool
 ---
 apiVersion: kubemoot.ai/v1alpha1
