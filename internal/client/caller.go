@@ -33,6 +33,13 @@ type Caller struct {
 	// Audiences bind a minted token to the audiences a crew declares in
 	// spec.discussion.access.tokenAudiences.
 	Audiences []string
+	// OIDCIssuer and OIDCClientID replace the issuer and kmctl's client id a crew's
+	// spec.discussion.access.oidc names, for "kmctl login" and the conversation commands.
+	OIDCIssuer, OIDCClientID string
+	// Bearer is a person's OIDC ID token, set by the command once it has found one for a
+	// crew that verifies OIDC tokens. It is sent in place of the kubeconfig's token, and is
+	// never printed or logged.
+	Bearer string
 	// Reason is sent as Kubemoot-Access-Reason: why an operator reads another
 	// caller's conversations.
 	Reason string
@@ -95,8 +102,9 @@ func MintTokenFor(ctx context.Context, cs kubernetes.Interface, namespace, name 
 // GatewayClient is ServiceClient for a crew's discussion gateway: it also sends the
 // caller's Kubernetes token (and the access reason, when there is one), which the
 // gateway checks when the crew sets spec.discussion.access and ignores otherwise. The
-// token is the kubeconfig's, or one minted for Caller.ServiceAccount; it is set on the
-// client's configuration and never returned, printed, or logged.
+// token is, in this order: one minted for Caller.ServiceAccount, the person's OIDC ID token
+// (Caller.Bearer), or the kubeconfig's. It is set on the client's configuration and never
+// returned, printed, or logged.
 func (f *Factory) GatewayClient(ctx context.Context, namespace, service, port string) (rest.Interface, func(), error) {
 	if err := f.Caller.Validate(); err != nil {
 		return nil, nil, &CallerError{err}
@@ -119,6 +127,8 @@ func (f *Factory) authenticateAsCaller(ctx context.Context, cfg *rest.Config) er
 		if cfg.BearerToken, err = MintToken(ctx, cs, ns, name, f.Caller.Audiences); err != nil {
 			return &CallerError{err}
 		}
+	} else if f.Caller.Bearer != "" {
+		cfg.BearerToken = f.Caller.Bearer
 	} else {
 		cfg.BearerToken, cfg.BearerTokenFile = kube.BearerToken, kube.BearerTokenFile
 		cfg.ExecProvider, cfg.AuthProvider = kube.ExecProvider, kube.AuthProvider
@@ -148,9 +158,14 @@ func (h headerAdder) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // SendsToken reports whether requests to a gateway carry a bearer token.
 func (f *Factory) SendsToken() bool {
-	if f.Caller.ServiceAccount != "" {
+	if f.Caller.ServiceAccount != "" || f.Caller.Bearer != "" {
 		return true
 	}
+	return f.KubeconfigHasToken()
+}
+
+// KubeconfigHasToken reports whether the kubeconfig yields a bearer token of its own.
+func (f *Factory) KubeconfigHasToken() bool {
 	cfg, err := f.RESTConfig()
 	return err == nil && HasToken(cfg)
 }

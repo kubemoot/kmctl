@@ -207,3 +207,36 @@ func TestGatewayClient_Failures(t *testing.T) {
 func asCallerError(err error, target **CallerError) bool { return errors.As(err, target) }
 
 func writeFile(path, content string) error { return os.WriteFile(path, []byte(content), 0o600) }
+
+func TestGatewayClient_ThePersonsTokenReplacesTheKubeconfigsButNotAServiceAccounts(t *testing.T) {
+	gw := echo()
+	defer gw.Close()
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer person-id-token" {
+			t.Error("the person's ID token reached the Kubernetes API server")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"kind":"TokenRequest","apiVersion":"authentication.k8s.io/v1","status":{"token":"minted"}}`)
+	}))
+	defer api.Close()
+
+	f := tlsFactory(t, api.URL, "kube-token", gw.URL)
+	f.Caller.Bearer = "person-id-token"
+	if got := callGateway(t, f); got != "Bearer person-id-token|" {
+		t.Errorf("got %q, want the person's token to replace the kubeconfig's", got)
+	}
+	f.Caller.ServiceAccount = "ops/crew-operator"
+	if got := callGateway(t, f); got != "Bearer minted|" {
+		t.Errorf("got %q, want the service account's token to win", got)
+	}
+
+	none := tlsFactory(t, api.URL, "", gw.URL)
+	none.Caller.Bearer = "person-id-token"
+	if !none.SendsToken() || !strings.HasPrefix(callGateway(t, none), "Bearer person-id-token") {
+		t.Error("a certificate kubeconfig with a sign-in sends the sign-in")
+	}
+	if none.KubeconfigHasToken() {
+		t.Error("the kubeconfig has no token")
+	}
+}

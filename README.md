@@ -227,6 +227,54 @@ kmctl conversation watch homelab-pilot 6733c361-aa0c-4bde-85c6-e143af23b251 --re
 Without the permission, another caller's conversation answers 404, the same as one that does
 not exist.
 
+**Signing in as yourself.** A crew whose installer set `spec.discussion.access.oidc` verifies
+your own sign-in at the identity provider (Dex, Keycloak, Entra ID, anything that speaks
+OpenID Connect), and each conversation then belongs to you, not to a Kubernetes account. Sign
+in once:
+
+```bash
+kmctl login --crew homelab-pilot -n crew-homelab-pilot
+kmctl conversation ask homelab-pilot "hello" -n crew-homelab-pilot
+kmctl logout --crew homelab-pilot -n crew-homelab-pilot
+```
+
+`login` reads the issuer, the audience and the CA bundle from the crew's `oidc` block through
+your kubeconfig, then runs the authorization code flow with PKCE: it opens your browser and
+prints the address too, for a shell without one, and the identity provider redirects back to a
+port kmctl opens on `127.0.0.1` only. `--device` uses the device flow instead, for a machine
+with no browser, when the issuer offers it; `--no-browser` only prints the address.
+`--oidc-issuer` and `--oidc-client-id` replace what the crew names.
+
+kmctl keeps the ID token and its refresh token in `os.UserConfigDir()/kmctl/tokens` (on Linux
+`~/.config/kmctl/tokens`), one file per issuer, client and audience, mode 0600 in a 0700
+directory, and refreshes it when it expires. `kmctl logout` deletes it. The token goes to the
+crew's door only. It is never sent to the Kubernetes API as a credential (kmctl still reaches
+the cluster with your kubeconfig, for the port-forward; the token travels inside that
+port-forward to the gateway, as your kubeconfig's token does today). kmctl never prints or
+logs it. It is kept per issuer, client and audience, so every crew that names the same
+issuer and audience shares one sign-in, and a crew's gateway receives your token when you ask
+that crew: ask only crews whose author you trust. The issuer must be https (a loopback
+address excepted), and so must every endpoint it advertises.
+
+Conversation commands choose who you are in this order: `--token-service-account`, your saved
+sign-in (when the crew has an `oidc` block), then your kubeconfig's token. With no saved
+sign-in, or one that expired and cannot be refreshed, kmctl tells you to run `kmctl login`
+and never opens a browser by itself; it keeps your kubeconfig's token only for a crew that
+also accepts Kubernetes tokens (`tokenReview`, the default) and only when your kubeconfig has
+one. A crew with `tokenReview: false` and no saved sign-in never falls back to it.
+
+kmctl runs on Linux, macOS and Windows; the private-file check on the saved sign-in applies
+where file modes mean something (not Windows, where your user profile is the protection).
+
+**What your identity provider needs.** A public client for kmctl (id `kmctl` unless you pass
+`--oidc-client-id`; no secret, PKCE required) that allows redirects to `http://127.0.0.1` on any
+port, and, because the crew's `audience` is usually the door's client, trust from the door's
+client to kmctl's, so the issuer names the door as the token's audience when kmctl asks for the
+scope `audience:server:client_id:<door audience>`. In Dex that is `public: true` on the kmctl
+client and `trustedPeers: [kmctl]` on the door's. See the
+[who is asking](https://github.com/kubemoot/kubemoot/blob/main/docs/concepts/who-is-asking.md)
+page of Kubemoot for the whole setup.
+
 **Client-certificate kubeconfigs** (Talos, kind, k3s) carry no bearer token. When the crew
 requires one, name a ServiceAccount you may `create` on `serviceaccounts/token`:
 
@@ -240,7 +288,7 @@ requested the token. When the crew declares `tokenAudiences`, add `--token-audie
 Without `--token-service-account`, kmctl sends no token, and a crew that requires one
 answers 401, and kmctl says the crew requires a Kubernetes token (not that the API server
 rejected your credentials) and names this flag. A kubeconfig user with a token or an OIDC
-login needs no flag.
+login needs no flag. A crew with an `oidc` block takes `kmctl login` instead (below).
 
 ## Documentation
 
