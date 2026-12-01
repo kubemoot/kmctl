@@ -33,7 +33,14 @@ credentials; that works under any network policy.
 Pass the crew's namespace with -n (the crew and its <crew>-discussion service
 live there, e.g. -n crew-homelab-pilot).
 
-Your kubeconfig's bearer token goes with every request. A crew that sets
+A crew that verifies OIDC sign-ins (spec.discussion.access.oidc) is asked as the
+person who ran "kmctl login": the saved ID token goes to the crew's door in place of
+your kubeconfig's token, and never to Kubernetes. With no saved sign-in kmctl says
+to run kmctl login; it keeps the kubeconfig's token only for a crew that also takes
+Kubernetes tokens. The order is --token-service-account, then the saved sign-in,
+then the kubeconfig's token.
+
+Your kubeconfig's bearer token goes with every request otherwise. A crew that sets
 spec.discussion.access uses it to know who is asking and keeps each conversation
 for the caller that started it; a crew that sets nothing refuses a caller with no
 verified identity once its operator requires one, and a crew with allowAnonymous
@@ -67,6 +74,7 @@ func registerCallerFlags(cmd *cobra.Command, f *client.Factory) {
 		"Audience of the minted token, when the crew declares spec.discussion.access.tokenAudiences")
 	pf.StringVar(&f.Caller.Reason, "reason", "",
 		"Why you read another caller's conversation (sent as "+client.HeaderAccessReason+", audited; 1 to 200 characters)")
+	registerOIDCFlags(cmd, f)
 }
 
 func newAskCommand(f *client.Factory) *cobra.Command {

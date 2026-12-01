@@ -60,6 +60,8 @@ kmctl is early. Commands are added as the tool grows.`,
 	root.AddCommand(newFitnessCommand(f))
 	root.AddCommand(newMemoryCommand(f))
 	root.AddCommand(newMCPCommand(f))
+	root.AddCommand(newLoginCommand(f))
+	root.AddCommand(newLogoutCommand(f))
 	root.AddCommand(newApplyCommand(f))
 	root.AddCommand(newDeleteCommand(f))
 	root.AddCommand(newDashboardCommand(f))

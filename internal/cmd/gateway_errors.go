@@ -70,6 +70,9 @@ func statusText(se *apierrors.StatusError) string {
 // gatewayUnauthorized explains a 401 from the gateway by what kmctl sent.
 func gatewayUnauthorized(f *client.Factory, crew, namespace string, err error) *clierr.Error {
 	switch {
+	case f.Caller.Bearer != "":
+		return clierr.New(fmt.Sprintf("the discussion gateway of crew %q did not accept your sign-in", crew),
+			"Your saved sign-in may be for another issuer or audience, or the crew changed its oidc settings. Sign in again with: "+loginCommand(crew, namespace), err)
 	case f.Caller.ServiceAccount != "":
 		return clierr.New(fmt.Sprintf("the discussion gateway of crew %q did not accept the token minted for service account %s", crew, f.Caller.ServiceAccount),
 			"The crew's spec.discussion.access.tokenAudiences may need --token-audience, and the account needs get on the Crew: kubectl auth can-i get crews.kubemoot.ai/"+crew+" -n "+namespace+" --as system:serviceaccount:"+strings.ReplaceAll(f.Caller.ServiceAccount, "/", ":"), err)
@@ -142,6 +145,9 @@ func gatewayRefusal(f *client.Factory, se *apierrors.StatusError, crew, namespac
 // it with the returned function. A failure is explained: the Service or crew is
 // missing, the forward is not allowed, or no pod is ready.
 func openGateway(ctx context.Context, f *client.Factory, crew, namespace string) (rest.Interface, func(), error) {
+	if err := chooseIdentity(ctx, f, crew, namespace); err != nil {
+		return nil, nil, err
+	}
 	rc, stop, err := f.GatewayClient(ctx, namespace, discussion.ServiceName(crew), discussion.GatewayPort)
 	if err != nil {
 		return nil, nil, explainGatewayOpen(ctx, f, err, crew, namespace)
