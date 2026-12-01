@@ -35,8 +35,10 @@ live there, e.g. -n crew-homelab-pilot).
 
 Your kubeconfig's bearer token goes with every request. A crew that sets
 spec.discussion.access uses it to know who is asking and keeps each conversation
-for the caller that started it; a crew that sets nothing stays open and ignores
-it. kmctl never prints the token.
+for the caller that started it; a crew that sets nothing refuses a caller with no
+verified identity once its operator requires one, and a crew with allowAnonymous
+true accepts the call and uses the token only to name the owner. kmctl never
+prints the token.
 
 A kubeconfig that signs in with a client certificate has no bearer token. Name a
 ServiceAccount you may create tokens for with --token-service-account
