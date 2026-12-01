@@ -17,6 +17,11 @@ spec:
   description: "A read-only guide to its own Kubernetes namespace, scaffolded by kmctl create."
   discussion:
     enabled: true
+    # A crew you try on your own cluster: it answers callers with no identity. Before anyone
+    # else can reach it, remove allowAnonymous and set an identity (tokenReview: true, for
+    # example). See "Who Is Asking" in the Kubemoot docs, concepts/who-is-asking.
+    access:
+      allowAnonymous: true
 ---
 apiVersion: kubemoot.ai/v1alpha1
 kind: CrewSchedulingPolicy

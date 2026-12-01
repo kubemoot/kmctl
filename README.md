@@ -210,7 +210,9 @@ The file is written whole or not at all and never overwrites an existing one.
 and sends your kubeconfig's bearer token with each request. A crew that sets
 `spec.discussion.access` uses the token to know who you are: each conversation belongs to
 the caller that started it, and `conversation list` shows yours. A crew that sets nothing
-stays open and ignores the token. kmctl never prints or logs the token.
+refuses a caller with no verified identity once its Kubemoot operator requires one; a crew
+with `allowAnonymous: true` (the scaffold's starter crew) accepts the call and the token only
+names the owner of the conversation. kmctl never prints or logs the token.
 
 **Operators.** Reading another caller's conversation needs `get` (to read one) or `list`
 (to list all) on the crew's virtual `crews/conversations` resource in the `kubemoot.ai`

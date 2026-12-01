@@ -922,3 +922,13 @@ func filesNamingNamespace(files map[string]string, ns string) []string {
 	}
 	return named
 }
+
+// The starter Crew states who may ask it: it is a crew to try on your own cluster, so it names
+// allowAnonymous on purpose, with a comment that says what to do before anyone else can reach it.
+func TestCrewTemplateStatesWhoMayAsk(t *testing.T) {
+	for _, want := range []string{"    access:\n      allowAnonymous: true\n", "who-is-asking", "set an identity"} {
+		if !strings.Contains(crewTemplate, want) {
+			t.Errorf("the starter Crew template lacks %q", want)
+		}
+	}
+}
