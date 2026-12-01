@@ -271,7 +271,7 @@ where file modes mean something (not Windows, where your user profile is the pro
 port, and, because the crew's `audience` is usually the door's client, trust from the door's
 client to kmctl's, so the issuer names the door as the token's audience when kmctl asks for the
 scope `audience:server:client_id:<door audience>`. In Dex that is `public: true` on the kmctl
-client and `trustedPeers: [kmctl]` on the door's. See the
+client, with no `redirectURIs` (Dex allows any loopback port only for a public client that lists none), and `trustedPeers: [kmctl]` on the door's. See the
 [who is asking](https://github.com/kubemoot/kubemoot/blob/main/docs/concepts/who-is-asking.md)
 page of Kubemoot for the whole setup.
 
