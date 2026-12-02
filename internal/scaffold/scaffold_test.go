@@ -680,8 +680,8 @@ func TestWrite_ChartCreatesItsFolders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Write: %v", err)
 	}
-	if len(written) != 13 {
-		t.Errorf("want 13 files, got %d: %v", len(written), written)
+	if len(written) != 14 {
+		t.Errorf("want 13 chart files and the Moot beside it, got %d: %v", len(written), written)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "demo", "templates", "models.yaml")); !os.IsNotExist(err) {
 		t.Errorf("a crew ships no models.yaml: %v", err)
@@ -923,12 +923,92 @@ func filesNamingNamespace(files map[string]string, ns string) []string {
 	return named
 }
 
-// The starter Crew states who may ask it: it is a crew to try on your own cluster, so it names
-// allowAnonymous on purpose, with a comment that says what to do before anyone else can reach it.
-func TestCrewTemplateStatesWhoMayAsk(t *testing.T) {
-	for _, want := range []string{"    access:\n      allowAnonymous: true\n", "who-is-asking", "set an identity"} {
+// Who may ask is the namespace Moot's to say: the starter Crew names no access (the API refuses it),
+// and says where it went.
+func TestCrewTemplateLeavesWhoMayAskToTheMoot(t *testing.T) {
+	for _, absent := range []string{"access:", "allowAnonymous", "tokenReview"} {
+		if strings.Contains(crewTemplate, absent) {
+			t.Errorf("the starter Crew template still sets %q, which the Crew no longer takes", absent)
+		}
+	}
+	for _, want := range []string{"Moot", "restrictTo", "who-is-asking", "built-in defaults"} {
 		if !strings.Contains(crewTemplate, want) {
 			t.Errorf("the starter Crew template lacks %q", want)
+		}
+	}
+}
+
+func TestGenerateMoot_IsTheTryOutMootOfAFreshNamespace(t *testing.T) {
+	text, err := GenerateMoot(Options{Name: "demo", Members: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"kind: Moot\n", "  name: moot\n", "  door:\n    access:\n      allowAnonymous: true\n", "Create it only when crew-demo has no Moot yet", "kubectl create refuses to replace", "who-is-asking"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the Moot lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "namespace:") {
+		t.Error("the Moot names no namespace: it is applied with -n")
+	}
+	if _, err := GenerateMoot(Options{Name: "Bad Name", Members: 1}); err == nil {
+		t.Error("GenerateMoot must validate first")
+	}
+}
+
+func TestWrite_TheMootIsBesideTheCrewNeverInsideIt(t *testing.T) {
+	for name, chart := range map[string]bool{"bundle": false, "chart": true} {
+		dir := t.TempDir()
+		written, err := Write(Options{Name: "demo", Members: 1, OutputDir: dir, Chart: chart})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := written[len(written)-1]; got != filepath.Join(dir, "demo-moot.yaml") {
+			t.Errorf("%s: the Moot is written at %s", name, got)
+		}
+		err = filepath.WalkDir(filepath.Join(dir, "demo"), func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			raw, readErr := os.ReadFile(path)
+			if readErr == nil && strings.Contains(string(raw), "kind: Moot") {
+				t.Errorf("%s: %s holds a Moot; the crew's files never do", name, path)
+			}
+			return readErr
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestWrite_RefusesAnExistingMootFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "demo-moot.yaml"), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Write(Options{Name: "demo", Members: 1, OutputDir: dir}); err == nil {
+		t.Fatal("Write replaced a Moot file that was already there")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "demo")); !os.IsNotExist(err) {
+		t.Error("nothing is written when the Moot file is refused")
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, "demo-moot.yaml")); string(raw) != "mine" {
+		t.Error("the existing file was changed")
+	}
+}
+
+func TestREADME_TellsToApplyTheMootOnlyWhereThereIsNone(t *testing.T) {
+	for name, chart := range map[string]bool{"bundle": false, "chart": true} {
+		files, err := Generate(Options{Name: "demo", Members: 1, Chart: chart})
+		if err != nil {
+			t.Fatal(err)
+		}
+		readme := files["README.md"]
+		for _, want := range []string{"kubectl get moot moot -n crew-demo >/dev/null 2>&1 || kubectl create -n crew-demo -f ../demo-moot.yaml", "never replaced", "one Moot per namespace", "built-in defaults"} {
+			if !strings.Contains(readme, want) {
+				t.Errorf("%s README lacks %q", name, want)
+			}
 		}
 	}
 }

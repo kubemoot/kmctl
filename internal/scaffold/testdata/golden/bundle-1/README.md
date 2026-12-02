@@ -27,8 +27,17 @@ its `subjects[0].namespace` or scaffold again with `kmctl create hello -n <names
 kubectl create namespace crew-hello
 kubectl apply -n crew-hello -f access/
 kmctl apply -n crew-hello -f .
+kubectl get moot moot -n crew-hello >/dev/null 2>&1 || kubectl create -n crew-hello -f ../hello-moot.yaml
 kmctl crew wait hello -n crew-hello   # wait until the crew can answer
 ```
+
+Who may ask the crew is set by the namespace's Moot, not by the crew: one Moot per namespace,
+named `moot`, serves every crew in it at one door. `kmctl create` wrote
+`hello-moot.yaml` next to this directory for a namespace that has none. It lets anyone who can
+reach the door ask, which a try-out on your own cluster needs when your kubeconfig has no bearer
+token. The line creates it only when `crew-hello` has no Moot: one that exists is never replaced, and the
+crew is asked under its rules. Without a Moot the crew runs on built-in defaults (identity required,
+Kubernetes tokens checked).
 
 **2. Ask it something.**
 
@@ -71,6 +80,7 @@ same question: the answer now ends with that line.
 - `access/fitness-scenarios.yaml`: the fitness scenarios as a ConfigMap, so the deployed crew carries
   its tests (apply it with kubectl).
 - `fitness/fitness.yaml`: the fitness suite.
+- `../hello-moot.yaml`: the namespace's Moot for a try-out, written next to this directory.
 
 ## Where its models come from
 

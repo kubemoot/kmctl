@@ -58,6 +58,12 @@ Inputs not given as flags are prompted for interactively. With --no-input nothin
 is prompted, and --members defaults to 1. A bundle (no --chart) is applied to the
 namespace given by -n, or crew-NAME.
 
+Who may ask a crew is set by its namespace's Moot (one per namespace, named moot), not by
+the crew. Create writes NAME-moot.yaml beside the crew's directory, never inside it, for a
+namespace that has no Moot yet: it lets anyone who can reach the door ask, for a try-out on
+your own cluster. The next step creates it only when the namespace has no Moot, and never replaces one that
+exists, whose rules then apply to the crew; remove allowAnonymous and set an identity before anyone else can reach the namespace.
+
 The scaffold also writes .vscode/settings.json and .vscode/extensions.json, so VS Code
 checks the crew's manifests against the Kubemoot JSON Schemas (a Kubemoot release
 asset) as you type and recommends the extensions that do it. --schema-url points the
@@ -127,10 +133,12 @@ func crewNamed(opts scaffold.Options) string {
 func nextStep(opts scaffold.Options) string {
 	dir := opts.OutputDir + "/" + opts.Name
 	ns := opts.TargetNamespace()
+	// A Moot is created only where there is none: create never replaces one that exists.
+	moot := fmt.Sprintf("(kubectl get moot moot -n %[1]s >/dev/null 2>&1 || kubectl create -n %[1]s -f %[2]s/%[3]s)", ns, opts.OutputDir, opts.MootFile())
 	if opts.Chart {
-		return fmt.Sprintf("helm upgrade --install %s %s --namespace %s --create-namespace", opts.Name, dir, ns)
+		return fmt.Sprintf("helm upgrade --install %s %s --namespace %s --create-namespace && %s", opts.Name, dir, ns, moot)
 	}
-	return fmt.Sprintf("kubectl create namespace %[1]s && kubectl apply -n %[1]s -f %[2]s/access && kmctl apply -n %[1]s -f %[2]s", ns, dir)
+	return fmt.Sprintf("kubectl create namespace %[1]s && kubectl apply -n %[1]s -f %[2]s/access && %[3]s && kmctl apply -n %[1]s -f %[2]s", ns, dir, moot)
 }
 
 // explicitNamespace is the -n flag when given, else "": the bundle then targets crew-NAME.

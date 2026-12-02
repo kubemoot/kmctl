@@ -23,8 +23,17 @@ networking, config, and a reviewer.
 
 ```bash
 helm upgrade --install homelab-health-guide . --namespace crew-homelab-health-guide --create-namespace
+kubectl get moot moot -n crew-homelab-health-guide >/dev/null 2>&1 || kubectl create -n crew-homelab-health-guide -f ../homelab-health-guide-moot.yaml
 kmctl crew wait homelab-health-guide -n crew-homelab-health-guide   # wait until the crew can answer
 ```
+
+Who may ask the crew is set by the namespace's Moot, not by the crew: one Moot per namespace,
+named `moot`, serves every crew in it at one door. `kmctl create` wrote
+`homelab-health-guide-moot.yaml` next to this directory for a namespace that has none. It lets anyone who can
+reach the door ask, which a try-out on your own cluster needs when your kubeconfig has no bearer
+token. The line creates it only when `crew-homelab-health-guide` has no Moot: one that exists is never replaced, and the
+crew is asked under its rules. Without a Moot the crew runs on built-in defaults (identity required,
+Kubernetes tokens checked).
 
 **2. Ask it something.**
 
@@ -66,6 +75,8 @@ same question: the answer now ends with that line.
 - `templates/rbac.yaml`: the read-only Role the tool server runs with. Set `access.clusterWide: true` in
   `values.yaml` to let it read every namespace.
 - `fitness/fitness.yaml`: the fitness suite, outside `templates/` so installing does not start a run.
+- `../homelab-health-guide-moot.yaml`: the namespace's Moot for a try-out, written next to the chart and never part of
+  it (a namespace has one Moot, and a chart that rendered it would overwrite who may ask).
 - `templates/fitness-scenarios.yaml`: a ConfigMap built from `fitness/`, so the deployed crew carries
   its tests; CrewForge runs them from the live crew.
 

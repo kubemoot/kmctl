@@ -165,6 +165,20 @@ func Generate(o Options) (map[string]string, error) {
 	return out, nil
 }
 
+// MootFile is the name of the file that holds the namespace's Moot, written beside the crew's
+// directory and never inside it: a crew chart that rendered the Moot would fight any other
+// chart in the namespace over it.
+func (o Options) MootFile() string { return o.Name + "-moot.yaml" }
+
+// GenerateMoot returns the manifest of the Moot of a namespace that has none, with
+// allowAnonymous for a try-out on one's own cluster.
+func GenerateMoot(o Options) (string, error) {
+	if err := o.Validate(); err != nil {
+		return "", err
+	}
+	return render(o.MootFile(), mootTemplate, o.data())
+}
+
 // layout maps each output path to its template. Both forms keep the fitness
 // suite in fitness/, so installing the crew does not start a run. The bundle puts
 // its RBAC in access/: kmctl apply manages only kubemoot.ai kinds, and reads one
@@ -198,10 +212,15 @@ func layout(chart bool) map[string]string {
 	return out
 }
 
-// Write generates the scaffold and writes it into OutputDir/<name>, returning
-// the written file paths. It refuses to overwrite an existing directory.
+// Write generates the scaffold and writes it into OutputDir/<name>, and the Moot beside it as
+// OutputDir/<name>-moot.yaml, returning the written file paths. It refuses to overwrite an
+// existing directory or Moot file.
 func Write(o Options) ([]string, error) {
 	files, err := Generate(o)
+	if err != nil {
+		return nil, err
+	}
+	moot, err := GenerateMoot(o)
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +228,26 @@ func Write(o Options) ([]string, error) {
 	if _, err := os.Stat(dir); err == nil {
 		return nil, fmt.Errorf("directory %q already exists; choose another name or remove it", dir)
 	}
+	mootPath := filepath.Join(o.OutputDir, o.MootFile())
+	if _, err := os.Stat(mootPath); err == nil {
+		return nil, fmt.Errorf("file %q already exists; choose another name or remove it", mootPath)
+	}
+	// The Moot file is written first, and a failure after it takes it back, so a failed Write
+	// leaves nothing that makes the retry refuse.
+	if err := os.WriteFile(mootPath, []byte(moot), 0o644); err != nil {
+		return nil, err
+	}
+	written, err := writeFiles(dir, files)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		_ = os.Remove(mootPath)
+		return nil, err
+	}
+	return append(written, mootPath), nil
+}
+
+// writeFiles writes each file under dir, creating its directories, and returns the paths.
+func writeFiles(dir string, files map[string]string) ([]string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}

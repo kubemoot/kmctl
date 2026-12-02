@@ -47,6 +47,14 @@ func TestGenerate_Golden(t *testing.T) {
 	}
 }
 
+func TestGenerateMoot_Golden(t *testing.T) {
+	text, err := GenerateMoot(Options{Name: "hello", Members: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertGolden(t, filepath.Join("testdata", "golden", "hello-moot.yaml"), text)
+}
+
 // assertGolden compares got with the golden file at path, after rewriting the file
 // with got when the test runs with -update.
 func assertGolden(t *testing.T, path, got string) {

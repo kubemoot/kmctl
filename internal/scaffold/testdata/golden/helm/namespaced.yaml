@@ -141,13 +141,12 @@ metadata:
     kubemoot.ai/display-name: "hello"
 spec:
   description: "A read-only guide to its own Kubernetes namespace, scaffolded by kmctl create."
+  # Who may ask is not set here: the namespace's Moot (one per namespace, named moot) sets it for
+  # every crew in the namespace, and a crew can only narrow it with spec.discussion.restrictTo.
+  # Without a Moot the crew runs on the built-in defaults: identity required, Kubernetes tokens
+  # checked. See "Who Is Asking" in the Kubemoot docs, concepts/who-is-asking.
   discussion:
     enabled: true
-    # A crew you try on your own cluster: it answers callers with no identity. Before anyone
-    # else can reach it, remove allowAnonymous and set an identity (tokenReview: true, for
-    # example). See "Who Is Asking" in the Kubemoot docs, concepts/who-is-asking.
-    access:
-      allowAnonymous: true
 ---
 # Source: hello/templates/crew.yaml
 apiVersion: kubemoot.ai/v1alpha1

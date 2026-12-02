@@ -76,8 +76,14 @@ Point your kubeconfig at a cluster that runs Kubemoot, then:
 ```bash
 kmctl status                 # is the cluster reachable and is Kubemoot installed?
 kmctl version                # kmctl's version and the cluster's Kubemoot release
-kmctl create demo            # scaffold a starter crew in ./demo
+kmctl create demo            # scaffold a starter crew in ./demo, and demo-moot.yaml beside it
 ```
+
+Who may ask a crew is set by its namespace's Moot (one per namespace, named `moot`), not by the
+crew, so the scaffold's crew files set no access. `create` writes `demo-moot.yaml` next to the
+crew's directory, never inside it, for a namespace that has no Moot yet: it lets anyone who can
+reach the door ask, for a try-out on your own cluster. The next step creates it only where the
+namespace has no Moot, and never replaces one that exists.
 
 The scaffold also writes `.vscode/settings.json` and `.vscode/extensions.json`, so the crew
 opens in VS Code with its manifests checked against the Kubemoot JSON Schemas (a Kubemoot
@@ -142,8 +148,8 @@ without a context).
 | Pause, resume or stop a fitness suite | `kmctl fitness pause\|resume\|stop SUITE` | a merge patch of the suite's spec (you need `patch` on `crewfitnesssuites`) |
 | Pin or remove an MCP server report verdict | `kmctl mcp report pin REPORT --verdict use\|caution\|avoid`, `kmctl mcp report unpin REPORT` | a merge patch of the report's spec (you need `patch` on `mcpserverreports`) |
 | Add, change, delete or clear crew memory | `kmctl memory add\|edit\|delete\|clear CREW ...` | the crew-memory NATS bucket, through a port-forward to the NATS Service (you need `create` on `pods/portforward` there) |
-| Stop, pause or resume a conversation, or erase it | `kmctl conversation stop\|pause\|resume\|delete CREW ID` | the crew's discussion gateway, as the caller |
-| Ask a conversation's first question again | `kmctl conversation replay CREW ID` | the crew's discussion gateway, like `conversation ask` |
+| Stop, pause or resume a conversation, or erase it | `kmctl conversation stop\|pause\|resume\|delete CREW ID` | the namespace's door (the Moot's gateway), or the crew's own gateway with no Moot, as the caller |
+| Ask a conversation's first question again | `kmctl conversation replay CREW ID` | the same door, like `conversation ask` |
 | Remove a crew or a suite run (asks first; `--yes`, `--dry-run`) | `kmctl delete crew NAME`, `kmctl delete crewfitnesssuite NAME` | a delete of the resource; the operator cleans up |
 
 ```bash
@@ -156,8 +162,8 @@ kmctl memory clear demo -n crew-demo                 # asks, then deletes every 
 
 A value that looks like a credential is refused for `memory add` and `memory edit`.
 
-Stopping, pausing, resuming and deleting a conversation go through the crew's discussion
-gateway, which checks who is asking; kmctl does not publish raw messages to the bus or
+Stopping, pausing, resuming and deleting a conversation go through the discussion gateway
+that serves the crew, which checks who is asking; kmctl does not publish raw messages to the bus or
 purge a stream. The owner of a conversation may do all four. An operator needs the
 ClusterRole `kubemoot-conversation-controller` and a `--reason`, which the gateway audits.
 
@@ -206,13 +212,17 @@ The file is written whole or not at all and never overwrites an existing one.
 
 ## Who is asking
 
-`kmctl conversation` reaches a crew's discussion gateway through a port-forward to its pod
-and sends your kubeconfig's bearer token with each request. A crew that sets
-`spec.discussion.access` uses the token to know who you are: each conversation belongs to
-the caller that started it, and `conversation list` shows yours. A crew that sets nothing
-refuses a caller with no verified identity once its Kubemoot operator requires one; a crew
-with `allowAnonymous: true` (the scaffold's starter crew) accepts the call and the token only
-names the owner of the conversation. kmctl never prints or logs the token.
+`kmctl conversation` reaches the discussion gateway that serves the crew through a port-forward
+to its pod and sends your kubeconfig's bearer token with each request. A namespace with a Moot
+has one door for every crew in it: kmctl reads the Moot's `status.doorAddress` (you need `get` on
+`moots.kubemoot.ai` in a namespace that has a Moot; the crew's `Moot` condition says when it has
+none), forwards to that Service (`moot-door`), and names the crew in each call. A namespace with no Moot keeps one gateway per crew (`<crew>-discussion`), which
+kmctl reaches the same way, and which runs on the built-in defaults: identity required,
+Kubernetes tokens checked. The Moot's `spec.door.access` uses the token to know who you are: each
+conversation belongs to the caller that started it, and `conversation list` shows yours. A crew
+may narrow who may ask it (`spec.discussion.restrictTo`) and never widen it. A Moot with
+`allowAnonymous: true` (the one `kmctl create` writes for a try-out) accepts the call and the
+token only names the owner of the conversation. kmctl never prints or logs the token.
 
 **Operators.** Reading another caller's conversation needs `get` (to read one) or `list`
 (to list all) on the crew's virtual `crews/conversations` resource in the `kubemoot.ai`
@@ -227,7 +237,7 @@ kmctl conversation watch homelab-pilot 6733c361-aa0c-4bde-85c6-e143af23b251 --re
 Without the permission, another caller's conversation answers 404, the same as one that does
 not exist.
 
-**Signing in as yourself.** A crew whose installer set `spec.discussion.access.oidc` verifies
+**Signing in as yourself.** A namespace whose installer set `spec.door.access.oidc` on its Moot verifies
 your own sign-in at the identity provider (Dex, Keycloak, Entra ID, anything that speaks
 OpenID Connect), and each conversation then belongs to you, not to a Kubernetes account. Sign
 in once:
@@ -238,30 +248,30 @@ kmctl conversation ask homelab-pilot "hello" -n crew-homelab-pilot
 kmctl logout --crew homelab-pilot -n crew-homelab-pilot
 ```
 
-`login` reads the issuer, the audience and the CA bundle from the crew's `oidc` block through
-your kubeconfig, then runs the authorization code flow with PKCE: it opens your browser and
+`login` reads the issuer, the audience and the CA bundle from the Moot's `oidc` block (the
+Moot of the namespace given with `-n`; `--crew` names a crew in it) through your kubeconfig, then runs the authorization code flow with PKCE: it opens your browser and
 prints the address too, for a shell without one, and the identity provider redirects back to a
 port kmctl opens on `127.0.0.1` only. `--device` uses the device flow instead, for a machine
 with no browser, when the issuer offers it; `--no-browser` only prints the address.
-`--oidc-issuer` and `--oidc-client-id` replace what the crew names.
+`--oidc-issuer` and `--oidc-client-id` replace what the Moot names.
 
 kmctl keeps the ID token and its refresh token in `os.UserConfigDir()/kmctl/tokens` (on Linux
 `~/.config/kmctl/tokens`), one file per issuer, client and audience, mode 0600 in a 0700
 directory, and refreshes it when it expires. `kmctl logout` deletes it. The token goes to the
-crew's door only. It is never sent to the Kubernetes API as a credential (kmctl still reaches
+namespace's door only. It is never sent to the Kubernetes API as a credential (kmctl still reaches
 the cluster with your kubeconfig, for the port-forward; the token travels inside that
 port-forward to the gateway, as your kubeconfig's token does today). kmctl never prints or
-logs it. It is kept per issuer, client and audience, so every crew that names the same
-issuer and audience shares one sign-in, and a crew's gateway receives your token when you ask
-that crew: ask only crews whose author you trust. The issuer must be https (a loopback
+logs it. It is kept per issuer, client and audience, so every Moot that names the same
+issuer and audience shares one sign-in, and a door receives your token when you ask a crew
+in it: ask only crews whose author you trust. The issuer must be https (a loopback
 address excepted), and so must every endpoint it advertises.
 
 Conversation commands choose who you are in this order: `--token-service-account`, your saved
-sign-in (when the crew has an `oidc` block), then your kubeconfig's token. With no saved
+sign-in (when the Moot has an `oidc` block), then your kubeconfig's token. With no saved
 sign-in, or one that expired and cannot be refreshed, kmctl tells you to run `kmctl login`
-and never opens a browser by itself; it keeps your kubeconfig's token only for a crew that
+and never opens a browser by itself; it keeps your kubeconfig's token only for a door that
 also accepts Kubernetes tokens (`tokenReview`, the default) and only when your kubeconfig has
-one. A crew with `tokenReview: false` and no saved sign-in never falls back to it.
+one. A Moot with `tokenReview: false` and no saved sign-in never falls back to it.
 
 kmctl runs on Linux, macOS and Windows; the private-file check on the saved sign-in applies
 where file modes mean something (not Windows, where your user profile is the protection).
