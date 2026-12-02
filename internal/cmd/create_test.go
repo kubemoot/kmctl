@@ -97,12 +97,19 @@ func TestCreateCommand_ScaffoldsAndHints(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	want := "Next: kubectl create namespace crew-demo && kubectl apply -n crew-demo -f " + dir + "/demo/access && kmctl apply -n crew-demo -f " + dir + "/demo"
+	want := "Next: kubectl create namespace crew-demo && kubectl apply -n crew-demo -f " + dir + "/demo/access && (kubectl get moot moot -n crew-demo >/dev/null 2>&1 || kubectl create -n crew-demo -f " + dir + "/demo-moot.yaml) && kmctl apply -n crew-demo -f " + dir + "/demo"
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("want %q, got %q", want, out.String())
 	}
 	if _, err := os.Stat(filepath.Join(dir, "demo", "access", "rbac.yaml")); err != nil {
 		t.Errorf("the bundle needs its RBAC in access/: %v", err)
+	}
+	moot, err := os.ReadFile(filepath.Join(dir, "demo-moot.yaml"))
+	if err != nil || !strings.Contains(string(moot), "kind: Moot") || !strings.Contains(string(moot), "allowAnonymous: true") {
+		t.Errorf("the try-out Moot is written beside the crew's directory: %v\n%s", err, moot)
+	}
+	if !strings.Contains(out.String(), filepath.Join(dir, "demo-moot.yaml")) {
+		t.Errorf("the summary lists the Moot file:\n%s", out.String())
 	}
 }
 
@@ -253,7 +260,7 @@ func TestCreateCommand_ChartHintsHelm(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	want := "Next: helm upgrade --install demo " + dir + "/demo --namespace crew-demo --create-namespace"
+	want := "Next: helm upgrade --install demo " + dir + "/demo --namespace crew-demo --create-namespace && (kubectl get moot moot -n crew-demo >/dev/null 2>&1 || kubectl create -n crew-demo -f " + dir + "/demo-moot.yaml)"
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("want %q, got %q", want, out.String())
 	}
