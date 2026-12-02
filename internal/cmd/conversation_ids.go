@@ -5,14 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmctl/internal/clierr"
 	"github.com/kubemoot/kmctl/internal/discussion"
 	"github.com/kubemoot/kmctl/internal/output"
 	"github.com/kubemoot/kmctl/internal/resource"
 	"github.com/spf13/cobra"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/rest"
 )
 
@@ -106,6 +109,9 @@ permission on crews/conversations and a --reason, which the gateway audits.`,
 			defer stop()
 			conversations, err := discussion.ListAs(cmd.Context(), rc, args[0], discussion.ListLimit, all)
 			if err != nil {
+				if all {
+					return explainListAll(cmd.Context(), f, err, args[0], f.Namespace())
+				}
 				return explainGateway(cmd.Context(), f, err, args[0], f.Namespace())
 			}
 			if outFmt != "" {
@@ -117,6 +123,29 @@ permission on crews/conversations and a --reason, which the gateway audits.`,
 	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.FormatHelp("table"))
 	cmd.Flags().BoolVar(&all, "all", false, "List every caller's conversations (an operator; needs --reason)")
 	return cmd
+}
+
+// explainListAll explains a failed --all listing. The door answers a caller who may not list
+// every caller's conversations as it answers an unknown conversation (a 404 that says so), and
+// may answer 403; either is the door's refusal, not a missing gateway.
+func explainListAll(ctx context.Context, f *client.Factory, err error, crew, namespace string) error {
+	var se *apierrors.StatusError
+	if errors.As(err, &se) && isListRefusal(se) {
+		d := doorFor(ctx, f, crew, namespace)
+		return clierr.New(fmt.Sprintf("%s refused to list the conversations of other callers of crew %q", d.name(), crew),
+			"That needs list on crews/conversations (the ClusterRole kubemoot-conversation-reader), and get on the Crew; check yours with: kubectl auth can-i list crews.kubemoot.ai/conversations -n "+namespace, err)
+	}
+	return explainGateway(ctx, f, err, crew, namespace)
+}
+
+func isListRefusal(se *apierrors.StatusError) bool {
+	switch int(se.Status().Code) {
+	case http.StatusForbidden:
+		return true
+	case http.StatusNotFound:
+		return strings.Contains(statusText(se), conversationNotFound)
+	}
+	return false
 }
 
 // printConversations writes the conversations as a table; withOwner adds the owner's

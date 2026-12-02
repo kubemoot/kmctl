@@ -134,6 +134,7 @@ func (f *Factory) authenticateAsCaller(ctx context.Context, cfg *rest.Config) er
 		cfg.ExecProvider, cfg.AuthProvider = kube.ExecProvider, kube.AuthProvider
 	}
 	f.addReason(cfg)
+	surfaceGatewayErrors(cfg)
 	return nil
 }
 

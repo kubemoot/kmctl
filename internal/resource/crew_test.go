@@ -29,6 +29,10 @@ func crewFixtures() []unstructured.Unstructured {
 			"conditions": capacity("True", "ModelAvailable", "")}),
 		crewWith("waiting", map[string]any{"ready": true, "phase": "WaitingForCapacity", "coordinatorRef": "waiting-coordinator", "agentCount": int64(3),
 			"conditions": capacity("False", "NoModelAvailable", "no model in the cluster catalog (2 available)")}),
+		crewWith("mooted", map[string]any{"ready": true, "phase": "Ready", "coordinatorRef": "mooted-coordinator", "agentCount": int64(3),
+			"conditions": []any{map[string]any{"type": "Moot", "status": "True", "reason": "InMoot"}}}),
+		crewWith("defaulted", map[string]any{"ready": true, "phase": "Ready", "coordinatorRef": "defaulted-coordinator", "agentCount": int64(3),
+			"conditions": []any{map[string]any{"type": "Moot", "status": "False", "reason": "Defaulted"}}}),
 		crewWith("old", map[string]any{"ready": true, "phase": "Ready", "coordinatorRef": "old-coordinator", "agentCount": int64(3)}),
 	}
 }
@@ -53,6 +57,7 @@ func assertGolden(t *testing.T, name string, got []byte) {
 	}
 }
 
+// The Crew table shows MOOT as the Moot that serves the crew, or - when there is none.
 // The Crew table shows CAPACITY as True, False, or <none> (a Kubemoot without the
 // condition); -o wide adds the reason. AGE is dropped here: it moves with the clock.
 func TestCrewTableCapacity(t *testing.T) {

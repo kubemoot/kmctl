@@ -62,7 +62,7 @@ func runConversationGet(cmd *cobra.Command, f *client.Factory, outFmt, crew, id 
 func explainState(ctx context.Context, f *client.Factory, err error, crew string, act gatewayAction) error {
 	var se *apierrors.StatusError
 	if errors.As(err, &se) && se.Status().Code == http.StatusNotFound && !strings.Contains(statusText(se), conversationNotFound) {
-		return clierr.New(fmt.Sprintf("the discussion gateway of crew %q has no state read", crew),
+		return clierr.New(doorFor(ctx, f, crew, f.Namespace()).name()+" has no state read",
 			"It is older than this kmctl; update the crew's Kubemoot, or follow the conversation with: kmctl conversation watch "+crew+" <id>", err)
 	}
 	return explainControl(ctx, f, err, crew, f.Namespace(), act)

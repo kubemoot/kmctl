@@ -96,7 +96,7 @@ func TestConversationControls_Errors(t *testing.T) {
 	}{
 		"401":        {"stop", 401, "unauthorized", []string{"did not accept your Kubernetes token"}},
 		"403":        {"stop", 403, "forbidden", []string{"refused your identity"}},
-		"404":        {"pause", 404, "conversation not found", []string{"conversation not found on crew", "update on crews/conversations", "can pause it with --reason", "kubemoot-conversation-controller"}},
+		"404":        {"pause", 404, "conversation not found", []string{"no conversation with that id that you may see on crew", "update on crews/conversations", "can pause it with --reason", "kubemoot-conversation-controller"}},
 		"409 stop":   {"stop", 409, "the crew has just taken the question", []string{"no turn to stop yet", "just taken the question", "Stop again in a moment"}},
 		"409 pause":  {"pause", 409, "the conversation has no running discussion", []string{"nothing to pause"}},
 		"409 resume": {"resume", 409, "the conversation has no running discussion", []string{"nothing to resume"}},
@@ -196,7 +196,7 @@ func TestConversationDelete_Errors(t *testing.T) {
 	}{
 		"401": {401, "unauthorized", []string{"did not accept your Kubernetes token"}},
 		"403": {403, "forbidden", []string{"refused your identity"}},
-		"404": {404, "conversation not found", []string{"conversation not found on crew", "delete on crews/conversations", "can delete it with --reason", "kubemoot-conversation-controller"}},
+		"404": {404, "conversation not found", []string{"no conversation with that id that you may see on crew", "delete on crews/conversations", "can delete it with --reason", "kubemoot-conversation-controller"}},
 		"409": {409, "the conversation has a running discussion; stop it first, or pass force=true", []string{"has a running discussion", "--force", "kmctl conversation stop demo"}},
 	}
 	for name, c := range cases {

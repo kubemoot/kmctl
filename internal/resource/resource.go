@@ -42,6 +42,7 @@ const (
 // the value comes from, which the contract test checks against the CRD).
 const (
 	headerCapacity       = "CAPACITY"
+	headerMoot           = "MOOT"
 	headerCapacityReason = "CAPACITY-REASON"
 )
 
@@ -80,6 +81,7 @@ var (
 			{headerCapacity, fieldStatusConditions},
 			{"COORDINATOR", "status.coordinatorRef"},
 			{"AGENTS", "status.agentCount"},
+			{headerMoot, fieldStatusConditions},
 			{"AGE", fieldMetadataCreationTimestamp},
 		},
 		Wide:    []Column{{headerCapacityReason, fieldStatusConditions}},
@@ -252,6 +254,8 @@ func Cell(obj map[string]any, c Column) string {
 		return capacityCell(obj, func(cond *crewstate.Condition) string { return cond.Status })
 	case headerCapacityReason:
 		return capacityCell(obj, func(cond *crewstate.Condition) string { return cond.Reason })
+	case headerMoot:
+		return mootCell(obj)
 	}
 	v, found, err := unstructured.NestedFieldNoCopy(obj, strings.Split(c.Path, ".")...)
 	if err != nil || !found || v == nil {
@@ -273,6 +277,20 @@ func capacityCell(obj map[string]any, part func(*crewstate.Condition) string) st
 		return none
 	}
 	return part(cond)
+}
+
+// MootName is the one name a Moot may have: a namespace holds at most one.
+const MootName = "moot"
+
+// mootCell is the name of the Moot that serves a Crew, read from the Crew's Moot condition, or
+// "-" when the namespace has none (the crew runs its own door), the crew is not served at a
+// door, or the Crew is from a Kubemoot that predates the condition.
+func mootCell(obj map[string]any) string {
+	cond := crewstate.FindCondition(obj, crewstate.ConditionMoot)
+	if cond == nil || cond.Status != "True" {
+		return "-"
+	}
+	return MootName
 }
 
 func humanAge(ts string) string {
