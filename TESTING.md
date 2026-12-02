@@ -1,8 +1,8 @@
 # Testing strategy
 
 kmctl is a thin client over Kubemoot's Kubernetes CRDs (via the dynamic client, no
-compile-time dependency on the operator's CRD Go types; the `memory` commands import only
-the operator's public crew-memory packages). The risk that comes with that
+compile-time dependency on the operator's CRD Go types; `memory export` imports only
+the operator's public OMPI export package, `operator/pkg/crewmemory/ompi`). The risk that comes with that
 freedom is **drift**: if Kubemoot's CRDs change, kmctl can break silently. The testing
 tiers below are designed around that risk and around one hard constraint:
 
@@ -22,9 +22,13 @@ Runs on every push/PR via `go test ./...` (and `make test`). Fast, fully isolate
 - **Commands that change state**: patches go to the fake dynamic client, which records
   the patch and its options, so a test proves the exact spec change, that `--dry-run`
   sends a server-side dry run and stores nothing, and that a Forbidden answer reads as
-  "you are not allowed to patch ...". The `memory` write commands run against an
-  in-memory bucket, and one test runs them against an in-process NATS server with
-  JetStream (`nats-server`, a test-only dependency), so the key-value calls are real.
+  "you are not allowed to patch ...". `memory export` runs against the fake
+  API server, which serves the operator's export (built with the operator's own export code) and
+  the Moot's door.
+- **OMPI export compliance** (`internal/cmd/memory_compliance_test.go`): fixtures from the spec
+  (`internal/cmd/testdata/ompi`), a schema check of every exported object and manifest, the
+  required fields, and a pin to the spec version. They fail when the export is removed or drifts
+  from the format; when the spec moves, update the pin, the fixtures and the export together.
 
 This is where coverage is maximized. Mocks let us test the cluster-calling code without a
 cluster. What mocks can NOT model: real CRD schema validation and server-side-apply

@@ -212,7 +212,7 @@ func TestLogin_Errors(t *testing.T) {
 	stderr, code := s.run(t, "login")
 	wantInStderr(t, stderr, code, []string{"name a crew of the namespace", "--oidc-issuer"}, nil)
 	stderr, code = s.run(t, "login", "--crew", "plain")
-	wantInStderr(t, stderr, code, []string{`namespace "team-a" has no Moot`, "built-in defaults", "spec.door.access.oidc"}, nil)
+	wantInStderr(t, stderr, code, []string{`the Moot of namespace "team-a" does not verify OIDC sign-ins`, "spec.door.access.oidc"}, []string{"built-in defaults", "has no Moot"})
 	s.addMoot(mootAccessFields(map[string]any{"allowAnonymous": true}))
 	stderr, code = s.run(t, "login", "--crew", "plain")
 	wantInStderr(t, stderr, code, []string{`the Moot of namespace "team-a" does not verify OIDC sign-ins`}, nil)

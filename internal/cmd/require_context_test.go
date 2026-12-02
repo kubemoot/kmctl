@@ -32,10 +32,6 @@ var stateCommands = map[string][]string{
 	"kmctl fitness stop":        {"fitness", "stop", "suite", "--yes"},
 	"kmctl mcp report pin":      {"mcp", "report", "pin", "r", "--verdict", "use"},
 	"kmctl mcp report unpin":    {"mcp", "report", "unpin", "r"},
-	"kmctl memory add":          {"memory", "add", "demo", "t", "k", "v"},
-	"kmctl memory edit":         {"memory", "edit", "demo", "t", "k", "v"},
-	"kmctl memory delete":       {"memory", "delete", "demo", "t", "k", "--yes"},
-	"kmctl memory clear":        {"memory", "clear", "demo", "--yes"},
 	"kmctl model add":           {"model", "add", "m", "--model-server", "s"},
 }
 
@@ -197,19 +193,6 @@ func TestStateChangingCommandsNeedAUsableContext(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestStateChangingCommandsRefuseADirectNATSURL(t *testing.T) {
-	s := newFakeAPIServer(t)
-	rec := &recorder{}
-	s.refuse = rec.hook(false)
-	stderr, code := runState(t, s, "--kubeconfig", s.kubeconfig, "memory", "add", "demo", "t", "k", "v", "--nats-url", "nats://127.0.0.1:1")
-	if code != 1 || !strings.Contains(stderr, "--nats-url is not accepted") {
-		t.Errorf("exit %d, stderr %q", code, stderr)
-	}
-	if got := rec.saw(); len(got) != 0 {
-		t.Errorf("requests = %v, want none", got)
 	}
 }
 

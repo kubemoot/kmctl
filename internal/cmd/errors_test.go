@@ -114,7 +114,7 @@ func TestErrors_GatewayNotFound(t *testing.T) {
 	gatewayAnswers(s, http.StatusNotFound)
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "gateway 404", got, code,
-		"Error: the discussion gateway of crew \"demo\" was not found in namespace \"team-a\"\n"+
+		"Error: the Moot door of namespace \"team-a\" was not found\n"+
 			"Hint: Check the crew with: kmctl crew get demo -n team-a\n")
 }
 
@@ -123,7 +123,7 @@ func TestErrors_GatewayNotReady(t *testing.T) {
 	s.add("crews", contextNS, "demo", nil)
 	got, code := s.run(t, "conversation", "ask", "demo", "hi") // the fake answers 503 for a gateway with no endpoints
 	wantStderr(t, "gateway 503", got, code,
-		"Error: the discussion gateway of crew \"demo\" in namespace \"team-a\" is not ready\n"+
+		"Error: the Moot door of namespace \"team-a\" is not ready\n"+
 			"Hint: Its pods may still be starting. Check the crew with: kmctl crew get demo -n team-a\n")
 }
 
@@ -132,8 +132,8 @@ func TestErrors_GatewayHTTPError(t *testing.T) {
 	gatewayAnswers(s, http.StatusInternalServerError)
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "gateway 500", got, code,
-		"Error: the discussion gateway of crew \"demo\" answered HTTP 500\n"+
-			"Hint: See its logs with: kubectl logs -n team-a svc/demo-discussion\n")
+		"Error: the Moot door of namespace \"team-a\" answered HTTP 500\n"+
+			"Hint: See its logs with: kubectl logs -n team-a svc/moot-door\n")
 }
 
 func TestErrors_StreamCut(t *testing.T) {
@@ -250,26 +250,26 @@ func TestErrors_Forbidden(t *testing.T) {
 		errors.New(`User "dev" cannot create resource "pods/portforward" in the namespace "team-a"`))
 	got, code = s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "403 on the port-forward", got, code,
-		"Error: you are not allowed to reach the discussion gateway of crew \"demo\" in namespace \"team-a\"\n"+
+		"Error: you are not allowed to reach the Moot door of namespace \"team-a\"\n"+
 			"Hint: kmctl port-forwards to it, which takes get on services, list on pods, and create on pods/portforward; check yours with: kubectl auth can-i create pods/portforward -n team-a\n")
 }
 
 func TestErrors_GatewayHasNoReadyPod(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.openErr = fmt.Errorf("the service team-a/demo-discussion has %w", svcforward.ErrNoReadyPod)
+	s.openErr = fmt.Errorf("the service team-a/moot-door has %w", svcforward.ErrNoReadyPod)
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "no ready pod", got, code,
-		"Error: the discussion gateway of crew \"demo\" in namespace \"team-a\" is not ready\n"+
+		"Error: the Moot door of namespace \"team-a\" is not ready\n"+
 			"Hint: Its pods may still be starting. Check the crew with: kmctl crew get demo -n team-a\n")
 }
 
 func TestErrors_GatewayServiceSelectsNoPods(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.openErr = fmt.Errorf("the service team-a/demo-discussion %w", svcforward.ErrNoPodsSelected)
+	s.openErr = fmt.Errorf("the service team-a/moot-door %w", svcforward.ErrNoPodsSelected)
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "no selector", got, code,
-		"Error: the discussion gateway service of crew \"demo\" in namespace \"team-a\" selects no pods\n"+
-			"Hint: A Service without a selector has nothing to forward to; check how the crew's chart defines demo-discussion\n")
+		"Error: the Service moot-door of the Moot door of namespace \"team-a\" selects no pods\n"+
+			"Hint: A Service without a selector has nothing to forward to; the operator defines the Moot's door moot-door\n")
 }
 
 func TestErrors_GatewayPortForwardFails(t *testing.T) {
@@ -277,8 +277,8 @@ func TestErrors_GatewayPortForwardFails(t *testing.T) {
 	s.openErr = errors.New("open the port-forward: connection refused")
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "forward failed", got, code,
-		"Error: could not reach the discussion gateway of crew \"demo\" in namespace \"team-a\"\n"+
-			"Hint: kmctl port-forwards to it, as kubectl port-forward does; check that you can with: kubectl port-forward -n team-a svc/demo-discussion 8080:80\n")
+		"Error: could not reach the Moot door of namespace \"team-a\"\n"+
+			"Hint: kmctl port-forwards to it, as kubectl port-forward does; check that you can with: kubectl port-forward -n team-a svc/moot-door 8080:80\n")
 }
 
 func TestErrors_ObjectNotFound(t *testing.T) {

@@ -92,5 +92,5 @@ func TestConversationList_AllOnAMissingRouteIsNotARefusal(t *testing.T) {
 	s.add("crews", contextNS, "demo", nil)
 	s.proxy[gwBase] = func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) }
 	stderr, exit := s.run(t, "conversation", "list", "demo", "--all", "--reason", "review")
-	wantInStderr(t, stderr, exit, []string{"was not found in namespace"}, []string{"refused to list"})
+	wantInStderr(t, stderr, exit, []string{`the Moot door of namespace "team-a" was not found`}, []string{"refused to list"})
 }

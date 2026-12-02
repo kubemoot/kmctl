@@ -1,5 +1,5 @@
 // Package discussion talks to the discussion gateway that serves a crew (the namespace's Moot
-// door, or the crew's own gateway; package door finds which) over HTTP, through a
+// door; package door finds it) over HTTP, through a
 // client for the gateway Service (client.Factory.ServiceClient), never direct
 // NATS. It starts a turn and streams the discussion as SSE.
 package discussion

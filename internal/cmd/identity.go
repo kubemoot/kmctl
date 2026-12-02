@@ -63,19 +63,29 @@ func registerOIDCFlags(cmd *cobra.Command, f *client.Factory) {
 		"kmctl's client id at the issuer (a public client with no secret)")
 }
 
-// lookupMoot reads the namespace's Moot, nil when it has none (the crew says so, or the Moot is not
-// there). A Moot that cannot be read is an error that says what to check: kmctl cannot tell which
-// door serves the crew without it. A namespace with no Moot needs no right to read Moots.
-func lookupMoot(ctx context.Context, f *client.Factory, crew, namespace string) (*unstructured.Unstructured, error) {
+// lookupMoot reads the namespace's Moot, which every namespace with a crew has. A Moot that does not
+// exist yet (the operator is still creating it) is an error that says so, and nothing is sent. A
+// Moot that cannot be read is an error that says what to check: kmctl cannot tell which door serves
+// the crew without it.
+func lookupMoot(ctx context.Context, f *client.Factory, namespace string) (*unstructured.Unstructured, error) {
 	dc, err := f.Dynamic()
 	if err != nil {
 		return nil, err
 	}
-	moot, err := door.Lookup(ctx, dc, namespace, crew)
-	if err != nil {
+	moot, err := door.Lookup(ctx, dc, namespace)
+	switch {
+	case errors.Is(err, door.ErrMootBeingCreated):
+		return nil, mootBeingCreated(namespace, err)
+	case err != nil:
 		return nil, mootUnreadable(namespace, err)
 	}
 	return moot, nil
+}
+
+// mootBeingCreated explains a namespace whose Moot is not there yet.
+func mootBeingCreated(namespace string, err error) error {
+	return clierr.New(fmt.Sprintf("the Moot of namespace %q is being created, so nothing was sent", namespace),
+		"The operator creates the namespace's Moot when a crew appears and none is declared. Check it with: kubectl get moot moot -n "+namespace+"; then try again", err)
 }
 
 func mootUnreadable(namespace string, err error) error {
@@ -83,14 +93,13 @@ func mootUnreadable(namespace string, err error) error {
 		"Reading it takes get on moots.kubemoot.ai in that namespace; check yours with: kubectl auth can-i get moots.kubemoot.ai/moot -n "+namespace, err)
 }
 
-// mootAccess reads what the namespace's Moot says about who may ask. A namespace with no Moot
-// runs on the built-in defaults: Kubernetes tokens, no issuer.
+// mootAccess reads what the namespace's Moot says about who may ask.
 func mootAccess(moot *unstructured.Unstructured, f *client.Factory) oidcauth.Access {
 	return oidcauth.AccessFromMoot(moot, oidcauth.Overrides{IssuerURL: f.Caller.OIDCIssuer, ClientID: f.Caller.OIDCClientID})
 }
 
 // chooseIdentity decides who kmctl is at the namespace's door, once, before the gateway is
-// opened. moot is the namespace's Moot, nil when it has none. In order of preference:
+// opened. moot is the namespace's Moot. In order of preference:
 //
 //  1. --token-service-account: a token minted for that ServiceAccount (tokenReview doors).
 //  2. The person's saved OIDC sign-in, when the Moot has an oidc block or --oidc-issuer
@@ -209,16 +218,12 @@ func runLogin(cmd *cobra.Command, f *client.Factory, crew string, device, noBrow
 // loginIssuer is the issuer to sign in to: the namespace Moot's, or the one --oidc-issuer names.
 func loginIssuer(ctx context.Context, f *client.Factory, crew string) (*oidcauth.Issuer, error) {
 	ns := f.Namespace()
-	moot, err := lookupMoot(ctx, f, crew, ns)
+	moot, err := lookupMoot(ctx, f, ns)
 	if access := mootAccess(moot, f); access.Issuer != nil {
 		return access.Issuer, nil
 	}
-	switch {
-	case err != nil && f.Caller.OIDCIssuer == "":
+	if err != nil && f.Caller.OIDCIssuer == "" {
 		return nil, err
-	case moot == nil:
-		return nil, clierr.New(fmt.Sprintf("namespace %q has no Moot, so its crews run on the built-in defaults (Kubernetes tokens only) and there is no issuer to sign in to", ns),
-			"A Moot with spec.door.access.oidc sets one (one Moot per namespace, named moot); or give the issuer with --oidc-issuer", nil)
 	}
 	return nil, clierr.New(fmt.Sprintf("the Moot of namespace %q does not verify OIDC sign-ins (spec.door.access.oidc is not set)", ns),
 		"Check it with: kubectl get moot moot -n "+ns+" -o yaml; or give the issuer with --oidc-issuer (crew "+crew+" is asked through that door)", nil)
@@ -265,7 +270,7 @@ func runLogout(cmd *cobra.Command, f *client.Factory, crew string) error {
 		_, _ = fmt.Fprintf(out, "Deleted %d saved sign-in(s).\n", n)
 		return nil
 	}
-	moot, _ := lookupMoot(cmd.Context(), f, crew, f.Namespace())
+	moot, _ := lookupMoot(cmd.Context(), f, f.Namespace())
 	access := mootAccess(moot, f)
 	if access.Issuer == nil {
 		return clierr.New(fmt.Sprintf("the Moot of namespace %q has no oidc block to find the sign-in of crew %q by", f.Namespace(), crew),
