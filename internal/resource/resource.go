@@ -255,7 +255,7 @@ func Cell(obj map[string]any, c Column) string {
 	case headerCapacityReason:
 		return capacityCell(obj, func(cond *crewstate.Condition) string { return cond.Reason })
 	case headerMoot:
-		return mootCell(obj)
+		return mootCell()
 	}
 	v, found, err := unstructured.NestedFieldNoCopy(obj, strings.Split(c.Path, ".")...)
 	if err != nil || !found || v == nil {
@@ -282,16 +282,9 @@ func capacityCell(obj map[string]any, part func(*crewstate.Condition) string) st
 // MootName is the one name a Moot may have: a namespace holds at most one.
 const MootName = "moot"
 
-// mootCell is the name of the Moot that serves a Crew, read from the Crew's Moot condition, or
-// "-" when the namespace has none (the crew runs its own door), the crew is not served at a
-// door, or the Crew is from a Kubemoot that predates the condition.
-func mootCell(obj map[string]any) string {
-	cond := crewstate.FindCondition(obj, crewstate.ConditionMoot)
-	if cond == nil || cond.Status != "True" {
-		return "-"
-	}
-	return MootName
-}
+// mootCell is the name of the Moot that serves a Crew. Every namespace with a crew has a Moot, and a
+// namespace holds one, so the name is always the same.
+func mootCell() string { return MootName }
 
 func humanAge(ts string) string {
 	t, err := time.Parse(time.RFC3339, ts)

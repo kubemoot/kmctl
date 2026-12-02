@@ -26,15 +26,15 @@ func newConversationCommand(f *client.Factory) *cobra.Command {
 		Aliases: []string{"conv"},
 		Short:   "Ask a crew a question and watch the discussion",
 		Long: `Start a turn with a crew and stream the moot's deliberation, or watch an
-in-flight conversation. A namespace with a Moot has one door that serves every crew in
-it: kmctl reaches it at the address the Moot reports (status.doorAddress) through a
-port-forward to its pod, as kubectl port-forward does, using your kubeconfig credentials,
-and names the crew in each call; that works under any network policy. A namespace with no
-Moot keeps one gateway per crew (<crew>-discussion), which kmctl reaches the same way.
+in-flight conversation. Every namespace with a crew has a Moot, and the Moot has one door
+that serves every crew in it: kmctl reaches it at the address the Moot reports
+(status.doorAddress) through a port-forward to its pod, as kubectl port-forward does, using
+your kubeconfig credentials, and names the crew in each call; that works under any network
+policy. The operator creates the Moot when a crew appears in a namespace that declares none;
+until it exists kmctl says "the Moot is being created" and sends nothing.
 
 Pass the crew's namespace with -n (the crew and the namespace's Moot live there, e.g.
--n crew-homelab-pilot). A crew in a Moot's namespace needs get on moots.kubemoot.ai there, to find
-the door; the crew's own Moot condition says when the namespace has none, and then no such right is needed.
+-n crew-homelab-pilot). You need get on moots.kubemoot.ai there, to find the door.
 
 A namespace whose Moot verifies OIDC sign-ins (spec.door.access.oidc) is asked as the
 person who ran "kmctl login": the saved ID token goes to the door in place of
@@ -45,7 +45,7 @@ then the kubeconfig's token.
 
 Your kubeconfig's bearer token goes with every request otherwise. The Moot's
 spec.door.access says who may ask and keeps each conversation for the caller that
-started it; a namespace with no Moot refuses a caller with no verified identity, and a
+started it; a Moot that does not allow anonymous callers refuses a caller with no verified identity, and a
 Moot with allowAnonymous true accepts the call and uses the token only to name the
 owner. A crew may narrow who may ask it (spec.discussion.restrictTo) and never widen it.
 kmctl never prints the token.

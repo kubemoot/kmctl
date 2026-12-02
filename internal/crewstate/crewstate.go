@@ -17,8 +17,6 @@ import (
 const (
 	ConditionCapacity  = "CapacityAvailable"
 	ConditionRetention = "RetentionValid"
-	// ConditionMoot is True when the namespace's Moot serves the crew at its door.
-	ConditionMoot = "Moot"
 
 	PhaseReady   = "Ready"
 	PhaseWaiting = "WaitingForCapacity"

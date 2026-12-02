@@ -1,225 +1,484 @@
 package cmd
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"path"
 	"path/filepath"
 	"time"
 
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/natsforward"
 	"github.com/kubemoot/kubemoot/operator/pkg/crewmemory"
-	"github.com/kubemoot/kubemoot/operator/pkg/crewmemory/natskv"
 	"github.com/kubemoot/kubemoot/operator/pkg/crewmemory/ompi"
 	"github.com/kubemoot/kubemoot/operator/pkg/crewscope"
-	"github.com/nats-io/nats.go"
+	"github.com/kubemoot/kubemoot/operator/pkg/mootstore"
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/client-go/rest"
 )
 
+// The scopes of a Moot's memory that kmctl exports.
 const (
-	defaultNATSNamespace = "nats"
-	defaultNATSService   = "nats"
-	natsConnectTimeout   = 15 * time.Second
+	scopeCrew   = mootstore.ScopeCrew
+	scopeMoot   = mootstore.ScopeMoot
+	scopePerson = mootstore.ScopePerson
 )
+
+// Limits on what kmctl reads back from the operator and the door.
+const (
+	// memoryZipLimit bounds the zip the operator answers with.
+	memoryZipLimit = 256 << 20
+	// memoryFileLimit bounds one file of that zip once it is unpacked.
+	memoryFileLimit = 8 << 20
+	// memoryEntryLimit bounds how many files the zip holds, and memoryUnpackedLimit how many bytes they
+	// hold together once unpacked, so a small zip of highly compressible files cannot exhaust memory.
+	memoryEntryLimit = 50000
+	// personMemoryLimit bounds the door's answer for a person's memory.
+	personMemoryLimit = 64 << 20
+)
+
+// memoryUnpackedLimit is a variable so a test can lower it.
+var memoryUnpackedLimit = 512 << 20
+
+// personRef stands for the person in the export of their own memory: the door answers a person
+// with their facts only and never names them, so the export carries one fixed, neutral id.
+const personRef = "me"
 
 // memoryOptions are the flags of kmctl memory export.
 type memoryOptions struct {
-	namespace       string
-	crew            string
-	out             string
-	origin          string
-	markdown        bool
-	allowUnscreened bool
-	natsURL         string
-	creds           string
-	natsNamespace   string
-	natsService     string
+	namespace   string
+	crew        string
+	scope       string
+	out         string
+	origin      string
+	report      bool
+	opNamespace string
+	opService   string
+	// viaService is set when the flags name the report Service, so the aggregated API is not tried.
+	viaService bool
 }
 
-// memoryOpener gives the read-only reader of the crew-memory bucket and a
-// function that closes whatever it opened. Tests replace it with a fake.
-type memoryOpener func(ctx context.Context, f *client.Factory, o memoryOptions) (crewmemory.EntryReader, func(), error)
+// export is the report options the operator's report client takes, of this command.
+func (o memoryOptions) export() conversationExportOptions {
+	return conversationExportOptions{
+		crew: o.crew, namespace: o.namespace, opNamespace: o.opNamespace, opService: o.opService, viaService: o.viaService,
+	}
+}
 
 // newMemoryCommand groups the commands on a crew's long-term memory.
 func newMemoryCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
 		Short: "Work with a crew's long-term memory",
-		Long: `Commands on the facts a crew learned and keeps in its memory: export them, or
-add, edit, delete and clear them. Memory lives in a NATS key-value bucket, so every
-command opens a port-forward to the NATS Service with your kubeconfig credentials (it
-needs create on pods/portforward in the NATS namespace), or connects to the server
-you name with --nats-url.`,
+		Long: `Commands on the facts a crew learned and keeps in the Moot store of its namespace.
+Agents write their memory; kmctl exports it. The Moot store is not reached directly: the
+operator serves the Moot's and a crew's memory, and the Moot's door serves a person's own.`,
 		Args: cobra.NoArgs,
 	}
-	cmd.AddCommand(newMemoryExportCommand(f, openMemory))
-	addMemoryWriteCommands(cmd, f, openMemoryStore)
+	cmd.AddCommand(newMemoryExportCommand(f))
 	return cmd
 }
 
-func newMemoryExportCommand(f *client.Factory, open memoryOpener) *cobra.Command {
+func newMemoryExportCommand(f *client.Factory) *cobra.Command {
 	var o memoryOptions
 	cmd := &cobra.Command{
 		Use:   "export CREW",
-		Short: "Write a crew's memory in the OMPI interchange format",
-		Long: fmt.Sprintf(`Write a crew's long-term memory in the interchange format of the Open Memory
-Protocol Initiative (OMPI) exchange-and-runtime working spec v%s: a manifest.json
-and one JSON memory object per fact under memories/. With --markdown it also writes
-each fact as a Markdown file under markdown/, the spec's runtime form. Every document
-is checked against the schema before anything is written, and the directory is
-written atomically; it must not exist or be empty.
+		Short: "Write memory in the OMPI interchange format",
+		Long: fmt.Sprintf(`Write the memory of one scope of the namespace's Moot in the interchange format of the
+Open Memory Protocol Initiative (OMPI) exchange-and-runtime working spec v%s: a manifest.json
+and one JSON memory object per fact under memories/. Every document is checked against the
+spec's schema before anything is written, and the directory is written atomically; it must
+not exist or be empty.
 
-The export only reads. Crew memory lives in a NATS key-value bucket and NATS is not
-behind the Kubernetes API server's service proxy, so kmctl opens a port-forward to a
-ready pod of the NATS Service with your kubeconfig credentials (it needs create on
-pods/portforward in the NATS namespace), reads the bucket, and closes the forward.
-Pass --nats-url to connect to a server you already reach instead. An unreachable
-server is an error, never an empty export.
+The scope is one of:
 
-A fact whose value, topic or key holds a credential (a bearer or basic token, an API
-key, a token or password assignment, a JSON Web Token, a cloud access key, a private key
-header, a password in a URL, a long hexadecimal string) is left out and never printed as
-text: the spec says credentials must not be exported as memory. A credential in the value
-is listed with the shape it matched. A credential in the topic or key is found with the
-strict redaction, and the fact is listed by an opaque id (<namespace>.<crew>.#<id>, a
-truncated one-way hash of the store key) so the key does not print it. Ordinary words
-such as "basic authentication", content digests and bare commit hashes are not flagged
-in a value, but the screen matches shapes, so it can leave out a fact that only looks
-like a credential. --allow-unscreened exports every fact as stored; use it only when you
-accept that the files may hold credentials.
+  crew    the facts of CREW (the default)
+  moot    the facts the Moot keeps, which every crew of the namespace shares
+  person  your own facts, kept about you in every crew of the namespace
+
+crew and moot are built by the Kubemoot operator from the Moot store and downloaded; you need
+get on the Crew, and kmctl reaches the operator as "kmctl conversation export" does (the
+aggregated report API through the API server, else the operator's report Service). person
+is read from the Moot's door as the person you are signed in as ("kmctl login"), because only
+the door has verified who you are; a Moot that keeps no person memory has none to export.
+CREW names the door's crew for person and the Crew whose access decides for moot.
+
+The export only reads. A fact whose value, topic or key holds a credential is left out and
+never printed as text: the spec says credentials must not be exported as memory. The
+export is always screened. The operator's report lists what was left out with --report.
 
 The facts are text the agents wrote, so treat the files as data.`, ompi.SpecVersion),
 		Example: `  kmctl memory export homelab-pilot -n crew-homelab-pilot
-  kmctl memory export homelab-pilot -n crew-homelab-pilot --dir ./pilot-memory --markdown
-  kmctl memory export demo --nats-url nats://localhost:4222`,
+  kmctl memory export homelab-pilot -n crew-homelab-pilot --scope moot --dir ./moot-memory
+  kmctl memory export homelab-pilot -n crew-homelab-pilot --scope person
+  kmctl memory export homelab-pilot -n crew-homelab-pilot --report`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeCrewArg(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			o.crew = args[0]
 			o.namespace = f.Namespace()
+			o.viaService = cmd.Flags().Changed("operator-namespace") || cmd.Flags().Changed("operator-service")
 			if err := checkPath(cmd, outputDirFlag, o.out); err != nil {
 				return err
 			}
 			if o.out == "" {
-				o.out = "." + string(filepath.Separator) + o.crew + "-memory"
+				o.out = "." + string(filepath.Separator) + defaultMemoryDir(o)
 			}
-			return runMemoryExport(cmd.Context(), cmd.OutOrStdout(), f, o, open, time.Now())
+			return runMemoryExport(cmd.Context(), cmd.OutOrStdout(), f, o, time.Now())
 		},
 	}
 	fl := cmd.Flags()
-	outputDirFlag.add(fl, &o.out, "", "Directory to write; it must not exist or be empty (default ./<crew>-memory)")
-	fl.BoolVar(&o.markdown, "markdown", false, "Also write the runtime projection as Markdown files")
-	fl.BoolVar(&o.allowUnscreened, "allow-unscreened", false,
-		"Export facts that hold a credential too (default: leave them out and list them)")
-	fl.StringVar(&o.origin, "origin", "", "Origin id for the manifest (default: derived from the namespace and crew)")
-	o.addNATSFlags(fl, "Connect to this NATS URL instead of port-forwarding to the NATS Service")
+	fl.StringVar(&o.scope, "scope", scopeCrew, "Scope to export: crew, moot or person")
+	outputDirFlag.add(fl, &o.out, "", "Directory to write; it must not exist or be empty (default ./<crew>-memory, ./<namespace>-moot-memory or ./my-memory)")
+	fl.StringVar(&o.origin, "origin", "", "Origin id for the manifest of a person's export (default: derived from the namespace)")
+	fl.BoolVar(&o.report, "report", false, "Print what the export includes and leaves out, and write nothing (crew and moot)")
+	fl.StringVar(&o.opNamespace, "operator-namespace", defaultOperatorNamespace, "Namespace of the Kubemoot operator's report Service")
+	fl.StringVar(&o.opService, "operator-service", defaultReportService, "Name of the Kubemoot operator's report Service")
 	return cmd
 }
 
-// addNATSFlags registers the flags that say where NATS is.
-func (o *memoryOptions) addNATSFlags(fl *pflag.FlagSet, urlUsage string) {
-	fl.StringVar(&o.natsNamespace, "nats-namespace", defaultNATSNamespace, "Namespace of the NATS Service")
-	fl.StringVar(&o.natsService, "nats-service", defaultNATSService, "Name of the NATS Service")
-	fl.StringVar(&o.natsURL, "nats-url", "", urlUsage)
-	fl.StringVar(&o.creds, "creds", "", "NATS credentials file, for a server that needs them")
+// defaultMemoryDir is the directory an export goes to when --dir is not given.
+func defaultMemoryDir(o memoryOptions) string {
+	switch o.scope {
+	case scopeMoot:
+		return o.namespace + "-moot-memory"
+	case scopePerson:
+		return "my-memory"
+	}
+	return o.crew + "-memory"
 }
 
-// runMemoryExport reads the crew's facts and writes the export. The mapping, the
-// schema check and the atomic write are the Kubemoot operator's own
-// (ompi.ExportCrew); this function only connects and reports.
-func runMemoryExport(ctx context.Context, stdout io.Writer, f *client.Factory, o memoryOptions, open memoryOpener, now time.Time) error {
-	scope, err := crewscope.New(o.namespace, o.crew)
-	if err != nil {
+// runMemoryExport exports the scope the flags name.
+func runMemoryExport(ctx context.Context, stdout io.Writer, f *client.Factory, o memoryOptions, now time.Time) error {
+	if _, err := crewscope.New(o.namespace, o.crew); err != nil {
 		return usageError{err}
 	}
-	reader, closeFn, err := open(ctx, f, o)
+	if o.origin != "" && o.scope != scopePerson {
+		return usageError{errors.New("--origin is for a person's export; the operator names the origin of the crew and moot exports")}
+	}
+	switch o.scope {
+	case scopeCrew, scopeMoot:
+		return exportFromOperator(ctx, stdout, f, o)
+	case scopePerson:
+		if o.report {
+			return usageError{errors.New("--report is for the crew and moot scopes; a person's export is built here and lists what it left out")}
+		}
+		return exportPerson(ctx, stdout, f, o, now)
+	}
+	return usageError{fmt.Errorf("--scope is crew, moot or person, not %q", o.scope)}
+}
+
+// memoryExport is the path segments of the operator's memory export of a crew, of the way
+// the reports are reached.
+func (r reportRoutes) memoryExport(namespace, crew string) []string {
+	if r.aggregated {
+		return []string{"namespaces", namespace, "crews", crew, "memory-export"}
+	}
+	return []string{"memory-export", namespace, crew}
+}
+
+// exportFromOperator downloads the operator's export of the crew's or the Moot's memory, checks every
+// document against the schema, and writes it.
+func exportFromOperator(ctx context.Context, stdout io.Writer, f *client.Factory, o memoryOptions) error {
+	rc, routes, stop, err := openReport(ctx, f, o.export())
 	if err != nil {
 		return err
 	}
-	defer closeFn()
-	exp, err := ompi.ExportCrew(reader, scope, o.out, o.markdown, ompi.Options{ExportedAt: now, Origin: o.origin, AllowUnscreened: o.allowUnscreened})
-	if err != nil {
-		return clierr.New(fmt.Sprintf("could not export the memory of crew %q in namespace %q", o.crew, o.namespace),
-			"Nothing was written. Check that NATS is reachable and the directory is new or empty.", err)
+	defer stop()
+	req := rc.Get().Suffix(routes.memoryExport(o.namespace, o.crew)...).Param("scope", o.scope)
+	if o.report {
+		return printMemoryReport(ctx, stdout, req.Param("report", "true"), routes, o)
 	}
-	return reportExport(stdout, exp, scope, o.out)
-}
-
-func reportExport(stdout io.Writer, exp ompi.Export, scope crewscope.Scope, out string) error {
-	for _, s := range exp.Skipped {
-		if _, err := fmt.Fprintf(stdout, "left out %q: %s\n", s.Key, s.Reason); err != nil {
+	body, err := req.Stream(ctx)
+	if err != nil {
+		return explainMemoryReport(err, routes, o)
+	}
+	defer func() { _ = body.Close() }()
+	files, err := readMemoryZip(body)
+	if err != nil {
+		return clierr.New("the operator's memory export is not a valid OMPI export",
+			"Nothing was written. Check that the operator and kmctl are of one release.", err)
+	}
+	if left := manifestSkipped(files[ompi.ManifestFile]); left > 0 {
+		if _, err := fmt.Fprintf(stdout, "left out %d entry(ies); list them with --report\n", left); err != nil {
 			return err
 		}
 	}
-	_, err := fmt.Fprintf(stdout, "wrote %d memory object(s) of %s/%s to %s\n", len(exp.Memories), scope.Namespace, scope.Crew, out)
+	return writeMemoryExport(stdout, files, o)
+}
+
+// memoryReport is the operator's selection report of one export.
+type memoryReport struct {
+	Namespace string          `json:"namespace"`
+	Scope     string          `json:"scope"`
+	Crew      string          `json:"crew"`
+	Memories  int             `json:"memories"`
+	LeftOut   []memoryLeftOut `json:"leftOut"`
+}
+
+// memoryLeftOut is one entry the export did not include. It never carries a fact's text.
+type memoryLeftOut struct {
+	Key    string `json:"key"`
+	Reason string `json:"reason"`
+}
+
+func printMemoryReport(ctx context.Context, stdout io.Writer, req *rest.Request, routes reportRoutes, o memoryOptions) error {
+	raw, err := req.DoRaw(ctx)
+	if err != nil {
+		return explainMemoryReport(err, routes, o)
+	}
+	var rep memoryReport
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		return clierr.New("the operator's memory report is not readable", "Check that the operator and kmctl are of one release.", err)
+	}
+	for _, l := range rep.LeftOut {
+		if _, err := fmt.Fprintf(stdout, "left out %q: %s\n", clean(l.Key), clean(l.Reason)); err != nil {
+			return err
+		}
+	}
+	_, err = fmt.Fprintf(stdout, "would write %d memory object(s) of %s\n", rep.Memories, memoryOwner(o))
 	return err
 }
 
-// openMemory connects to NATS, through a port-forward unless --nats-url is set,
-// and binds the crew-memory bucket for reading.
-func openMemory(ctx context.Context, f *client.Factory, o memoryOptions) (crewmemory.EntryReader, func(), error) {
-	nc, stop, err := connectNATS(ctx, f, o)
-	if err != nil {
-		return nil, nil, err
+// memoryOwner names what an export is of, for a message.
+func memoryOwner(o memoryOptions) string {
+	switch o.scope {
+	case scopeMoot:
+		return "the Moot of " + o.namespace
+	case scopePerson:
+		return "your own memory in " + o.namespace
 	}
-	reader, err := natskv.Open(nc)
-	if err != nil {
-		stop()
-		return nil, nil, bucketError(err)
-	}
-	return reader, stop, nil
+	return o.namespace + "/" + o.crew
 }
 
-// connectNATS connects to NATS, through a port-forward unless --nats-url is set. The
-// function it returns closes the connection and the forward.
-func connectNATS(ctx context.Context, f *client.Factory, o memoryOptions) (*nats.Conn, func(), error) {
-	url, stopForward, err := natsEndpoint(ctx, f, o)
-	if err != nil {
-		return nil, nil, err
+// explainMemoryReport explains a failed answer of the operator's memory export by its HTTP status.
+func explainMemoryReport(err error, routes reportRoutes, o memoryOptions) error {
+	var se *apierrors.StatusError
+	if !errors.As(err, &se) {
+		return err
 	}
-	opts := []nats.Option{nats.Timeout(natsConnectTimeout), nats.MaxReconnects(0)}
-	if o.creds != "" {
-		opts = append(opts, nats.UserCredentials(o.creds))
+	text := clean(statusText(se))
+	switch int(se.Status().Code) {
+	case http.StatusUnauthorized:
+		return routes.unauthorized(err)
+	case http.StatusForbidden:
+		return clierr.New(fmt.Sprintf("the operator refused the memory export of crew %q in namespace %q: %s", o.crew, o.namespace, text),
+			"An export needs get on the Crew; check yours with: kubectl auth can-i get crews.kubemoot.ai/"+o.crew+" -n "+o.namespace, err)
+	case http.StatusBadRequest:
+		return usageError{errors.New(text)}
+	case http.StatusServiceUnavailable:
+		return clierr.New("the operator cannot export memory: "+text,
+			"The namespace's Moot store may not be configured or reachable; check the Moot with: kubectl get moot moot -n "+o.namespace, err)
 	}
-	nc, err := nats.Connect(url, opts...)
-	if err != nil {
-		stopForward()
-		return nil, nil, clierr.New(fmt.Sprintf("could not connect to NATS at %s", url),
-			"Check the NATS Service with --nats-namespace and --nats-service, or pass --nats-url (and --creds if the server needs them).", err)
-	}
-	return nc, func() { nc.Close(); stopForward() }, nil
+	return clierr.New(fmt.Sprintf("the operator could not export the memory: %s", text),
+		"The Moot store may be unreachable; see the operator's logs with: kubectl logs -n "+o.opNamespace+" deploy/kubemoot-operator", err)
 }
 
-// bucketError explains a crew-memory bucket that could not be opened.
-func bucketError(err error) error {
-	return clierr.New("could not open the crew-memory bucket",
-		"The bucket kubemoot_crew_memory is created by the Kubemoot operator; check that Kubemoot is installed and its streams job has run.", err)
+// readMemoryZip reads the zip of an export into files by path. Each file is read to a bound, and
+// every path must be the manifest, a memory object under memories/ or a Markdown file under markdown/.
+func readMemoryZip(r io.Reader) (map[string][]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, memoryZipLimit+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > memoryZipLimit {
+		return nil, fmt.Errorf("the zip is larger than %d bytes", memoryZipLimit)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return nil, err
+	}
+	if len(zr.File) > memoryEntryLimit {
+		return nil, fmt.Errorf("the zip holds more than %d files", memoryEntryLimit)
+	}
+	files := map[string][]byte{}
+	unpacked := 0
+	for _, zf := range zr.File {
+		if zf.FileInfo().IsDir() {
+			continue
+		}
+		if _, dup := files[zf.Name]; dup {
+			return nil, fmt.Errorf("the zip holds %s twice", zf.Name)
+		}
+		content, err := readZipFile(zf)
+		if err != nil {
+			return nil, err
+		}
+		if unpacked += len(content); unpacked > memoryUnpackedLimit {
+			return nil, fmt.Errorf("the zip unpacks to more than %d bytes", memoryUnpackedLimit)
+		}
+		files[zf.Name] = content
+	}
+	return files, nil
 }
 
-// noStop is the stop function of a connection that has nothing to close.
-func noStop() {
-	// Nothing was opened, so there is nothing to stop.
+func readZipFile(zf *zip.File) ([]byte, error) {
+	rc, err := zf.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rc.Close() }()
+	content, err := io.ReadAll(io.LimitReader(rc, memoryFileLimit+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(content) > memoryFileLimit {
+		return nil, fmt.Errorf("%s is larger than %d bytes", zf.Name, memoryFileLimit)
+	}
+	return content, nil
 }
 
-func natsEndpoint(ctx context.Context, f *client.Factory, o memoryOptions) (string, func(), error) {
-	if o.natsURL != "" {
-		return o.natsURL, noStop, nil
+// checkMemoryFiles checks every document of an export against the spec's schema, and counts the
+// memory objects. A file that is not the manifest, a memory object or a Markdown projection is refused.
+func checkMemoryFiles(files map[string][]byte) (int, error) {
+	manifest, ok := files[ompi.ManifestFile]
+	if !ok {
+		return 0, errors.New("the export has no " + ompi.ManifestFile)
 	}
-	cfg, err := f.RESTConfig()
+	if err := ompi.ValidateManifest(manifest); err != nil {
+		return 0, fmt.Errorf("%s: %w", ompi.ManifestFile, err)
+	}
+	count := 0
+	for name, content := range files {
+		isMemory, err := checkExportFile(name, content)
+		if err != nil {
+			return 0, err
+		}
+		if isMemory {
+			count++
+		}
+	}
+	return count, nil
+}
+
+// checkExportFile checks one file of an export by where it is, and says whether it is a memory object.
+func checkExportFile(name string, content []byte) (bool, error) {
+	switch {
+	case name == ompi.ManifestFile:
+		return false, nil
+	case path.Dir(name) == ompi.MemoriesDir && path.Ext(name) == ".json" && path.Base(name) != ".json":
+		if err := ompi.ValidateMemory(content); err != nil {
+			return false, fmt.Errorf("%s: %w", name, err)
+		}
+		return true, nil
+	case path.Dir(name) == ompi.MarkdownDir && path.Ext(name) == ".md":
+		return false, nil
+	}
+	return false, fmt.Errorf("unexpected file %q in the export", name)
+}
+
+// writeMemoryExport checks the files and writes them to o.out, and says what it wrote.
+func writeMemoryExport(stdout io.Writer, files map[string][]byte, o memoryOptions) error {
+	count, err := checkMemoryFiles(files)
 	if err != nil {
-		return "", nil, err
+		return clierr.New("the memory export is not a valid OMPI export", "Nothing was written.", err)
 	}
-	cs, err := f.Clientset()
+	if err := ompi.Write(o.out, files); err != nil {
+		return clierr.New(fmt.Sprintf("could not write the memory export to %s", o.out),
+			"Nothing was written. Choose a directory that is new or empty with --dir.", err)
+	}
+	_, err = fmt.Fprintf(stdout, "wrote %d memory object(s) of %s to %s\n", count, memoryOwner(o), o.out)
+	return err
+}
+
+// manifestSkipped is how many entries the manifest says the export left out, 0 when it says none.
+func manifestSkipped(manifest []byte) int {
+	var m ompi.Manifest
+	if json.Unmarshal(manifest, &m) != nil {
+		return 0
+	}
+	return m.Extension.Skipped
+}
+
+// personFact is one fact as the Moot's door answers a person's export.
+type personFact struct {
+	Topic     string `json:"topic"`
+	Key       string `json:"key"`
+	Value     string `json:"value"`
+	LearnedBy string `json:"learnedBy"`
+	LearnedAt string `json:"learnedAt"`
+	UsedAt    string `json:"usedAt"`
+}
+
+// personMemory is the door's answer.
+type personMemory struct {
+	Facts []personFact `json:"facts"`
+}
+
+// exportPerson reads the signed-in person's own facts from the Moot's door and builds the OMPI export
+// here, with the operator's mapping, because only the door has verified who the person is.
+func exportPerson(ctx context.Context, stdout io.Writer, f *client.Factory, o memoryOptions, now time.Time) error {
+	rc, stop, err := openGateway(ctx, f, o.crew, o.namespace)
 	if err != nil {
-		return "", nil, err
+		return err
 	}
-	url, stop, err := natsforward.Open(ctx, cfg, cs, o.natsNamespace, o.natsService)
+	defer stop()
+	body, err := rc.Get().Suffix("api", "v1", "memory", "person", "export").MaxRetries(0).Stream(ctx)
 	if err != nil {
-		return "", nil, clierr.New(fmt.Sprintf("could not reach NATS through service %s/%s", o.natsNamespace, o.natsService),
-			"Port-forwarding needs get on services and list on pods, and create on pods/portforward, in that namespace. Or pass --nats-url.", err)
+		return explainPersonMemory(ctx, f, err, o)
 	}
-	return url, stop, nil
+	defer func() { _ = body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(body, personMemoryLimit+1))
+	if err != nil {
+		return clierr.New("could not read the door's answer", "Nothing was written.", err)
+	}
+	if len(raw) > personMemoryLimit {
+		return clierr.New("the door's answer is too large to read", "Nothing was written.", nil)
+	}
+	var got personMemory
+	if err := json.Unmarshal(raw, &got); err != nil {
+		return clierr.New("the door's answer is not readable", "Nothing was written. Check that the Moot's door and kmctl are of one release.", err)
+	}
+	scope := crewscope.Scope{Namespace: o.namespace}
+	res := crewmemory.FromStore(o.namespace, scopePerson, personRef, storeFacts(got.Facts))
+	exp, files, err := ompi.ExportFiles(res, scope, false, ompi.Options{ExportedAt: now, Origin: o.origin})
+	if err != nil {
+		return clierr.New("could not build the memory export", "Nothing was written.", err)
+	}
+	for _, s := range exp.Skipped {
+		if _, err := fmt.Fprintf(stdout, "left out %q: %s\n", clean(s.Key), clean(s.Reason)); err != nil {
+			return err
+		}
+	}
+	return writeMemoryExport(stdout, files, o)
+}
+
+// storeFacts maps the door's facts back to the store's, which the operator's export maps from.
+func storeFacts(in []personFact) []mootstore.Fact {
+	out := make([]mootstore.Fact, 0, len(in))
+	for _, p := range in {
+		out = append(out, mootstore.Fact{
+			ID: p.Topic + "/" + p.Key, Text: p.Value, Scope: scopePerson,
+			Attributes: map[string]string{"topic": p.Topic, "key": p.Key, "learnedBy": p.LearnedBy},
+			CreatedAt:  parseTime(p.LearnedAt), UpdatedAt: parseTime(p.LearnedAt), UsedAt: parseTime(p.UsedAt),
+		})
+	}
+	return out
+}
+
+// parseTime reads a time the door wrote; an unreadable or empty one is the zero time, which the
+// export reports as a fact with no recorded time.
+func parseTime(s string) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// explainPersonMemory explains a failed answer of the door's person export.
+func explainPersonMemory(ctx context.Context, f *client.Factory, err error, o memoryOptions) error {
+	var se *apierrors.StatusError
+	if errors.As(err, &se) && se.Status().Code == http.StatusForbidden {
+		return clierr.New("the Moot's door does not know you as a person",
+			"Your own memory is kept for a person the door has verified. Sign in with: "+loginCommand(o.crew, o.namespace), err)
+	}
+	return explainGateway(ctx, f, err, o.crew, o.namespace)
 }

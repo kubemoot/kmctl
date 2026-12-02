@@ -116,6 +116,10 @@ current-context: fake
 	if err := os.WriteFile(s.kubeconfig, []byte(kc), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// Every namespace with a crew has a Moot; a test that needs another replaces this one.
+	s.add("moots", contextNS, "moot", map[string]any{
+		"status": map[string]any{"doorAddress": "http://moot-door." + contextNS + ".svc.cluster.local"},
+	})
 	return s
 }
 
@@ -143,7 +147,7 @@ func (s *fakeAPIServer) add(plural, ns, name string, fields map[string]any) {
 
 // addMoot stores the context namespace's Moot, with the door address the operator reports, and
 // serves the Moot's door the way the crew gateways already registered are served: every handler
-// of demo's own gateway (demo-discussion) answers at moot-door too, as the door serves each crew
+// registered for demo (under demo-discussion, where the tests register handlers) answers at moot-door too, as the door serves each crew
 // at /api/v1/discussions/<crew>. Register the gateway before calling it.
 func (s *fakeAPIServer) addMoot(fields map[string]any) {
 	fields["status"] = map[string]any{"doorAddress": "http://moot-door." + contextNS + ".svc.cluster.local"}
@@ -386,6 +390,10 @@ func (s *fakeAPIServer) serveTokenRequest(w http.ResponseWriter, r *http.Request
 func (s *fakeAPIServer) serveProxy(w http.ResponseWriter, r *http.Request, key string) {
 	s.mu.Lock()
 	h, ok := s.proxy[key]
+	if rest, door := strings.CutPrefix(key, "moot-door/"); !ok && door {
+		// The tests register a crew's handlers once, under demo-discussion; the Moot's door serves them too.
+		h, ok = s.proxy["demo-discussion/"+rest]
+	}
 	s.mu.Unlock()
 	if !ok {
 		writeStatus(w, http.StatusServiceUnavailable, "ServiceUnavailable", "no endpoints for "+key)

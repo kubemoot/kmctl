@@ -78,6 +78,11 @@ func openReport(ctx context.Context, f *client.Factory, o conversationExportOpti
 	return rc, reportRoutes{}, stop, nil
 }
 
+// noStop is the stop function of a connection that has nothing to close.
+func noStop() {
+	// Nothing was opened, so there is nothing to stop.
+}
+
 func newConversationExportCommand(f *client.Factory) *cobra.Command {
 	var o conversationExportOptions
 	cmd := &cobra.Command{

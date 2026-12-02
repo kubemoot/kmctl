@@ -52,24 +52,22 @@ func explainGatewayFor(ctx context.Context, f *client.Factory, err error, crew, 
 }
 
 // doorRef names the door a call went to, so an error speaks of what the person addressed: the
-// Moot door of the namespace, or, in a namespace with no Moot, the crew's own gateway.
+// Moot door of the namespace.
 type doorRef struct {
 	crew, namespace string
-	moot            bool
 	// service is the Service that serves the crew, for a hint about where to look.
 	service string
 }
 
 // doorFor names the door that serves the crew, from one read of the Moot. A Moot that cannot be
-// read names the crew's own gateway.
+// read names the standard door Service.
 func doorFor(ctx context.Context, f *client.Factory, crew, namespace string) doorRef {
-	ref := doorRef{crew: crew, namespace: namespace, service: door.CrewService(crew)}
-	moot, err := lookupMoot(ctx, f, crew, namespace)
-	if err != nil || moot == nil {
+	ref := doorRef{crew: crew, namespace: namespace, service: door.MootService}
+	moot, err := lookupMoot(ctx, f, namespace)
+	if err != nil {
 		return ref
 	}
-	ref.moot, ref.service = true, door.MootService
-	if target, err := door.For(moot, crew, namespace); err == nil {
+	if target, err := door.For(moot, namespace); err == nil {
 		ref.service = target.Service
 	}
 	return ref
@@ -77,18 +75,7 @@ func doorFor(ctx context.Context, f *client.Factory, crew, namespace string) doo
 
 // name is the door as a noun phrase.
 func (d doorRef) name() string {
-	if d.moot {
-		return fmt.Sprintf("the Moot door of namespace %q", d.namespace)
-	}
-	return fmt.Sprintf("the discussion gateway of crew %q", d.crew)
-}
-
-// where says where the door is, when its name does not already.
-func (d doorRef) where() string {
-	if d.moot {
-		return ""
-	}
-	return fmt.Sprintf(" in namespace %q", d.namespace)
+	return fmt.Sprintf("the Moot door of namespace %q", d.namespace)
 }
 
 // conversationNotFound is the gateway's one answer for a conversation that does not
@@ -186,15 +173,16 @@ func gatewayRefusal(f *client.Factory, se *apierrors.StatusError, d doorRef, act
 // port-forward to one of its pods, as kubectl port-forward does, as the caller (it
 // sends the caller's Kubernetes token); the caller closes it with the returned function.
 // A namespace with a Moot is reached at the Moot's door, at the address its status reports,
-// and the crew is named in each call; a namespace with no Moot keeps a gateway for each crew.
+// and the crew is named in each call. A Moot that does not exist yet is "being created", and
+// nothing is sent.
 // A failure is explained: the Moot cannot be read, the Service or crew is missing, the forward
 // is not allowed, or no pod is ready.
 func openGateway(ctx context.Context, f *client.Factory, crew, namespace string) (rest.Interface, func(), error) {
-	moot, err := lookupMoot(ctx, f, crew, namespace)
+	moot, err := lookupMoot(ctx, f, namespace)
 	if err != nil {
 		return nil, nil, err
 	}
-	target, err := door.For(moot, crew, namespace)
+	target, err := door.For(moot, namespace)
 	if err != nil {
 		return nil, nil, clierr.New(err.Error(), "Check the door with: kubectl get moot moot -n "+namespace, err)
 	}
@@ -221,27 +209,18 @@ func explainGatewayOpen(ctx context.Context, f *client.Factory, err error, crew,
 	}
 	switch {
 	case apierrors.IsForbidden(err):
-		return clierr.New(fmt.Sprintf("you are not allowed to reach the discussion gateway of crew %q in namespace %q", crew, namespace),
+		return clierr.New(fmt.Sprintf("you are not allowed to reach %s", doorRef{crew: crew, namespace: namespace}.name()),
 			"kmctl port-forwards to it, which takes get on services, list on pods, and create on pods/portforward; check yours with: kubectl auth can-i create pods/portforward -n "+namespace, err)
 	case apierrors.IsNotFound(err):
 		return explainGateway(ctx, f, err, crew, namespace)
 	case errors.Is(err, svcforward.ErrNoReadyPod):
-		return gatewayStatus(http.StatusServiceUnavailable, doorRef{crew, namespace, target.Moot, target.Service}, target.Service, err)
+		return gatewayStatus(http.StatusServiceUnavailable, doorRef{crew, namespace, target.Service}, target.Service, err)
 	case errors.Is(err, svcforward.ErrNoPodsSelected):
-		return clierr.New(fmt.Sprintf("the discussion gateway service of crew %q in namespace %q selects no pods", crew, namespace),
-			"A Service without a selector has nothing to forward to; check how "+noSelectorWhere(target), err)
+		return clierr.New(fmt.Sprintf("the Service %s of %s selects no pods", target.Service, doorRef{crew: crew, namespace: namespace}.name()),
+			"A Service without a selector has nothing to forward to; the operator defines the Moot's door "+target.Service, err)
 	}
-	return clierr.New(fmt.Sprintf("could not reach the discussion gateway of crew %q in namespace %q", crew, namespace),
+	return clierr.New(fmt.Sprintf("could not reach %s", doorRef{crew: crew, namespace: namespace}.name()),
 		"kmctl port-forwards to it, as kubectl port-forward does; check that you can with: kubectl port-forward -n "+namespace+" svc/"+target.Service+" 8080:"+target.Port, err)
-}
-
-// noSelectorWhere says who defines the gateway Service that selects no pods: the operator for a
-// Moot's door, the crew's chart for a crew's own gateway.
-func noSelectorWhere(target door.Target) string {
-	if target.Moot {
-		return "the operator defines the Moot's door " + target.Service
-	}
-	return "the crew's chart defines " + target.Service
 }
 
 // explainCaller explains why kmctl could not be the caller asked for: the account it
@@ -261,9 +240,9 @@ func gatewayStatus(code int, d doorRef, service string, err error) *clierr.Error
 	namespace := d.namespace
 	switch code {
 	case http.StatusNotFound:
-		return clierr.New(d.name()+" was not found"+d.where(), check, err)
+		return clierr.New(d.name()+" was not found", check, err)
 	case http.StatusServiceUnavailable:
-		return clierr.New(d.name()+d.where()+" is not ready",
+		return clierr.New(d.name()+" is not ready",
 			"Its pods may still be starting. "+check, err)
 	}
 	return clierr.New(fmt.Sprintf("%s answered HTTP %d", d.name(), code),

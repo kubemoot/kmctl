@@ -561,7 +561,7 @@ func TestConversationAsk_Quiet(t *testing.T) {
 func TestConversationAsk_GatewayFailures(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("crews", contextNS, "demo", nil)
-	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err == nil || !strings.Contains(err.Error(), `the discussion gateway of crew "demo" in namespace "team-a" is not ready`) {
+	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err == nil || !strings.Contains(err.Error(), `the Moot door of namespace "team-a" is not ready`) {
 		t.Errorf("no gateway: want a gateway-not-ready error, got %v", err)
 	}
 	s.proxy["demo-discussion/api/v1/discussions/demo"] = func(w http.ResponseWriter, _ *http.Request) {

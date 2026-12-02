@@ -81,9 +81,10 @@ kmctl create demo            # scaffold a starter crew in ./demo, and demo-moot.
 
 Who may ask a crew is set by its namespace's Moot (one per namespace, named `moot`), not by the
 crew, so the scaffold's crew files set no access. `create` writes `demo-moot.yaml` next to the
-crew's directory, never inside it, for a namespace that has no Moot yet: it lets anyone who can
-reach the door ask, for a try-out on your own cluster. The next step creates it only where the
-namespace has no Moot, and never replaces one that exists.
+crew's directory, never inside it, for a try-out on your own cluster: it lets anyone who can
+reach the door ask. Every namespace with a crew has a Moot, and the operator creates one with
+secure defaults when none is declared; the next step creates `demo-moot.yaml`'s Moot only where
+the namespace has none, and never replaces one that exists.
 
 The scaffold also writes `.vscode/settings.json` and `.vscode/extensions.json`, so the crew
 opens in VS Code with its manifests checked against the Kubemoot JSON Schemas (a Kubemoot
@@ -137,18 +138,15 @@ needs a usable Kubernetes context and fails before doing anything without one: n
 kubeconfig, no current context, a `--context` that is not in the kubeconfig, a context
 whose user has no credentials, a cluster that cannot be reached, or credentials the API
 server refuses. The error says what is missing; fix it with `kubectl config use-context NAME`,
-`--context NAME` or `--kubeconfig PATH`. These commands refuse `--nats-url`, which would
-write to a server that does not check who you are. Reading commands, and `create`,
-`version` and `completion`, keep working as before (`memory export --nats-url` still reads
-without a context).
+`--context NAME` or `--kubeconfig PATH`. Reading commands, and `create`, `version` and
+`completion`, keep working as before.
 
 | To do this | Run | It writes through |
 |------------|-----|-------------------|
 | Run a tier of a crew's fitness scenarios | `kmctl fitness run --tier smoke\|standard\|full --crew CREW` | a create of a `CrewFitnessSuite` with `spec.tier` (you need `create` on `crewfitnesssuites`); the operator chooses the scenarios when it starts the suite |
 | Pause, resume or stop a fitness suite | `kmctl fitness pause\|resume\|stop SUITE` | a merge patch of the suite's spec (you need `patch` on `crewfitnesssuites`) |
 | Pin or remove an MCP server report verdict | `kmctl mcp report pin REPORT --verdict use\|caution\|avoid`, `kmctl mcp report unpin REPORT` | a merge patch of the report's spec (you need `patch` on `mcpserverreports`) |
-| Add, change, delete or clear crew memory | `kmctl memory add\|edit\|delete\|clear CREW ...` | the crew-memory NATS bucket, through a port-forward to the NATS Service (you need `create` on `pods/portforward` there) |
-| Stop, pause or resume a conversation, or erase it | `kmctl conversation stop\|pause\|resume\|delete CREW ID` | the namespace's door (the Moot's gateway), or the crew's own gateway with no Moot, as the caller |
+| Stop, pause or resume a conversation, or erase it | `kmctl conversation stop\|pause\|resume\|delete CREW ID` | the namespace's door (the Moot's gateway), as the caller |
 | Ask a conversation's first question again | `kmctl conversation replay CREW ID` | the same door, like `conversation ask` |
 | Remove a crew or a suite run (asks first; `--yes`, `--dry-run`) | `kmctl delete crew NAME`, `kmctl delete crewfitnesssuite NAME` | a delete of the resource; the operator cleans up |
 
@@ -156,11 +154,10 @@ without a context).
 kmctl fitness run --tier smoke --crew demo -n crew-demo   # a few scenarios that take every call path
 kmctl fitness get demo-smoke-x7k2p                        # the tier, the path-coverage table and its gaps
 kmctl fitness stop demo-starter --dry-run            # the API server checks it and your access
-kmctl memory add demo hardware gpu0 "RTX 5090" -n crew-demo
-kmctl memory clear demo -n crew-demo                 # asks, then deletes every fact of the crew
 ```
 
-A value that looks like a credential is refused for `memory add` and `memory edit`.
+Agents write a crew's memory through the Moot store; kmctl does not add, change or delete
+facts. Reading it is [below](#taking-memory-away).
 
 Stopping, pausing, resuming and deleting a conversation go through the discussion gateway
 that serves the crew, which checks who is asking; kmctl does not publish raw messages to the bus or
@@ -210,15 +207,38 @@ token. Either way you need `get` on the Crew. After a download of
 several conversations, kmctl prints each ID the manifest lists as refused, expired or failed.
 The file is written whole or not at all and never overwrites an existing one.
 
+## Taking memory away
+
+`kmctl memory export CREW` writes memory in the interchange format of the Open Memory Protocol
+Initiative (OMPI), exchange-and-runtime working spec v0.6: a `manifest.json` and one JSON memory
+object per fact under `memories/`. Every document is checked against the spec's schema before
+anything is written, and the directory (`--dir`, default `./<crew>-memory`) is written whole or
+not at all; it must not exist or be empty.
+
+```bash
+kmctl memory export demo -n crew-demo                      # the crew's facts
+kmctl memory export demo -n crew-demo --scope moot         # the facts the Moot keeps, shared by every crew
+kmctl memory export demo -n crew-demo --scope person       # your own facts, kept about you
+kmctl memory export demo -n crew-demo --report             # what would be left out, with no files written
+```
+
+`--scope crew` (the default) and `--scope moot` are built by the operator from the Moot store and
+downloaded, reached as `conversation export` reaches it; you need `get` on the Crew. `--scope person`
+is read from the Moot's door as the person you signed in as (`kmctl login`), because only the door
+has verified who you are, and kmctl builds the export with the operator's mapping. The export is
+always screened: a fact whose value, topic or key holds a credential is left out and never printed
+as text (`--report` lists what the operator left out). Treat the files as data: the facts are
+text agents wrote. Compliance tests with fixtures from the spec pin the output to v0.6.
+
 ## Who is asking
 
 `kmctl conversation` reaches the discussion gateway that serves the crew through a port-forward
-to its pod and sends your kubeconfig's bearer token with each request. A namespace with a Moot
-has one door for every crew in it: kmctl reads the Moot's `status.doorAddress` (you need `get` on
-`moots.kubemoot.ai` in a namespace that has a Moot; the crew's `Moot` condition says when it has
-none), forwards to that Service (`moot-door`), and names the crew in each call. A namespace with no Moot keeps one gateway per crew (`<crew>-discussion`), which
-kmctl reaches the same way, and which runs on the built-in defaults: identity required,
-Kubernetes tokens checked. The Moot's `spec.door.access` uses the token to know who you are: each
+to its pod and sends your kubeconfig's bearer token with each request. Every namespace with a
+crew has a Moot, which has one door for every crew in it: kmctl reads the Moot's
+`status.doorAddress` (you need `get` on `moots.kubemoot.ai`), forwards to that Service
+(`moot-door`), and names the crew in each call. The operator creates the Moot when a crew appears
+and none is declared, with secure defaults (identity required, Kubernetes tokens checked); until
+it exists kmctl says "the Moot is being created" and sends nothing. The Moot's `spec.door.access` uses the token to know who you are: each
 conversation belongs to the caller that started it, and `conversation list` shows yours. A crew
 may narrow who may ask it (`spec.discussion.restrictTo`) and never widen it. A Moot with
 `allowAnonymous: true` (the one `kmctl create` writes for a try-out) accepts the call and the
@@ -305,9 +325,8 @@ login needs no flag. A crew with an `oidc` block takes `kmctl login` instead (be
 
 ### What the door's answers mean
 
-Errors name the door you reached: "the Moot door of namespace ..." in a namespace with a Moot.
-`kmctl crew list` shows the Moot that serves each crew in its `MOOT` column (`-` when the
-namespace has none).
+Errors name the door you reached: "the Moot door of namespace ...".
+`kmctl crew list` shows the Moot that serves each crew in its `MOOT` column.
 
 - `conversation list --all` without `list` on `crews/conversations`: the door refuses, and kmctl
   says what is needed. `--all` without `--reason` is refused before any call.

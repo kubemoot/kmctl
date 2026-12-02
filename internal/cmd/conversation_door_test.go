@@ -74,27 +74,6 @@ func TestDoor_EveryCrewOfTheNamespaceIsAskedAtTheSameDoor(t *testing.T) {
 	}
 }
 
-func TestDoor_ANamespaceWithNoMootKeepsTheCrewsOwnGateway(t *testing.T) {
-	s, seen := gatewayWithHeaders(t)
-	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
-		t.Fatal(err)
-	}
-	if len(*seen) != 2 {
-		t.Errorf("demo-discussion saw %d request(s), want the turn and its stream", len(*seen))
-	}
-}
-
-func TestDoor_AMootBeingDeletedGivesTheCrewsTheirOwnGatewaysBack(t *testing.T) {
-	s, seen := gatewayWithHeaders(t)
-	s.add("moots", contextNS, "moot", mootWithDoor("http://moot-door."+contextNS+".svc.cluster.local", true))
-	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
-		t.Fatal(err)
-	}
-	if len(*seen) != 2 {
-		t.Errorf("demo-discussion saw %d request(s)", len(*seen))
-	}
-}
-
 func TestDoor_TheServiceIsTheOneTheMootReports(t *testing.T) {
 	s, _ := gatewayWithHeaders(t)
 	moveGatewayToService(s, "front-door")
@@ -154,27 +133,37 @@ func TestDoor_TheHintsNameTheDoorServiceForAMoot(t *testing.T) {
 	wantInStderr(t, stderr, code, []string{"kubectl logs -n team-a svc/moot-door"}, []string{"demo-discussion"})
 }
 
-// The crew, which the person may already read, says its namespace has no Moot, so no right on Moots
-// is needed there; a crew in a Moot needs the right, and the error says so.
-func TestDoor_ANamespaceWithNoMootNeedsNoRightOnMoots(t *testing.T) {
+// A namespace whose Moot does not exist yet (the operator is still creating it) says so, and nothing is
+// sent: not to the door and not to a gateway of the crew's own.
+func TestDoor_AMootThatIsBeingCreatedIsSaidSoAndNothingIsSent(t *testing.T) {
+	for name, moot := range map[string]func(s *fakeAPIServer){
+		"absent": func(s *fakeAPIServer) { delete(s.objs, objKey("moots", contextNS, "moot")) },
+		"deleted": func(s *fakeAPIServer) {
+			s.add("moots", contextNS, "moot", mootWithDoor("http://moot-door."+contextNS+".svc.cluster.local", true))
+		},
+	} {
+		s, seen := gatewayWithHeaders(t)
+		moot(s)
+		stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
+		wantInStderr(t, stderr, code, []string{`the Moot of namespace "team-a" is being created, so nothing was sent`, "kubectl get moot moot -n " + contextNS}, []string{"demo-discussion"})
+		if len(*seen) != 0 {
+			t.Errorf("%s: a gateway was called although the Moot is not there", name)
+		}
+	}
+}
+
+// Reading the Moot takes get on moots, for every crew: there is no namespace that runs without one.
+func TestDoor_EveryCrewNeedsTheRightToReadTheMoot(t *testing.T) {
 	s, seen := gatewayWithHeaders(t)
-	s.add("crews", contextNS, "demo", map[string]any{"status": map[string]any{"conditions": []any{
-		map[string]any{"type": "Moot", "status": "False", "reason": "Defaulted"}}}})
 	s.refuse = func(r *http.Request) (int, string) {
 		if strings.HasSuffix(r.URL.Path, "/moots/moot") {
 			return http.StatusForbidden, "moots forbidden"
 		}
 		return 0, ""
 	}
-	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
-		t.Fatal(err)
-	}
-	if len(*seen) != 2 {
-		t.Errorf("demo-discussion saw %d request(s)", len(*seen))
-	}
-
-	s.add("crews", contextNS, "demo", map[string]any{"status": map[string]any{"conditions": []any{
-		map[string]any{"type": "Moot", "status": "True", "reason": "InMoot"}}}})
 	stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantInStderr(t, stderr, code, []string{"kubectl auth can-i get moots.kubemoot.ai/moot -n team-a"}, nil)
+	if len(*seen) != 0 {
+		t.Error("a gateway was called although the Moot could not be read")
+	}
 }

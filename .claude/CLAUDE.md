@@ -23,7 +23,9 @@ ASSERT use Cobra + genericclioptions; global flags --kubeconfig, --context, -n/-
 ASSERT every command has a short + long description and runnable Examples in --help
 ASSERT shell completion (bash/zsh/fish/powershell) stays enabled (Cobra built-in completion command)
 ASSERT live discussion/fitness streaming is over HTTP/SSE using the active kubectl context + credentials - NEVER client-side NATS
-ASSERT the one exception is the `memory` commands: crew memory lives only in a NATS key-value bucket, so they port-forward to the NATS Service with the kubeconfig credentials; `memory export` reads Keys and Get only and imports the operator's public operator/pkg/crewmemory packages (the one OMPI mapping) and never copies them; add, edit, delete and clear write only that bucket, through internal/memorywrite
+ASSERT memory lives in the Moot store, which kmctl never reaches directly: `memory export` downloads the operator's OMPI export (scope crew or moot) and, for a person's own memory, reads the Moot's door and builds the export with the operator's public operator/pkg/crewmemory/ompi package (the one OMPI mapping, never copied); kmctl does not write facts, agents do
+ASSERT every namespace with a crew has a Moot (the operator creates one when none is declared): kmctl has no per-crew gateway path, and a Moot that does not exist yet is "being created" and sends nothing
+ASSERT the OMPI export compliance tests (internal/cmd/memory_compliance_test.go, fixtures in internal/cmd/testdata/ompi) are pinned to one spec version; keep them passing and update the pin, fixtures and export together when the spec moves
 NEVER publish a message on the discussion subjects or purge a discussion stream from kmctl: stopping, pausing and deleting a discussion, and unloading a model, need an endpoint on the Kubemoot side that checks the caller; kmctl asks through the gateway or does not do it
 ASSERT loosely bound - no homelab topology baked in; discover model servers/models/namespaces from the cluster at runtime
 
