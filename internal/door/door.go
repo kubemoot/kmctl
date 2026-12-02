@@ -17,7 +17,7 @@ import (
 
 const (
 	// MootName is the one name a Moot may have: a namespace holds at most one.
-	MootName = "moot"
+	MootName = resource.MootName
 	// Port is the port of every gateway Service, the Moot's door and a crew's own.
 	Port = "80"
 	// MootService is the name of the Service the operator makes for a Moot's door. It is used

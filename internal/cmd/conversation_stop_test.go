@@ -83,7 +83,7 @@ func TestConversationStop_UnknownConversationIsNotAMissingGateway(t *testing.T) 
 		t.Fatal("want an error")
 	}
 	text := errorText(err)
-	assertContains(t, "error", text, "conversation not found on crew")
+	assertContains(t, "error", text, "no conversation with that id that you may see on crew")
 	if strings.Contains(text, "gateway of crew") && strings.Contains(text, "was not found") {
 		t.Errorf("says the gateway is missing:\n%s", text)
 	}
@@ -125,7 +125,7 @@ func TestConversationGet_Errors(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveControl(s, stateBase, 404, "conversation not found")
 	_, _, err := s.kmctl(t, "conversation", "get", "demo", convID)
-	assertContains(t, "unknown", errorText(err), "conversation not found on crew")
+	assertContains(t, "unknown", errorText(err), "no conversation with that id that you may see on crew")
 
 	s = newFakeAPIServer(t)
 	serveControl(s, stateBase, 404, "404 page not found")

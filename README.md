@@ -285,8 +285,11 @@ client, with no `redirectURIs` (Dex allows any loopback port only for a public c
 [who is asking](https://github.com/kubemoot/kubemoot/blob/main/docs/concepts/who-is-asking.md)
 page of Kubemoot for the whole setup.
 
-**Client-certificate kubeconfigs** (Talos, kind, k3s) carry no bearer token. When the crew
-requires one, name a ServiceAccount you may `create` on `serviceaccounts/token`:
+### Signing in with a certificate
+
+A kubeconfig that signs in with a client certificate (Talos, kind, k3s, and most cluster
+admins) carries no bearer token. When the crew requires one, name a ServiceAccount you may
+`create` on `serviceaccounts/token`:
 
 ```bash
 kmctl conversation ask homelab-pilot "hello" --token-service-account ops/crew-operator
@@ -299,6 +302,19 @@ Without `--token-service-account`, kmctl sends no token, and a crew that require
 answers 401, and kmctl says the crew requires a Kubernetes token (not that the API server
 rejected your credentials) and names this flag. A kubeconfig user with a token or an OIDC
 login needs no flag. A crew with an `oidc` block takes `kmctl login` instead (below).
+
+### What the door's answers mean
+
+Errors name the door you reached: "the Moot door of namespace ..." in a namespace with a Moot.
+`kmctl crew list` shows the Moot that serves each crew in its `MOOT` column (`-` when the
+namespace has none).
+
+- `conversation list --all` without `list` on `crews/conversations`: the door refuses, and kmctl
+  says what is needed. `--all` without `--reason` is refused before any call.
+- `conversation get` for an id the door will not show you: "no conversation with that id that
+  you may see". The door answers the same for an id that does not exist and one that belongs to
+  another caller, so an id cannot be probed. Only a door that lacks the state route at all is
+  called older than this kmctl.
 
 ## Documentation
 
