@@ -69,6 +69,7 @@ var kubemootKinds = map[string]string{
 	"crewfitnesssuites": "CrewFitnessSuite",
 	"crewfitnesses":     "CrewFitness",
 	"kubemootconfigs":   "KubemootConfig",
+	"moots":             "Moot",
 }
 
 const (
@@ -138,6 +139,28 @@ func (s *fakeAPIServer) add(plural, ns, name string, fields map[string]any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.objs[objKey(plural, ns, name)] = obj
+}
+
+// addMoot stores the context namespace's Moot, with the door address the operator reports, and
+// serves the Moot's door the way the crew gateways already registered are served: every handler
+// of demo's own gateway (demo-discussion) answers at moot-door too, as the door serves each crew
+// at /api/v1/discussions/<crew>. Register the gateway before calling it.
+func (s *fakeAPIServer) addMoot(fields map[string]any) {
+	fields["status"] = map[string]any{"doorAddress": "http://moot-door." + contextNS + ".svc.cluster.local"}
+	s.add("moots", contextNS, "moot", fields)
+	s.mirrorDoor()
+}
+
+// mirrorDoor serves the handlers registered for demo's own gateway at the Moot's door as well.
+// Call it again after a handler is replaced.
+func (s *fakeAPIServer) mirrorDoor() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, h := range s.proxy {
+		if rest, ok := strings.CutPrefix(key, "demo-discussion/"); ok {
+			s.proxy["moot-door/"+rest] = h
+		}
+	}
 }
 
 // get returns a kubemoot.ai object stored in the context's namespace, or nil.

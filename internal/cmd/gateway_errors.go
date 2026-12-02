@@ -12,7 +12,7 @@ import (
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/clierr"
 	"github.com/kubemoot/kmctl/internal/conversation"
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmctl/internal/door"
 	"github.com/kubemoot/kmctl/internal/resource"
 	"github.com/kubemoot/kmctl/internal/svcforward"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -47,7 +47,7 @@ func explainGatewayFor(ctx context.Context, f *client.Factory, err error, crew, 
 			return e
 		}
 	}
-	return gatewayStatus(code, crew, namespace, err)
+	return gatewayStatus(code, crew, namespace, doorService(ctx, f, crew, namespace), err)
 }
 
 // conversationNotFound is the gateway's one answer for a conversation that does not
@@ -75,10 +75,10 @@ func gatewayUnauthorized(f *client.Factory, crew, namespace string, err error) *
 			"Your saved sign-in may be for another issuer or audience, or the crew changed its oidc settings. Sign in again with: "+loginCommand(crew, namespace), err)
 	case f.Caller.ServiceAccount != "":
 		return clierr.New(fmt.Sprintf("the discussion gateway of crew %q did not accept the token minted for service account %s", crew, f.Caller.ServiceAccount),
-			"The crew's spec.discussion.access.tokenAudiences may need --token-audience, and the account needs get on the Crew: kubectl auth can-i get crews.kubemoot.ai/"+crew+" -n "+namespace+" --as system:serviceaccount:"+strings.ReplaceAll(f.Caller.ServiceAccount, "/", ":"), err)
+			"The Moot's spec.door.access.tokenAudiences may need --token-audience, and the account needs get on the Crew: kubectl auth can-i get crews.kubemoot.ai/"+crew+" -n "+namespace+" --as system:serviceaccount:"+strings.ReplaceAll(f.Caller.ServiceAccount, "/", ":"), err)
 	case f.SendsToken():
 		return clierr.New(fmt.Sprintf("the discussion gateway of crew %q did not accept your Kubernetes token", crew),
-			"The crew verifies who is asking (spec.discussion.access). A token that has expired or has the wrong audience is refused; a kubeconfig token cannot carry an audience, so for a crew with tokenAudiences use --token-service-account NAMESPACE/NAME with --token-audience", err)
+			"The namespace's door verifies who is asking (the Moot's spec.door.access). A token that has expired or has the wrong audience is refused; a kubeconfig token cannot carry an audience, so for a crew with tokenAudiences use --token-service-account NAMESPACE/NAME with --token-audience", err)
 	}
 	return clierr.New(fmt.Sprintf("the crew %q requires a Kubernetes token (HTTP 401), and your kubeconfig has none (it signs in with a client certificate)", crew),
 		"Get one by naming a ServiceAccount you may create tokens for: --token-service-account NAMESPACE/NAME (needs create on serviceaccounts/token), "+
@@ -139,24 +139,48 @@ func gatewayRefusal(f *client.Factory, se *apierrors.StatusError, crew, namespac
 	return nil
 }
 
-// openGateway opens a client to the crew's discussion gateway through a
+// openGateway opens a client to the discussion gateway that serves the crew through a
 // port-forward to one of its pods, as kubectl port-forward does, as the caller (it
-// sends the caller's Kubernetes token); the caller closes
-// it with the returned function. A failure is explained: the Service or crew is
-// missing, the forward is not allowed, or no pod is ready.
+// sends the caller's Kubernetes token); the caller closes it with the returned function.
+// A namespace with a Moot is reached at the Moot's door, at the address its status reports,
+// and the crew is named in each call; a namespace with no Moot keeps a gateway for each crew.
+// A failure is explained: the Moot cannot be read, the Service or crew is missing, the forward
+// is not allowed, or no pod is ready.
 func openGateway(ctx context.Context, f *client.Factory, crew, namespace string) (rest.Interface, func(), error) {
-	if err := chooseIdentity(ctx, f, crew, namespace); err != nil {
+	moot, err := lookupMoot(ctx, f, crew, namespace)
+	if err != nil {
 		return nil, nil, err
 	}
-	rc, stop, err := f.GatewayClient(ctx, namespace, discussion.ServiceName(crew), discussion.GatewayPort)
+	target, err := door.For(moot, crew, namespace)
 	if err != nil {
-		return nil, nil, explainGatewayOpen(ctx, f, err, crew, namespace)
+		return nil, nil, clierr.New(err.Error(), "Check the door with: kubectl get moot moot -n "+namespace, err)
+	}
+	if err := chooseIdentity(ctx, f, crew, namespace, moot); err != nil {
+		return nil, nil, err
+	}
+	rc, stop, err := f.GatewayClient(ctx, namespace, target.Service, target.Port)
+	if err != nil {
+		return nil, nil, explainGatewayOpen(ctx, f, err, crew, namespace, target)
 	}
 	return rc, stop, nil
 }
 
+// doorService is the Service that serves the crew, for a hint about where to look: the Moot's
+// door, or the crew's own gateway. A Moot that cannot be read leaves the crew's own.
+func doorService(ctx context.Context, f *client.Factory, crew, namespace string) string {
+	moot, err := lookupMoot(ctx, f, crew, namespace)
+	if err != nil {
+		return door.CrewService(crew)
+	}
+	target, err := door.For(moot, crew, namespace)
+	if err != nil {
+		return door.MootService
+	}
+	return target.Service
+}
+
 // explainGatewayOpen explains why the port-forward to the gateway could not open.
-func explainGatewayOpen(ctx context.Context, f *client.Factory, err error, crew, namespace string) error {
+func explainGatewayOpen(ctx context.Context, f *client.Factory, err error, crew, namespace string, target door.Target) error {
 	var caller *client.CallerError
 	if errors.As(err, &caller) {
 		return explainCaller(f, caller)
@@ -168,13 +192,22 @@ func explainGatewayOpen(ctx context.Context, f *client.Factory, err error, crew,
 	case apierrors.IsNotFound(err):
 		return explainGateway(ctx, f, err, crew, namespace)
 	case errors.Is(err, svcforward.ErrNoReadyPod):
-		return gatewayStatus(http.StatusServiceUnavailable, crew, namespace, err)
+		return gatewayStatus(http.StatusServiceUnavailable, crew, namespace, target.Service, err)
 	case errors.Is(err, svcforward.ErrNoPodsSelected):
 		return clierr.New(fmt.Sprintf("the discussion gateway service of crew %q in namespace %q selects no pods", crew, namespace),
-			"A Service without a selector has nothing to forward to; check how the crew's chart defines "+discussion.ServiceName(crew), err)
+			"A Service without a selector has nothing to forward to; check how "+noSelectorWhere(target), err)
 	}
 	return clierr.New(fmt.Sprintf("could not reach the discussion gateway of crew %q in namespace %q", crew, namespace),
-		"kmctl port-forwards to it, as kubectl port-forward does; check that you can with: kubectl port-forward -n "+namespace+" svc/"+discussion.ServiceName(crew)+" 8080:"+discussion.GatewayPort, err)
+		"kmctl port-forwards to it, as kubectl port-forward does; check that you can with: kubectl port-forward -n "+namespace+" svc/"+target.Service+" 8080:"+target.Port, err)
+}
+
+// noSelectorWhere says who defines the gateway Service that selects no pods: the operator for a
+// Moot's door, the crew's chart for a crew's own gateway.
+func noSelectorWhere(target door.Target) string {
+	if target.Moot {
+		return "the operator defines the Moot's door " + target.Service
+	}
+	return "the crew's chart defines " + target.Service
 }
 
 // explainCaller explains why kmctl could not be the caller asked for: the account it
@@ -189,7 +222,7 @@ func explainCaller(f *client.Factory, err *client.CallerError) error {
 
 // gatewayStatus explains the gateway's HTTP status once the crew is known to be
 // in the namespace (or cannot be looked up).
-func gatewayStatus(code int, crew, namespace string, err error) *clierr.Error {
+func gatewayStatus(code int, crew, namespace, service string, err error) *clierr.Error {
 	check := fmt.Sprintf("Check the crew with: kmctl crew get %s -n %s", crew, namespace)
 	switch code {
 	case http.StatusNotFound:
@@ -199,7 +232,7 @@ func gatewayStatus(code int, crew, namespace string, err error) *clierr.Error {
 			"Its pods may still be starting. "+check, err)
 	}
 	return clierr.New(fmt.Sprintf("the discussion gateway of crew %q answered HTTP %d", crew, code),
-		fmt.Sprintf("See its logs with: kubectl logs -n %s svc/%s", namespace, discussion.ServiceName(crew)), err)
+		fmt.Sprintf("See its logs with: kubectl logs -n %s svc/%s", namespace, service), err)
 }
 
 // crewElsewhere returns an explanation when no crew of that name is in the

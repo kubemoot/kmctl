@@ -30,11 +30,11 @@ type Caller struct {
 	// token for, when the kubeconfig has no bearer token of its own (it signs in
 	// with a client certificate). It wins over the kubeconfig's token.
 	ServiceAccount string
-	// Audiences bind a minted token to the audiences a crew declares in
-	// spec.discussion.access.tokenAudiences.
+	// Audiences bind a minted token to the audiences the namespace's Moot declares in
+	// spec.door.access.tokenAudiences.
 	Audiences []string
-	// OIDCIssuer and OIDCClientID replace the issuer and kmctl's client id a crew's
-	// spec.discussion.access.oidc names, for "kmctl login" and the conversation commands.
+	// OIDCIssuer and OIDCClientID replace the issuer and kmctl's client id the namespace Moot's
+	// spec.door.access.oidc names, for "kmctl login" and the conversation commands.
 	OIDCIssuer, OIDCClientID string
 	// Bearer is a person's OIDC ID token, set by the command once it has found one for a
 	// crew that verifies OIDC tokens. It is sent in place of the kubeconfig's token, and is
@@ -101,7 +101,7 @@ func MintTokenFor(ctx context.Context, cs kubernetes.Interface, namespace, name 
 
 // GatewayClient is ServiceClient for a crew's discussion gateway: it also sends the
 // caller's Kubernetes token (and the access reason, when there is one), which the
-// gateway checks when the crew sets spec.discussion.access and ignores otherwise. The
+// gateway checks when the Moot sets spec.door.access and ignores otherwise. The
 // token is, in this order: one minted for Caller.ServiceAccount, the person's OIDC ID token
 // (Caller.Bearer), or the kubeconfig's. It is set on the client's configuration and never
 // returned, printed, or logged.

@@ -26,26 +26,29 @@ func newConversationCommand(f *client.Factory) *cobra.Command {
 		Aliases: []string{"conv"},
 		Short:   "Ask a crew a question and watch the discussion",
 		Long: `Start a turn with a crew and stream the moot's deliberation, or watch an
-in-flight conversation. The crew's discussion gateway is reached through a
-port-forward to its pod, as kubectl port-forward does, using your kubeconfig
-credentials; that works under any network policy.
+in-flight conversation. A namespace with a Moot has one door that serves every crew in
+it: kmctl reaches it at the address the Moot reports (status.doorAddress) through a
+port-forward to its pod, as kubectl port-forward does, using your kubeconfig credentials,
+and names the crew in each call; that works under any network policy. A namespace with no
+Moot keeps one gateway per crew (<crew>-discussion), which kmctl reaches the same way.
 
-Pass the crew's namespace with -n (the crew and its <crew>-discussion service
-live there, e.g. -n crew-homelab-pilot).
+Pass the crew's namespace with -n (the crew and the namespace's Moot live there, e.g.
+-n crew-homelab-pilot). A crew in a Moot's namespace needs get on moots.kubemoot.ai there, to find
+the door; the crew's own Moot condition says when the namespace has none, and then no such right is needed.
 
-A crew that verifies OIDC sign-ins (spec.discussion.access.oidc) is asked as the
-person who ran "kmctl login": the saved ID token goes to the crew's door in place of
+A namespace whose Moot verifies OIDC sign-ins (spec.door.access.oidc) is asked as the
+person who ran "kmctl login": the saved ID token goes to the door in place of
 your kubeconfig's token, and never to Kubernetes. With no saved sign-in kmctl says
-to run kmctl login; it keeps the kubeconfig's token only for a crew that also takes
+to run kmctl login; it keeps the kubeconfig's token only for a door that also takes
 Kubernetes tokens. The order is --token-service-account, then the saved sign-in,
 then the kubeconfig's token.
 
-Your kubeconfig's bearer token goes with every request otherwise. A crew that sets
-spec.discussion.access uses it to know who is asking and keeps each conversation
-for the caller that started it; a crew that sets nothing refuses a caller with no
-verified identity once its operator requires one, and a crew with allowAnonymous
-true accepts the call and uses the token only to name the owner. kmctl never
-prints the token.
+Your kubeconfig's bearer token goes with every request otherwise. The Moot's
+spec.door.access says who may ask and keeps each conversation for the caller that
+started it; a namespace with no Moot refuses a caller with no verified identity, and a
+Moot with allowAnonymous true accepts the call and uses the token only to name the
+owner. A crew may narrow who may ask it (spec.discussion.restrictTo) and never widen it.
+kmctl never prints the token.
 
 A kubeconfig that signs in with a client certificate has no bearer token. Name a
 ServiceAccount you may create tokens for with --token-service-account
@@ -55,7 +58,7 @@ get or list permission on crews/conversations and a --reason, which the gateway
 audits.
 
 A conversation ID can be shortened to any unique prefix, as with git hashes, when
-the crew's gateway lists conversations ("kmctl conversation list").`,
+the door lists conversations ("kmctl conversation list").`,
 		Args: cobra.NoArgs,
 	}
 	registerCallerFlags(cmd, f)
@@ -71,7 +74,7 @@ func registerCallerFlags(cmd *cobra.Command, f *client.Factory) {
 	pf.StringVar(&f.Caller.ServiceAccount, "token-service-account", "",
 		"NAMESPACE/NAME of a ServiceAccount to mint a ten-minute token for, when your kubeconfig has no bearer token (client certificate)")
 	pf.StringSliceVar(&f.Caller.Audiences, "token-audience", nil,
-		"Audience of the minted token, when the crew declares spec.discussion.access.tokenAudiences")
+		"Audience of the minted token, when the namespace Moot declares spec.door.access.tokenAudiences")
 	pf.StringVar(&f.Caller.Reason, "reason", "",
 		"Why you read another caller's conversation (sent as "+client.HeaderAccessReason+", audited; 1 to 200 characters)")
 	registerOIDCFlags(cmd, f)

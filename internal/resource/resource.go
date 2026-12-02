@@ -97,6 +97,17 @@ var (
 			{"AGE", fieldMetadataCreationTimestamp},
 		},
 	}
+	// Moot is the namespace's front door: at most one per namespace, named "moot". kmctl reads it
+	// to find the door and who may ask; it has no command of its own.
+	Moot = Kind{
+		Plural:   "moots",
+		Singular: "moot",
+		Columns: []Column{
+			{"NAME", fieldMetadataName},
+			{"DOOR", "status.doorAddress"},
+			{"AGE", fieldMetadataCreationTimestamp},
+		},
+	}
 	PromptModule = Kind{
 		Plural:   "promptmodules",
 		Singular: "promptmodule",
