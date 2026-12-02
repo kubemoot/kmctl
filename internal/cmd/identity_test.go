@@ -34,12 +34,17 @@ func signInEnv(t *testing.T) *oidcauth.Cache {
 	return cache
 }
 
-func oidcCrew(issuer string, extra map[string]any) map[string]any {
+// oidcMoot is the fields of a Moot whose door verifies sign-ins at issuer.
+func oidcMoot(issuer string, extra map[string]any) map[string]any {
 	access := map[string]any{"oidc": map[string]any{"issuerURL": issuer, "audience": "kmctl"}}
 	for k, v := range extra {
 		access[k] = v
 	}
-	return map[string]any{"spec": map[string]any{"discussion": map[string]any{"access": access}}}
+	return mootAccessFields(access)
+}
+
+func mootAccessFields(access map[string]any) map[string]any {
+	return map[string]any{"spec": map[string]any{"door": map[string]any{"access": access}}}
 }
 
 // savedToken is the ID token the sign-in kept.
@@ -56,7 +61,7 @@ func TestLogin_ThenAskSendsThePersonsTokenAndNotTheKubeconfigs(t *testing.T) {
 	idp := oidctest.New(t)
 	cache := signInEnv(t)
 	s, seen := gatewayWithHeaders(t)
-	s.add("crews", contextNS, "demo", oidcCrew(idp.URL, nil))
+	s.addMoot(oidcMoot(idp.URL, nil))
 
 	out, errOut, err := s.kmctl(t, "login", "--crew", "demo")
 	if err != nil {
@@ -82,7 +87,7 @@ func TestConversation_NotSignedInSaysRunLogin(t *testing.T) {
 	idp := oidctest.New(t)
 	signInEnv(t)
 	s, seen := gatewayWithHeaders(t)
-	s.add("crews", contextNS, "demo", oidcCrew(idp.URL, map[string]any{"tokenReview": false}))
+	s.addMoot(oidcMoot(idp.URL, map[string]any{"tokenReview": false}))
 	stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantInStderr(t, stderr, code, []string{"you are not signed in", "kmctl login --crew demo -n " + contextNS}, nil)
 	if len(*seen) != 0 {
@@ -95,7 +100,7 @@ func TestConversation_NotSignedInWithACertificateKubeconfigSaysRunLogin(t *testi
 	signInEnv(t)
 	s, _ := gatewayWithHeaders(t)
 	s.withoutToken(t)
-	s.add("crews", contextNS, "demo", oidcCrew(idp.URL, nil))
+	s.addMoot(oidcMoot(idp.URL, nil))
 	stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantInStderr(t, stderr, code, []string{"kmctl login --crew demo"}, nil)
 }
@@ -104,7 +109,7 @@ func TestConversation_NotSignedInKeepsTheKubeconfigTokenWhereTheCrewTakesIt(t *t
 	idp := oidctest.New(t)
 	signInEnv(t)
 	s, seen := gatewayWithHeaders(t)
-	s.add("crews", contextNS, "demo", oidcCrew(idp.URL, nil)) // tokenReview defaults to true
+	s.addMoot(oidcMoot(idp.URL, nil)) // tokenReview defaults to true
 	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +120,7 @@ func TestConversation_AServiceAccountOutranksTheSavedSignIn(t *testing.T) {
 	idp := oidctest.New(t)
 	signInEnv(t)
 	s, seen := gatewayWithHeaders(t)
-	s.add("crews", contextNS, "demo", oidcCrew(idp.URL, nil))
+	s.addMoot(oidcMoot(idp.URL, nil))
 	if _, _, err := s.kmctl(t, "login", "--crew", "demo"); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +133,7 @@ func TestConversation_AServiceAccountOutranksTheSavedSignIn(t *testing.T) {
 func TestConversation_ACrewWithoutOIDCKeepsTheKubeconfigToken(t *testing.T) {
 	signInEnv(t)
 	s, seen := gatewayWithHeaders(t)
-	s.add("crews", contextNS, "demo", map[string]any{"spec": map[string]any{"discussion": map[string]any{"access": map[string]any{"tokenReview": true}}}})
+	s.addMoot(mootAccessFields(map[string]any{"tokenReview": true}))
 	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +144,7 @@ func TestConversation_AnExpiredSignInWithoutARefreshTokenSaysRunLogin(t *testing
 	idp := oidctest.New(t)
 	cache := signInEnv(t)
 	s, _ := gatewayWithHeaders(t)
-	s.add("crews", contextNS, "demo", oidcCrew(idp.URL, map[string]any{"tokenReview": false}))
+	s.addMoot(oidcMoot(idp.URL, map[string]any{"tokenReview": false}))
 	iss := &oidcauth.Issuer{URL: idp.URL, ClientID: "kmctl", Audience: "kmctl"}
 	if err := cache.Save(iss, &oidcauth.Entry{IDToken: "old-id-token", Expiry: time.Now().Add(-time.Hour)}); err != nil {
 		t.Fatal(err)
@@ -152,11 +157,12 @@ func TestConversation_ARefusedSignInSaysSignInAgain(t *testing.T) {
 	idp := oidctest.New(t)
 	signInEnv(t)
 	s, _ := gatewayWithHeaders(t)
-	s.add("crews", contextNS, "demo", oidcCrew(idp.URL, nil))
+	s.addMoot(oidcMoot(idp.URL, nil))
 	if _, _, err := s.kmctl(t, "login", "--crew", "demo"); err != nil {
 		t.Fatal(err)
 	}
 	s.proxy[askPath] = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusUnauthorized) }
+	s.mirrorDoor()
 	stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantInStderr(t, stderr, code, []string{"did not accept your sign-in", "kmctl login --crew demo"}, []string{"Kubernetes token"})
 }
@@ -179,7 +185,7 @@ func TestLogout(t *testing.T) {
 	idp := oidctest.New(t)
 	cache := signInEnv(t)
 	s, _ := gatewayWithHeaders(t)
-	s.add("crews", contextNS, "demo", oidcCrew(idp.URL, map[string]any{"tokenReview": false}))
+	s.addMoot(oidcMoot(idp.URL, map[string]any{"tokenReview": false}))
 	if _, _, err := s.kmctl(t, "login", "--crew", "demo"); err != nil {
 		t.Fatal(err)
 	}
@@ -204,9 +210,12 @@ func TestLogin_Errors(t *testing.T) {
 	s, _ := gatewayWithHeaders(t)
 	s.add("crews", contextNS, "plain", nil)
 	stderr, code := s.run(t, "login")
-	wantInStderr(t, stderr, code, []string{"name the crew", "--oidc-issuer"}, nil)
+	wantInStderr(t, stderr, code, []string{"name a crew of the namespace", "--oidc-issuer"}, nil)
 	stderr, code = s.run(t, "login", "--crew", "plain")
-	wantInStderr(t, stderr, code, []string{`crew "plain" does not verify OIDC sign-ins`}, nil)
+	wantInStderr(t, stderr, code, []string{`namespace "team-a" has no Moot`, "built-in defaults", "spec.door.access.oidc"}, nil)
+	s.addMoot(mootAccessFields(map[string]any{"allowAnonymous": true}))
+	stderr, code = s.run(t, "login", "--crew", "plain")
+	wantInStderr(t, stderr, code, []string{`the Moot of namespace "team-a" does not verify OIDC sign-ins`}, nil)
 	stderr, code = s.run(t, "login", "--oidc-issuer", "http://dex.example.org")
 	wantInStderr(t, stderr, code, []string{"sign-in failed", "must be https"}, nil)
 }
@@ -230,13 +239,13 @@ func TestConversation_NoPlaceToKeepSignInsIsNoSignIn(t *testing.T) {
 	signInEnv(t)
 	newTokenCache = func() (*oidcauth.Cache, error) { return nil, errors.New("no config directory") }
 	s, seen := gatewayWithHeaders(t)
-	s.add("crews", contextNS, "demo", oidcCrew(idp.URL, nil)) // the crew also takes Kubernetes tokens
+	s.addMoot(oidcMoot(idp.URL, nil)) // the crew also takes Kubernetes tokens
 	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
 		t.Fatal(err)
 	}
 	wantAuthorization(t, *seen, "Bearer fake-token")
 
-	s.add("crews", contextNS, "demo", oidcCrew(idp.URL, map[string]any{"tokenReview": false}))
+	s.addMoot(oidcMoot(idp.URL, map[string]any{"tokenReview": false}))
 	stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantInStderr(t, stderr, code, []string{"kmctl login --crew demo"}, nil)
 }

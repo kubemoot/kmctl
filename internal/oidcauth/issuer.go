@@ -36,27 +36,28 @@ type Issuer struct {
 	CABundle string
 }
 
-// Overrides are the flags that replace what the Crew says.
+// Overrides are the flags that replace what the Moot says.
 type Overrides struct {
 	IssuerURL string
 	ClientID  string
 }
 
-// Access is what a Crew's spec.discussion.access says that kmctl needs.
+// Access is what a Moot's spec.door.access says that kmctl needs.
 type Access struct {
-	// Issuer is nil when the Crew has no oidc block and no override was given.
+	// Issuer is nil when the Moot has no oidc block and no override was given.
 	Issuer *Issuer
 	// TokenReview is whether the door also accepts a Kubernetes token (the default).
 	TokenReview bool
 }
 
-// AccessFromCrew reads spec.discussion.access of a Crew. A nil crew (one that could not
-// be read) yields only the overrides.
-func AccessFromCrew(crew *unstructured.Unstructured, o Overrides) Access {
+// AccessFromMoot reads spec.door.access of a Moot, which decides who may ask every crew of its
+// namespace. A nil Moot (a namespace that has none, or one that could not be read) yields only the
+// overrides and the built-in defaults: Kubernetes tokens are checked and there is no issuer.
+func AccessFromMoot(moot *unstructured.Unstructured, o Overrides) Access {
 	a := Access{TokenReview: true}
 	var oidc map[string]any
-	if crew != nil {
-		if access, ok, _ := unstructured.NestedMap(crew.Object, "spec", "discussion", "access"); ok {
+	if moot != nil {
+		if access, ok, _ := unstructured.NestedMap(moot.Object, "spec", "door", "access"); ok {
 			if v, found, _ := unstructured.NestedBool(access, "tokenReview"); found {
 				a.TokenReview = v
 			}
@@ -71,7 +72,7 @@ func AccessFromCrew(crew *unstructured.Unstructured, o Overrides) Access {
 		URL:      firstNonEmpty(o.IssuerURL, str("issuerURL")),
 		ClientID: firstNonEmpty(o.ClientID, DefaultClientID),
 	}
-	// The crew's audience and CA bundle belong to the crew's issuer, not to one the flag names instead.
+	// The Moot's audience and CA bundle belong to the Moot's issuer, not to one the flag names instead.
 	if iss.URL == str("issuerURL") {
 		iss.Audience, iss.CABundle = str("audience"), str("caBundle")
 	}

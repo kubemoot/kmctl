@@ -6,7 +6,14 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-func crewWith(access map[string]any) *unstructured.Unstructured {
+func mootWith(access map[string]any) *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]any{
+		"spec": map[string]any{"door": map[string]any{"access": access}},
+	}}
+}
+
+// crewWithOldAccess is a Crew from before the door moved up: its access block is not read.
+func crewWithOldAccess(access map[string]any) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"spec": map[string]any{"discussion": map[string]any{"access": access}},
 	}}
@@ -18,8 +25,8 @@ func oidcBlock() map[string]any {
 	}}
 }
 
-func TestAccessFromCrew_ReadsTheOIDCBlock(t *testing.T) {
-	a := AccessFromCrew(crewWith(oidcBlock()), Overrides{})
+func TestAccessFromMoot_ReadsTheOIDCBlock(t *testing.T) {
+	a := AccessFromMoot(mootWith(oidcBlock()), Overrides{})
 	if a.Issuer == nil {
 		t.Fatal("no issuer")
 	}
@@ -32,44 +39,45 @@ func TestAccessFromCrew_ReadsTheOIDCBlock(t *testing.T) {
 	}
 }
 
-func TestAccessFromCrew_TokenReviewOff(t *testing.T) {
+func TestAccessFromMoot_TokenReviewOff(t *testing.T) {
 	b := oidcBlock()
 	b["tokenReview"] = false
-	if AccessFromCrew(crewWith(b), Overrides{}).TokenReview {
+	if AccessFromMoot(mootWith(b), Overrides{}).TokenReview {
 		t.Error("tokenReview: false was ignored")
 	}
 }
 
-func TestAccessFromCrew_NoOIDCBlock(t *testing.T) {
+func TestAccessFromMoot_NoOIDCBlock(t *testing.T) {
 	for name, crew := range map[string]*unstructured.Unstructured{
-		"no access":  {Object: map[string]any{"spec": map[string]any{}}},
-		"access {}":  crewWith(map[string]any{}),
-		"unreadable": nil,
+		"no door":      {Object: map[string]any{"spec": map[string]any{}}},
+		"access {}":    mootWith(map[string]any{}),
+		"unreadable":   nil,
+		"a crew's own": crewWithOldAccess(oidcBlock()),
 	} {
-		if a := AccessFromCrew(crew, Overrides{}); a.Issuer != nil || !a.TokenReview {
+		if a := AccessFromMoot(crew, Overrides{}); a.Issuer != nil || !a.TokenReview {
 			t.Errorf("%s: got %+v, want no issuer and tokenReview", name, a)
 		}
 	}
 }
 
-func TestAccessFromCrew_FlagsOverride(t *testing.T) {
-	a := AccessFromCrew(crewWith(oidcBlock()), Overrides{IssuerURL: "https://other.example.org", ClientID: "mine"})
+func TestAccessFromMoot_FlagsOverride(t *testing.T) {
+	a := AccessFromMoot(mootWith(oidcBlock()), Overrides{IssuerURL: "https://other.example.org", ClientID: "mine"})
 	if a.Issuer.URL != "https://other.example.org" || a.Issuer.ClientID != "mine" {
 		t.Errorf("got %+v", *a.Issuer)
 	}
 	if a.Issuer.Audience != "mine" || a.Issuer.CABundle != "" {
-		t.Errorf("the crew's audience and CA bundle belong to its own issuer: %+v", *a.Issuer)
+		t.Errorf("the Moot's audience and CA bundle belong to its own issuer: %+v", *a.Issuer)
 	}
-	same := AccessFromCrew(crewWith(oidcBlock()), Overrides{IssuerURL: "https://dex.example.org/dex", ClientID: "mine"})
+	same := AccessFromMoot(mootWith(oidcBlock()), Overrides{IssuerURL: "https://dex.example.org/dex", ClientID: "mine"})
 	if same.Issuer.Audience != "door" || same.Issuer.CABundle != "PEM" {
-		t.Errorf("a flag that names the crew's own issuer keeps its audience and bundle: %+v", *same.Issuer)
+		t.Errorf("a flag that names the Moot's own issuer keeps its audience and bundle: %+v", *same.Issuer)
 	}
 }
 
-func TestAccessFromCrew_FlagsAloneNeedNoCrew(t *testing.T) {
-	a := AccessFromCrew(nil, Overrides{IssuerURL: "https://other.example.org", ClientID: "mine"})
+func TestAccessFromMoot_FlagsAloneNeedNoMoot(t *testing.T) {
+	a := AccessFromMoot(nil, Overrides{IssuerURL: "https://other.example.org", ClientID: "mine"})
 	if a.Issuer == nil || a.Issuer.Audience != "mine" {
-		t.Errorf("without a crew the audience is the client id: %+v", a.Issuer)
+		t.Errorf("without a Moot the audience is the client id: %+v", a.Issuer)
 	}
 }
 

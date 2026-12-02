@@ -106,12 +106,6 @@ func TestEventAndActivityReadTheDeprecatedGPUOfAnOlderGateway(t *testing.T) {
 	}
 }
 
-func TestServiceName(t *testing.T) {
-	if ServiceName("homelab-pilot") != "homelab-pilot-discussion" {
-		t.Errorf("ServiceName = %q", ServiceName("homelab-pilot"))
-	}
-}
-
 func sse(events ...string) *strings.Reader {
 	return strings.NewReader("data: " + strings.Join(events, "\n\ndata: ") + "\n\n")
 }

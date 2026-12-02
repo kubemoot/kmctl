@@ -11,7 +11,6 @@ import (
 
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/discussion"
 	"github.com/kubemoot/kubemoot/operator/pkg/bus"
 	"github.com/kubemoot/kubemoot/operator/pkg/crewscope"
 	"github.com/spf13/cobra"
@@ -153,16 +152,16 @@ func threadList(threads []string) string {
 func explainControl(ctx context.Context, f *client.Factory, err error, crew, namespace string, act gatewayAction) error {
 	var se *apierrors.StatusError
 	if errors.As(err, &se) && int(se.Status().Code) == http.StatusConflict {
-		return explainConflict(err, clean(statusText(se)), crew, namespace, act)
+		return explainConflict(err, clean(statusText(se)), crew, namespace, doorService(ctx, f, crew, namespace), act)
 	}
 	return explainGatewayFor(ctx, f, err, crew, namespace, act)
 }
 
-func explainConflict(err error, text, crew, namespace string, act gatewayAction) error {
+func explainConflict(err error, text, crew, namespace, service string, act gatewayAction) error {
 	switch {
 	case act.verb == "delete" && act.force:
 		return clierr.New(fmt.Sprintf("the gateway refused to delete a conversation of crew %q even with --force: %s", crew, text),
-			"The gateway may be older than this kmctl; see its logs with: kubectl logs -n "+namespace+" svc/"+discussion.ServiceName(crew), err)
+			"The gateway may be older than this kmctl; see its logs with: kubectl logs -n "+namespace+" svc/"+service, err)
 	case act.verb == "delete":
 		return clierr.New(fmt.Sprintf("conversation on crew %q has a running discussion", crew),
 			"Stop it first with: kmctl conversation stop "+crew+" <id> -n "+namespace+", or delete it anyway with --force (it stops the discussion, then erases)", err)
