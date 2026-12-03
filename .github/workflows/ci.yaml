@@ -25,6 +25,11 @@ jobs:
       - name: Check the brand copies against brand.lock
         run: scripts/brand-sync.sh check && scripts/brand-sync.test.sh
 
+      - name: Test the staging scripts
+        run: |
+          bash .github/scripts/test-require-staging.sh
+          bash .github/scripts/test-staging-verdict.sh
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

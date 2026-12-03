@@ -48,6 +48,7 @@ jobs:
       # the attestation stays here so the provenance names the runner that built.
       id-token: write # Sigstore keyless signing and the provenance attestation
       attestations: write # store the provenance attestation in the repository
+      statuses: read # the Staging verdict recorded on the candidate's commit
     outputs:
       final_tag: ${{ steps.tag.outputs.final_tag }}
     steps:
@@ -97,6 +98,16 @@ jobs:
             exit 1
           fi
           scripts/scaffold-applies.sh
+
+      # Pull requests and pushes to main run only the short tests; CodeQL runs in the Staging
+      # workflow. A public release comes only from a commit where a full Staging run passed. This
+      # also runs in a dry run, so the approval to publish comes with the verdict.
+      - name: Require a green Staging run on the candidate commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ steps.gate.outputs.commit }}
+        run: bash .github/scripts/require-staging.sh "${COMMIT}"
 
       - name: Mint a release token
         id: app-token

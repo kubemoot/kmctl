@@ -1,0 +1,107 @@
+# Staging: every check that is not in the Short CI, run when a release is being staged and on
+# demand. Pull requests and pushes to main run only the Short CI; this workflow runs the rest:
+#   codeql          CodeQL for the chosen languages (codeql.yaml)
+# All are selected by default: that is the full run. A check can be run alone, for a branch or a
+# commit, by narrowing it:
+#   gh workflow run staging.yaml -f ref=agent/x -f codeql_languages=go,actions
+# The result is recorded on the commit as a commit status. A full run records "staging", the
+# one Publish Release requires on the commit it publishes (require-staging.sh); a run of only
+# some checks records "staging/partial", which never satisfies the release.
+name: Staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or commit to stage (default the branch the workflow runs on)
+        type: string
+        default: ''
+      codeql_languages:
+        description: CodeQL languages, comma-separated
+        type: string
+        default: 'go,javascript-typescript,actions'
+
+concurrency:
+  group: staging-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Resolves the commit once so every job checks out the same bytes, and says whether this is
+  # the full run.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+      full: ${{ steps.resolve.outputs.full }}
+    steps:
+      - name: Checkout the ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Resolve the commit and the run kind
+        id: resolve
+        env:
+          LANGUAGES: ${{ inputs.codeql_languages }}
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          full=true
+          # A full run analyzes every language.
+          for l in go javascript-typescript actions; do
+            case ",${LANGUAGES// /}," in *",${l},"*) ;; *) full=false ;; esac
+          done
+          echo "full=${full}" >> "$GITHUB_OUTPUT"
+          echo "Staging $(git rev-parse HEAD) (full run: ${full})"
+
+  codeql:
+    needs: plan
+    uses: ./.github/workflows/codeql.yaml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+      languages: ${{ inputs.codeql_languages }}
+
+  # Records the verdict on the commit. A full run records "staging"; a subset "staging/partial".
+  record:
+    needs: [plan, codeql]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - name: Checkout the verdict script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Record the result on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          FULL: ${{ needs.plan.outputs.full }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # The plan job decides the kind; when it failed there is no commit to record on.
+          if [ -z "${SHA}" ]; then
+            echo "::error::Staging could not resolve the commit; nothing is recorded"
+            exit 1
+          fi
+          mapfile -t v < <(bash .github/scripts/staging-verdict.sh "${FULL}" "$(jq -c 'del(.plan)' <<<"${NEEDS}")")
+          gh api "repos/${GH_REPO}/statuses/${SHA}" \
+            -f state="${v[0]}" -f context="${v[1]}" -f description="${v[2]}" -f target_url="${RUN_URL}"
+          echo "Recorded ${v[1]} ${v[0]} on ${SHA}: ${v[2]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "${v[0]}" = success ]
