@@ -156,6 +156,8 @@ github.com/klauspost/compress v1.20.4 h1:dD0v/bvxtjCBqQu6sx1TNWkalEY5lNTIe+HY9w8
 github.com/klauspost/compress v1.20.4/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/kubemoot/kubemoot/operator v0.0.0-20261202225738-e2031453e890 h1:CkuEP8qOVP4aDA/+kzGvsaC3SD4S9T05rUoSdlK1MGY=
 github.com/kubemoot/kubemoot/operator v0.0.0-20261202225738-e2031453e890/go.mod h1:DFdGLT0hWO17V3Xq23Wl7/M8Htsr8e48k8Vp5UOYjDI=
+github.com/kubemoot/kubemoot/operator v0.0.0-20261203003404-94a485ec7697 h1:Rn329LDzckYPo38xl5MzPM6G+meKAOVBWSToOjJ/T/8=
+github.com/kubemoot/kubemoot/operator v0.0.0-20261203003404-94a485ec7697/go.mod h1:DFdGLT0hWO17V3Xq23Wl7/M8Htsr8e48k8Vp5UOYjDI=
 github.com/liggitt/tabwriter v0.0.0-20181228230101-89fcab3d43de h1:9TO3cAIGXtEhnIaL+V+BEER86oLrvS+kWobKpbJuye0=
 github.com/liggitt/tabwriter v0.0.0-20181228230101-89fcab3d43de/go.mod h1:zAbeS9B/r2mtpb6U+EI2rYA5OAXxsYw6wTamcNW+zcE=
 github.com/lucasb-eyer/go-colorful v1.4.1 h1:1EO+WB73+EH8EVbzlrG3KLAfEypQWVHIBqlTf+2hNss=

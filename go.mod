@@ -10,7 +10,7 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/charmbracelet/x/ansi v0.11.10
 	github.com/coreos/go-oidc/v3 v3.21.0
-	github.com/kubemoot/kubemoot/operator v0.0.0-20261202225738-e2031453e890
+	github.com/kubemoot/kubemoot/operator v0.0.0-20261203003404-94a485ec7697
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	golang.org/x/oauth2 v0.38.0
