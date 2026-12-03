@@ -38,6 +38,8 @@ var stateCommands = map[string][]string{
 	"kmctl mcp report pin":      {"mcp", "report", "pin", "r", "--verdict", "use"},
 	"kmctl mcp report unpin":    {"mcp", "report", "unpin", "r"},
 	"kmctl model add":           {"model", "add", "m", "--model-server", "s"},
+	"kmctl moot create":         {"moot", "create", "pilot"},
+	"kmctl moot delete":         {"moot", "delete", "pilot", "--yes"},
 }
 
 // readOrLocalCommands lists every command that does not change Kubemoot state: it
@@ -49,7 +51,7 @@ var readOrLocalCommands = []string{
 	"kmctl crew list", "kmctl crew wait", "kmctl dashboard token", "kmctl fitness download", "kmctl fitness get", "kmctl fitness list",
 	"kmctl fitness scenarios", "kmctl info", "kmctl login", "kmctl logout", "kmctl mcp report get", "kmctl mcp report list",
 	"kmctl memory export", "kmctl model footprint", "kmctl model list", "kmctl model server get",
-	"kmctl model server list", "kmctl prompt get", "kmctl prompt list", "kmctl status", "kmctl version",
+	"kmctl model server list", "kmctl moot list", "kmctl prompt get", "kmctl prompt list", "kmctl status", "kmctl version",
 }
 
 func runnableCommands(c *cobra.Command) []*cobra.Command {

@@ -41,6 +41,7 @@ func newListCommand(f *client.Factory, noun string, k resource.Kind) *cobra.Comm
 			if err != nil {
 				return err
 			}
+			mootOf := mootsFor(cmd, f, k, list.Items)
 			if outFmt != "" && outFmt != outputWide {
 				return output.Print(cmd.OutOrStdout(), output.Format(outFmt), list)
 			}
@@ -52,7 +53,7 @@ func newListCommand(f *client.Factory, noun string, k resource.Kind) *cobra.Comm
 				}
 				return err
 			}
-			return renderTable(cmd.OutOrStdout(), k, list.Items, allNS, outFmt)
+			return renderTable(cmd.OutOrStdout(), k, list.Items, allNS, outFmt, mootOf)
 		},
 	}
 	cmd.Flags().BoolVarP(&allNS, "all-namespaces", "A", false, "List across all namespaces")
@@ -108,7 +109,7 @@ func newGetCommand(f *client.Factory, noun string, k resource.Kind) *cobra.Comma
 			if err != nil {
 				return err
 			}
-			return printObject(cmd.OutOrStdout(), k, obj, outFmt)
+			return printObject(cmd.OutOrStdout(), k, obj, outFmt, mootsFor(cmd, f, k, []unstructured.Unstructured{*obj}))
 		},
 	}
 	cmd.Flags().StringVarP(&outFmt, "output", "o", "", tableFlagHelp)
@@ -117,11 +118,11 @@ func newGetCommand(f *client.Factory, noun string, k resource.Kind) *cobra.Comma
 
 // printObject writes one object: the full object for -o yaml|json|kyaml, otherwise
 // its table row followed by the kind's details, if it has any.
-func printObject(w io.Writer, k resource.Kind, obj *unstructured.Unstructured, outFmt string) error {
+func printObject(w io.Writer, k resource.Kind, obj *unstructured.Unstructured, outFmt string, mootOf map[string]string) error {
 	if outFmt != "" && outFmt != outputWide {
 		return output.Print(w, output.Format(outFmt), obj)
 	}
-	if err := renderTable(w, k, []unstructured.Unstructured{*obj}, false, outFmt); err != nil {
+	if err := renderTable(w, k, []unstructured.Unstructured{*obj}, false, outFmt, mootOf); err != nil {
 		return err
 	}
 	if k.Details == nil {
@@ -137,11 +138,24 @@ const outputWide = "wide"
 var tableFlagHelp = output.FormatHelp("table") + "; wide adds columns to the table"
 
 // renderTable prints the kind's table: -o wide adds the kind's wide columns.
-func renderTable(w io.Writer, k resource.Kind, items []unstructured.Unstructured, withNamespace bool, outFmt string) error {
-	if outFmt == outputWide {
-		return resource.RenderTableWide(w, k, items, withNamespace)
+func renderTable(w io.Writer, k resource.Kind, items []unstructured.Unstructured, withNamespace bool, outFmt string, mootOf map[string]string) error {
+	return resource.RenderTableWith(w, k, items, withNamespace, outFmt == outputWide, mootOf)
+}
+
+// mootsFor names each namespace's Moot for the table of a kind that shows a MOOT column (a crew's
+// Moot is the Moot whose status.namespace is the crew's namespace). It asks only when the table is
+// printed and the items are there to show; when the Moots cannot be listed the column shows <none>
+// and stderr says why, because the crews are still worth listing.
+func mootsFor(cmd *cobra.Command, f *client.Factory, k resource.Kind, items []unstructured.Unstructured) map[string]string {
+	if !k.ShowsMoot() || len(items) == 0 {
+		return nil
 	}
-	return resource.RenderTable(w, k, items, withNamespace)
+	moots, err := f.Moots(cmd.Context())
+	if err != nil {
+		writeLine(cmd.ErrOrStderr(), "The MOOT column is empty: the Moots could not be listed ("+err.Error()+")")
+		return nil
+	}
+	return resource.MootsByNamespace(moots)
 }
 
 // checkTableOutput is checkOutput for a command whose table has a wide form.

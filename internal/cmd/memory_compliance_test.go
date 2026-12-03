@@ -379,7 +379,7 @@ func TestMemoryExport_OperatorRefusals(t *testing.T) {
 		{http.StatusForbidden, "no", []string{"refused the memory export", "kubectl auth can-i get crews.kubemoot.ai/demo -n team-a"}},
 		{http.StatusUnauthorized, "no", []string{"did not accept your Kubernetes token"}},
 		{http.StatusBadRequest, "scope is crew or moot", []string{"scope is crew or moot"}},
-		{http.StatusServiceUnavailable, "crew memory export is not available", []string{"cannot export memory", "kubectl get moot moot -n team-a"}},
+		{http.StatusServiceUnavailable, "crew memory export is not available", []string{"cannot export memory", "kmctl moot list"}},
 		{http.StatusBadGateway, "crew memory is not reachable", []string{"could not export the memory", "kubectl logs -n kubemoot deploy/kubemoot-operator"}},
 	} {
 		s := newFakeAPIServer(t)
@@ -464,7 +464,7 @@ func TestMemoryExport_PersonScopeFailures(t *testing.T) {
 
 func TestMemoryExport_AMootBeingCreatedSendsNothing(t *testing.T) {
 	s := newFakeAPIServer(t)
-	delete(s.objs, objKey("moots", contextNS, "moot"))
+	delete(s.objs, objKey("moots", "", contextMoot))
 	called := false
 	s.proxy[personExportKey] = func(http.ResponseWriter, *http.Request) { called = true }
 	stderr, code := s.run(t, "memory", "export", "demo", "--scope", "person")

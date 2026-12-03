@@ -113,3 +113,65 @@ func TestRenderTable_AllNamespaces(t *testing.T) {
 		t.Errorf("expected NAMESPACE column with value, got:\n%s", out)
 	}
 }
+
+func mootWith(name, namespace string) unstructured.Unstructured {
+	status := map[string]any{}
+	if namespace != "" {
+		status["namespace"] = namespace
+	}
+	return unstructured.Unstructured{Object: map[string]any{"metadata": map[string]any{"name": name}, "status": status}}
+}
+
+// A crew's Moot is the Moot whose status.namespace is the crew's namespace, shown by the Moot's own
+// name; a namespace no Moot owns, and a Moot with no namespace yet, are <none>.
+func TestMootsByNamespaceAndTheMootCell(t *testing.T) {
+	mootOf := MootsByNamespace([]unstructured.Unstructured{mootWith("pilot", "moot-pilot"), mootWith("fresh", ""), mootWith("crew-demo", "crew-demo")})
+	if len(mootOf) != 2 || mootOf["moot-pilot"] != "pilot" || mootOf["crew-demo"] != "crew-demo" {
+		t.Fatalf("by namespace: %v", mootOf)
+	}
+	col := Column{headerMoot, fieldStatusConditions}
+	crew := func(ns string) map[string]any {
+		return map[string]any{"metadata": map[string]any{"name": "guide", "namespace": ns}}
+	}
+	for ns, want := range map[string]string{"moot-pilot": "pilot", "other": "<none>", "": "<none>"} {
+		if got := cellIn(crew(ns), col, mootOf); got != want {
+			t.Errorf("namespace %q: MOOT = %q, want %q", ns, got, want)
+		}
+	}
+	if got := cellIn(crew("moot-pilot"), col, nil); got != "<none>" {
+		t.Errorf("Moots unknown: MOOT = %q, want <none>", got)
+	}
+}
+
+func TestKindShowsMoot(t *testing.T) {
+	if !Crew.ShowsMoot() || Agent.ShowsMoot() || Moot.ShowsMoot() {
+		t.Error("only the Crew table has a MOOT column")
+	}
+}
+
+func TestRenderTableWith_FillsTheMootColumn(t *testing.T) {
+	crew := unstructured.Unstructured{Object: map[string]any{"metadata": map[string]any{"name": "guide", "namespace": "moot-pilot"}}}
+	buf := new(bytes.Buffer)
+	if err := RenderTableWith(buf, Crew, []unstructured.Unstructured{crew}, false, true, map[string]string{"moot-pilot": "pilot"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "pilot") || !strings.Contains(buf.String(), "CAPACITY-REASON") {
+		t.Errorf("wide table with the Moot:\n%s", buf)
+	}
+}
+
+// The Moot table: its own name, the namespace it owns, and whether it is Ready (the Ready condition).
+func TestMootTable(t *testing.T) {
+	ready := mootWith("pilot", "pilot")
+	ready.Object["status"].(map[string]any)["conditions"] = []any{map[string]any{"type": "Ready", "status": "True"}}
+	buf := new(bytes.Buffer)
+	if err := RenderTable(buf, Moot, []unstructured.Unstructured{ready, mootWith("fresh", "")}, false); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, want := range []string{"NAMESPACE", "READY", "pilot", "True", "fresh", "<none>"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Moot table lacks %q:\n%s", want, out)
+		}
+	}
+}

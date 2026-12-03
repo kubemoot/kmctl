@@ -58,10 +58,11 @@ Inputs not given as flags are prompted for interactively. With --no-input nothin
 is prompted, and --members defaults to 1. A bundle (no --chart) is applied to the
 namespace given by -n, or crew-NAME.
 
-Who may ask a crew is set by its namespace's Moot (one per namespace, named moot), not by
-the crew. Create writes NAME-moot.yaml beside the crew's directory, never inside it, for a
-namespace that has no Moot yet: it lets anyone who can reach the door ask, for a try-out on
-your own cluster. The next step creates it only when the namespace has no Moot, and never replaces one that
+Who may ask a crew is set by the Moot that owns its namespace, not by the crew. A Moot is
+cluster scoped and named for the project; the operator creates its namespace. Create writes
+NAME-moot.yaml beside the crew's directory, never inside it: a Moot named NAME that makes the
+namespace crew-NAME (or the -n namespace, named for itself), letting anyone who can reach the door
+ask, for a try-out on your own cluster. The next step creates it only when it does not exist, and never replaces one that
 exists, whose rules then apply to the crew; remove allowAnonymous and set an identity before anyone else can reach the namespace.
 
 The scaffold also writes .vscode/settings.json and .vscode/extensions.json, so VS Code
@@ -129,16 +130,17 @@ func crewNamed(opts scaffold.Options) string {
 	return named
 }
 
-// nextStep is the command that deploys what was just scaffolded.
+// nextStep is the command that deploys what was just scaffolded: the Moot first, which makes the
+// namespace, then the crew into it.
 func nextStep(opts scaffold.Options) string {
 	dir := opts.OutputDir + "/" + opts.Name
 	ns := opts.TargetNamespace()
 	// A Moot is created only where there is none: create never replaces one that exists.
-	moot := fmt.Sprintf("(kubectl get moot moot -n %[1]s >/dev/null 2>&1 || kubectl create -n %[1]s -f %[2]s/%[3]s)", ns, opts.OutputDir, opts.MootFile())
+	moot := fmt.Sprintf("(kubectl get moot %[1]s >/dev/null 2>&1 || kubectl create -f %[2]s/%[3]s) && kubectl wait --for=jsonpath='{.status.namespace}'=%[4]s moot/%[1]s --timeout=2m", opts.MootName(), opts.OutputDir, opts.MootFile(), ns)
 	if opts.Chart {
-		return fmt.Sprintf("helm upgrade --install %s %s --namespace %s --create-namespace && %s", opts.Name, dir, ns, moot)
+		return fmt.Sprintf("%s && helm upgrade --install %s %s --namespace %s", moot, opts.Name, dir, ns)
 	}
-	return fmt.Sprintf("kubectl create namespace %[1]s && kubectl apply -n %[1]s -f %[2]s/access && %[3]s && kmctl apply -n %[1]s -f %[2]s", ns, dir, moot)
+	return fmt.Sprintf("%[1]s && kubectl apply -n %[2]s -f %[3]s/access && kmctl apply -n %[2]s -f %[3]s", moot, ns, dir)
 }
 
 // explicitNamespace is the -n flag when given, else "": the bundle then targets crew-NAME.

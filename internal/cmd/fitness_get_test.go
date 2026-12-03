@@ -84,20 +84,20 @@ func TestPrintObjectFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 	var yamlOut bytes.Buffer
-	if err := printObject(&yamlOut, resource.CrewFitnessSuite, obj, "yaml"); err != nil {
+	if err := printObject(&yamlOut, resource.CrewFitnessSuite, obj, "yaml", nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(yamlOut.String(), "Judge:") || !strings.Contains(yamlOut.String(), "judged: 1") {
 		t.Errorf("-o yaml prints the object only:\n%s", yamlOut.String())
 	}
 	var table bytes.Buffer
-	if err := printObject(&table, resource.Crew, obj, ""); err != nil {
+	if err := printObject(&table, resource.Crew, obj, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(table.String(), "Judge:") {
 		t.Errorf("a kind without details prints its row only:\n%s", table.String())
 	}
-	if err := printObject(&table, resource.CrewFitnessSuite, obj, "toml"); err == nil || !strings.Contains(err.Error(), `"kyaml"`) {
+	if err := printObject(&table, resource.CrewFitnessSuite, obj, "toml", nil); err == nil || !strings.Contains(err.Error(), `"kyaml"`) {
 		t.Errorf("an unknown output format is an error that lists kyaml, got %v", err)
 	}
 }
@@ -108,7 +108,7 @@ func TestPrintObjectKYAML(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := printObject(&out, resource.CrewFitnessSuite, obj, "kyaml"); err != nil {
+	if err := printObject(&out, resource.CrewFitnessSuite, obj, "kyaml", nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(out.String(), "---\n") || strings.Contains(out.String(), "Judge:") || !strings.Contains(out.String(), `kind: "CrewFitnessSuite"`) {

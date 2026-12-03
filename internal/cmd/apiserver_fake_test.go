@@ -80,6 +80,9 @@ const (
 // contextNS is the namespace of the kubeconfig's current context.
 const contextNS = "team-a"
 
+// contextMoot is the cluster-scoped Moot that owns contextNS: named for its project, not for its namespace.
+const contextMoot = "project"
+
 // newFakeAPIServer starts a fake API server and writes a kubeconfig whose current
 // context points at it with namespace contextNS.
 func newFakeAPIServer(t *testing.T) *fakeAPIServer {
@@ -116,9 +119,10 @@ current-context: fake
 	if err := os.WriteFile(s.kubeconfig, []byte(kc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Every namespace with a crew has a Moot; a test that needs another replaces this one.
-	s.add("moots", contextNS, "moot", map[string]any{
-		"status": map[string]any{"doorAddress": "http://moot-door." + contextNS + ".svc.cluster.local"},
+	// Every namespace with a crew has a Moot, cluster scoped, found by status.namespace; a test that
+	// needs another replaces this one.
+	s.add("moots", "", contextMoot, map[string]any{
+		"status": map[string]any{"namespace": contextNS, "doorAddress": "http://moot-door." + contextNS + ".svc.cluster.local"},
 	})
 	return s
 }
@@ -150,8 +154,8 @@ func (s *fakeAPIServer) add(plural, ns, name string, fields map[string]any) {
 // registered for demo (under demo-discussion, where the tests register handlers) answers at moot-door too, as the door serves each crew
 // at /api/v1/discussions/<crew>. Register the gateway before calling it.
 func (s *fakeAPIServer) addMoot(fields map[string]any) {
-	fields["status"] = map[string]any{"doorAddress": "http://moot-door." + contextNS + ".svc.cluster.local"}
-	s.add("moots", contextNS, "moot", fields)
+	fields["status"] = map[string]any{"namespace": contextNS, "doorAddress": "http://moot-door." + contextNS + ".svc.cluster.local"}
+	s.add("moots", "", contextMoot, fields)
 	s.mirrorDoor()
 }
 
@@ -207,7 +211,30 @@ func (s *fakeAPIServer) serveReports(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"kind": "APIResourceList", "groupVersion": "reports.kubemoot.ai/v1alpha1", "resources": []any{}})
 		return
 	}
+	if r.URL.Path == reportsAPIPath+"/moots" {
+		s.serveMootReport(w)
+		return
+	}
 	s.reports(w, r)
+}
+
+// serveMootReport serves the report API's Moot list: every Moot the fake holds, as a person who may
+// view each Moot's namespace sees it (the operator's SubjectAccessReview is not modelled).
+func (s *fakeAPIServer) serveMootReport(w http.ResponseWriter) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	keys := []string{}
+	for key := range s.objs {
+		if strings.HasPrefix(key, "moots/") {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	items := make([]any, 0, len(keys))
+	for _, key := range keys {
+		items = append(items, s.objs[key])
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"apiVersion": "reports.kubemoot.ai/v1alpha1", "kind": "MootList", "items": items})
 }
 
 // discovery returns the discovery documents by path: the server version, the
@@ -234,7 +261,7 @@ func kubemootResourceList() map[string]any {
 	resources := []any{}
 	for plural, kind := range kubemootKinds {
 		resources = append(resources, map[string]any{
-			"name": plural, "singularName": strings.ToLower(kind), "namespaced": true, "kind": kind,
+			"name": plural, "singularName": strings.ToLower(kind), "namespaced": plural != "moots", "kind": kind,
 			"verbs": []string{"get", "list", "create", "patch", "delete"},
 		})
 	}

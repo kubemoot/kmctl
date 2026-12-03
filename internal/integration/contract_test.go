@@ -55,6 +55,7 @@ func allKinds() []kindCRD {
 		{resource.Model, "kubemoot.ai_models.yaml"},
 		{resource.CrewFitnessSuite, "kubemoot.ai_crewfitnesssuites.yaml"},
 		{resource.CrewFitness, "kubemoot.ai_crewfitnesses.yaml"},
+		{resource.Moot, "kubemoot.ai_moots.yaml"},
 	}
 }
 

@@ -150,7 +150,7 @@ func TestCrewWaitSequence(t *testing.T) {
 func TestGetCrewShowsCapacityAndWide(t *testing.T) {
 	obj := crewWithStatus(noCapacity())
 	var buf bytes.Buffer
-	if err := printObject(&buf, resource.Crew, obj, "wide"); err != nil {
+	if err := printObject(&buf, resource.Crew, obj, "wide", nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"CAPACITY-REASON", "NoModelAvailable", "Capacity:  False (NoModelAvailable)", "no model fits"} {
@@ -159,7 +159,7 @@ func TestGetCrewShowsCapacityAndWide(t *testing.T) {
 		}
 	}
 	buf.Reset()
-	if err := printObject(&buf, resource.Crew, obj, ""); err != nil || strings.Contains(buf.String(), "CAPACITY-REASON") {
+	if err := printObject(&buf, resource.Crew, obj, "", nil); err != nil || strings.Contains(buf.String(), "CAPACITY-REASON") {
 		t.Errorf("default output must not carry the wide column: %v\n%s", err, buf.String())
 	}
 	if err := checkTableOutput("wide"); err != nil || checkOutput("wide") == nil {
