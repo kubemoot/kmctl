@@ -22,7 +22,7 @@ type Options struct {
 	Name        string // technical crew name, a DNS-1123 label: the Kubernetes name of the crew's objects
 	DisplayName string // the name people read, any one line of text; "" means Name
 	Members     int    // specialists beside the coordinator, 1 to MaxMembers
-	Namespace   string // bundle only: the namespace the RBAC binds and the prompts name; default the project's name
+	Namespace   string // the project: the name of the Moot and of the namespace it owns (the RBAC binds there); default Name
 	OutputDir   string // directory to write into
 	Chart       bool   // lay the crew out as a Helm chart (Chart.yaml, templates/, fitness/)
 	SchemaURL   string // the JSON Schema the editor checks manifests against; "" means DefaultSchemaURL
@@ -38,6 +38,9 @@ func (o Options) Validate() error {
 	}
 	if err := validateSchemaURL(o.SchemaURL); err != nil {
 		return err
+	}
+	if o.Namespace != "" && (len(o.Namespace) > 63 || !dnsLabel.MatchString(o.Namespace)) {
+		return fmt.Errorf("the project name %q (-n) is the Moot's name and its namespace, so it must be a DNS label: lowercase letters, digits and hyphens, starting and ending with a letter or digit, at most 63 characters", o.Namespace)
 	}
 	if o.Members < 1 || o.Members > MaxMembers {
 		return fmt.Errorf("the starter crew has 1 to %d specialists (got %d); add more agents by hand once it runs", MaxMembers, o.Members)
