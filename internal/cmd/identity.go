@@ -63,17 +63,16 @@ func registerOIDCFlags(cmd *cobra.Command, f *client.Factory) {
 		"kmctl's client id at the issuer (a public client with no secret)")
 }
 
-// lookupMoot reads the namespace's Moot, which every namespace with a crew has. A Moot that does not
+// lookupMoot finds the namespace's Moot (the one whose status.namespace is the namespace), which every namespace with a crew has. A Moot that does not
 // exist yet (the operator is still creating it) is an error that says so, and nothing is sent. A
 // Moot that cannot be read is an error that says what to check: kmctl cannot tell which door serves
 // the crew without it.
 func lookupMoot(ctx context.Context, f *client.Factory, namespace string) (*unstructured.Unstructured, error) {
-	dc, err := f.Dynamic()
-	if err != nil {
-		return nil, err
-	}
-	moot, err := door.Lookup(ctx, dc, namespace)
+	moot, err := door.Lookup(ctx, f.Moots, namespace)
+	var callerErr *client.CallerError
 	switch {
+	case errors.As(err, &callerErr):
+		return nil, err
 	case errors.Is(err, door.ErrMootBeingCreated):
 		return nil, mootBeingCreated(namespace, err)
 	case err != nil:
@@ -85,12 +84,12 @@ func lookupMoot(ctx context.Context, f *client.Factory, namespace string) (*unst
 // mootBeingCreated explains a namespace whose Moot is not there yet.
 func mootBeingCreated(namespace string, err error) error {
 	return clierr.New(fmt.Sprintf("the Moot of namespace %q is being created, so nothing was sent", namespace),
-		"The operator creates the namespace's Moot when a crew appears and none is declared. Check it with: kubectl get moot moot -n "+namespace+"; then try again", err)
+		"The operator creates the namespace's Moot when a crew appears and none is declared. Check the Moots you may see with: kmctl moot list; then try again", err)
 }
 
 func mootUnreadable(namespace string, err error) error {
 	return clierr.New(fmt.Sprintf("could not read the Moot of namespace %q, which says where its door is and who may ask", namespace),
-		"Reading it takes get on moots.kubemoot.ai in that namespace; check yours with: kubectl auth can-i get moots.kubemoot.ai/moot -n "+namespace, err)
+		"The operator lists the Moots whose namespace you may view, so it takes get on crews in that namespace; check yours with: kubectl auth can-i get crews.kubemoot.ai -n "+namespace, err)
 }
 
 // mootAccess reads what the namespace's Moot says about who may ask.
@@ -226,7 +225,7 @@ func loginIssuer(ctx context.Context, f *client.Factory, crew string) (*oidcauth
 		return nil, err
 	}
 	return nil, clierr.New(fmt.Sprintf("the Moot of namespace %q does not verify OIDC sign-ins (spec.door.access.oidc is not set)", ns),
-		"Check it with: kubectl get moot moot -n "+ns+" -o yaml; or give the issuer with --oidc-issuer (crew "+crew+" is asked through that door)", nil)
+		"Check it with: kmctl moot list -o yaml; or give the issuer with --oidc-issuer (crew "+crew+" is asked through that door)", nil)
 }
 
 func who(r *oidcauth.Result) string {

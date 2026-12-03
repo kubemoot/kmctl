@@ -923,33 +923,43 @@ func filesNamingNamespace(files map[string]string, ns string) []string {
 	return named
 }
 
-// Who may ask is the namespace Moot's to say: the starter Crew names no access (the API refuses it),
-// and says where it went.
+// Who may ask is the Moot's to say, the Moot that owns the crew's namespace: the starter Crew names no
+// access (the API refuses it), no Moot and no namespace management, and says where it went.
 func TestCrewTemplateLeavesWhoMayAskToTheMoot(t *testing.T) {
-	for _, absent := range []string{"access:", "allowAnonymous", "tokenReview"} {
+	for _, absent := range []string{"access:", "allowAnonymous", "tokenReview", "manage-namespace"} {
 		if strings.Contains(crewTemplate, absent) {
 			t.Errorf("the starter Crew template still sets %q, which the Crew no longer takes", absent)
 		}
 	}
-	for _, want := range []string{"Moot", "restrictTo", "who-is-asking", "built-in defaults"} {
+	for _, want := range []string{"Moot", "restrictTo", "who-is-asking", "never names its Moot"} {
 		if !strings.Contains(crewTemplate, want) {
 			t.Errorf("the starter Crew template lacks %q", want)
 		}
 	}
 }
 
-func TestGenerateMoot_IsTheTryOutMootOfAFreshNamespace(t *testing.T) {
+func TestGenerateMoot_IsTheTryOutClusterScopedMoot(t *testing.T) {
 	text, err := GenerateMoot(Options{Name: "demo", Members: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"kind: Moot\n", "  name: moot\n", "  door:\n    access:\n      allowAnonymous: true\n", "Create it only when crew-demo has no Moot yet", "kubectl create refuses to replace", "who-is-asking"} {
+	for _, want := range []string{"kind: Moot\n", "  name: demo\n", "  namespacePattern: \"crew-*\"\n", "  door:\n    access:\n      allowAnonymous: true\n", "creates the namespace, crew-demo", "Create the\n# Moot only when it does not exist yet", "kubectl create refuses to replace", "who-is-asking"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the Moot lacks %q:\n%s", want, text)
 		}
 	}
-	if strings.Contains(text, "namespace:") {
-		t.Error("the Moot names no namespace: it is applied with -n")
+	if strings.Contains(text, "  namespace:") {
+		t.Error("a Moot is cluster scoped: its manifest holds no metadata.namespace")
+	}
+	// An explicit namespace is the Moot's own name, made by the pattern *.
+	named, err := GenerateMoot(Options{Name: "demo", Members: 1, Namespace: "team-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"  name: team-a\n", "  namespacePattern: \"*\"\n"} {
+		if !strings.Contains(named, want) {
+			t.Errorf("the Moot of an explicit namespace lacks %q:\n%s", want, named)
+		}
 	}
 	if _, err := GenerateMoot(Options{Name: "Bad Name", Members: 1}); err == nil {
 		t.Error("GenerateMoot must validate first")
@@ -1005,7 +1015,7 @@ func TestREADME_TellsToApplyTheMootOnlyWhereThereIsNone(t *testing.T) {
 			t.Fatal(err)
 		}
 		readme := files["README.md"]
-		for _, want := range []string{"kubectl get moot moot -n crew-demo >/dev/null 2>&1 || kubectl create -n crew-demo -f ../demo-moot.yaml", "never replaced", "one Moot per namespace", "built-in defaults"} {
+		for _, want := range []string{"kubectl get moot demo >/dev/null 2>&1 || kubectl create -f ../demo-moot.yaml", "kubectl wait --for=jsonpath='{.status.namespace}'=crew-demo moot/demo", "never replaced", "A Moot owns the namespace"} {
 			if !strings.Contains(readme, want) {
 				t.Errorf("%s README lacks %q", name, want)
 			}

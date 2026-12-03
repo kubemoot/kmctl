@@ -62,6 +62,24 @@ func (o Options) TargetNamespace() string {
 	return "crew-" + o.Name
 }
 
+// MootName is the name of the cluster-scoped Moot the scaffold writes: the project, named for the
+// crew, or for the namespace when -n names one.
+func (o Options) MootName() string {
+	if o.Namespace != "" {
+		return o.Namespace
+	}
+	return o.Name
+}
+
+// MootPattern is the Moot's namespacePattern: the one * stands for the Moot's name, so crew-* gives
+// the crew-<Name> namespace the scaffold has always used; an explicit namespace is the Moot's name.
+func (o Options) MootPattern() string {
+	if o.Namespace != "" {
+		return "*"
+	}
+	return "crew-*"
+}
+
 // kubernetesMCPImage is the Kubernetes MCP server the starter crew reads its
 // namespace with, the release the reference crews run. Bump it here.
 const kubernetesMCPImage = "quay.io/containers/kubernetes_mcp_server:v0.0.63"
@@ -81,6 +99,8 @@ type templateData struct {
 	HasReviewer        bool
 	Has                map[string]bool // specialist key -> in this crew
 	TargetNS           string          // the namespace the README installs into
+	MootName           string          // the Moot that owns it
+	MootPattern        string          // the Moot's namespacePattern, which makes TargetNS
 	Rules              string          // the read-only RBAC rules
 	KubernetesMCPImage string          // the tool server image
 	Chart              bool
@@ -100,6 +120,8 @@ func (o Options) data() templateData {
 		Renamed:            shown != o.Name,
 		Chart:              o.Chart,
 		TargetNS:           o.TargetNamespace(),
+		MootName:           o.MootName(),
+		MootPattern:        o.MootPattern(),
 		Rules:              rbacRules,
 		KubernetesMCPImage: kubernetesMCPImage,
 		Agents:             o.agents(),

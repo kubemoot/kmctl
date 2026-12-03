@@ -43,6 +43,7 @@ const (
 const (
 	headerCapacity       = "CAPACITY"
 	headerMoot           = "MOOT"
+	headerReady          = "READY" // computed only where its path is the conditions (a Moot's)
 	headerCapacityReason = "CAPACITY-REASON"
 )
 
@@ -62,6 +63,16 @@ type Kind struct {
 	Columns  []Column
 	Wide     []Column
 	Details  func(w io.Writer, obj map[string]any) error
+}
+
+// ShowsMoot reports whether the kind's table has a MOOT column, which needs the Moots to fill.
+func (k Kind) ShowsMoot() bool {
+	for _, c := range append(slices.Clone(k.Columns), k.Wide...) {
+		if c.Header == headerMoot {
+			return true
+		}
+	}
+	return false
 }
 
 // GVR returns the GroupVersionResource for the kind.
@@ -99,13 +110,16 @@ var (
 			{"AGE", fieldMetadataCreationTimestamp},
 		},
 	}
-	// Moot is the namespace's front door: at most one per namespace, named "moot". kmctl reads it
-	// to find the door and who may ask; it has no command of its own.
+	// Moot is a project's durable layer: cluster scoped, named for the project, and owning the one
+	// namespace its pattern names (status.namespace). kmctl lists Moots through the operator's
+	// reports API, which shows a person only the Moots whose namespace they may view.
 	Moot = Kind{
 		Plural:   "moots",
 		Singular: "moot",
 		Columns: []Column{
 			{"NAME", fieldMetadataName},
+			{"NAMESPACE", "status.namespace"},
+			{"READY", fieldStatusConditions},
 			{"DOOR", "status.doorAddress"},
 			{"AGE", fieldMetadataCreationTimestamp},
 		},
@@ -203,15 +217,25 @@ func Get(ctx context.Context, dc dynamic.Interface, k Kind, namespace, name stri
 
 // RenderTable writes items as an aligned table using the kind's columns.
 func RenderTable(w io.Writer, k Kind, items []unstructured.Unstructured, withNamespace bool) error {
-	return renderColumns(w, k.Columns, items, withNamespace)
+	return renderColumns(w, k.Columns, items, withNamespace, nil)
 }
 
 // RenderTableWide is RenderTable with the kind's wide columns added.
 func RenderTableWide(w io.Writer, k Kind, items []unstructured.Unstructured, withNamespace bool) error {
-	return renderColumns(w, append(slices.Clone(k.Columns), k.Wide...), items, withNamespace)
+	return renderColumns(w, append(slices.Clone(k.Columns), k.Wide...), items, withNamespace, nil)
 }
 
-func renderColumns(w io.Writer, columns []Column, items []unstructured.Unstructured, withNamespace bool) error {
+// RenderTableWith is RenderTable (or RenderTableWide) for a table whose MOOT column needs the
+// Moots: mootOf names each namespace's Moot, as MootsByNamespace builds it.
+func RenderTableWith(w io.Writer, k Kind, items []unstructured.Unstructured, withNamespace, wide bool, mootOf map[string]string) error {
+	columns := k.Columns
+	if wide {
+		columns = append(slices.Clone(columns), k.Wide...)
+	}
+	return renderColumns(w, columns, items, withNamespace, mootOf)
+}
+
+func renderColumns(w io.Writer, columns []Column, items []unstructured.Unstructured, withNamespace bool, mootOf map[string]string) error {
 	headers := make([]string, 0, len(columns)+1)
 	if withNamespace {
 		headers = append(headers, "NAMESPACE")
@@ -226,7 +250,7 @@ func renderColumns(w io.Writer, columns []Column, items []unstructured.Unstructu
 			cells = append(cells, items[i].GetNamespace())
 		}
 		for _, c := range columns {
-			cells = append(cells, Cell(items[i].Object, c))
+			cells = append(cells, cellIn(items[i].Object, c, mootOf))
 		}
 		rows = append(rows, cells)
 	}
@@ -248,14 +272,12 @@ func writeTable(w io.Writer, headers []string, rows [][]string) error {
 }
 
 // Cell extracts a column's display value from an object's map form.
-func Cell(obj map[string]any, c Column) string {
-	switch c.Header {
-	case headerCapacity:
-		return capacityCell(obj, func(cond *crewstate.Condition) string { return cond.Status })
-	case headerCapacityReason:
-		return capacityCell(obj, func(cond *crewstate.Condition) string { return cond.Reason })
-	case headerMoot:
-		return mootCell()
+func Cell(obj map[string]any, c Column) string { return cellIn(obj, c, nil) }
+
+// cellIn is Cell with the Moots that name each namespace's Moot, for the MOOT column.
+func cellIn(obj map[string]any, c Column, mootOf map[string]string) string {
+	if cell, computed := computedCell(obj, c, mootOf); computed {
+		return cell
 	}
 	v, found, err := unstructured.NestedFieldNoCopy(obj, strings.Split(c.Path, ".")...)
 	if err != nil || !found || v == nil {
@@ -269,6 +291,29 @@ func Cell(obj map[string]any, c Column) string {
 	return fmt.Sprintf("%v", v)
 }
 
+// computedCell is the cell of a column derived from several fields, and whether c is one.
+func computedCell(obj map[string]any, c Column, mootOf map[string]string) (string, bool) {
+	switch {
+	case c.Header == headerCapacity:
+		return capacityCell(obj, func(cond *crewstate.Condition) string { return cond.Status }), true
+	case c.Header == headerCapacityReason:
+		return capacityCell(obj, func(cond *crewstate.Condition) string { return cond.Reason }), true
+	case c.Header == headerMoot:
+		return mootCell(obj, mootOf), true
+	case c.Header == headerReady && c.Path == fieldStatusConditions:
+		return conditionStatus(obj, "Ready"), true
+	}
+	return "", false
+}
+
+// conditionStatus is the status of the named condition, or <none> when the object does not report it.
+func conditionStatus(obj map[string]any, condType string) string {
+	if cond := crewstate.FindCondition(obj, condType); cond != nil && cond.Status != "" {
+		return cond.Status
+	}
+	return none
+}
+
 // capacityCell reads one part of a Crew's CapacityAvailable condition. A Crew from a
 // Kubemoot that predates the condition shows <none>, as an absent field does.
 func capacityCell(obj map[string]any, part func(*crewstate.Condition) string) string {
@@ -279,12 +324,27 @@ func capacityCell(obj map[string]any, part func(*crewstate.Condition) string) st
 	return part(cond)
 }
 
-// MootName is the one name a Moot may have: a namespace holds at most one.
-const MootName = "moot"
+// MootsByNamespace maps each namespace to the name of the Moot that owns it: a crew's Moot is the
+// Moot whose status.namespace is the crew's namespace. A Moot that owns no namespace yet is left out.
+func MootsByNamespace(moots []unstructured.Unstructured) map[string]string {
+	byNamespace := make(map[string]string, len(moots))
+	for i := range moots {
+		if ns, _, _ := unstructured.NestedString(moots[i].Object, "status", "namespace"); ns != "" {
+			byNamespace[ns] = moots[i].GetName()
+		}
+	}
+	return byNamespace
+}
 
-// mootCell is the name of the Moot that serves a Crew. Every namespace with a crew has a Moot, and a
-// namespace holds one, so the name is always the same.
-func mootCell() string { return MootName }
+// mootCell is the name of the Moot that serves a Crew: the Moot that owns the Crew's namespace, or
+// <none> when the Moots are not known or none owns it.
+func mootCell(obj map[string]any, mootOf map[string]string) string {
+	ns, _, _ := unstructured.NestedString(obj, "metadata", "namespace")
+	if name := mootOf[ns]; name != "" {
+		return name
+	}
+	return none
+}
 
 func humanAge(ts string) string {
 	t, err := time.Parse(time.RFC3339, ts)

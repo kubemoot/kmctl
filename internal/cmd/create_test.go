@@ -97,7 +97,7 @@ func TestCreateCommand_ScaffoldsAndHints(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	want := "Next: kubectl create namespace crew-demo && kubectl apply -n crew-demo -f " + dir + "/demo/access && (kubectl get moot moot -n crew-demo >/dev/null 2>&1 || kubectl create -n crew-demo -f " + dir + "/demo-moot.yaml) && kmctl apply -n crew-demo -f " + dir + "/demo"
+	want := "Next: (kubectl get moot demo >/dev/null 2>&1 || kubectl create -f " + dir + "/demo-moot.yaml) && kubectl wait --for=jsonpath='{.status.namespace}'=crew-demo moot/demo --timeout=2m && kubectl apply -n crew-demo -f " + dir + "/demo/access && kmctl apply -n crew-demo -f " + dir + "/demo"
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("want %q, got %q", want, out.String())
 	}
@@ -260,7 +260,7 @@ func TestCreateCommand_ChartHintsHelm(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	want := "Next: helm upgrade --install demo " + dir + "/demo --namespace crew-demo --create-namespace && (kubectl get moot moot -n crew-demo >/dev/null 2>&1 || kubectl create -n crew-demo -f " + dir + "/demo-moot.yaml)"
+	want := "Next: (kubectl get moot demo >/dev/null 2>&1 || kubectl create -f " + dir + "/demo-moot.yaml) && kubectl wait --for=jsonpath='{.status.namespace}'=crew-demo moot/demo --timeout=2m && helm upgrade --install demo " + dir + "/demo --namespace crew-demo"
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("want %q, got %q", want, out.String())
 	}

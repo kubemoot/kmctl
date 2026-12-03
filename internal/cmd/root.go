@@ -50,6 +50,7 @@ kmctl is early. Commands are added as the tool grows.`,
 	root.AddCommand(newInfoCommand(f))
 	root.AddCommand(newStatusCommand(f))
 	root.AddCommand(newCreateCommand(f))
+	root.AddCommand(newMootCommand(f))
 	root.AddCommand(newCrewCommand(f))
 	root.AddCommand(newAgentCommand(f))
 	root.AddCommand(newPromptCommand(f))

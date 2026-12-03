@@ -6,66 +6,73 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/resource"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	dynamicfake "k8s.io/client-go/dynamic/fake"
-	k8stesting "k8s.io/client-go/testing"
 )
 
-func mootObj(namespace, doorAddress string) *unstructured.Unstructured {
-	obj := map[string]any{
-		"apiVersion": "kubemoot.ai/v1alpha1",
-		"kind":       "Moot",
-		"metadata":   map[string]any{"name": MootName, "namespace": namespace},
+// mootObj is a cluster-scoped Moot named for its project (not its namespace) that owns namespace.
+func mootObj(name, namespace, doorAddress string) *unstructured.Unstructured {
+	status := map[string]any{}
+	if namespace != "" {
+		status["namespace"] = namespace
 	}
 	if doorAddress != "" {
-		obj["status"] = map[string]any{"doorAddress": doorAddress}
+		status["doorAddress"] = doorAddress
 	}
-	return &unstructured.Unstructured{Object: obj}
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "kubemoot.ai/v1alpha1",
+		"kind":       "Moot",
+		"metadata":   map[string]any{"name": name},
+		"status":     status,
+	}}
 }
 
-func fakeDynamic(objs ...runtime.Object) *dynamicfake.FakeDynamicClient {
-	listKinds := map[schema.GroupVersionResource]string{resource.Moot.GVR(): "MootList", resource.Crew.GVR(): "CrewList"}
-	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds, objs...)
+func listing(moots ...*unstructured.Unstructured) Lister {
+	return func(context.Context) ([]unstructured.Unstructured, error) {
+		out := make([]unstructured.Unstructured, 0, len(moots))
+		for _, m := range moots {
+			out = append(out, *m)
+		}
+		return out, nil
+	}
 }
 
-func TestLookup_FindsTheNamespacesMoot(t *testing.T) {
-	dc := fakeDynamic(mootObj("team-a", "http://moot-door.team-a.svc.cluster.local"), mootObj("team-b", ""))
-	moot, err := Lookup(context.Background(), dc, "team-a")
-	if err != nil || moot == nil || moot.GetNamespace() != "team-a" {
+func TestLookup_FindsTheMootByStatusNamespaceNotByName(t *testing.T) {
+	moot, err := Lookup(context.Background(), listing(
+		mootObj("team-b", "", ""), // named like the namespace, owns none yet
+		mootObj("pilot", "team-a", "http://moot-door.team-a.svc.cluster.local"),
+		mootObj("other", "team-c", ""),
+	), "team-a")
+	if err != nil || moot == nil || moot.GetName() != "pilot" {
 		t.Fatalf("%v %v", moot, err)
 	}
 }
 
 func TestLookup_NoMootYetIsBeingCreated(t *testing.T) {
-	moot, err := Lookup(context.Background(), fakeDynamic(mootObj("team-a", "x")), "team-b")
+	moot, err := Lookup(context.Background(), listing(mootObj("pilot", "team-a", "x")), "team-b")
 	if !errors.Is(err, ErrMootBeingCreated) || moot != nil {
 		t.Fatalf("%v %v", moot, err)
 	}
 }
 
 func TestLookup_AMootBeingDeletedIsBeingCreated(t *testing.T) {
-	m := mootObj("team-a", "http://moot-door.team-a.svc.cluster.local")
+	m := mootObj("pilot", "team-a", "http://moot-door.team-a.svc.cluster.local")
 	now := metav1.NewTime(time.Now())
 	m.SetDeletionTimestamp(&now)
-	moot, err := Lookup(context.Background(), fakeDynamic(m), "team-a")
+	moot, err := Lookup(context.Background(), listing(m), "team-a")
 	if !errors.Is(err, ErrMootBeingCreated) || moot != nil {
 		t.Fatalf("a Moot on its way out is not one to send to: %v %v", moot, err)
 	}
 }
 
-func TestLookup_AFailedReadIsItsOwnErrorNeverBeingCreated(t *testing.T) {
+func TestLookup_AFailedListIsItsOwnErrorNeverBeingCreated(t *testing.T) {
 	for name, fail := range map[string]error{
-		"forbidden":   apierrors.NewForbidden(schema.GroupResource{Group: "kubemoot.ai", Resource: "moots"}, "moot", errors.New("no")),
+		"forbidden":   apierrors.NewForbidden(schema.GroupResource{Group: "kubemoot.ai", Resource: "moots"}, "", errors.New("no")),
 		"unreachable": errors.New("connection refused"),
 	} {
-		dc := fakeDynamic()
-		dc.PrependReactor("get", "moots", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, fail })
-		moot, err := Lookup(context.Background(), dc, "team-a")
+		moot, err := Lookup(context.Background(), func(context.Context) ([]unstructured.Unstructured, error) { return nil, fail }, "team-a")
 		if err == nil || moot != nil || errors.Is(err, ErrMootBeingCreated) {
 			t.Errorf("%s: %v %v", name, moot, err)
 		}
@@ -73,7 +80,7 @@ func TestLookup_AFailedReadIsItsOwnErrorNeverBeingCreated(t *testing.T) {
 }
 
 func TestFor_AMootIsOneDoorForEveryCrew(t *testing.T) {
-	moot := mootObj("ns", "http://moot-door.ns.svc.cluster.local")
+	moot := mootObj("pilot", "ns", "http://moot-door.ns.svc.cluster.local")
 	for _, crew := range []string{"one", "two"} {
 		got, err := For(moot, "ns")
 		if err != nil || got != (Target{Service: "moot-door", Port: "80"}) {
@@ -83,14 +90,14 @@ func TestFor_AMootIsOneDoorForEveryCrew(t *testing.T) {
 }
 
 func TestFor_TheServiceComesFromTheReportedAddress(t *testing.T) {
-	got, err := For(mootObj("ns", "http://front.ns.svc"), "ns")
+	got, err := For(mootObj("pilot", "ns", "http://front.ns.svc"), "ns")
 	if err != nil || got.Service != "front" {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
 
 func TestFor_AMootWithNoDoorAddressIsAnErrorNotAGuess(t *testing.T) {
-	if _, err := For(mootObj("ns", ""), "ns"); err == nil {
+	if _, err := For(mootObj("pilot", "ns", ""), "ns"); err == nil {
 		t.Fatal("a Moot whose door is still starting has no address to forward to")
 	}
 }

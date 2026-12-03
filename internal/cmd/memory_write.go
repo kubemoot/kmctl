@@ -429,7 +429,7 @@ func explainMemoryServer(err error, se *apierrors.StatusError, t memoryTarget, t
 			"The store may be down; see the operator's logs with: kubectl logs -n "+defaultOperatorNamespace+" deploy/kubemoot-operator", err)
 	case http.StatusServiceUnavailable:
 		return clierr.New("the operator cannot change memory: "+text,
-			"The namespace's Moot store may not be configured; check the Moot with: kubectl get moot moot -n "+t.namespace, err)
+			"The namespace's Moot store may not be configured; check the Moots you may see with: kmctl moot list", err)
 	}
 	return clierr.New("the operator could not change the memory: "+text, "See the operator's logs with: kubectl logs -n "+defaultOperatorNamespace+" deploy/kubemoot-operator", err)
 }

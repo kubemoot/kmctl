@@ -277,7 +277,7 @@ func explainMemoryReport(err error, routes reportRoutes, o memoryOptions) error 
 		return usageError{errors.New(text)}
 	case http.StatusServiceUnavailable:
 		return clierr.New("the operator cannot export memory: "+text,
-			"The namespace's Moot store may not be configured or reachable; check the Moot with: kubectl get moot moot -n "+o.namespace, err)
+			"The namespace's Moot store may not be configured or reachable; check the Moots you may see with: kmctl moot list", err)
 	}
 	return clierr.New(fmt.Sprintf("the operator could not export the memory: %s", text),
 		"The Moot store may be unreachable; see the operator's logs with: kubectl logs -n "+o.opNamespace+" deploy/kubemoot-operator", err)

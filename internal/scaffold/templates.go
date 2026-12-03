@@ -11,14 +11,12 @@ metadata:
   labels:
     kubemoot.ai/crew: [[ .Name ]]
   annotations:
-    kubemoot.ai/manage-namespace: "true"
     kubemoot.ai/display-name: [[ .CrewDisplayName ]]
 spec:
   description: "A read-only guide to its own Kubernetes namespace, scaffolded by kmctl create."
-  # Who may ask is not set here: the namespace's Moot (one per namespace, named moot) sets it for
-  # every crew in the namespace, and a crew can only narrow it with spec.discussion.restrictTo.
-  # Without a Moot the crew runs on the built-in defaults: identity required, Kubernetes tokens
-  # checked. See "Who Is Asking" in the Kubemoot docs, concepts/who-is-asking.
+  # Who may ask is not set here: the Moot that owns the crew's namespace sets it for every crew in
+  # it, and a crew can only narrow it with spec.discussion.restrictTo. A crew never names its Moot,
+  # so one crew definition runs in any Moot. See "Who Is Asking" in the Kubemoot docs, concepts/who-is-asking.
   discussion:
     enabled: true
 ---
@@ -496,10 +494,11 @@ roleRef:
 // mootTemplate is the Moot of a namespace that has none, for a try-out on one's own cluster. The
 // installer creates the Moot; a crew never does, and it is never part of a crew's chart (two
 // charts would fight over the one Moot, and a re-deploy would overwrite who may ask).
-const mootTemplate = `# The namespace's Moot: the one door that serves every crew in it, and who may ask. A
-# namespace holds at most one, named moot, and the installer creates it; a crew never does.
-# Create it only when [[ .TargetNS ]] has no Moot yet: kubectl create refuses to replace one that
-# exists (kubectl apply, or kmctl apply, would replace its rules).
+const mootTemplate = `# The Moot of [[ .Name ]]: a cluster-scoped project that owns one namespace, the one door that
+# serves every crew in it, and who may ask. The operator creates the namespace, [[ .TargetNS ]]
+# (the * in namespacePattern stands for the Moot's name), and deletes it with the Moot. Create the
+# Moot only when it does not exist yet: kubectl create refuses to replace one that exists (kubectl
+# apply, or kmctl apply, would replace its rules).
 #
 # For a try-out on your own cluster: allowAnonymous lets anyone who can reach the door ask,
 # which a kubeconfig with no bearer token (a kind cluster, a client certificate) needs. Before
@@ -509,8 +508,9 @@ const mootTemplate = `# The namespace's Moot: the one door that serves every cre
 apiVersion: kubemoot.ai/v1alpha1
 kind: Moot
 metadata:
-  name: moot
+  name: [[ .MootName ]]
 spec:
+  namespacePattern: "[[ .MootPattern ]]"
   door:
     access:
       allowAnonymous: true
@@ -748,24 +748,24 @@ its ` + "`subjects[0].namespace`" + ` or scaffold again with ` + "`kmctl create 
 [[- end ]]
 
 ` + fenceBash + `
+kubectl get moot [[ .MootName ]] >/dev/null 2>&1 || kubectl create -f ../[[ .Name ]]-moot.yaml
+kubectl wait --for=jsonpath='{.status.namespace}'=[[ .TargetNS ]] moot/[[ .MootName ]] --timeout=2m
 [[- if .Chart ]]
-helm upgrade --install [[ .Name ]] . --namespace [[ .TargetNS ]] --create-namespace
+helm upgrade --install [[ .Name ]] . --namespace [[ .TargetNS ]]
 [[- else ]]
-kubectl create namespace [[ .TargetNS ]]
 kubectl apply -n [[ .TargetNS ]] -f access/
 kmctl apply -n [[ .TargetNS ]] -f .
 [[- end ]]
-kubectl get moot moot -n [[ .TargetNS ]] >/dev/null 2>&1 || kubectl create -n [[ .TargetNS ]] -f ../[[ .Name ]]-moot.yaml
 kmctl crew wait [[ .Name ]] -n [[ .TargetNS ]]   # wait until the crew can answer
 ` + "```" + `
 
-Who may ask the crew is set by the namespace's Moot, not by the crew: one Moot per namespace,
-named ` + "`moot`" + `, serves every crew in it at one door. ` + "`kmctl create`" + ` wrote
-` + "`[[ .Name ]]-moot.yaml`" + ` next to this directory for a namespace that has none. It lets anyone who can
-reach the door ask, which a try-out on your own cluster needs when your kubeconfig has no bearer
-token. The line creates it only when ` + mdTargetNS + ` has no Moot: one that exists is never replaced, and the
-crew is asked under its rules. Without a Moot the crew runs on built-in defaults (identity required,
-Kubernetes tokens checked).
+A Moot owns the namespace, so it comes first: the operator creates ` + mdTargetNS + ` for the Moot
+` + "`[[ .MootName ]]`" + ` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
+crew: its one door serves every crew in the namespace. ` + "`kmctl create`" + ` wrote
+` + "`[[ .Name ]]-moot.yaml`" + ` next to this directory. It lets anyone who can reach the door ask, which a
+try-out on your own cluster needs when your kubeconfig has no bearer token. The line creates it only
+when it does not exist: one that exists is never replaced. The same step is
+` + "`kmctl moot create [[ .MootName ]]`" + ` with the defaults of the install, which require identity.
 
 **2. Ask it something.**
 
@@ -809,8 +809,8 @@ same question: the answer now ends with that line.
 - ` + "`templates/rbac.yaml`" + `: the read-only Role the tool server runs with. Set ` + mdClusterWide + ` in
   ` + "`values.yaml`" + ` to let it read every namespace.
 - ` + "`fitness/fitness.yaml`" + `: the fitness suite, outside ` + "`templates/`" + ` so installing does not start a run.
-- ` + "`../[[ .Name ]]-moot.yaml`" + `: the namespace's Moot for a try-out, written next to the chart and never part of
-  it (a namespace has one Moot, and a chart that rendered it would overwrite who may ask).
+- ` + "`../[[ .Name ]]-moot.yaml`" + `: the Moot for a try-out, which owns the namespace, written next to the chart and never part of
+  it (a chart that rendered it would overwrite who may ask).
 - ` + "`templates/fitness-scenarios.yaml`" + `: a ConfigMap built from ` + "`fitness/`" + `, so the deployed crew carries
   its tests; CrewForge runs them from the live crew.
 [[- else ]]
@@ -824,7 +824,7 @@ same question: the answer now ends with that line.
 - ` + "`access/fitness-scenarios.yaml`" + `: the fitness scenarios as a ConfigMap, so the deployed crew carries
   its tests (apply it with kubectl).
 - ` + "`fitness/fitness.yaml`" + `: the fitness suite.
-- ` + "`../[[ .Name ]]-moot.yaml`" + `: the namespace's Moot for a try-out, written next to this directory.
+- ` + "`../[[ .Name ]]-moot.yaml`" + `: the Moot for a try-out, which owns the namespace, written next to this directory.
 [[- end ]]
 
 ## Where its models come from

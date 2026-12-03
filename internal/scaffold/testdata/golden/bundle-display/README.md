@@ -26,20 +26,20 @@ the RoleBinding in `access/rbac.yaml` names one, `crew-lab-ops-crew-2`. For anot
 its `subjects[0].namespace` or scaffold again with `kmctl create lab-ops-crew-2 -n <namespace>`.
 
 ```bash
-kubectl create namespace crew-lab-ops-crew-2
+kubectl get moot lab-ops-crew-2 >/dev/null 2>&1 || kubectl create -f ../lab-ops-crew-2-moot.yaml
+kubectl wait --for=jsonpath='{.status.namespace}'=crew-lab-ops-crew-2 moot/lab-ops-crew-2 --timeout=2m
 kubectl apply -n crew-lab-ops-crew-2 -f access/
 kmctl apply -n crew-lab-ops-crew-2 -f .
-kubectl get moot moot -n crew-lab-ops-crew-2 >/dev/null 2>&1 || kubectl create -n crew-lab-ops-crew-2 -f ../lab-ops-crew-2-moot.yaml
 kmctl crew wait lab-ops-crew-2 -n crew-lab-ops-crew-2   # wait until the crew can answer
 ```
 
-Who may ask the crew is set by the namespace's Moot, not by the crew: one Moot per namespace,
-named `moot`, serves every crew in it at one door. `kmctl create` wrote
-`lab-ops-crew-2-moot.yaml` next to this directory for a namespace that has none. It lets anyone who can
-reach the door ask, which a try-out on your own cluster needs when your kubeconfig has no bearer
-token. The line creates it only when `crew-lab-ops-crew-2` has no Moot: one that exists is never replaced, and the
-crew is asked under its rules. Without a Moot the crew runs on built-in defaults (identity required,
-Kubernetes tokens checked).
+A Moot owns the namespace, so it comes first: the operator creates `crew-lab-ops-crew-2` for the Moot
+`lab-ops-crew-2` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
+crew: its one door serves every crew in the namespace. `kmctl create` wrote
+`lab-ops-crew-2-moot.yaml` next to this directory. It lets anyone who can reach the door ask, which a
+try-out on your own cluster needs when your kubeconfig has no bearer token. The line creates it only
+when it does not exist: one that exists is never replaced. The same step is
+`kmctl moot create lab-ops-crew-2` with the defaults of the install, which require identity.
 
 **2. Ask it something.**
 
@@ -82,7 +82,7 @@ same question: the answer now ends with that line.
 - `access/fitness-scenarios.yaml`: the fitness scenarios as a ConfigMap, so the deployed crew carries
   its tests (apply it with kubectl).
 - `fitness/fitness.yaml`: the fitness suite.
-- `../lab-ops-crew-2-moot.yaml`: the namespace's Moot for a try-out, written next to this directory.
+- `../lab-ops-crew-2-moot.yaml`: the Moot for a try-out, which owns the namespace, written next to this directory.
 
 ## Where its models come from
 

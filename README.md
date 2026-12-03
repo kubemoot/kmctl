@@ -77,14 +77,19 @@ Point your kubeconfig at a cluster that runs Kubemoot, then:
 kmctl status                 # is the cluster reachable and is Kubemoot installed?
 kmctl version                # kmctl's version and the cluster's Kubemoot release
 kmctl create demo            # scaffold a starter crew in ./demo, and demo-moot.yaml beside it
+kmctl moot list              # the Moots whose namespace you may view
 ```
 
-Who may ask a crew is set by its namespace's Moot (one per namespace, named `moot`), not by the
-crew, so the scaffold's crew files set no access. `create` writes `demo-moot.yaml` next to the
-crew's directory, never inside it, for a try-out on your own cluster: it lets anyone who can
-reach the door ask. Every namespace with a crew has a Moot, and the operator creates one with
-secure defaults when none is declared; the next step creates `demo-moot.yaml`'s Moot only where
-the namespace has none, and never replaces one that exists.
+A Moot is a project's durable layer. It is cluster scoped, named for the project, and owns one
+namespace that the operator creates and deletes with it (`status.namespace`). Who may ask a crew is
+set by the Moot that owns its namespace, not by the crew, so the scaffold's crew files set no
+access and name no Moot. `create` writes `demo-moot.yaml` next to the crew's directory, never
+inside it, for a try-out on your own cluster: a cluster-scoped Moot named `demo` whose
+`namespacePattern: "crew-*"` makes the namespace `crew-demo`, and which lets anyone who can reach
+the door ask. The next step creates that Moot only where it does not exist, waits for the
+operator to report its namespace, and then deploys the crew into it; it never replaces a Moot that
+exists. Every namespace with a crew has a Moot: when a crew appears in a namespace no Moot owns,
+the operator makes a default Moot named after the namespace, with secure defaults.
 
 The scaffold also writes `.vscode/settings.json` and `.vscode/extensions.json`, so the crew
 opens in VS Code with its manifests checked against the Kubemoot JSON Schemas (a Kubemoot
@@ -149,6 +154,8 @@ server refuses. The error says what is missing; fix it with `kubectl config use-
 | Add, change, delete or clear crew or Moot memory, or import an OMPI export into it (asks first for delete and clear; `--yes`, `--dry-run`) | `kmctl memory add\|edit\|delete\|clear CREW ...`, `kmctl memory import CREW -f EXPORT` | the operator's memory API, as the caller (you need `update` on the Crew, or on the Moot with `--scope moot`) |
 | Stop, pause or resume a conversation, or erase it | `kmctl conversation stop\|pause\|resume\|delete CREW ID` | the namespace's door (the Moot's gateway), as the caller |
 | Ask a conversation's first question again | `kmctl conversation replay CREW ID` | the same door, like `conversation ask` |
+| Create a Moot; the operator creates its namespace (`--namespace-pattern`, one `*` for the Moot's name, `--dry-run`) | `kmctl moot create NAME [--namespace-pattern 'moot-*']` | a create of the cluster-scoped `Moot` (you need `create` on `moots`); kmctl never creates a namespace |
+| Delete a Moot, its crews, its data and the namespace it created (lists them and asks first; `--yes`, `--dry-run`) | `kmctl moot delete NAME` | a delete of the `Moot` (you need `delete` on that Moot); the operator's finalizer does the rest. Export first with `kmctl memory export CREW -n NAMESPACE --scope moot`: there is no way back |
 | Remove a crew or a suite run (asks first; `--yes`, `--dry-run`) | `kmctl delete crew NAME`, `kmctl delete crewfitnesssuite NAME` | a delete of the resource; the operator cleans up |
 
 ```bash
@@ -248,8 +255,11 @@ text agents wrote. Compliance tests with fixtures from the spec pin the output t
 
 `kmctl conversation` reaches the discussion gateway that serves the crew through a port-forward
 to its pod and sends your kubeconfig's bearer token with each request. Every namespace with a
-crew has a Moot, which has one door for every crew in it: kmctl reads the Moot's
-`status.doorAddress` (you need `get` on `moots.kubemoot.ai`), forwards to that Service
+crew has a Moot, which has one door for every crew in it: kmctl finds the Moot whose
+`status.namespace` is the crew's namespace, whatever its own name, through the operator's reports
+API (`GET /apis/reports.kubemoot.ai/v1alpha1/moots`, which lists as you only the Moots whose
+namespace you may view; you need `get` on crews there, and no cluster-wide right on `moots`),
+reads its `status.doorAddress`, forwards to that Service
 (`moot-door`), and names the crew in each call. The operator creates the Moot when a crew appears
 and none is declared, with secure defaults (identity required, Kubernetes tokens checked); until
 it exists kmctl says "the Moot is being created" and sends nothing. The Moot's `spec.door.access` uses the token to know who you are: each

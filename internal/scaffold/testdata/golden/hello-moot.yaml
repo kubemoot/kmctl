@@ -1,7 +1,8 @@
-# The namespace's Moot: the one door that serves every crew in it, and who may ask. A
-# namespace holds at most one, named moot, and the installer creates it; a crew never does.
-# Create it only when crew-hello has no Moot yet: kubectl create refuses to replace one that
-# exists (kubectl apply, or kmctl apply, would replace its rules).
+# The Moot of hello: a cluster-scoped project that owns one namespace, the one door that
+# serves every crew in it, and who may ask. The operator creates the namespace, crew-hello
+# (the * in namespacePattern stands for the Moot's name), and deletes it with the Moot. Create the
+# Moot only when it does not exist yet: kubectl create refuses to replace one that exists (kubectl
+# apply, or kmctl apply, would replace its rules).
 #
 # For a try-out on your own cluster: allowAnonymous lets anyone who can reach the door ask,
 # which a kubeconfig with no bearer token (a kind cluster, a client certificate) needs. Before
@@ -11,8 +12,9 @@
 apiVersion: kubemoot.ai/v1alpha1
 kind: Moot
 metadata:
-  name: moot
+  name: hello
 spec:
+  namespacePattern: "crew-*"
   door:
     access:
       allowAnonymous: true

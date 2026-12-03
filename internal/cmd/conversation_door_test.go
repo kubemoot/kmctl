@@ -24,13 +24,14 @@ func moveGatewayToService(s *fakeAPIServer, service string) {
 }
 
 func mootWithDoor(address string, deleting bool) map[string]any {
-	meta := map[string]any{"name": "moot", "namespace": contextNS, "creationTimestamp": "2026-01-01T00:00:00Z"}
+	meta := map[string]any{"name": contextMoot, "creationTimestamp": "2026-01-01T00:00:00Z"}
 	if deleting {
 		meta["deletionTimestamp"] = "2026-12-01T00:00:00Z"
 	}
 	obj := map[string]any{"metadata": meta, "spec": map[string]any{"door": map[string]any{"access": map[string]any{"allowAnonymous": true}}}}
+	obj["status"] = map[string]any{"namespace": contextNS}
 	if address != "" {
-		obj["status"] = map[string]any{"doorAddress": address}
+		obj["status"] = map[string]any{"namespace": contextNS, "doorAddress": address}
 	}
 	return obj
 }
@@ -77,7 +78,7 @@ func TestDoor_EveryCrewOfTheNamespaceIsAskedAtTheSameDoor(t *testing.T) {
 func TestDoor_TheServiceIsTheOneTheMootReports(t *testing.T) {
 	s, _ := gatewayWithHeaders(t)
 	moveGatewayToService(s, "front-door")
-	s.add("moots", contextNS, "moot", mootWithDoor("http://front-door."+contextNS+".svc.cluster.local", false))
+	s.add("moots", "", contextMoot, mootWithDoor("http://front-door."+contextNS+".svc.cluster.local", false))
 	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
 		t.Fatalf("the Service named in status.doorAddress was not used: %v", err)
 	}
@@ -86,7 +87,7 @@ func TestDoor_TheServiceIsTheOneTheMootReports(t *testing.T) {
 func TestDoor_AnAddressThatIsNoServiceFallsBackToTheOperatorsDoorService(t *testing.T) {
 	s, _ := gatewayWithHeaders(t)
 	moveGatewayToService(s, "moot-door")
-	s.add("moots", contextNS, "moot", mootWithDoor("https://gateway.example.org/api/v1/namespaces/"+contextNS, false))
+	s.add("moots", "", contextMoot, mootWithDoor("https://gateway.example.org/api/v1/namespaces/"+contextNS, false))
 	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
 		t.Fatal(err)
 	}
@@ -94,9 +95,9 @@ func TestDoor_AnAddressThatIsNoServiceFallsBackToTheOperatorsDoorService(t *test
 
 func TestDoor_AMootWhoseDoorIsStartingIsSaidSoAndNotGuessedAt(t *testing.T) {
 	s, seen := gatewayWithHeaders(t)
-	s.add("moots", contextNS, "moot", mootWithDoor("", false))
+	s.add("moots", "", contextMoot, mootWithDoor("", false))
 	stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
-	wantInStderr(t, stderr, code, []string{"has no door address yet", "kubectl get moot moot -n " + contextNS}, nil)
+	wantInStderr(t, stderr, code, []string{"has no door address yet", "kmctl moot list"}, nil)
 	if len(*seen) != 0 {
 		t.Error("a gateway was called without a door address")
 	}
@@ -105,13 +106,13 @@ func TestDoor_AMootWhoseDoorIsStartingIsSaidSoAndNotGuessedAt(t *testing.T) {
 func TestDoor_AMootThatCannotBeReadIsNeverTakenForNoMoot(t *testing.T) {
 	s, seen := gatewayWithHeaders(t)
 	s.refuse = func(r *http.Request) (int, string) {
-		if strings.HasSuffix(r.URL.Path, "/moots/moot") {
-			return http.StatusForbidden, `moots.kubemoot.ai "moot" is forbidden: User "dev" cannot get resource "moots"`
+		if strings.HasSuffix(r.URL.Path, "/moots") {
+			return http.StatusForbidden, `moots.kubemoot.ai is forbidden: User "dev" cannot list resource "moots"`
 		}
 		return 0, ""
 	}
 	stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
-	wantInStderr(t, stderr, code, []string{`could not read the Moot of namespace "team-a"`, "kubectl auth can-i get moots.kubemoot.ai/moot -n team-a"}, nil)
+	wantInStderr(t, stderr, code, []string{`could not read the Moot of namespace "team-a"`, "kubectl auth can-i get crews.kubemoot.ai -n team-a"}, nil)
 	if len(*seen) != 0 {
 		t.Error("the crew's own gateway was asked although the Moot could not be read")
 	}
@@ -137,32 +138,32 @@ func TestDoor_TheHintsNameTheDoorServiceForAMoot(t *testing.T) {
 // sent: not to the door and not to a gateway of the crew's own.
 func TestDoor_AMootThatIsBeingCreatedIsSaidSoAndNothingIsSent(t *testing.T) {
 	for name, moot := range map[string]func(s *fakeAPIServer){
-		"absent": func(s *fakeAPIServer) { delete(s.objs, objKey("moots", contextNS, "moot")) },
+		"absent": func(s *fakeAPIServer) { delete(s.objs, objKey("moots", "", contextMoot)) },
 		"deleted": func(s *fakeAPIServer) {
-			s.add("moots", contextNS, "moot", mootWithDoor("http://moot-door."+contextNS+".svc.cluster.local", true))
+			s.add("moots", "", contextMoot, mootWithDoor("http://moot-door."+contextNS+".svc.cluster.local", true))
 		},
 	} {
 		s, seen := gatewayWithHeaders(t)
 		moot(s)
 		stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
-		wantInStderr(t, stderr, code, []string{`the Moot of namespace "team-a" is being created, so nothing was sent`, "kubectl get moot moot -n " + contextNS}, []string{"demo-discussion"})
+		wantInStderr(t, stderr, code, []string{`the Moot of namespace "team-a" is being created, so nothing was sent`, "kmctl moot list"}, []string{"demo-discussion"})
 		if len(*seen) != 0 {
 			t.Errorf("%s: a gateway was called although the Moot is not there", name)
 		}
 	}
 }
 
-// Reading the Moot takes get on moots, for every crew: there is no namespace that runs without one.
+// Finding the Moot takes the right to list the Moots, for every crew: there is no namespace that runs without one.
 func TestDoor_EveryCrewNeedsTheRightToReadTheMoot(t *testing.T) {
 	s, seen := gatewayWithHeaders(t)
 	s.refuse = func(r *http.Request) (int, string) {
-		if strings.HasSuffix(r.URL.Path, "/moots/moot") {
+		if strings.HasSuffix(r.URL.Path, "/moots") {
 			return http.StatusForbidden, "moots forbidden"
 		}
 		return 0, ""
 	}
 	stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
-	wantInStderr(t, stderr, code, []string{"kubectl auth can-i get moots.kubemoot.ai/moot -n team-a"}, nil)
+	wantInStderr(t, stderr, code, []string{"kubectl auth can-i get crews.kubemoot.ai -n team-a"}, nil)
 	if len(*seen) != 0 {
 		t.Error("a gateway was called although the Moot could not be read")
 	}

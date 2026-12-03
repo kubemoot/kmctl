@@ -184,7 +184,7 @@ func openGateway(ctx context.Context, f *client.Factory, crew, namespace string)
 	}
 	target, err := door.For(moot, namespace)
 	if err != nil {
-		return nil, nil, clierr.New(err.Error(), "Check the door with: kubectl get moot moot -n "+namespace, err)
+		return nil, nil, clierr.New(err.Error(), "Check the door with: kmctl moot list -o yaml", err)
 	}
 	if err := chooseIdentity(ctx, f, crew, namespace, moot); err != nil {
 		return nil, nil, err
