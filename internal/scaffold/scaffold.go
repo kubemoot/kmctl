@@ -22,7 +22,7 @@ type Options struct {
 	Name        string // technical crew name, a DNS-1123 label: the Kubernetes name of the crew's objects
 	DisplayName string // the name people read, any one line of text; "" means Name
 	Members     int    // specialists beside the coordinator, 1 to MaxMembers
-	Namespace   string // bundle only: the namespace the RBAC binds and the prompts name; default crew-<Name>
+	Namespace   string // bundle only: the namespace the RBAC binds and the prompts name; default the project's name
 	OutputDir   string // directory to write into
 	Chart       bool   // lay the crew out as a Helm chart (Chart.yaml, templates/, fitness/)
 	SchemaURL   string // the JSON Schema the editor checks manifests against; "" means DefaultSchemaURL
@@ -54,12 +54,10 @@ func (o Options) Display() string {
 	return o.Name
 }
 
-// TargetNamespace is where a bundle is applied: Namespace, or crew-<Name>.
+// TargetNamespace is where a bundle is applied: the namespace its Moot owns, which the pattern * names
+// for the Moot, so it is the Moot's name.
 func (o Options) TargetNamespace() string {
-	if o.Namespace != "" {
-		return o.Namespace
-	}
-	return "crew-" + o.Name
+	return o.MootName()
 }
 
 // MootName is the name of the cluster-scoped Moot the scaffold writes: the project, named for the
@@ -71,13 +69,10 @@ func (o Options) MootName() string {
 	return o.Name
 }
 
-// MootPattern is the Moot's namespacePattern: the one * stands for the Moot's name, so crew-* gives
-// the crew-<Name> namespace the scaffold has always used; an explicit namespace is the Moot's name.
+// MootPattern is the Moot's namespacePattern: the one * stands for the Moot's name, so the namespace
+// is the Moot's name, the project's.
 func (o Options) MootPattern() string {
-	if o.Namespace != "" {
-		return "*"
-	}
-	return "crew-*"
+	return "*"
 }
 
 // kubernetesMCPImage is the Kubernetes MCP server the starter crew reads its

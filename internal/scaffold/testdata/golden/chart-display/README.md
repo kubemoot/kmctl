@@ -23,12 +23,12 @@ networking, config, and a reviewer.
 
 ```bash
 kubectl get moot homelab-health-guide >/dev/null 2>&1 || kubectl create -f ../homelab-health-guide-moot.yaml
-kubectl wait --for=jsonpath='{.status.namespace}'=crew-homelab-health-guide moot/homelab-health-guide --timeout=2m
-helm upgrade --install homelab-health-guide . --namespace crew-homelab-health-guide
-kmctl crew wait homelab-health-guide -n crew-homelab-health-guide   # wait until the crew can answer
+kubectl wait --for=jsonpath='{.status.namespace}'=homelab-health-guide moot/homelab-health-guide --timeout=2m
+helm upgrade --install homelab-health-guide . --namespace homelab-health-guide
+kmctl crew wait homelab-health-guide -n homelab-health-guide   # wait until the crew can answer
 ```
 
-A Moot owns the namespace, so it comes first: the operator creates `crew-homelab-health-guide` for the Moot
+A Moot owns the namespace, so it comes first: the operator creates `homelab-health-guide` for the Moot
 `homelab-health-guide` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
 crew: its one door serves every crew in the namespace. `kmctl create` wrote
 `homelab-health-guide-moot.yaml` next to this directory. It lets anyone who can reach the door ask, which a
@@ -39,21 +39,21 @@ when it does not exist: one that exists is never replaced. The same step is
 **2. Ask it something.**
 
 ```bash
-kmctl conversation ask homelab-health-guide "List the pods in this namespace and their status." -n crew-homelab-health-guide
+kmctl conversation ask homelab-health-guide "List the pods in this namespace and their status." -n homelab-health-guide
 ```
 
-The answer names the crew's own pods: you can check it with `kubectl get pods -n crew-homelab-health-guide`.
+The answer names the crew's own pods: you can check it with `kubectl get pods -n homelab-health-guide`.
 Ask it to delete something and it declines: it is read-only by its prompts and by its RBAC.
 
 **3. Run its fitness suite.**
 
 ```bash
-kmctl fitness run -f fitness/fitness.yaml -n crew-homelab-health-guide
-kmctl fitness get homelab-health-guide-starter -n crew-homelab-health-guide
+kmctl fitness run -f fitness/fitness.yaml -n homelab-health-guide
+kmctl fitness get homelab-health-guide-starter -n homelab-health-guide
 ```
 
 Each scenario asks a question whose answer the namespace itself proves. Delete the suite
-before running it again: `kubectl delete crewfitnesssuite homelab-health-guide-starter -n crew-homelab-health-guide`.
+before running it again: `kubectl delete crewfitnesssuite homelab-health-guide-starter -n homelab-health-guide`.
 
 **4. Change one rule and see the difference.** The crew's behavior is the ADL in
 `templates/promptmodules.yaml`. In the `synthesis-prompt` module, which shapes

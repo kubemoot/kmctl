@@ -85,7 +85,7 @@ namespace that the operator creates and deletes with it (`status.namespace`). Wh
 set by the Moot that owns its namespace, not by the crew, so the scaffold's crew files set no
 access and name no Moot. `create` writes `demo-moot.yaml` next to the crew's directory, never
 inside it, for a try-out on your own cluster: a cluster-scoped Moot named `demo` whose
-`namespacePattern: "crew-*"` makes the namespace `crew-demo`, and which lets anyone who can reach
+`namespacePattern: "*"` makes the namespace `demo`, and which lets anyone who can reach
 the door ask. The next step creates that Moot only where it does not exist, waits for the
 operator to report its namespace, and then deploys the crew into it; it never replaces a Moot that
 exists. Every namespace with a crew has a Moot: when a crew appears in a namespace no Moot owns,
@@ -126,7 +126,7 @@ token (`kmctl dashboard token --token-service-account NAMESPACE/NAME` prints an 
 asks a crew through its gateway, nothing more. A change is made with your own credentials, and
 kmctl makes the ones the dashboard used to. Each command that changes state takes `--dry-run`,
 and each one that cannot be undone asks first unless you pass `--yes`. That includes
-`kmctl delete`: it names what it will delete (`Delete crew/demo in namespace crew-demo?`) and
+`kmctl delete`: it names what it will delete (`Delete crew/demo in namespace demo?`) and
 waits for `y`; `--yes` skips the question for scripts and `--dry-run` has the API server check
 the delete and changes nothing. A mistyped subcommand in a group (`kmctl crew lst`) is an error
 with a suggestion and exit code 1, not help.
@@ -159,17 +159,17 @@ server refuses. The error says what is missing; fix it with `kubectl config use-
 | Remove a crew or a suite run (asks first; `--yes`, `--dry-run`) | `kmctl delete crew NAME`, `kmctl delete crewfitnesssuite NAME` | a delete of the resource; the operator cleans up |
 
 ```bash
-kmctl fitness run --tier smoke --crew demo -n crew-demo   # a few scenarios that take every call path
+kmctl fitness run --tier smoke --crew demo -n demo   # a few scenarios that take every call path
 kmctl fitness get demo-smoke-x7k2p                        # the tier, the path-coverage table and its gaps
 kmctl fitness stop demo-starter --dry-run            # the API server checks it and your access
 ```
 
 ```bash
-kmctl memory add demo hardware gpu0 "RTX 5090" -n crew-demo
-kmctl memory edit demo hardware gpu0 "RTX 5090, 32 GiB" -n crew-demo
-kmctl memory delete demo hardware gpu0 -n crew-demo   # asks first; --yes skips it
-kmctl memory clear demo -n crew-demo                  # asks, then deletes every fact of the crew
-kmctl memory add demo policy backups "restores are tested monthly" --scope moot -n crew-demo
+kmctl memory add demo hardware gpu0 "RTX 5090" -n demo
+kmctl memory edit demo hardware gpu0 "RTX 5090, 32 GiB" -n demo
+kmctl memory delete demo hardware gpu0 -n demo   # asks first; --yes skips it
+kmctl memory clear demo -n demo                  # asks, then deletes every fact of the crew
+kmctl memory add demo policy backups "restores are tested monthly" --scope moot -n demo
 ```
 
 Memory lives in the Moot store, and these commands change it through the operator's memory API
@@ -237,10 +237,10 @@ anything is written, and the directory (`--dir`, default `./<crew>-memory`) is w
 not at all; it must not exist or be empty.
 
 ```bash
-kmctl memory export demo -n crew-demo                      # the crew's facts
-kmctl memory export demo -n crew-demo --scope moot         # the facts the Moot keeps, shared by every crew
-kmctl memory export demo -n crew-demo --scope person       # your own facts, kept about you
-kmctl memory export demo -n crew-demo --report             # what would be left out, with no files written
+kmctl memory export demo -n demo                      # the crew's facts
+kmctl memory export demo -n demo --scope moot         # the facts the Moot keeps, shared by every crew
+kmctl memory export demo -n demo --scope person       # your own facts, kept about you
+kmctl memory export demo -n demo --report             # what would be left out, with no files written
 ```
 
 `--scope crew` (the default) and `--scope moot` are built by the operator from the Moot store and

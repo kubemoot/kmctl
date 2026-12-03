@@ -4,7 +4,7 @@
 # references in pod specs instead.
 # kmctl apply takes only kubemoot.ai kinds, so apply this file with kubectl:
 #
-#   kubectl apply -n crew-lab-ops-crew-2 -f access/
+#   kubectl apply -n lab-ops-crew-2 -f access/
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -53,7 +53,7 @@ metadata:
 subjects:
   - kind: ServiceAccount
     name: lab-ops-crew-2-kubernetes-mcp
-    namespace: crew-lab-ops-crew-2
+    namespace: lab-ops-crew-2
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role

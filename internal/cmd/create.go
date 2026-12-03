@@ -56,12 +56,12 @@ the Crew (and on a chart's Chart.yaml) and defaults to NAME.
 
 Inputs not given as flags are prompted for interactively. With --no-input nothing
 is prompted, and --members defaults to 1. A bundle (no --chart) is applied to the
-namespace given by -n, or crew-NAME.
+namespace of its Moot: the project, which is NAME unless -n names another.
 
 Who may ask a crew is set by the Moot that owns its namespace, not by the crew. A Moot is
 cluster scoped and named for the project; the operator creates its namespace. Create writes
 NAME-moot.yaml beside the crew's directory, never inside it: a Moot named NAME that makes the
-namespace crew-NAME (or the -n namespace, named for itself), letting anyone who can reach the door
+namespace NAME (or, with -n, a Moot and namespace named by -n), letting anyone who can reach the door
 ask, for a try-out on your own cluster. The next step creates it only when it does not exist, and never replaces one that
 exists, whose rules then apply to the crew; remove allowAnonymous and set an identity before anyone else can reach the namespace.
 
@@ -143,7 +143,7 @@ func nextStep(opts scaffold.Options) string {
 	return fmt.Sprintf("%[1]s && kubectl apply -n %[2]s -f %[3]s/access && kmctl apply -n %[2]s -f %[3]s", moot, ns, dir)
 }
 
-// explicitNamespace is the -n flag when given, else "": the bundle then targets crew-NAME.
+// explicitNamespace is the -n flag when given, else "": the bundle then targets NAME.
 func explicitNamespace(f *client.Factory) string {
 	if f.ConfigFlags.Namespace == nil {
 		return ""

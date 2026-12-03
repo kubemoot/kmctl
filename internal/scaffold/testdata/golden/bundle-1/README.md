@@ -20,18 +20,18 @@ networking, config, and a reviewer.
 **1. Install it.**
 
 The crew's prompts name no namespace: Kubemoot tells each agent the namespace it runs in. Only
-the RoleBinding in `access/rbac.yaml` names one, `crew-hello`. For another namespace, change
+the RoleBinding in `access/rbac.yaml` names one, `hello`. For another namespace, change
 its `subjects[0].namespace` or scaffold again with `kmctl create hello -n <namespace>`.
 
 ```bash
 kubectl get moot hello >/dev/null 2>&1 || kubectl create -f ../hello-moot.yaml
-kubectl wait --for=jsonpath='{.status.namespace}'=crew-hello moot/hello --timeout=2m
-kubectl apply -n crew-hello -f access/
-kmctl apply -n crew-hello -f .
-kmctl crew wait hello -n crew-hello   # wait until the crew can answer
+kubectl wait --for=jsonpath='{.status.namespace}'=hello moot/hello --timeout=2m
+kubectl apply -n hello -f access/
+kmctl apply -n hello -f .
+kmctl crew wait hello -n hello   # wait until the crew can answer
 ```
 
-A Moot owns the namespace, so it comes first: the operator creates `crew-hello` for the Moot
+A Moot owns the namespace, so it comes first: the operator creates `hello` for the Moot
 `hello` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
 crew: its one door serves every crew in the namespace. `kmctl create` wrote
 `hello-moot.yaml` next to this directory. It lets anyone who can reach the door ask, which a
@@ -42,21 +42,21 @@ when it does not exist: one that exists is never replaced. The same step is
 **2. Ask it something.**
 
 ```bash
-kmctl conversation ask hello "List the pods in this namespace and their status." -n crew-hello
+kmctl conversation ask hello "List the pods in this namespace and their status." -n hello
 ```
 
-The answer names the crew's own pods: you can check it with `kubectl get pods -n crew-hello`.
+The answer names the crew's own pods: you can check it with `kubectl get pods -n hello`.
 Ask it to delete something and it declines: it is read-only by its prompts and by its RBAC.
 
 **3. Run its fitness suite.**
 
 ```bash
-kmctl fitness run -f fitness/fitness.yaml -n crew-hello
-kmctl fitness get hello-starter -n crew-hello
+kmctl fitness run -f fitness/fitness.yaml -n hello
+kmctl fitness get hello-starter -n hello
 ```
 
 Each scenario asks a question whose answer the namespace itself proves. Delete the suite
-before running it again: `kubectl delete crewfitnesssuite hello-starter -n crew-hello`.
+before running it again: `kubectl delete crewfitnesssuite hello-starter -n hello`.
 
 **4. Change one rule and see the difference.** The crew's behavior is the ADL in
 `promptmodules.yaml`. In the `synthesis-prompt` module, which shapes
@@ -66,7 +66,7 @@ the coordinator's answer, add one rule:
 ALWAYS end with a one-line summary that starts "In short:"
 ```
 
-Apply it again (`kmctl apply -n crew-hello -f .`); the operator rolls the agents. Ask the
+Apply it again (`kmctl apply -n hello -f .`); the operator rolls the agents. Ask the
 same question: the answer now ends with that line.
 
 ## What is here
@@ -97,7 +97,7 @@ kmctl model list
 
 ## What it can read
 
-This bundle reads only the namespace `crew-hello`: its Role binds there, and the crew is told
+This bundle reads only the namespace `hello`: its Role binds there, and the crew is told
 it runs in it. Every answer names that namespace, and a question about other namespaces or the
 whole cluster gets a plain statement that this crew reads only that namespace. For read-only access to the whole cluster,
 scaffold the crew as a Helm chart (`kmctl create hello --chart`) and set `access.clusterWide: true`.

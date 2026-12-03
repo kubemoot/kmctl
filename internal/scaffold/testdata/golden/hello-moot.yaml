@@ -1,5 +1,5 @@
 # The Moot of hello: a cluster-scoped project that owns one namespace, the one door that
-# serves every crew in it, and who may ask. The operator creates the namespace, crew-hello
+# serves every crew in it, and who may ask. The operator creates the namespace, hello
 # (the * in namespacePattern stands for the Moot's name), and deletes it with the Moot. Create the
 # Moot only when it does not exist yet: kubectl create refuses to replace one that exists (kubectl
 # apply, or kmctl apply, would replace its rules).
@@ -14,7 +14,7 @@ kind: Moot
 metadata:
   name: hello
 spec:
-  namespacePattern: "crew-*"
+  namespacePattern: "*"
   door:
     access:
       allowAnonymous: true
