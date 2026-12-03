@@ -256,8 +256,8 @@ func TestGenerate_RBACIsReadOnlyWithoutSecrets(t *testing.T) {
 		}
 	}
 	binding := ofKind(p, "RoleBinding")[0]
-	if !strings.Contains(fmt.Sprint(binding.Object["subjects"]), "namespace:crew-demo") {
-		t.Errorf("the RoleBinding subject must be in crew-demo: %v", binding.Object["subjects"])
+	if !strings.Contains(fmt.Sprint(binding.Object["subjects"]), "namespace:demo") {
+		t.Errorf("the RoleBinding subject must be in demo: %v", binding.Object["subjects"])
 	}
 	server := ofKind(p, "MCPServer")[0]
 	if str(&server, "spec", "serviceAccountName") != ofKind(p, "ServiceAccount")[0].GetName() {
@@ -378,8 +378,8 @@ func TestValidate(t *testing.T) {
 }
 
 func TestTargetNamespace(t *testing.T) {
-	if got := (Options{Name: "demo"}).TargetNamespace(); got != "crew-demo" {
-		t.Errorf("default = %q, want crew-demo", got)
+	if got := (Options{Name: "demo"}).TargetNamespace(); got != "demo" {
+		t.Errorf("default = %q, want demo", got)
 	}
 	if got := (Options{Name: "demo", Namespace: "team-a"}).TargetNamespace(); got != "team-a" {
 		t.Errorf("explicit = %q, want team-a", got)
@@ -637,10 +637,10 @@ func TestGenerate_ChartMetadataAndReadme(t *testing.T) {
 			t.Errorf("Chart.yaml lacks %q:\n%s", want, chart["Chart.yaml"])
 		}
 	}
-	if !strings.Contains(chart["README.md"], "helm upgrade --install demo . --namespace crew-demo") || strings.Contains(flat["README.md"], "helm upgrade") {
+	if !strings.Contains(chart["README.md"], "helm upgrade --install demo . --namespace demo") || strings.Contains(flat["README.md"], "helm upgrade") {
 		t.Error("only the chart README gives the helm install")
 	}
-	if !strings.Contains(flat["README.md"], "kubectl apply -n crew-demo -f access/") {
+	if !strings.Contains(flat["README.md"], "kubectl apply -n demo -f access/") {
 		t.Error("the bundle README must apply access/ with kubectl")
 	}
 	for _, want := range []string{"Your first five minutes", "kmctl conversation ask demo", "kmctl fitness run -f fitness/fitness.yaml", "synthesis-prompt", "--members 5"} {
@@ -943,13 +943,16 @@ func TestGenerateMoot_IsTheTryOutClusterScopedMoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"kind: Moot\n", "  name: demo\n", "  namespacePattern: \"crew-*\"\n", "  door:\n    access:\n      allowAnonymous: true\n", "creates the namespace, crew-demo", "Create the\n# Moot only when it does not exist yet", "kubectl create refuses to replace", "who-is-asking"} {
+	for _, want := range []string{"kind: Moot\n", "  name: demo\n", "  namespacePattern: \"*\"\n", "  door:\n    access:\n      allowAnonymous: true\n", "creates the namespace, demo", "Create the\n# Moot only when it does not exist yet", "kubectl create refuses to replace", "who-is-asking"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the Moot lacks %q:\n%s", want, text)
 		}
 	}
 	if strings.Contains(text, "  namespace:") {
 		t.Error("a Moot is cluster scoped: its manifest holds no metadata.namespace")
+	}
+	if got := (Options{Name: "demo"}).MootPattern(); got != "*" {
+		t.Errorf("default pattern = %q, want *", got)
 	}
 	// An explicit namespace is the Moot's own name, made by the pattern *.
 	named, err := GenerateMoot(Options{Name: "demo", Members: 1, Namespace: "team-a"})
@@ -1015,7 +1018,7 @@ func TestREADME_TellsToApplyTheMootOnlyWhereThereIsNone(t *testing.T) {
 			t.Fatal(err)
 		}
 		readme := files["README.md"]
-		for _, want := range []string{"kubectl get moot demo >/dev/null 2>&1 || kubectl create -f ../demo-moot.yaml", "kubectl wait --for=jsonpath='{.status.namespace}'=crew-demo moot/demo", "never replaced", "A Moot owns the namespace"} {
+		for _, want := range []string{"kubectl get moot demo >/dev/null 2>&1 || kubectl create -f ../demo-moot.yaml", "kubectl wait --for=jsonpath='{.status.namespace}'=demo moot/demo", "never replaced", "A Moot owns the namespace"} {
 			if !strings.Contains(readme, want) {
 				t.Errorf("%s README lacks %q", name, want)
 			}

@@ -22,18 +22,18 @@ networking, config, and a reviewer.
 **1. Install it.**
 
 The crew's prompts name no namespace: Kubemoot tells each agent the namespace it runs in. Only
-the RoleBinding in `access/rbac.yaml` names one, `crew-lab-ops-crew-2`. For another namespace, change
+the RoleBinding in `access/rbac.yaml` names one, `lab-ops-crew-2`. For another namespace, change
 its `subjects[0].namespace` or scaffold again with `kmctl create lab-ops-crew-2 -n <namespace>`.
 
 ```bash
 kubectl get moot lab-ops-crew-2 >/dev/null 2>&1 || kubectl create -f ../lab-ops-crew-2-moot.yaml
-kubectl wait --for=jsonpath='{.status.namespace}'=crew-lab-ops-crew-2 moot/lab-ops-crew-2 --timeout=2m
-kubectl apply -n crew-lab-ops-crew-2 -f access/
-kmctl apply -n crew-lab-ops-crew-2 -f .
-kmctl crew wait lab-ops-crew-2 -n crew-lab-ops-crew-2   # wait until the crew can answer
+kubectl wait --for=jsonpath='{.status.namespace}'=lab-ops-crew-2 moot/lab-ops-crew-2 --timeout=2m
+kubectl apply -n lab-ops-crew-2 -f access/
+kmctl apply -n lab-ops-crew-2 -f .
+kmctl crew wait lab-ops-crew-2 -n lab-ops-crew-2   # wait until the crew can answer
 ```
 
-A Moot owns the namespace, so it comes first: the operator creates `crew-lab-ops-crew-2` for the Moot
+A Moot owns the namespace, so it comes first: the operator creates `lab-ops-crew-2` for the Moot
 `lab-ops-crew-2` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
 crew: its one door serves every crew in the namespace. `kmctl create` wrote
 `lab-ops-crew-2-moot.yaml` next to this directory. It lets anyone who can reach the door ask, which a
@@ -44,21 +44,21 @@ when it does not exist: one that exists is never replaced. The same step is
 **2. Ask it something.**
 
 ```bash
-kmctl conversation ask lab-ops-crew-2 "List the pods in this namespace and their status." -n crew-lab-ops-crew-2
+kmctl conversation ask lab-ops-crew-2 "List the pods in this namespace and their status." -n lab-ops-crew-2
 ```
 
-The answer names the crew's own pods: you can check it with `kubectl get pods -n crew-lab-ops-crew-2`.
+The answer names the crew's own pods: you can check it with `kubectl get pods -n lab-ops-crew-2`.
 Ask it to delete something and it declines: it is read-only by its prompts and by its RBAC.
 
 **3. Run its fitness suite.**
 
 ```bash
-kmctl fitness run -f fitness/fitness.yaml -n crew-lab-ops-crew-2
-kmctl fitness get lab-ops-crew-2-starter -n crew-lab-ops-crew-2
+kmctl fitness run -f fitness/fitness.yaml -n lab-ops-crew-2
+kmctl fitness get lab-ops-crew-2-starter -n lab-ops-crew-2
 ```
 
 Each scenario asks a question whose answer the namespace itself proves. Delete the suite
-before running it again: `kubectl delete crewfitnesssuite lab-ops-crew-2-starter -n crew-lab-ops-crew-2`.
+before running it again: `kubectl delete crewfitnesssuite lab-ops-crew-2-starter -n lab-ops-crew-2`.
 
 **4. Change one rule and see the difference.** The crew's behavior is the ADL in
 `promptmodules.yaml`. In the `synthesis-prompt` module, which shapes
@@ -68,7 +68,7 @@ the coordinator's answer, add one rule:
 ALWAYS end with a one-line summary that starts "In short:"
 ```
 
-Apply it again (`kmctl apply -n crew-lab-ops-crew-2 -f .`); the operator rolls the agents. Ask the
+Apply it again (`kmctl apply -n lab-ops-crew-2 -f .`); the operator rolls the agents. Ask the
 same question: the answer now ends with that line.
 
 ## What is here
@@ -99,7 +99,7 @@ kmctl model list
 
 ## What it can read
 
-This bundle reads only the namespace `crew-lab-ops-crew-2`: its Role binds there, and the crew is told
+This bundle reads only the namespace `lab-ops-crew-2`: its Role binds there, and the crew is told
 it runs in it. Every answer names that namespace, and a question about other namespaces or the
 whole cluster gets a plain statement that this crew reads only that namespace. For read-only access to the whole cluster,
 scaffold the crew as a Helm chart (`kmctl create lab-ops-crew-2 --chart`) and set `access.clusterWide: true`.

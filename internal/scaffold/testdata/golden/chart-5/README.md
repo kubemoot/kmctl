@@ -22,12 +22,12 @@ it reads is in the namespace you install it into, starting with its own pods.
 
 ```bash
 kubectl get moot hello >/dev/null 2>&1 || kubectl create -f ../hello-moot.yaml
-kubectl wait --for=jsonpath='{.status.namespace}'=crew-hello moot/hello --timeout=2m
-helm upgrade --install hello . --namespace crew-hello
-kmctl crew wait hello -n crew-hello   # wait until the crew can answer
+kubectl wait --for=jsonpath='{.status.namespace}'=hello moot/hello --timeout=2m
+helm upgrade --install hello . --namespace hello
+kmctl crew wait hello -n hello   # wait until the crew can answer
 ```
 
-A Moot owns the namespace, so it comes first: the operator creates `crew-hello` for the Moot
+A Moot owns the namespace, so it comes first: the operator creates `hello` for the Moot
 `hello` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
 crew: its one door serves every crew in the namespace. `kmctl create` wrote
 `hello-moot.yaml` next to this directory. It lets anyone who can reach the door ask, which a
@@ -38,21 +38,21 @@ when it does not exist: one that exists is never replaced. The same step is
 **2. Ask it something.**
 
 ```bash
-kmctl conversation ask hello "List the pods in this namespace and their status." -n crew-hello
+kmctl conversation ask hello "List the pods in this namespace and their status." -n hello
 ```
 
-The answer names the crew's own pods: you can check it with `kubectl get pods -n crew-hello`.
+The answer names the crew's own pods: you can check it with `kubectl get pods -n hello`.
 Ask it to delete something and it declines: it is read-only by its prompts and by its RBAC.
 
 **3. Run its fitness suite.**
 
 ```bash
-kmctl fitness run -f fitness/fitness.yaml -n crew-hello
-kmctl fitness get hello-starter -n crew-hello
+kmctl fitness run -f fitness/fitness.yaml -n hello
+kmctl fitness get hello-starter -n hello
 ```
 
 Each scenario asks a question whose answer the namespace itself proves. Delete the suite
-before running it again: `kubectl delete crewfitnesssuite hello-starter -n crew-hello`.
+before running it again: `kubectl delete crewfitnesssuite hello-starter -n hello`.
 
 **4. Change one rule and see the difference.** The crew's behavior is the ADL in
 `templates/promptmodules.yaml`. In the `synthesis-prompt` module, which shapes
