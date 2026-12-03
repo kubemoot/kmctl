@@ -474,11 +474,32 @@ func TestMemoryExport_AMootBeingCreatedSendsNothing(t *testing.T) {
 	}
 }
 
-func TestMemoryHasNoCommandThatWritesFacts(t *testing.T) {
+// The write commands are a feature kmctl keeps: they must exist, change state (so the context is
+// checked first), and carry the flags the reference documents.
+func TestMemoryWriteCommandsExistWithTheirFlags(t *testing.T) {
 	root := newRootCommand(client.NewFactory())
-	for _, name := range []string{"add", "edit", "delete", "clear"} {
-		if c, _, err := root.Find([]string{"memory", name}); err == nil && c.Name() == name {
-			t.Errorf("kmctl memory %s exists: facts are written by agents through the Moot store", name)
+	flags := map[string][]string{
+		"add":    {"scope", "from-file", "dry-run"},
+		"edit":   {"scope", "from-file", "dry-run"},
+		"delete": {"scope", "dry-run", "yes"},
+		"clear":  {"scope", "dry-run", "yes"},
+	}
+	for name, want := range flags {
+		c, _, err := root.Find([]string{"memory", name})
+		if err != nil || c.Name() != name {
+			t.Errorf("kmctl memory %s is missing", name)
+			continue
+		}
+		if !changesClusterState(c) {
+			t.Errorf("kmctl memory %s must declare that it changes state", name)
+		}
+		for _, f := range want {
+			if c.Flags().Lookup(f) == nil {
+				t.Errorf("kmctl memory %s has no --%s", name, f)
+			}
+		}
+		if c.Flags().Lookup("nats-url") != nil {
+			t.Errorf("kmctl memory %s must not take a NATS address", name)
 		}
 	}
 }
