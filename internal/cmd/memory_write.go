@@ -76,6 +76,22 @@ func (r reportRoutes) memoryAll(t memoryTarget) []string {
 	return []string{"memory", t.namespace, t.crew}
 }
 
+// memoryForbiddenHint adds what a change needs on the aggregated report API itself: the API server
+// refuses a caller without it before the operator is reached. The verb is update for add and edit
+// and delete for delete and clear.
+func (r reportRoutes) memoryForbiddenHint(t memoryTarget, action string) string {
+	if !r.aggregated {
+		return ""
+	}
+	verb := "update"
+	if action == "delete" || action == "clear" {
+		verb = "delete"
+	}
+	return ". Through the report API it also needs " + verb + " on crews/memory in the reports.kubemoot.ai group, " +
+		"which the operator chart's reports-api ClusterRole grants; check with: kubectl auth can-i " + verb +
+		" crews.reports.kubemoot.ai/" + t.crew + "/memory -n " + t.namespace
+}
+
 // newMemoryTarget checks the names and the scope a write command was given.
 func newMemoryTarget(f *client.Factory, crew, scope, topic, key string) (memoryTarget, error) {
 	t := memoryTarget{namespace: f.Namespace(), crew: crew, scope: scope, topic: topic, key: key}
@@ -181,16 +197,16 @@ with --dry-run.`,
 // runMemoryPut sends one fact to the operator.
 func runMemoryPut(cmd *cobra.Command, f *client.Factory, t memoryTarget, value string, sp putSpec, dryRun bool) error {
 	w := cmd.OutOrStdout()
-	if dryRun {
-		_, err := fmt.Fprintf(w, "fact %s of %s would be %s\n", t.fact(), t.owner(), sp.past)
-		return err
-	}
 	body, err := json.Marshal(map[string]any{"text": value, "attributes": map[string]string{}})
 	if err != nil {
 		return err
 	}
 	if len(body) > maxFactBody {
 		return usageError{fmt.Errorf("the value is too large: the operator takes at most %d KiB in one write", maxFactBody>>10)}
+	}
+	if dryRun {
+		_, err := fmt.Fprintf(w, "fact %s of %s would be %s\n", t.fact(), t.owner(), sp.past)
+		return err
 	}
 	ctx := cmd.Context()
 	rc, routes, stop, err := memoryReports(ctx, f, t)
@@ -229,13 +245,16 @@ func factValue(stdin io.Reader, args []string, fromFile string) (string, error) 
 }
 
 func readValueFile(stdin io.Reader, path string) (string, error) {
-	var raw []byte
-	var err error
-	if path == "-" {
-		raw, err = io.ReadAll(io.LimitReader(stdin, maxFactBody+1))
-	} else {
-		raw, err = os.ReadFile(path)
+	in := stdin
+	if path != "-" {
+		fh, err := os.Open(path)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = fh.Close() }()
+		in = fh
 	}
+	raw, err := io.ReadAll(io.LimitReader(in, maxFactBody+1))
 	return string(raw), err
 }
 
@@ -349,7 +368,7 @@ func runMemoryClear(cmd *cobra.Command, f *client.Factory, t memoryTarget, o mem
 	}
 	if err := json.Unmarshal(raw, &res); err != nil {
 		return clierr.New("the operator's answer to the clear is not readable",
-			"The memory may have been cleared; check with: kmctl memory export "+t.crew+" --report -n "+t.namespace, err)
+			"The memory may have been cleared; check with: kmctl memory export "+t.crew+" --report --scope "+t.scope+" -n "+t.namespace, err)
 	}
 	if res.Facts == 0 {
 		_, err = fmt.Fprintf(w, "%s holds no facts\n", t.owner())
@@ -372,7 +391,7 @@ func explainMemoryChange(err error, routes reportRoutes, t memoryTarget, action 
 	case http.StatusForbidden:
 		right, can := t.right()
 		return clierr.New(fmt.Sprintf("you are not allowed to change the memory of %s: it takes %s", t.owner(), right),
-			"Check yours with: "+can, err)
+			"Check yours with: "+can+routes.memoryForbiddenHint(t, action), err)
 	case http.StatusBadRequest:
 		return usageError{errors.New(text)}
 	case http.StatusConflict:
@@ -391,7 +410,7 @@ func explainMemoryNotFound(err error, t memoryTarget, action string) error {
 		return clierr.New("the operator does not know "+t.owner(), "Check the crew name and the namespace with: kmctl crew list -n "+t.namespace, err)
 	}
 	return clierr.New("no such fact: "+t.fact()+" of "+t.owner(),
-		`See what the memory holds with "kmctl memory export", or add the fact with "kmctl memory add".`, err)
+		`See what the memory holds with "kmctl memory export", or add the fact with "kmctl memory add". If the fact is there, check the crew name and the namespace.`, err)
 }
 
 // explainMemoryServer explains the operator's 502 and 503. The audit-trail 502 is told apart by its
