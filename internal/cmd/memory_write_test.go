@@ -2,12 +2,15 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kubemoot/kmctl/internal/clierr"
 )
 
 const (
@@ -288,9 +291,9 @@ func TestMemoryWrite_ForbiddenNamesTheReportAPIRightWithTheVerb(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveMemory(s, 403, "forbidden")
 	_, _, err := s.kmctl(t, "memory", "add", "demo", "hardware", "gpu0", "v")
-	assertContains(t, "add", err.Error(), "kubectl auth can-i update crews.reports.kubemoot.ai/demo/memory")
+	assertContains(t, "add", hintOf(err), "kubectl auth can-i update crews.reports.kubemoot.ai/demo/memory")
 	_, _, err = s.kmctl(t, "memory", "clear", "demo", "-y")
-	assertContains(t, "clear", err.Error(), "kubectl auth can-i delete crews.reports.kubemoot.ai/demo/memory")
+	assertContains(t, "clear", hintOf(err), "kubectl auth can-i delete crews.reports.kubemoot.ai/demo/memory")
 }
 
 func TestMemoryAdd_FromAFileAndTheValueLimits(t *testing.T) {
@@ -355,4 +358,13 @@ func TestMemoryClear_UnreadableAnswerAndDryRuns(t *testing.T) {
 	if seen.calls != before {
 		t.Error("a dry run sent a request")
 	}
+}
+
+// hintOf is the hint of a clierr error, which Error() does not carry.
+func hintOf(err error) string {
+	var ce *clierr.Error
+	if errors.As(err, &ce) {
+		return ce.Hint
+	}
+	return ""
 }
