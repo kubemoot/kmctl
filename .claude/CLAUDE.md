@@ -50,3 +50,14 @@ DESCRIPTION One source of truth for CRD schemas
 
 ASSERT import the operator's api/v1alpha1 Go types rather than redefining CRD schemas
 WHEN the operator's API package is not importable THEN add the (additive) exposure in the operator, do not copy types
+
+# Architecture rules
+
+DEFINE COMPONENT cli-architecture-rules
+DESCRIPTION kmctl's own rules are ADL in architecture/adl/, proved by fitness functions that run in CI
+
+ASSERT the rules live in architecture/adl/, the functions in architecture/fitness/ and the violation fixtures in architecture/fixtures/; the pattern is kubemoot/architecture (skill adl-fitness) and architecture/README.md holds the layout
+ASSERT run them with `bash architecture/verify/run-all.sh` and test the checks with `bash architecture/verify/test-verify.sh`; CI runs both in .github/workflows/architecture.yaml
+ASSERT kmctl keeps its memory commands (export, import, add, edit, delete, clear) and their documented flags, and its OMPI export and import compliance tests with the spec fixtures
+NEVER remove a command, a flag, a test or a rule to make a change pass: a red function means the change is wrong
+WHEN a memory command or flag is added THEN add it to the function's list in the same pull request

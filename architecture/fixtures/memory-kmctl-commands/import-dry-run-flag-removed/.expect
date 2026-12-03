@@ -1,0 +1,1 @@
+kmctl memory import no longer has the flag --dry-run
