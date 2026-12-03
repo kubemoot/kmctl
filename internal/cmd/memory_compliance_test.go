@@ -474,8 +474,8 @@ func TestMemoryExport_AMootBeingCreatedSendsNothing(t *testing.T) {
 	}
 }
 
-// The write commands are a feature kmctl keeps: they must exist, change state (so the context is
-// checked first), and carry the flags the reference documents.
+// The write commands exist, change state (so the context is checked first), carry the flags the
+// reference documents and take no NATS address.
 func TestMemoryWriteCommandsExistWithTheirFlags(t *testing.T) {
 	root := newRootCommand(client.NewFactory())
 	flags := map[string][]string{

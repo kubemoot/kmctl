@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -279,5 +281,78 @@ func TestMemoryWrite_NeedsAContext(t *testing.T) {
 	_, _, err := s.kmctl(t, "memory", "clear", "demo", "-y", "--context", "nope")
 	if err == nil {
 		t.Fatal("a state-changing command must check the context first")
+	}
+}
+
+func TestMemoryWrite_ForbiddenNamesTheReportAPIRightWithTheVerb(t *testing.T) {
+	s := newFakeAPIServer(t)
+	serveMemory(s, 403, "forbidden")
+	_, _, err := s.kmctl(t, "memory", "add", "demo", "hardware", "gpu0", "v")
+	assertContains(t, "add", err.Error(), "kubectl auth can-i update crews.reports.kubemoot.ai/demo/memory")
+	_, _, err = s.kmctl(t, "memory", "clear", "demo", "-y")
+	assertContains(t, "clear", err.Error(), "kubectl auth can-i delete crews.reports.kubemoot.ai/demo/memory")
+}
+
+func TestMemoryAdd_FromAFileAndTheValueLimits(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seen := serveMemory(s, 200, `{}`)
+	file := filepath.Join(t.TempDir(), "v.txt")
+	if err := os.WriteFile(file, []byte("from a file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.kmctl(t, "memory", "add", "demo", "notes", "rack", "--from-file", file); err != nil || seen.body["text"] != "from a file" {
+		t.Fatalf("err = %v, body = %v", err, seen.body)
+	}
+	if _, _, err := s.kmctl(t, "memory", "add", "demo", "notes", "rack", "--from-file", file+".missing"); err == nil {
+		t.Error("a missing file must fail")
+	}
+	if _, _, err := s.kmctl(t, "memory", "add", "demo", "notes", "rack", "  "); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Errorf("empty value: %v", err)
+	}
+}
+
+func TestMemoryAdd_ARefusedSizeSendsNothing(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seen := serveMemory(s, 200, `{}`)
+	before := seen.calls
+	big := strings.Repeat("x", maxFactBody+1)
+	for _, extra := range [][]string{{}, {"--dry-run"}} {
+		_, _, err := s.kmctlWithInput(t, big, append([]string{"memory", "add", "demo", "notes", "rack", "--from-file", "-"}, extra...)...)
+		if err == nil || !strings.Contains(err.Error(), "too large") {
+			t.Errorf("%v: err = %v", extra, err)
+		}
+	}
+	if seen.calls != before {
+		t.Error("a value over the limit was sent")
+	}
+}
+
+func TestMemoryWrite_UnauthorizedAndServerStatuses(t *testing.T) {
+	for code, want := range map[int]string{401: "did not accept your credentials", 400: "bad body", 503: "cannot change memory"} {
+		s := newFakeAPIServer(t)
+		serveMemory(s, code, "bad body")
+		_, _, err := s.kmctl(t, "memory", "delete", "demo", "hardware", "gpu0", "--yes")
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%d: err = %v, want %q", code, err, want)
+		}
+	}
+}
+
+func TestMemoryClear_UnreadableAnswerAndDryRuns(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seen := serveMemory(s, 200, `not json`)
+	_, _, err := s.kmctl(t, "memory", "clear", "demo", "-y", "--scope", "moot")
+	if err == nil || !strings.Contains(err.Error(), "not readable") {
+		t.Fatalf("err = %v", err)
+	}
+	before := seen.calls
+	for _, args := range [][]string{{"edit", "demo", "a", "b", "v"}, {"clear", "demo"}} {
+		out, _, err := s.kmctl(t, append([]string{"memory"}, append(args, "--dry-run")...)...)
+		if err != nil || !strings.Contains(out, "would be") {
+			t.Errorf("%v: %q %v", args, out, err)
+		}
+	}
+	if seen.calls != before {
+		t.Error("a dry run sent a request")
 	}
 }
