@@ -1,0 +1,10 @@
+# Memory: kmctl keeps the commands that work with a crew's and a Moot's memory, and the OMPI compliance tests of its export and import.
+DEFINE COMPONENT memory-commands
+DESCRIPTION kmctl's memory commands are a kept feature, and no change removes one, or one of its documented flags, without a recorded decision
+PATHS internal/cmd/memory.go internal/cmd/memory_write.go internal/cmd/memory_import.go
+ASSERT [memory-kmctl-commands] kmctl keeps its memory commands: export (crew, Moot, person), import, add, edit, delete and clear
+
+DEFINE COMPONENT memory-compliance
+DESCRIPTION The OMPI export and import of kmctl are pinned to the spec version by tests that cannot be removed or skipped
+PATHS internal/cmd/memory_compliance_test.go internal/cmd/memory_import_test.go internal/cmd/testdata/ompi
+ASSERT [memory-kmctl-ompi-compliance] kmctl keeps its OMPI export and import compliance tests and the spec fixtures, and they pass
