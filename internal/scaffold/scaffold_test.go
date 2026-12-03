@@ -361,6 +361,8 @@ func TestValidate(t *testing.T) {
 		{Name: "Bad_Name", Members: 1},
 		{Name: "ok", Members: 0},
 		{Name: "ok", Members: MaxMembers + 1},
+		{Name: "ok", Members: 1, Namespace: "Team_A"},
+		{Name: "ok", Members: 1, Namespace: strings.Repeat("a", 64)},
 	}
 	for _, o := range bad {
 		if err := o.Validate(); err == nil {
