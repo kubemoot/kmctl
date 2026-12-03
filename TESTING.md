@@ -33,6 +33,13 @@ Runs on every push/PR via `go test ./...` (and `make test`). Fast, fully isolate
   (`internal/cmd/testdata/ompi`), a schema check of every exported object and manifest, the
   required fields, and a pin to the spec version. They fail when the export is removed or drifts
   from the format; when the spec moves, update the pin, the fixtures and the export together.
+- **OMPI import** (`internal/cmd/memory_import_test.go`): `memory import` against the fake aggregated
+  report API: the zip and the spec's own examples are sent untouched, an export directory is
+  checked and packed (the round trip with `memory export`), the counts and each refusal are
+  printed, `--dry-run` and the Moot scope reach the operator, and the operator's refusals are explained.
+- **Architecture rules** (`architecture/`): ADL rules and fitness functions that fail when a memory
+  command or documented flag, or an OMPI compliance test, is removed. `bash architecture/verify/run-all.sh`;
+  CI runs it in `.github/workflows/architecture.yaml`.
 
 This is where coverage is maximized. Mocks let us test the cluster-calling code without a
 cluster. What mocks can NOT model: real CRD schema validation and server-side-apply
