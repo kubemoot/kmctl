@@ -146,6 +146,7 @@ server refuses. The error says what is missing; fix it with `kubectl config use-
 | Run a tier of a crew's fitness scenarios | `kmctl fitness run --tier smoke\|standard\|full --crew CREW` | a create of a `CrewFitnessSuite` with `spec.tier` (you need `create` on `crewfitnesssuites`); the operator chooses the scenarios when it starts the suite |
 | Pause, resume or stop a fitness suite | `kmctl fitness pause\|resume\|stop SUITE` | a merge patch of the suite's spec (you need `patch` on `crewfitnesssuites`) |
 | Pin or remove an MCP server report verdict | `kmctl mcp report pin REPORT --verdict use\|caution\|avoid`, `kmctl mcp report unpin REPORT` | a merge patch of the report's spec (you need `patch` on `mcpserverreports`) |
+| Add, change, delete or clear crew or Moot memory (asks first for delete and clear; `--yes`, `--dry-run`) | `kmctl memory add\|edit\|delete\|clear CREW ...` | the operator's memory API, as the caller (you need `update` on the Crew, or on the Moot with `--scope moot`) |
 | Stop, pause or resume a conversation, or erase it | `kmctl conversation stop\|pause\|resume\|delete CREW ID` | the namespace's door (the Moot's gateway), as the caller |
 | Ask a conversation's first question again | `kmctl conversation replay CREW ID` | the same door, like `conversation ask` |
 | Remove a crew or a suite run (asks first; `--yes`, `--dry-run`) | `kmctl delete crew NAME`, `kmctl delete crewfitnesssuite NAME` | a delete of the resource; the operator cleans up |
@@ -156,8 +157,21 @@ kmctl fitness get demo-smoke-x7k2p                        # the tier, the path-c
 kmctl fitness stop demo-starter --dry-run            # the API server checks it and your access
 ```
 
-Agents write a crew's memory through the Moot store; kmctl does not add, change or delete
-facts. Reading it is [below](#taking-memory-away).
+```bash
+kmctl memory add demo hardware gpu0 "RTX 5090" -n crew-demo
+kmctl memory edit demo hardware gpu0 "RTX 5090, 32 GiB" -n crew-demo
+kmctl memory delete demo hardware gpu0 -n crew-demo   # asks first; --yes skips it
+kmctl memory clear demo -n crew-demo                  # asks, then deletes every fact of the crew
+kmctl memory add demo policy backups "restores are tested monthly" --scope moot -n crew-demo
+```
+
+Memory lives in the Moot store, and these commands change it through the operator's memory API
+(the aggregated `reports.kubemoot.ai` API, else the operator's report Service), as you: no
+port-forward to the store and no NATS address. `--scope crew` (the default) needs `update` on the
+Crew, `--scope moot` needs `update` on the Moot. A topic and a key are 1 to 64 letters, digits,
+dots, hyphens or underscores. The store refuses a value that holds a credential. A 502 that says
+the change was made but could not be recorded means the audit trail missed it: do not repeat it.
+Reading memory is [below](#taking-memory-away).
 
 Stopping, pausing, resuming and deleting a conversation go through the discussion gateway
 that serves the crew, which checks who is asking; kmctl does not publish raw messages to the bus or

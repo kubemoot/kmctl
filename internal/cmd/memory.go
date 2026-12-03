@@ -78,11 +78,13 @@ func newMemoryCommand(f *client.Factory) *cobra.Command {
 		Use:   "memory",
 		Short: "Work with a crew's long-term memory",
 		Long: `Commands on the facts a crew learned and keeps in the Moot store of its namespace.
-Agents write their memory; kmctl exports it. The Moot store is not reached directly: the
-operator serves the Moot's and a crew's memory, and the Moot's door serves a person's own.`,
+Agents write their memory; kmctl exports it, and an administrator adds, edits, deletes and
+clears facts. The Moot store is not reached directly: the operator serves the Moot's and a
+crew's memory, and the Moot's door serves a person's own.`,
 		Args: cobra.NoArgs,
 	}
 	cmd.AddCommand(newMemoryExportCommand(f))
+	addMemoryWriteCommands(cmd, f)
 	return cmd
 }
 

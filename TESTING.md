@@ -25,6 +25,10 @@ Runs on every push/PR via `go test ./...` (and `make test`). Fast, fully isolate
   "you are not allowed to patch ...". `memory export` runs against the fake
   API server, which serves the operator's export (built with the operator's own export code) and
   the Moot's door.
+- **Memory writes** (`internal/cmd/memory_write_test.go`): `memory add`, `edit`, `delete` and
+  `clear` run against the fake API server's aggregated report API, which answers as the operator
+  does (success, 409, 404, 403, 422, 502 with and without the audit failure, invalid names, the
+  clear confirmation, and the report Service fallback).
 - **OMPI export compliance** (`internal/cmd/memory_compliance_test.go`): fixtures from the spec
   (`internal/cmd/testdata/ompi`), a schema check of every exported object and manifest, the
   required fields, and a pin to the spec version. They fail when the export is removed or drifts
