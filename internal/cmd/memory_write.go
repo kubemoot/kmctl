@@ -77,19 +77,22 @@ func (r reportRoutes) memoryAll(t memoryTarget) []string {
 }
 
 // memoryForbiddenHint adds what a change needs on the aggregated report API itself: the API server
-// refuses a caller without it before the operator is reached. The verb is update for add and edit
-// and delete for delete and clear.
+// refuses a caller without it before the operator is reached. The verb is update for add and edit,
+// delete for delete and clear and create for an import.
 func (r reportRoutes) memoryForbiddenHint(t memoryTarget, action string) string {
 	if !r.aggregated {
 		return ""
 	}
-	verb := "update"
-	if action == "delete" || action == "clear" {
+	verb, resource := "update", "memory"
+	switch action {
+	case "delete", "clear":
 		verb = "delete"
+	case "import":
+		verb, resource = "create", "memory-import"
 	}
-	return ". Through the report API it also needs " + verb + " on crews/memory in the reports.kubemoot.ai group, " +
+	return ". Through the report API it also needs " + verb + " on crews/" + resource + " in the reports.kubemoot.ai group, " +
 		"which the operator chart's reports-api ClusterRole grants; check with: kubectl auth can-i " + verb +
-		" crews.reports.kubemoot.ai/" + t.crew + "/memory -n " + t.namespace
+		" crews.reports.kubemoot.ai/" + t.crew + "/" + resource + " -n " + t.namespace
 }
 
 // newMemoryTarget checks the names and the scope a write command was given.

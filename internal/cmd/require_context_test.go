@@ -33,6 +33,7 @@ var stateCommands = map[string][]string{
 	"kmctl memory edit":         {"memory", "edit", "demo", "t", "k", "v"},
 	"kmctl memory delete":       {"memory", "delete", "demo", "t", "k", "--yes"},
 	"kmctl memory clear":        {"memory", "clear", "demo", "--yes"},
+	"kmctl memory import":       {"memory", "import", "demo", "-f", "memory.zip"},
 	"kmctl fitness stop":        {"fitness", "stop", "suite", "--yes"},
 	"kmctl mcp report pin":      {"mcp", "report", "pin", "r", "--verdict", "use"},
 	"kmctl mcp report unpin":    {"mcp", "report", "unpin", "r"},
