@@ -11,6 +11,10 @@ GOLANGCI_LINT_VERSION ?= v2.14.0
 build: ## Build the kmctl binary
 	CGO_ENABLED=0 go build -ldflags="$(LDFLAGS)" -o $(BINARY) .
 
+.PHONY: build-all
+build-all: ## Compile every package (nothing is written)
+	CGO_ENABLED=0 go build -ldflags="-s -w" ./...
+
 .PHONY: test
 test: ## Run unit tests with coverage
 	go test -coverprofile=cover.out ./...
@@ -47,12 +51,22 @@ lint: golangci-lint ## Run golangci-lint (CC<=10, dupl, fmt)
 fmt: ## Format the code
 	gofmt -w .
 
+# verify runs its steps in order; test writes cover.out, so they must not run in parallel.
+.NOTPARALLEL:
+
+.PHONY: verify
+verify: tidy-check build-all test lint ## What CI's short gate runs: tidy check, build, unit tests with coverage, lint
+
+.PHONY: tidy-check
+tidy-check: ## Fail when go.mod or go.sum is not tidy
+	go mod tidy -diff
+
 .PHONY: tidy
 tidy: ## Tidy go.mod / go.sum
 	go mod tidy
 
 .PHONY: hooks
-hooks: ## Install the git pre-commit hook
+hooks: ## Install the git pre-commit gate (gofmt + lint); sets core.hooksPath, which blocks the pre-commit framework's pre-push hook (CONTRIBUTING.md)
 	git config core.hooksPath .githooks
 
 .PHONY: golangci-lint

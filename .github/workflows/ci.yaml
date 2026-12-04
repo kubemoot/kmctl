@@ -36,21 +36,20 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: Check go.mod and go.sum are tidy
-        env:
-          GOTOOLCHAIN: local
-        run: go mod tidy -diff
-
-      - name: Build
-        run: CGO_ENABLED=0 go build -ldflags="-s -w" ./...
-
-      - name: Test
-        run: go test -coverprofile=cover.out ./...
-
-      - name: Lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      # The linter binary is built once per Makefile pin (GOLANGCI_LINT_VERSION) and kept.
+      - name: Cache the linter
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          version: v2.14.0
+          path: bin
+          key: golangci-lint-${{ runner.os }}-${{ hashFiles('Makefile', 'go.mod') }}
+
+      # Tidy check, build, unit tests with coverage and golangci-lint: the same target the
+      # pre-push hook runs (Makefile), at the Makefile's pinned linter version.
+      - name: Verify
+        env:
+          # setup-go installed the toolchain go.mod asks for; never download another one.
+          GOTOOLCHAIN: local
+        run: make verify
 
   # Everything `kmctl create` writes must apply to the Kubemoot API (strict field
   # validation, read back whole). Against Kubemoot main, so a CRD change that breaks
