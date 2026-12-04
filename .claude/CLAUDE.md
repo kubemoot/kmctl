@@ -38,6 +38,7 @@ DESCRIPTION Gates from day one
 
 ASSERT golangci-lint enforces gocyclo CC<=10 + dupl
 ASSERT run gates: make lint (golangci-lint), make test (unit tests with coverage)
+ASSERT before every push run make verify (tidy check, build, tests, lint: what CI's short gate runs); the pre-push hook (.pre-commit-config.yaml, `pre-commit install --hook-type pre-push`) runs it
 ASSERT every command lands WITH its unit tests (Cobra command tests + fake-dynamic-client coverage of its cluster code path)
 ASSERT three test tiers (see TESTING.md): (1) unit+mocks per-push CI - fast, no cluster, no operator, uses the client-go fake dynamic client for list/get/delete paths; (2) envtest scheduled/dispatch for CRD schema drift; (3) e2e dogfood in Kubemoot's own e2e, driving Kubemoot via kmctl
 ASSERT per-push CI MUST stay fast, MUST NOT require a running operator, and MUST NEVER touch or disrupt the homelab cluster (there is no staging cluster) - mock the cluster, never reach for the real one in CI

@@ -14,7 +14,13 @@ make test       # unit tests with coverage
 make test-race  # unit tests with the race detector (needs CGO)
 make lint       # golangci-lint (cyclomatic complexity <= 10, dupl, fmt)
 make hooks      # install the pre-commit gate (gofmt + lint)
+make verify     # what CI's short gate runs: tidy check, build, tests, lint
 ```
+
+Run `make verify` before every push. A pre-push hook runs it for you; enable it once per
+clone with `pre-commit install --hook-type pre-push` (install
+[pre-commit](https://pre-commit.com) with `pipx install pre-commit`). pre-commit will not
+install while `make hooks` has set `core.hooksPath`; unset it first. CI stays the authority.
 
 A build from source reports the module or commit it was built from as its version. The
 released binaries carry the release version, stamped at build time.
