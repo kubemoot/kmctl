@@ -45,7 +45,7 @@ func TestApplyObject_DefaultsNamespace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("applyObject: %v", err)
 	}
-	if !strings.Contains(buf.String(), "crew/demo applied") || strings.Contains(buf.String(), "dry run") {
+	if !strings.Contains(buf.String(), "crew/demo created") || strings.Contains(buf.String(), "dry run") {
 		t.Fatalf("want a plain applied message, got %q", buf.String())
 	}
 	// applyObject defaulted the empty namespace in place before applying.
@@ -64,7 +64,7 @@ func TestApplyObject_DryRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("applyObject dry-run: %v", err)
 	}
-	if !strings.Contains(buf.String(), "crew/dry applied (dry run)") {
+	if !strings.Contains(buf.String(), "crew/dry created (dry run)") {
 		t.Fatalf("want a dry-run-suffixed message, got %q", buf.String())
 	}
 }

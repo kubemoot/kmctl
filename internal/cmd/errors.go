@@ -87,6 +87,9 @@ func explain(err error, cmd *cobra.Command, f *client.Factory) *clierr.Error {
 		return usageHint(cmd, err)
 	}
 	ns := f.Namespace()
+	if e := missingNamespace(err); e != nil {
+		return e
+	}
 	if e := missingObject(err, ns); e != nil {
 		return e
 	}
@@ -164,6 +167,21 @@ var kindNouns = map[string]kindNoun{
 	"promptmodules":     {"prompt module", "prompt"},
 	"modelservers":      {"model server", "model"},
 	"crewfitnesssuites": {"fitness suite", "fitness"},
+}
+
+// missingNamespace explains a 404 for a namespace that does not exist: a Moot owns a namespace, so
+// the way to have one is to create the Moot, which is named for it unless a pattern says otherwise.
+func missingNamespace(err error) *clierr.Error {
+	var se *apierrors.StatusError
+	if !errors.As(err, &se) || !apierrors.IsNotFound(err) {
+		return nil
+	}
+	d := se.Status().Details
+	if d == nil || d.Kind != "namespaces" || d.Name == "" {
+		return nil
+	}
+	return clierr.New(fmt.Sprintf("namespace %q does not exist", d.Name),
+		fmt.Sprintf("A Moot owns a namespace and the operator creates it: create the Moot with: kmctl moot create %s (the namespace is named for the Moot; --namespace-pattern changes that)", d.Name), err)
 }
 
 // missingObject explains a 404 for a named Kubemoot object, or returns nil.

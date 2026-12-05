@@ -66,8 +66,8 @@ func TestKindNameTarget_FakeClient(t *testing.T) {
 	if err != nil || len(targets) != 1 {
 		t.Fatalf("kindNameTarget: %v, %v", targets, err)
 	}
-	if got := deleteQuestion(targets); !strings.Contains(got, "crew/demo in namespace default") {
-		t.Errorf("question %q does not name the crew and namespace", got)
+	if got := deleteQuestion(targets); !strings.Contains(got, "Delete crew/demo?") || targets[0].where() != "crew/demo (namespace default)" {
+		t.Errorf("question %q, where %q: they must name the crew and its namespace", got, targets[0].where())
 	}
 	if err := targets[0].ri.Delete(ctx, "demo", metav1.DeleteOptions{}); err != nil {
 		t.Fatalf("delete: %v", err)
