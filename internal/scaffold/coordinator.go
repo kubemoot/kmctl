@@ -72,9 +72,36 @@ spec:
         value: "false"
 `
 
-const coordinatorPromptModulesTemplate = `# The crew's behavior, in ADL. Edit a rule, apply, and the coordinator picks it up.
-# Modules join by order into the coordinator's prompt: 5, 45, and 50. An agent added with
-# kmctl agent add brings its own module.
+const coordinatorPromptModulesTemplate = `# The crew's behavior, in ADL. Edit a rule, apply, and the agents pick it up. Modules join by
+# order into each agent's prompt: 10 and 20 are shared by every agent added with kmctl agent add,
+# 30 is each agent's own, and 5, 45, and 50 are the coordinator's.
+apiVersion: kubemoot.ai/v1alpha1
+kind: PromptModule
+metadata:
+  name: discussion-protocol
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
+  labels:
+    kubemoot.ai/crew: [[ .Name ]]
+spec:
+  order: 10
+  content: |
+` + discussionProtocolHead + `
+` + contributeComponent + `---
+apiVersion: kubemoot.ai/v1alpha1
+kind: PromptModule
+metadata:
+  name: response-style
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
+  labels:
+    kubemoot.ai/crew: [[ .Name ]]
+spec:
+  order: 20
+  content: |
+` + responseStyleContent + `---
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
