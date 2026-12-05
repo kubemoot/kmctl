@@ -242,11 +242,30 @@ func gatewayStatus(code int, d doorRef, service string, err error) *clierr.Error
 	case http.StatusNotFound:
 		return clierr.New(d.name()+" was not found", check, err)
 	case http.StatusServiceUnavailable:
-		return clierr.New(d.name()+" is not ready",
+		return clierr.New(notReadyMessage(d, err),
 			"Its pods may still be starting. "+check, err)
 	}
 	return clierr.New(fmt.Sprintf("%s answered HTTP %d", d.name(), code),
 		fmt.Sprintf("See its logs with: kubectl logs -n %s svc/%s", namespace, service), err)
+}
+
+// notReadyMessage says the door is not ready and, without -v, why, in the gateway's own words: its
+// answer when it gave one, else what kmctl found when it looked for a pod to forward to.
+func notReadyMessage(d doorRef, err error) string {
+	msg := d.name() + " is not ready"
+	reason := ""
+	var se *apierrors.StatusError
+	if errors.As(err, &se) {
+		reason = statusText(se)
+	} else if err != nil {
+		reason = err.Error()
+	}
+	reason = strings.TrimSpace(strings.TrimPrefix(reason, "Error: "))
+	// client-go says "unknown" when the gateway's answer had no message.
+	if reason == "" || reason == "unknown" || reason == http.StatusText(http.StatusServiceUnavailable) {
+		return msg
+	}
+	return msg + ": " + reason
 }
 
 // crewElsewhere returns an explanation when no crew of that name is in the

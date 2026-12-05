@@ -220,3 +220,19 @@ func TestCrewDelete_NamespaceResolution(t *testing.T) {
 		t.Errorf("the current namespace is tried first: %v", err)
 	}
 }
+
+// The API server's warnings are "warning: ..." lines on stderr, once each, never raw log lines.
+func TestWarningsFromTheServerAreRenderedOnStderr(t *testing.T) {
+	s := newFakeAPIServer(t)
+	s.warning = "crews v1alpha1 will change"
+	out, errOut, err := s.kmctl(t, "crew", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(errOut, "warning: crews v1alpha1 will change\n"); n != 1 {
+		t.Errorf("want the warning once, got %d in %q", n, errOut)
+	}
+	if strings.Contains(out, "warning") || strings.Contains(errOut, "W1") {
+		t.Errorf("stdout %q, stderr %q: a warning is a line on stderr, not a log record", out, errOut)
+	}
+}

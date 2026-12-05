@@ -88,10 +88,21 @@ func TestInfo_ClusterUnreachableStillReports(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.srv.Close()
 	out, _, err := s.kmctl(t, "info")
-	if err != nil {
-		t.Fatalf("info reports what it can resolve, not an error: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "no cluster") {
+		t.Fatalf("an offline info fails with no cluster, got %v", err)
 	}
 	assertContains(t, "unreachable", out, "Context:        fake", "Server version: (unreachable)")
+	if _, code := s.run(t, "info"); code != 1 {
+		t.Errorf("an offline info exits 1, got %d", code)
+	}
+}
+
+func TestInfo_NoClusterConfigured(t *testing.T) {
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	stderr, code := runKmctl(t, runOpts{}, "--kubeconfig", filepath.Join(t.TempDir(), "absent"), "info")
+	if code != 1 || !strings.Contains(stderr, "no cluster: no Kubernetes cluster is configured") {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
 }
 
 func TestCrewList_AgainstCluster(t *testing.T) {

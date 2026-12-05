@@ -7,6 +7,8 @@ package client
 
 import (
 	"context"
+	"io"
+	"os"
 
 	"github.com/kubemoot/kmctl/internal/svcforward"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -29,6 +31,9 @@ type Factory struct {
 	// OpenService, when set, replaces the port-forward ServiceClient opens; tests
 	// point it at a local server.
 	OpenService BaseOpener
+	// WarningOut is where the API server's warnings are written, as "warning: ..." lines; stderr
+	// when nil.
+	WarningOut io.Writer
 	// Caller is who the commands that talk to a crew's gateway are there; the
 	// conversation command's flags set it.
 	Caller Caller
@@ -37,7 +42,23 @@ type Factory struct {
 // NewFactory returns a Factory backed by the standard kubectl config flags
 // (--kubeconfig, --context, --namespace, and the rest of the auth/connection set).
 func NewFactory() *Factory {
-	return &Factory{ConfigFlags: genericclioptions.NewConfigFlags(true)}
+	f := &Factory{ConfigFlags: genericclioptions.NewConfigFlags(true)}
+	if dir := defaultCacheDir(); dir != "" {
+		f.ConfigFlags.CacheDir = &dir
+	}
+	f.ConfigFlags.WrapConfigFn = f.withWarnings
+	return f
+}
+
+// withWarnings has every client built from the configuration write the API server's warnings
+// as "warning: ..." lines on stderr, not as raw log lines.
+func (f *Factory) withWarnings(cfg *rest.Config) *rest.Config {
+	out := f.WarningOut
+	if out == nil {
+		out = os.Stderr
+	}
+	cfg.WarningHandler = NewWarningHandler(out)
+	return cfg
 }
 
 // RESTConfig resolves the *rest.Config for the active context.
