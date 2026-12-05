@@ -30,3 +30,20 @@ func requireContext(f *client.Factory) func(*cobra.Command, []string) error {
 		return f.RequireContext(cmd.Context())
 	}
 }
+
+// preflight has cmd check its flags and arguments before anything connects to the cluster. Cobra
+// runs a command's Args after it parses the flags and before the root's PersistentPreRunE, which
+// is where a state-changing command first asks the API server whether the context works, so a
+// mistake in the command line is reported as that, whether or not a cluster answers.
+func preflight(cmd *cobra.Command, check func(*cobra.Command, []string) error) {
+	args := cmd.Args
+	if args == nil {
+		args = cobra.ArbitraryArgs
+	}
+	cmd.Args = func(c *cobra.Command, a []string) error {
+		if err := args(c, a); err != nil {
+			return err
+		}
+		return check(c, a)
+	}
+}

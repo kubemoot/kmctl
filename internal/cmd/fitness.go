@@ -345,18 +345,25 @@ func isTerminalPhase(phase string) bool {
 	}
 }
 
+// pollEvery is how often pollPhase reads the object while it waits.
+var pollEvery = 3 * time.Second
+
 // pollPhase polls an object's status.phase until terminal or timeout, printing
 // progress lines (phase + iteration progress where present), and returns the
-// object as last read.
+// object as last read. The timeout is a deadline on the whole wait, the last read included: a read
+// that would end after it is cut at it, and a sleep never runs past it, so the command ends when
+// --timeout says and not up to one poll later.
 func pollPhase(ctx context.Context, dc dynamic.Interface, kind resource.Kind, ns, name string, w io.Writer, timeout time.Duration) (*unstructured.Unstructured, error) {
-	deadline := time.Now().Add(timeout)
-	last := ""
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	last, phase := "", ""
 	for {
 		obj, err := resource.Get(ctx, dc, kind, ns, name)
 		if err != nil {
-			return nil, err
+			return nil, waitEnded(parent, ctx, err, kind, name, phase, timeout)
 		}
-		phase, _, _ := unstructured.NestedString(obj.Object, "status", "phase")
+		phase, _, _ = unstructured.NestedString(obj.Object, "status", "phase")
 		if line := progressLine(obj, phase); line != last {
 			if _, werr := fmt.Fprintln(w, line); werr != nil {
 				return nil, werr
@@ -366,15 +373,24 @@ func pollPhase(ctx context.Context, dc dynamic.Interface, kind resource.Kind, ns
 		if isTerminalPhase(phase) {
 			return obj, nil
 		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("timed out after %s waiting for %s/%s (phase=%q)", timeout, kind.Singular, name, phase)
-		}
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(3 * time.Second):
+			return nil, waitEnded(parent, ctx, ctx.Err(), kind, name, phase, timeout)
+		case <-time.After(pollEvery):
 		}
 	}
+}
+
+// waitEnded is the error of a wait that stopped: the timeout, named with the phase last seen,
+// when its deadline is what ended it; else the error as it was (a cancelled command, a failed read).
+func waitEnded(parent, deadline context.Context, err error, kind resource.Kind, name, phase string, timeout time.Duration) error {
+	if parent.Err() == nil && deadline.Err() != nil {
+		return fmt.Errorf("timed out after %s waiting for %s/%s (phase=%q)", timeout, kind.Singular, name, phase)
+	}
+	if parent.Err() != nil {
+		return parent.Err()
+	}
+	return err
 }
 
 // printJudgeHint tells the reader when a finished suite's judge is still to

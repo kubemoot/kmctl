@@ -61,15 +61,6 @@ is what you wanted, which makes it silent and the exit 0.`,
   kmctl delete -f demo/ --yes --ignore-not-found`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filename != "" && len(args) > 0 {
-				return usageError{fmt.Errorf("specify either KIND NAME or -f, not both")}
-			}
-			if filename == "" && len(args) != 2 {
-				return usageError{fmt.Errorf("usage: kmctl delete KIND NAME (or -f FILE)")}
-			}
-			if err := checkOutput(df.outFmt); err != nil {
-				return err
-			}
 			dyn, err := f.Dynamic()
 			if err != nil {
 				return err
@@ -92,6 +83,15 @@ is what you wanted, which makes it silent and the exit 0.`,
 	}
 	cmd.Flags().StringVarP(&filename, "filename", "f", "", "Manifest file, directory, or - for stdin")
 	df.register(cmd)
+	preflight(cmd, func(_ *cobra.Command, args []string) error {
+		switch {
+		case filename != "" && len(args) > 0:
+			return usageError{fmt.Errorf("specify either KIND NAME or -f, not both")}
+		case filename == "" && len(args) != 2:
+			return usageError{fmt.Errorf("usage: kmctl delete KIND NAME (or -f FILE)")}
+		}
+		return checkOutput(df.outFmt)
+	})
 	return cmd
 }
 

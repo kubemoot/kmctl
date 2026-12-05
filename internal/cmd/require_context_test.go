@@ -232,3 +232,31 @@ func TestLocalCommandsWorkWithoutAKubeconfig(t *testing.T) {
 		}
 	}
 }
+
+// A mistake in the command line is reported as that, before any request is made, so it does not
+// depend on the cluster answering.
+func TestUsageMistakesAreReportedBeforeConnecting(t *testing.T) {
+	s := newFakeAPIServer(t)
+	s.srv.Close()
+	for _, args := range [][]string{
+		{"moot", "create", "Bad_Name"},
+		{"moot", "create", "ok", "--namespace-pattern", "no-star"},
+		{"apply"},
+		{"apply", "-f", "x.yaml", "-o", "table"},
+		{"delete"},
+		{"delete", "crew"},
+		{"delete", "-f", "x.yaml", "crew", "a"},
+		{"delete", "crew", "a", "-o", "bogus"},
+		{"crew", "delete", "demo", "-o", "bogus"},
+	} {
+		stderr, code := s.run(t, args...)
+		if code != 2 || strings.Contains(stderr, "cannot reach") {
+			t.Errorf("%v: exit %d, stderr %q; want a usage error and no connection", args, code, stderr)
+		}
+	}
+	// A valid command line does connect, and says so.
+	stderr, code := s.run(t, "moot", "create", "ok")
+	if code != 1 || !strings.Contains(stderr, "cannot reach") {
+		t.Errorf("a valid command against a dead cluster: exit %d, stderr %q", code, stderr)
+	}
+}
