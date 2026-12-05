@@ -72,6 +72,12 @@ no -n. A namespace that does not exist is created by its Moot: kmctl moot create
 	}
 	cmd.Flags().StringVarP(&filename, "filename", "f", "", "Manifest file, directory, or - for stdin")
 	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.FormatHelp("text"))
+	preflight(cmd, func(*cobra.Command, []string) error {
+		if filename == "" {
+			return usageError{fmt.Errorf("a manifest is required: -f FILE|DIR|-")}
+		}
+		return checkOutput(outFmt)
+	})
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Submit a server-side dry-run without persisting")
 	cmd.Flags().BoolVar(&force, "force", false, "Force apply, taking ownership of conflicting fields")
 	return cmd

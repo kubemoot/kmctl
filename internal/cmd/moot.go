@@ -228,6 +228,7 @@ store. Create refuses to replace a Moot that exists. Change a Moot's settings by
 			return err
 		},
 	}
+	preflight(cmd, func(_ *cobra.Command, args []string) error { return validateMoot(args[0], pattern) })
 	cmd.Flags().StringVar(&pattern, "namespace-pattern", "", "Name of the Moot's namespace, with one * for the Moot's name (default: the install's, normally *)")
 	addDryRunFlag(cmd, &dryRun)
 	return cmd

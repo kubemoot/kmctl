@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -155,5 +156,39 @@ func TestPollPhaseReturnsTheFinishedObject(t *testing.T) {
 	}
 	if _, err := pollPhase(context.Background(), dc, resource.CrewFitnessSuite, "default", "absent", &out, time.Minute); err == nil {
 		t.Error("a missing suite is an error")
+	}
+}
+
+func runningSuite() *unstructured.Unstructured {
+	s := suiteWithJudge("")
+	_ = unstructured.SetNestedField(s.Object, "Running", "status", "phase")
+	return s
+}
+
+// --timeout is a deadline on the whole wait: it ends when the timeout says, not up to one poll later.
+func TestPollPhase_HonorsTheTimeoutExactly(t *testing.T) {
+	defer func(d time.Duration) { pollEvery = d }(pollEvery)
+	pollEvery = 5 * time.Second // a poll that overshot would take this long
+	dc := fakeDyn(runningSuite())
+	var out bytes.Buffer
+	start := time.Now()
+	_, err := pollPhase(context.Background(), dc, resource.CrewFitnessSuite, "default", "baseline", &out, 150*time.Millisecond)
+	took := time.Since(start)
+	if err == nil || !strings.Contains(err.Error(), "timed out after 150ms") || !strings.Contains(err.Error(), `phase="Running"`) {
+		t.Fatalf("want a timeout that names the phase, got %v", err)
+	}
+	if took < 150*time.Millisecond || took > time.Second {
+		t.Errorf("took %s, want the 150ms the timeout says", took)
+	}
+}
+
+func TestPollPhase_ACancelledCommandIsNotATimeout(t *testing.T) {
+	defer func(d time.Duration) { pollEvery = d }(pollEvery)
+	pollEvery = 5 * time.Second
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	_, err := pollPhase(ctx, fakeDyn(runningSuite()), resource.CrewFitnessSuite, "default", "baseline", &bytes.Buffer{}, time.Minute)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("want context.Canceled, got %v", err)
 	}
 }

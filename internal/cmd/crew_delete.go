@@ -66,6 +66,7 @@ nothing, or --ignore-not-found to succeed when the crew is already gone.`,
 		},
 	}
 	df.register(cmd)
+	preflight(cmd, func(*cobra.Command, []string) error { return checkOutput(df.outFmt) })
 	return cmd
 }
 
