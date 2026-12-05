@@ -3,9 +3,12 @@ package cmd
 import (
 	"bufio"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 // confirmChange asks before a command does something that cannot be undone, unless
@@ -20,6 +23,10 @@ func confirmChange(cmd *cobra.Command, yes bool, question string) error {
 		return err
 	}
 	line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	if !echoesAnswer(cmd.InOrStdin()) {
+		// A terminal echoes the Enter that ends the answer; piped input does not, so end the line.
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr())
+	}
 	switch strings.ToLower(strings.TrimSpace(line)) {
 	case "y", "yes":
 		return nil
@@ -35,4 +42,10 @@ func addDryRunFlag(cmd *cobra.Command, dryRun *bool) {
 // addYesFlag registers --yes, which skips the confirmation of a destructive command.
 func addYesFlag(cmd *cobra.Command, yes *bool) {
 	cmd.Flags().BoolVarP(yes, "yes", "y", false, "Do not ask for confirmation")
+}
+
+// echoesAnswer reports whether in is a terminal, which shows the person's own Enter.
+func echoesAnswer(in io.Reader) bool {
+	f, ok := in.(*os.File)
+	return ok && term.IsTerminal(int(f.Fd()))
 }

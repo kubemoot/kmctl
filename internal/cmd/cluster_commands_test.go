@@ -252,9 +252,9 @@ func TestDelete_AsksFirst(t *testing.T) {
 		gone        bool
 		wantErr     string
 	}{
-		{"no answer aborts", "", nil, false, "Cancelled."},
-		{"n aborts", "n\n", nil, false, "Cancelled."},
-		{"junk aborts", "maybe\n", nil, false, "Cancelled."},
+		{"no answer aborts", "", nil, false, "cancelled"},
+		{"n aborts", "n\n", nil, false, "cancelled"},
+		{"junk aborts", "maybe\n", nil, false, "cancelled"},
 		{"y deletes", "y\n", nil, true, ""},
 		{"yes deletes", "YES\n", nil, true, ""},
 		{"--yes skips the question", "", []string{"--yes"}, true, ""},

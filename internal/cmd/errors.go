@@ -27,7 +27,7 @@ const (
 
 // errCancelled is a change the person declined at the confirmation: nothing was changed, and that
 // is the outcome they asked for, so it is not a failure.
-var errCancelled = errors.New(cancelledText)
+var errCancelled = errors.New("cancelled by the person at the confirmation")
 
 // exitError gives a failure its own exit code.
 type exitError struct {
