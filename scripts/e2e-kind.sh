@@ -6,7 +6,7 @@
 #
 # It creates a kind cluster with its own KUBECONFIG (your ~/.kube is never read or written),
 # installs the Kubemoot operator chart, then walks the life of a crew with kmctl:
-#   moot create, crew init, apply, crew list/get/describe, an update with apply, moot get,
+#   moot create, crew init (one coordinator), apply, agent add, crew list/get/describe, an update with apply, moot get,
 #   crew delete, moot delete, and a check with kubectl that nothing is left.
 # The cluster is deleted on exit, pass or fail.
 #
@@ -131,8 +131,7 @@ km moot get | grep -q "${moot}" || fail "moot get does not list ${moot}"
 km moot describe "${moot}" >/dev/null
 
 step "crew init and apply"
-km crew init demo --dir "${dir}" --members 1 --no-input --moot "${moot}"
-kubectl apply -f "${dir}/demo/access" >/dev/null
+km crew init demo --dir "${dir}" --no-input --moot "${moot}"   # a crew of one coordinator
 km apply -f "${dir}/demo" | tee "${work}/apply1"
 grep -q created "${work}/apply1" || fail "the first apply did not say created"
 wait_for "the Crew" kubectl get crew demo -n "${moot}"
@@ -150,6 +149,12 @@ sed -i 's/^  description: .*/  description: "Changed by the e2e."/' "${dir}/demo
 km apply -f "${dir}/demo" | tee "${work}/apply3"
 grep -q configured "${work}/apply3" || fail "an apply after a change did not say configured"
 km crew get demo -n "${moot}" -o yaml | grep -q "Changed by the e2e" || fail "the update did not land"
+
+step "agent add, then apply"
+km agent add pods --crew "${dir}/demo" --role tooler --purpose "Reads the pods of this namespace" --category kubernetes --no-input
+km apply -f "${dir}/demo" | tee "${work}/apply4"
+grep -q "demo-pods.*created" "${work}/apply4" || fail "the added agent was not created"
+km agent list -n "${moot}" | grep -q kubernetes || fail "agent list does not show the category"
 
 step "crew delete, moot delete"
 km crew delete demo -n "${moot}" --yes

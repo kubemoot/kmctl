@@ -1,0 +1,147 @@
+package cmd
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmctl/internal/scaffold"
+	"github.com/spf13/cobra"
+)
+
+// agentAddInputs are the flags of `agent add`.
+type agentAddInputs struct {
+	crew     string
+	purpose  string
+	role     string
+	category string
+	noInput  bool
+}
+
+// The questions interactive `agent add` asks, each with the plain words that explain it.
+const (
+	purposeQuestion  = `What is this agent for? Say it in plain words, for example "Reads the pods of this namespace and says which are unhealthy". The coordinator reads this to decide when to ask the agent:`
+	categoryQuestion = `Category (optional): a word of your own that groups agents, such as "kubernetes" or "billing". Only people read it; Kubemoot ignores it. Leave it empty for none:`
+)
+
+// roleQuestion explains each role in the words of Kubemoot's documentation and asks for one.
+func roleQuestion() string {
+	var b strings.Builder
+	b.WriteString("How should Kubemoot see this agent?\n")
+	for _, r := range scaffold.Roles() {
+		fmt.Fprintf(&b, "  %s: %s.\n", r.Name, r.Explain)
+	}
+	b.WriteString("Role:")
+	return b.String()
+}
+
+// roleHelp is the --role flag's help, one line per role.
+func roleHelp() string {
+	var b strings.Builder
+	for _, r := range scaffold.Roles() {
+		fmt.Fprintf(&b, "  %-10s %s\n", r.Name, r.Explain)
+	}
+	return b.String()
+}
+
+func newAgentAddCommand(_ *client.Factory) *cobra.Command {
+	in := agentAddInputs{}
+	cmd := &cobra.Command{
+		Use:   "add NAME",
+		Short: "Add an agent to a crew's files, one at a time",
+		Long: `Add writes one more agent into a crew's directory, the way "kmctl crew init" wrote the crew: files
+only, nothing in a cluster. It writes an Agent and its system prompt, which it builds in ADL from the
+purpose you give in plain words, to agent-NAME.yaml (templates/agent-NAME.yaml in a chart). Apply the
+crew again to deploy it. The crew's coordinator, which init wrote, is never added this way: a crew has one.
+
+--role says how Kubemoot sees the agent:
+` + roleHelp() + `
+A tooler calls tools from an MCP server: add an MCPServer to the crew and list the tools it may call
+in the agent's enabledTools.
+
+--category is a word of your own, kept as the label ` + scaffold.CategoryLabel + `. Only people read it, in
+"kmctl agent list" and "kmctl crew describe"; Kubemoot ignores it.
+
+What you do not pass as a flag is asked, unless --no-input is set.`,
+		Example: `  kmctl agent add pod-reader --crew ./demo --role tooler --purpose "Reads the pods of this namespace and says which are unhealthy" --category kubernetes
+  kmctl agent add summarizer --crew ./demo --role analyst --purpose "Draws one conclusion from what the others found"
+  kmctl agent add web-search --crew ./demo --role researcher --purpose "Adds current background from the web" --no-input
+  kmctl agent add helper --crew ./demo`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runAgentAdd(cmd, args[0], in, &huhPrompter{})
+		},
+	}
+	cmd.Flags().StringVar(&in.crew, "crew", "", "The crew's directory, as kmctl crew init wrote it (required)")
+	cmd.Flags().StringVar(&in.purpose, "purpose", "", "What the agent is for, in plain words (prompted if unset)")
+	cmd.Flags().StringVar(&in.role, "role", "", "How Kubemoot sees the agent: "+strings.Join(scaffold.RoleNames(), ", ")+" (prompted if unset)")
+	cmd.Flags().StringVar(&in.category, "category", "", "A word of your own that groups agents; only people read it (optional)")
+	cmd.Flags().BoolVar(&in.noInput, "no-input", false, "Never prompt; --purpose and --role are then required")
+	_ = cmd.MarkFlagRequired("crew")
+	_ = cmd.RegisterFlagCompletionFunc("role", cobra.FixedCompletions(scaffold.RoleNames(), cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.MarkFlagDirname("crew")
+	return cmd
+}
+
+func runAgentAdd(cmd *cobra.Command, name string, in agentAddInputs, p prompter) error {
+	o := scaffold.AgentOptions{Dir: in.crew, Name: name, Purpose: in.purpose, Role: in.role, Category: in.category}
+	if err := o.Validate(); err != nil && !askable(err, o, in.noInput) {
+		return usageError{err}
+	}
+	if err := askAgentInputs(cmd, &o, in.noInput, p); err != nil {
+		return err
+	}
+	if err := o.Validate(); err != nil {
+		return usageError{err}
+	}
+	path, err := scaffold.AddAgent(o)
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if _, err := fmt.Fprintf(out, "Added agent %s (%s) to the crew in %s:\n  %s\n", name, o.Role, o.Dir, path); err != nil {
+		return err
+	}
+	writeLine(cmd.ErrOrStderr(), fmt.Sprintf("\nNext: apply the crew again, for example: kmctl apply -f %s", o.Dir))
+	return nil
+}
+
+// askable reports whether the validation error is only about an input that interactive mode asks for,
+// so the command goes on to ask; with --no-input every error is a usage error.
+func askable(err error, o scaffold.AgentOptions, noInput bool) bool {
+	if noInput {
+		return false
+	}
+	missing := (o.Purpose == "" && strings.Contains(err.Error(), "--purpose is required")) ||
+		(o.Role == "" && strings.Contains(err.Error(), "unknown role"))
+	return missing
+}
+
+// askAgentInputs asks for the purpose, the role and the category when they were not given as flags.
+func askAgentInputs(cmd *cobra.Command, o *scaffold.AgentOptions, noInput bool, p prompter) error {
+	if noInput {
+		return nil
+	}
+	if o.Purpose == "" {
+		answer, err := p.Text(purposeQuestion, "")
+		if err != nil {
+			return err
+		}
+		o.Purpose = strings.TrimSpace(answer)
+	}
+	if o.Role == "" {
+		answer, err := p.Text(roleQuestion(), scaffold.RoleTooler)
+		if err != nil {
+			return err
+		}
+		o.Role = strings.ToLower(strings.TrimSpace(answer))
+	}
+	if !cmd.Flags().Changed("category") {
+		answer, err := p.Text(categoryQuestion, "")
+		if err != nil {
+			return err
+		}
+		o.Category = strings.TrimSpace(answer)
+	}
+	return nil
+}

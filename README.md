@@ -76,7 +76,7 @@ Point your kubeconfig at a cluster that runs Kubemoot, then:
 ```bash
 kmctl status                 # is the cluster reachable and is Kubemoot installed?
 kmctl version                # kmctl's version and the cluster's Kubemoot release
-kmctl crew init demo            # scaffold a starter crew in ./demo, and demo-moot.yaml beside it
+kmctl crew init demo            # scaffold a new crew in ./demo: one coordinator, and demo-moot.yaml beside it
 kmctl moot list              # the Moots whose namespace you may view
 ```
 
@@ -98,6 +98,38 @@ release asset) and no Problems; `--schema-url` points them at a mirror.
 Shell completion for bash, zsh, fish, and PowerShell comes from `kmctl completion <shell>`;
 the [user guide](https://kubemoot.org/docs/user-guides/kmctl/#shell-completion) shows how
 to install it for each shell.
+
+## A new crew is one coordinator
+
+`kmctl crew init demo` scaffolds one coordinator and nothing else. Until you add agents, the crew
+answers each question from its coordinator, which means from the model's own knowledge: it has no
+tools and cannot read your cluster. Add agents one at a time, each with a purpose in your own
+words (the command writes files and changes nothing in a cluster; apply the crew again afterward):
+
+```bash
+kmctl agent add pod-reader --crew ./demo --role tooler \
+  --purpose "Reads the pods of this namespace and says which are unhealthy" --category kubernetes
+kmctl apply -f ./demo
+```
+
+`--role` says how Kubemoot sees the agent:
+
+| Role | What it is |
+|------|------------|
+| `tooler` | Calls tools and reports what they return. Add an MCPServer to the crew and list the tools it may call in the agent's `enabledTools`. |
+| `analyst` | Reasons over what the others found; it holds no live tools. |
+| `researcher` | Adds background to the answer, such as a web search, without gating it: the crew does not wait on it to settle. |
+
+The coordinator is never added this way: a crew has one. `--purpose` becomes the agent's description
+and its system prompt, in ADL. `--category` is a word of your own (a label value, so no spaces) kept
+as `kubemoot.ai/category`; only people read it, in the CATEGORY column of `kmctl agent list` and in
+`kmctl crew describe`, and Kubemoot ignores it. Without `--purpose` or `--role`, the command asks, and
+explains each choice.
+
+The Kubernetes-reading starter (workloads, events, networking, config and a reviewer, with a
+read-only Kubernetes MCP server and a fitness suite) is an archetype:
+`kmctl crew init demo --archetype=kubernetes-reader --members 3`. `--members` (1 to 5, default 1)
+applies to that archetype only.
 
 ## Crew status and waiting
 

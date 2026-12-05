@@ -1,0 +1,194 @@
+package cmd
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmctl/internal/scaffold"
+)
+
+// scriptedPrompter answers each question in order and records the questions.
+type scriptedPrompter struct {
+	answers   []string
+	questions []string
+}
+
+func (p *scriptedPrompter) Text(label, def string) (string, error) {
+	p.questions = append(p.questions, label)
+	if len(p.answers) == 0 {
+		return def, nil
+	}
+	a := p.answers[0]
+	p.answers = p.answers[1:]
+	return a, nil
+}
+
+func (p *scriptedPrompter) Int(string, int) (int, error) { return 0, nil }
+
+func newCrewFiles(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if _, err := scaffold.Write(scaffold.Options{Name: "demo", OutputDir: dir}); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "demo")
+}
+
+func agentAdd(t *testing.T, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	cmd := newAgentAddCommand(client.NewFactory())
+	var out, errBuf bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errBuf)
+	cmd.SetArgs(args)
+	err = cmd.Execute()
+	return out.String(), errBuf.String(), err
+}
+
+func TestAgentAdd_WritesTheAgentAndSaysWhatToDoNext(t *testing.T) {
+	crew := newCrewFiles(t)
+	out, errOut, err := agentAdd(t, "pods", "--crew", crew, "--role", "tooler", "--purpose", "Reads the pods", "--category", "kubernetes", "--no-input")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, rerr := os.ReadFile(filepath.Join(crew, "agent-pods.yaml"))
+	if rerr != nil || !strings.Contains(string(body), "kubemoot.ai/category: \"kubernetes\"") || !strings.Contains(string(body), "discussRole: tooler") {
+		t.Errorf("file: %v\n%s", rerr, body)
+	}
+	if !strings.Contains(out, "Added agent pods (tooler)") || !strings.Contains(errOut, "kmctl apply -f "+crew) {
+		t.Errorf("stdout %q stderr %q", out, errOut)
+	}
+}
+
+func TestAgentAdd_EveryRoleIsOfferedAndTheCoordinatorIsNot(t *testing.T) {
+	for _, role := range []string{"tooler", "analyst", "researcher"} {
+		if _, _, err := agentAdd(t, "a-"+role, "--crew", newCrewFiles(t), "--role", role, "--purpose", "p", "--no-input"); err != nil {
+			t.Errorf("%s: %v", role, err)
+		}
+	}
+	for _, role := range []string{"coordinator", "asked", "generic", ""} {
+		_, _, err := agentAdd(t, "x", "--crew", newCrewFiles(t), "--role", role, "--purpose", "p", "--no-input")
+		if err == nil || exitCode(err) != 2 {
+			t.Errorf("role %q: want a usage error, got %v", role, err)
+		}
+	}
+}
+
+func TestAgentAdd_UsageErrorsAreFoundBeforeAnythingIsWritten(t *testing.T) {
+	crew := newCrewFiles(t)
+	for name, args := range map[string][]string{
+		"no purpose with --no-input": {"x", "--crew", crew, "--role", "tooler", "--no-input"},
+		"bad name":                   {"Bad_Name", "--crew", crew, "--role", "tooler", "--purpose", "p", "--no-input"},
+		"the coordinator's name":     {"coordinator", "--crew", crew, "--role", "tooler", "--purpose", "p", "--no-input"},
+		"bad category":               {"x", "--crew", crew, "--role", "tooler", "--purpose", "p", "--category", "two words", "--no-input"},
+		"no crew flag":               {"x", "--role", "tooler", "--purpose", "p", "--no-input"},
+	} {
+		_, _, err := agentAdd(t, args...)
+		if err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+	if entries, _ := filepath.Glob(filepath.Join(crew, "agent-*.yaml")); len(entries) != 0 {
+		t.Errorf("a refused add wrote %v", entries)
+	}
+}
+
+func TestAgentAdd_NotACrewDirectoryOrADuplicateIsAnError(t *testing.T) {
+	if _, _, err := agentAdd(t, "x", "--crew", t.TempDir(), "--role", "tooler", "--purpose", "p", "--no-input"); err == nil || !strings.Contains(err.Error(), "holds no crew") {
+		t.Errorf("not a crew: %v", err)
+	}
+	crew := newCrewFiles(t)
+	args := []string{"x", "--crew", crew, "--role", "tooler", "--purpose", "p", "--no-input"}
+	if _, _, err := agentAdd(t, args...); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := agentAdd(t, args...); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("a duplicate: %v", err)
+	}
+}
+
+// Interactive mode asks for what is missing and explains each choice in plain words.
+func TestAgentAdd_InteractiveExplainsEachChoice(t *testing.T) {
+	crew := newCrewFiles(t)
+	cmd := newAgentAddCommand(client.NewFactory())
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	_ = cmd.ParseFlags([]string{"--crew", crew})
+	p := &scriptedPrompter{answers: []string{"Reads the pods", " Analyst ", "kubernetes"}}
+	if err := runAgentAdd(cmd, "pods", agentAddInputs{crew: crew}, p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.questions) != 3 {
+		t.Fatalf("questions = %d: %q", len(p.questions), p.questions)
+	}
+	roleQ := p.questions[1]
+	for _, want := range []string{"tooler: calls tools and reports what they return", "analyst: reasons over what the others found", "researcher: adds background"} {
+		if !strings.Contains(roleQ, want) {
+			t.Errorf("the role question lacks %q:\n%s", want, roleQ)
+		}
+	}
+	if !strings.Contains(p.questions[0], "plain words") || !strings.Contains(p.questions[2], "Kubemoot ignores it") {
+		t.Errorf("questions: %q", p.questions)
+	}
+	body, _ := os.ReadFile(filepath.Join(crew, "agent-pods.yaml"))
+	if !strings.Contains(string(body), "discussRole: analyst") {
+		t.Errorf("the typed role was not used:\n%s", body)
+	}
+}
+
+func TestAgentAdd_FlagsGivenAreNotAsked(t *testing.T) {
+	crew := newCrewFiles(t)
+	cmd := newAgentAddCommand(client.NewFactory())
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	_ = cmd.ParseFlags([]string{"--crew", crew, "--category", ""})
+	p := &scriptedPrompter{}
+	in := agentAddInputs{crew: crew, purpose: "p", role: "researcher"}
+	if err := runAgentAdd(cmd, "web", in, p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.questions) != 0 {
+		t.Errorf("asked %q although every input was a flag", p.questions)
+	}
+}
+
+func TestAgentAdd_HelpNamesTheRealRoles(t *testing.T) {
+	long := newAgentAddCommand(client.NewFactory()).Long
+	for _, want := range []string{"tooler", "analyst", "researcher", "calls tools and reports what they return", "kubemoot.ai/category"} {
+		if !strings.Contains(long, want) {
+			t.Errorf("help lacks %q", want)
+		}
+	}
+	if strings.Contains(long, "  asked ") {
+		t.Error("help names a role Kubemoot does not have")
+	}
+}
+
+func TestAgentListAndCrewDescribe_ShowTheCategory(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrew(s, contextNS)
+	obj := s.objs[objKey("agents", contextNS, "demo-workloads")]
+	labels := obj["metadata"].(map[string]any)["labels"].(map[string]any)
+	labels["kubemoot.ai/category"] = "kubernetes"
+	out, _, err := s.kmctl(t, "agent", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, "agent list", out, "CATEGORY", "kubernetes")
+	if !strings.Contains(out, "<none>") {
+		t.Errorf("an agent without a category shows <none>:\n%s", out)
+	}
+	desc, _, err := s.kmctl(t, "crew", "describe", "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, "crew describe", desc, "CATEGORY", "kubernetes")
+	yml, _, err := s.kmctl(t, "agent", "list", "-o", "name")
+	if err != nil || strings.Contains(yml, "CATEGORY") {
+		t.Errorf("-o name is unchanged: %q %v", yml, err)
+	}
+}
