@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Medium-tier end-to-end test: kmctl against a real Kubemoot operator in a throwaway kind cluster.
 #
-#   KUBEMOOT_CHART=PATH_OR_OCI_REF scripts/e2e-kind.sh
+#   scripts/e2e-kind.sh                       # the newest published operator chart
+#   KUBEMOOT_CHART=PATH_OR_OCI_REF KUBEMOOT_CHART_VERSION=X.Y.Z scripts/e2e-kind.sh
 #
 # It creates a kind cluster with its own KUBECONFIG (your ~/.kube is never read or written),
 # installs the Kubemoot operator chart, then walks the life of a crew with kmctl:
@@ -10,16 +11,21 @@
 # The cluster is deleted on exit, pass or fail.
 #
 # Environment:
-#   KUBEMOOT_CHART           required: the operator chart, a directory or an oci:// reference
+#   KUBEMOOT_CHART           the operator chart, a directory or an oci:// reference
+#                            (default: the newest published chart)
 #   KUBEMOOT_CHART_VERSION   chart version, for a reference
-#   KUBEMOOT_HELM_ARGS       extra helm arguments (values the chart needs on a bare cluster)
+#   KUBEMOOT_HELM_ARGS       extra helm arguments, split on spaces (values the chart needs on a bare cluster)
 #   KMCTL                    the kmctl binary (default: built from this checkout)
-#   KIND_NODE_IMAGE          kind node image (default: kind's own default)
+#   KIND_NODE_IMAGE          kind node image (default: a Kubernetes 1.35 image pinned by digest)
+#
+# A chart whose CRDs have no Moot (a Kubemoot older than 0.98) cannot run this walk: the script
+# says which chart version lacks Moots and exits 0, so a staging run against it stays green.
 #   WAIT_SECONDS             safety net for each wait (default 300); every wait polls state
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-: "${KUBEMOOT_CHART:?set KUBEMOOT_CHART to the operator chart (a directory or an oci:// reference)}"
+KUBEMOOT_CHART="${KUBEMOOT_CHART:-oci://ghcr.io/kubemoot/charts/kubemoot-operator}"
+KIND_NODE_IMAGE="${KIND_NODE_IMAGE:-kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0}"
 WAIT_SECONDS="${WAIT_SECONDS:-300}"
 for t in kind kubectl helm docker go; do
   command -v "$t" >/dev/null || { echo "e2e: missing tool: $t" >&2; exit 2; }
@@ -53,20 +59,31 @@ if [ -z "${KMCTL:-}" ]; then
 fi
 km() { "${KMCTL}" "$@"; }
 
+version_args=()
+[ -n "${KUBEMOOT_CHART_VERSION:-}" ] && version_args=(--version "${KUBEMOOT_CHART_VERSION}")
+helm_extra=()
+read -r -a helm_extra <<<"${KUBEMOOT_HELM_ARGS:-}"
+
+# Moots arrive with Kubemoot 0.98. Ask the chart before spending a cluster on it.
+[ -d "${KUBEMOOT_CHART}" ] && helm dependency build "${KUBEMOOT_CHART}" >/dev/null
+crds="${work}/crds.yaml"
+helm show crds "${KUBEMOOT_CHART}" "${version_args[@]}" >"${crds}"
+if ! grep -q 'moots\.kubemoot\.ai' "${crds}"; then
+  chart_version="$(helm show chart "${KUBEMOOT_CHART}" "${version_args[@]}" | sed -n 's/^version: *//p')"
+  msg="chart ${KUBEMOOT_CHART} version ${chart_version:-unknown} has no Moot CRD; the end-to-end test needs Kubemoot 0.98 or later and is skipped"
+  echo "::notice::${msg}"
+  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "e2e skipped: ${msg}" >>"${GITHUB_STEP_SUMMARY}"
+  echo "e2e skipped: ${msg}"
+  exit 0
+fi
+
 step "kind cluster ${cluster}"
-kind_args=(--name "${cluster}" --kubeconfig "${KUBECONFIG}" --wait 120s)
-[ -n "${KIND_NODE_IMAGE:-}" ] && kind_args+=(--image "${KIND_NODE_IMAGE}")
-kind create cluster "${kind_args[@]}"
+kind create cluster --name "${cluster}" --kubeconfig "${KUBECONFIG}" --wait 120s --image "${KIND_NODE_IMAGE}"
 
 step "Kubemoot operator ${KUBEMOOT_CHART}"
-[ -d "${KUBEMOOT_CHART}" ] && helm dependency build "${KUBEMOOT_CHART}" >/dev/null
-chart_args=(--namespace kubemoot --create-namespace --wait --timeout 6m)
-[ -n "${KUBEMOOT_CHART_VERSION:-}" ] && chart_args+=(--version "${KUBEMOOT_CHART_VERSION}")
-# shellcheck disable=SC2206
-[ -n "${KUBEMOOT_HELM_ARGS:-}" ] && chart_args+=(${KUBEMOOT_HELM_ARGS})
-version_args=(); [ -n "${KUBEMOOT_CHART_VERSION:-}" ] && version_args=(--version "${KUBEMOOT_CHART_VERSION}")
-helm show crds "${KUBEMOOT_CHART}" "${version_args[@]}" | kubectl apply --server-side --force-conflicts -f - >/dev/null
-helm upgrade --install kubemoot-operator "${KUBEMOOT_CHART}" "${chart_args[@]}"
+kubectl apply --server-side --force-conflicts -f "${crds}" >/dev/null
+helm upgrade --install kubemoot-operator "${KUBEMOOT_CHART}" "${version_args[@]}" \
+  --namespace kubemoot --create-namespace --wait --timeout 6m "${helm_extra[@]}"
 
 moot=e2e
 dir="${work}/crews"

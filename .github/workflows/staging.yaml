@@ -25,8 +25,8 @@ on:
         description: Run the kind end-to-end test (a full run needs it)
         type: boolean
         default: true
-      kubemoot_chart_version:
-        description: Kubemoot operator chart version the end-to-end test installs (default the newest)
+      kubemoot_chart:
+        description: 'Operator chart for the end-to-end test: a chart reference, then a space and a version (default: the newest published chart)'
         type: string
         default: ''
 
@@ -103,12 +103,36 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
+      # Pinned by version and sha256; helm is the setup action ci.yaml uses.
+      - name: Install kind and kubectl
+        run: |
+          set -euo pipefail
+          install_pinned() {
+            curl -fsSL --retry 3 -o "/tmp/$1" "$2"
+            echo "$3  /tmp/$1" | sha256sum --check --strict -
+            sudo install -m 0755 "/tmp/$1" "/usr/local/bin/$1"
+          }
+          install_pinned kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 \
+            aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+          install_pinned kubectl https://dl.k8s.io/release/v1.35.8/bin/linux/amd64/kubectl \
+            874d5e72dbb819f43cff16bcd1e4f8bac5b7f2361fe1e55049b0a6c676fb0cbf
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: 'v3.19.0'
+
       - name: Run the end-to-end test
         env:
-          KUBEMOOT_CHART: oci://ghcr.io/kubemoot/charts/kubemoot-operator
-          KUBEMOOT_CHART_VERSION: ${{ inputs.kubemoot_chart_version }}
+          CHART_INPUT: ${{ inputs.kubemoot_chart }}
           KUBEMOOT_HELM_ARGS: --set dashboard.enabled=false
-        run: scripts/e2e-kind.sh
+        run: |
+          # An empty input keeps the script's default: the newest published operator chart.
+          if [ -n "${CHART_INPUT}" ]; then
+            read -r KUBEMOOT_CHART KUBEMOOT_CHART_VERSION <<<"${CHART_INPUT}"
+            export KUBEMOOT_CHART KUBEMOOT_CHART_VERSION
+          fi
+          scripts/e2e-kind.sh
 
   # Records the verdict on the commit. A full run records "staging"; a subset "staging/partial".
   record:
