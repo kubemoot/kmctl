@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -10,6 +11,8 @@ import (
 	"github.com/kubemoot/kmctl/internal/output"
 	"github.com/kubemoot/kmctl/internal/resource"
 	"github.com/spf13/cobra"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -37,7 +40,7 @@ const (
 func newMootCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "moot",
-		Short: "List, create and delete Moots",
+		Short: "List, get, describe, create and delete Moots",
 		Long: `A Moot is a project's durable layer: cluster scoped, named for the project, and owning one
 namespace that the Kubemoot operator creates and deletes with it. Its crews, memory and store live in
 that namespace.
@@ -46,7 +49,7 @@ You need no cluster-wide right on moots: "kmctl moot list" asks the operator, as
 have a namespace you may view.`,
 		Args: cobra.NoArgs,
 	}
-	cmd.AddCommand(newMootListCommand(f), newMootCreateCommand(f), newMootDeleteCommand(f))
+	cmd.AddCommand(newMootListCommand(f), newMootGetCommand(f), newMootDescribeCommand(f), newMootCreateCommand(f), newMootDeleteCommand(f))
 	return cmd
 }
 
@@ -67,7 +70,7 @@ cluster's own list of Moots is read, which takes the right to list moots.`,
 			}
 			moots, err := f.Moots(cmd.Context())
 			if err != nil {
-				return explainMootList(err)
+				return explainMootError(err)
 			}
 			if outFmt != "" && outFmt != outputWide {
 				return output.Print(cmd.OutOrStdout(), output.Format(outFmt), mootList(moots))
@@ -89,6 +92,28 @@ func mootList(moots []unstructured.Unstructured) *unstructured.UnstructuredList 
 		Object: map[string]any{"apiVersion": client.KubemootGroup + "/v1alpha1", "kind": "MootList"},
 		Items:  moots,
 	}
+}
+
+// noMootsMessage is what a cluster whose Kubemoot has no Moot resource type is told.
+const noMootsMessage = "This cluster's Kubemoot has no Moots; Moots need Kubemoot 0.98 or later"
+
+// mootsUnsupported reports whether err says the cluster does not serve the Moot resource: the API
+// server answers a resource it does not have with a 404 that names no object.
+func mootsUnsupported(err error) bool {
+	var se *apierrors.StatusError
+	if !errors.As(err, &se) || !apierrors.IsNotFound(err) {
+		return false
+	}
+	d := se.Status().Details
+	return d == nil || d.Name == ""
+}
+
+// explainMootError explains a failed Moot call: a cluster without Moots, or a refusal to list them.
+func explainMootError(err error) error {
+	if mootsUnsupported(err) || meta.IsNoMatchError(err) {
+		return clierr.New(noMootsMessage, "Check the installed release with: kmctl version", err)
+	}
+	return explainMootList(err)
 }
 
 func explainMootList(err error) error {
@@ -131,6 +156,32 @@ func mootManifest(name, pattern string) *unstructured.Unstructured {
 	return obj
 }
 
+func newMootGetCommand(f *client.Factory) *cobra.Command {
+	var outFmt string
+	cmd := &cobra.Command{
+		Use:   "get NAME",
+		Short: "Get a Moot by name",
+		Long: `Get prints one Moot: its name, the namespace it owns, whether it is ready and the address of its
+door. Like "moot list" it asks the operator, as you, so it finds only a Moot whose namespace you may
+view (or one you may read directly).`,
+		Example:           "  kmctl moot get pilot\n  kmctl moot get pilot -o yaml\n  kmctl moot get pilot -o name",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeMootNames(f),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkTableOutput(outFmt); err != nil {
+				return err
+			}
+			moot, err := findMoot(cmd, f, args[0])
+			if err != nil {
+				return err
+			}
+			return printObject(cmd.OutOrStdout(), resource.Moot, moot, outFmt, nil)
+		},
+	}
+	cmd.Flags().StringVarP(&outFmt, "output", "o", "", tableFlagHelp)
+	return cmd
+}
+
 func newMootCreateCommand(f *client.Factory) *cobra.Command {
 	var pattern string
 	var dryRun bool
@@ -165,7 +216,7 @@ store. Create refuses to replace a Moot that exists. Change a Moot's settings by
 				opts.DryRun = []string{metav1.DryRunAll}
 			}
 			if _, err := dc.Resource(client.MootGVR).Create(cmd.Context(), mootManifest(args[0], pattern), opts); err != nil {
-				return err
+				return explainMootError(err)
 			}
 			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "moot/%s created%s\n", args[0], dryRunSuffix(dryRun)); err != nil {
 				return err
@@ -239,7 +290,7 @@ makes for a namespace that had crews) is kept.`,
 func findMoot(cmd *cobra.Command, f *client.Factory, name string) (*unstructured.Unstructured, error) {
 	moots, err := f.Moots(cmd.Context())
 	if err != nil {
-		return nil, explainMootList(err)
+		return nil, explainMootError(err)
 	}
 	for i := range moots {
 		if moots[i].GetName() == name {

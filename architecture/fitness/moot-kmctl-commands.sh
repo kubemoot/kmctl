@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rule: moot-kmctl-commands
-# ADL: ASSERT [moot-kmctl-commands] kmctl keeps its moot commands: list (with --output), create (with --namespace-pattern and --dry-run) and delete (with --yes and --dry-run)
+# ADL: ASSERT [moot-kmctl-commands] kmctl keeps its moot commands: list (with --output), get (with --output), describe, create (with --namespace-pattern and --dry-run) and delete (with --yes and --dry-run)
 # Generated from adl/ by prompts/generate-fitness.md. Regenerate; never hand-edit.
 # Engine: the built binary's own help, which needs no cluster. A command or a documented flag that is
 # gone from the help is gone from the tool.
@@ -18,6 +18,8 @@ help_of() { "${work}/kmctl" "$@" --help 2>&1; }
 # command:flags (a flag is its long name)
 spec=(
   "list:output"
+  "get:output"
+  "describe:"
   "create:namespace-pattern dry-run"
   "delete:yes dry-run"
 )

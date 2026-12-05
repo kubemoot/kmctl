@@ -32,7 +32,7 @@ func newCrewCommand(f *client.Factory) *cobra.Command {
 		Args:    cobra.NoArgs,
 	}
 	addResourceCommands(cmd, f, resource.Crew)
-	cmd.AddCommand(newCrewInitCommand(f), newCrewWaitCommand(f))
+	cmd.AddCommand(newCrewInitCommand(f), newCrewDescribeCommand(f), newCrewDeleteCommand(f), newCrewWaitCommand(f))
 	return cmd
 }
 

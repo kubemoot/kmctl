@@ -1,0 +1,222 @@
+package cmd
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+// addLabeled stores a kubemoot.ai object labeled for a crew.
+func (s *fakeAPIServer) addLabeled(plural, ns, name, crew string, fields map[string]any) {
+	if fields == nil {
+		fields = map[string]any{}
+	}
+	fields["metadata"] = map[string]any{
+		"name": name, "namespace": ns, "creationTimestamp": "2026-01-01T00:00:00Z",
+		"labels": map[string]any{crewLabel: crew},
+	}
+	s.add(plural, ns, name, fields)
+}
+
+func seedCrew(s *fakeAPIServer, ns string) {
+	s.addLabeled("crews", ns, "demo", "demo", map[string]any{
+		"spec":   map[string]any{"description": "a guide"},
+		"status": map[string]any{"phase": "Ready", "ready": true, "agentCount": 2, "conditions": []any{map[string]any{"type": "Ready", "status": "True", "reason": "Reconciled", "message": "as declared"}}},
+	})
+	s.addLabeled("agents", ns, "demo-coordinator", "demo", map[string]any{"spec": map[string]any{"type": "coordinator"}, "status": map[string]any{"ready": true, "phase": "Running"}})
+	s.addLabeled("agents", ns, "demo-workloads", "demo", nil)
+	s.addLabeled("promptmodules", ns, "response-style", "demo", nil)
+	s.addLabeled("mcpservers", ns, "demo-kubernetes-mcp", "demo", nil)
+	s.addLabeled("promptmodules", ns, "other-crews-prompt", "other", nil)
+	s.add("crews", ns, "other", nil)
+}
+
+func TestCrewDescribe_ShowsSpecStatusConditionsAgentsAndEvents(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrew(s, contextNS)
+	s.events = map[string][]map[string]any{contextNS: {
+		{"type": "Normal", "reason": "Reconciled", "message": "crew is ready", "lastTimestamp": "2026-01-02T00:00:00Z",
+			"source": map[string]any{"component": "crew-controller"}, "involvedObject": map[string]any{"name": "demo", "kind": "Crew"}},
+		{"type": "Warning", "reason": "Unrelated", "message": "not ours", "involvedObject": map[string]any{"name": "other"}},
+	}}
+	out, _, err := s.kmctl(t, "crew", "describe", "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, "describe", out,
+		"Name:         demo", "Namespace:    team-a", "Moot:         "+contextMoot, "kubemoot.ai/crew=demo",
+		"Spec:\n  description: a guide", "Status:\n", "phase: Ready", "Conditions:", "Reconciled   as declared",
+		"Agents:", "demo-coordinator   coordinator", "demo-workloads",
+		"Events:", "Normal", "crew is ready", "crew-controller")
+	if strings.Contains(out, "not ours") {
+		t.Errorf("another object's event is shown:\n%s", out)
+	}
+}
+
+func TestCrewDescribe_EventsAreBestEffortAndMissingCrewIsExplained(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrew(s, contextNS)
+	out, _, err := s.kmctl(t, "crew", "describe", "demo")
+	if err != nil || !strings.Contains(out, "Events:  <none>") {
+		t.Errorf("no events is <none>: %q, %v", out, err)
+	}
+	s.refuse = func(r *http.Request) (int, string) {
+		if strings.HasSuffix(r.URL.Path, "/events") {
+			return http.StatusForbidden, "events is forbidden"
+		}
+		return 0, ""
+	}
+	out, _, err = s.kmctl(t, "crew", "describe", "demo")
+	if err != nil || !strings.Contains(out, "Events:  could not be read") || !strings.Contains(out, "Name:         demo") {
+		t.Errorf("an event read that fails is a note and the rest is printed: %q, %v", out, err)
+	}
+	s.refuse = nil
+	if _, _, err := s.kmctl(t, "crew", "describe", "absent"); err == nil {
+		t.Error("a missing crew is an error")
+	}
+	if _, code := s.run(t, "crew", "describe"); code != 2 {
+		t.Errorf("no name is a usage error, exit %d", code)
+	}
+}
+
+func TestMootDescribeAndGet(t *testing.T) {
+	s := newFakeAPIServer(t)
+	s.addMoot(map[string]any{"spec": map[string]any{"namespacePattern": "*"}})
+	s.mu.Lock()
+	moot := s.objs[objKey("moots", "", contextMoot)]
+	moot["status"].(map[string]any)["crews"] = []any{map[string]any{"name": "demo"}}
+	moot["status"].(map[string]any)["conditions"] = []any{map[string]any{"type": "Ready", "status": "True", "reason": "Ok", "message": "serving"}}
+	s.mu.Unlock()
+	s.events = map[string][]map[string]any{"default": {{"type": "Normal", "reason": "NamespaceCreated", "message": "made team-a",
+		"involvedObject": map[string]any{"name": contextMoot, "kind": "Moot"}}}}
+
+	out, _, err := s.kmctl(t, "moot", "describe", contextMoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, "moot describe", out, "Name:         project", "namespacePattern:", "Conditions:", "serving", "Crews:\n  demo", "NamespaceCreated", "made team-a")
+	if strings.Contains(out, "\nNamespace:") {
+		t.Errorf("a cluster-scoped Moot has no namespace line:\n%s", out)
+	}
+
+}
+
+func TestMootGet_FormatsAndMissing(t *testing.T) {
+	s := newFakeAPIServer(t)
+	out, _, err := s.kmctl(t, "moot", "get", contextMoot)
+	assertContainsAll(t, out, err, "NAME", "NAMESPACE", contextMoot, contextNS)
+	out, _, err = s.kmctl(t, "moot", "get", contextMoot, "-o", "name")
+	if err != nil || out != "moot.kubemoot.ai/project\n" {
+		t.Errorf("-o name: %q, %v", out, err)
+	}
+	out, _, err = s.kmctl(t, "moot", "get", contextMoot, "-o", "yaml")
+	if err != nil || !strings.Contains(out, "kind: Moot") || strings.Contains(out, "managedFields") {
+		t.Errorf("-o yaml: %q, %v", out, err)
+	}
+	if _, _, err := s.kmctl(t, "moot", "get", contextMoot, "-o", "wide"); err != nil {
+		t.Errorf("-o wide: %v", err)
+	}
+	if _, _, err := s.kmctl(t, "moot", "get", "absent"); err == nil || !strings.Contains(err.Error(), `no Moot named "absent"`) {
+		t.Errorf("a missing Moot is explained, got %v", err)
+	}
+	if _, code := s.run(t, "moot", "get"); code != 2 {
+		t.Errorf("no name is a usage error, exit %d", code)
+	}
+}
+
+func assertContainsAll(t *testing.T, out string, err error, wants ...string) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, "output", out, wants...)
+}
+
+// A cluster whose Kubemoot has no Moot resource says so, by the same words for every Moot command.
+func TestMootCommands_ClusterWithoutMoots(t *testing.T) {
+	s := newFakeAPIServer(t)
+	s.refuse = func(r *http.Request) (int, string) {
+		if strings.Contains(r.URL.Path, "/moots") && !strings.HasPrefix(r.URL.Path, reportsAPIPath) {
+			return http.StatusNotFound, "the server could not find the requested resource"
+		}
+		return 0, ""
+	}
+	s.reports = nil
+	for _, args := range [][]string{{"moot", "list"}, {"moot", "get", "x"}, {"moot", "describe", "x"}, {"moot", "create", "x"}, {"moot", "delete", "x", "--yes"}} {
+		stderr, code := s.run(t, args...)
+		if code != 1 || !strings.Contains(stderr, "This cluster's Kubemoot has no Moots; Moots need Kubemoot 0.98 or later") {
+			t.Errorf("%v: exit %d, stderr %q", args, code, stderr)
+		}
+	}
+}
+
+func TestCrewDelete_RemovesTheCrewAndWhatIsLabeledForIt(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrew(s, contextNS)
+	out, errOut, err := s.kmctlWithInput(t, "y\n", "crew", "delete", "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"  crew/demo (namespace team-a)\n", "  agent/demo-coordinator (namespace team-a)\n", "  agent/demo-workloads (namespace team-a)\n",
+		"  promptmodule/response-style (namespace team-a)\n", "  mcpserver/demo-kubernetes-mcp (namespace team-a)\n", "kubectl delete serviceaccount,role,rolebinding,configmap -n team-a -l kubemoot.ai/crew=demo"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, errOut)
+		}
+	}
+	if !strings.Contains(out, "crew/demo deleted") {
+		t.Errorf("stdout: %q", out)
+	}
+	for plural, name := range map[string]string{"crews": "demo", "agents": "demo-coordinator", "promptmodules": "response-style", "mcpservers": "demo-kubernetes-mcp"} {
+		if s.get(plural, name) != nil {
+			t.Errorf("%s/%s was not deleted", plural, name)
+		}
+	}
+	if s.get("crews", "other") == nil || s.get("promptmodules", "other-crews-prompt") == nil {
+		t.Error("another crew's objects were deleted")
+	}
+}
+
+func TestCrewDelete_DryRunYesAndIgnoreNotFound(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrew(s, contextNS)
+	out, errOut, err := s.kmctl(t, "crew", "delete", "demo", "--dry-run")
+	if err != nil || !strings.Contains(out, "crew/demo deleted (dry run)") || strings.Contains(errOut, "[y/N]") || s.get("crews", "demo") == nil {
+		t.Errorf("dry run: %q %q %v", out, errOut, err)
+	}
+	if _, _, err := s.kmctl(t, "crew", "delete", "demo", "--yes"); err != nil || s.get("agents", "demo-workloads") != nil {
+		t.Errorf("--yes: %v", err)
+	}
+}
+
+func TestCrewDelete_AGoneCrewIsExplainedOrIgnored(t *testing.T) {
+	s := newFakeAPIServer(t)
+	stderr, code := s.run(t, "crew", "delete", "demo", "--yes")
+	if code != 1 || !strings.Contains(stderr, `no crew "demo"`) {
+		t.Errorf("a crew that is gone: exit %d, %q", code, stderr)
+	}
+	stderr, code = s.run(t, "crew", "delete", "demo", "--yes", "--ignore-not-found")
+	if code != 0 || stderr != "" {
+		t.Errorf("--ignore-not-found: exit %d, %q", code, stderr)
+	}
+	if _, code := s.run(t, "crew", "delete"); code != 2 {
+		t.Errorf("no name is a usage error, exit %d", code)
+	}
+}
+
+// The crew's own default namespace is the one its scaffold names, whatever the kubeconfig says; -n wins.
+func TestCrewDelete_NamespaceResolution(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrew(s, "demo") // scaffolded as project demo, while the kubeconfig is in team-a
+	if _, _, err := s.kmctl(t, "crew", "delete", "demo", "--yes"); err != nil || s.objs[objKey("crews", "demo", "demo")] != nil {
+		t.Errorf("the namespace named for the crew is the default: %v", err)
+	}
+	seedCrew(s, "elsewhere")
+	if _, _, err := s.kmctl(t, "crew", "delete", "demo", "-n", "elsewhere", "--yes"); err != nil || s.objs[objKey("crews", "elsewhere", "demo")] != nil {
+		t.Errorf("-n names the namespace: %v", err)
+	}
+	seedCrew(s, contextNS)
+	seedCrew(s, "demo")
+	if _, _, err := s.kmctl(t, "crew", "delete", "demo", "--yes"); err != nil || s.get("crews", "demo") != nil || s.objs[objKey("crews", "demo", "demo")] == nil {
+		t.Errorf("the current namespace is tried first: %v", err)
+	}
+}

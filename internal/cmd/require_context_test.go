@@ -39,6 +39,7 @@ var stateCommands = map[string][]string{
 	"kmctl mcp report unpin":    {"mcp", "report", "unpin", "r"},
 	"kmctl model add":           {"model", "add", "m", "--model-server", "s"},
 	"kmctl moot create":         {"moot", "create", "pilot"},
+	"kmctl crew delete":         {"crew", "delete", "demo", "--yes"},
 	"kmctl moot delete":         {"moot", "delete", "pilot", "--yes"},
 }
 
@@ -47,7 +48,7 @@ var stateCommands = map[string][]string{
 var readOrLocalCommands = []string{
 	"kmctl agent get", "kmctl agent list", "kmctl conversation artifact", "kmctl conversation export",
 	"kmctl conversation list", "kmctl conversation get", "kmctl conversation placements",
-	"kmctl conversation watch", "kmctl conversation workspace", "kmctl create", "kmctl crew get", "kmctl crew init",
+	"kmctl conversation watch", "kmctl conversation workspace", "kmctl create", "kmctl crew describe", "kmctl crew get", "kmctl crew init", "kmctl moot describe", "kmctl moot get",
 	"kmctl crew list", "kmctl crew wait", "kmctl dashboard token", "kmctl fitness download", "kmctl fitness get", "kmctl fitness list",
 	"kmctl fitness scenarios", "kmctl info", "kmctl login", "kmctl logout", "kmctl mcp report get", "kmctl mcp report list",
 	"kmctl memory export", "kmctl model footprint", "kmctl model list", "kmctl model server get",
@@ -219,6 +220,7 @@ func TestLocalCommandsWorkWithoutAKubeconfig(t *testing.T) {
 		{"version", "--client"},
 		{"completion", "bash"},
 		{"create", "demo", "--no-input", "--dir", dir},
+		{"crew", "init", "demo2", "--no-input", "--dir", dir},
 	} {
 		f := client.NewFactory()
 		root := newRootCommand(f)

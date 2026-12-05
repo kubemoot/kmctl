@@ -9,6 +9,8 @@ import (
 var helps = map[string]string{
 	"moot": `Available Commands:
   list       the list command
+  get        the get command
+  describe   the describe command
   create     the create command
 `,
 	"moot list": `Usage:
@@ -16,6 +18,15 @@ var helps = map[string]string{
 
 Flags:
       --output string   the output
+`,
+	"moot get": `Usage:
+  kmctl moot get NAME [flags]
+
+Flags:
+      --output string   the output
+`,
+	"moot describe": `Usage:
+  kmctl moot describe NAME [flags]
 `,
 	"moot create": `Usage:
   kmctl moot create NAME [flags]
