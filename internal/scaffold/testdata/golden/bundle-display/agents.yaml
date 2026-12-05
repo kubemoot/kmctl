@@ -2,6 +2,7 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: Agent
 metadata:
   name: lab-ops-crew-2-coordinator
+  namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
     kubemoot.ai/role: coordinator
@@ -26,6 +27,7 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: Agent
 metadata:
   name: lab-ops-crew-2-workloads
+  namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
     kubemoot.ai/role: tooler

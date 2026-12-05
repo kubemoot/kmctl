@@ -47,7 +47,7 @@ var stateCommands = map[string][]string{
 var readOrLocalCommands = []string{
 	"kmctl agent get", "kmctl agent list", "kmctl conversation artifact", "kmctl conversation export",
 	"kmctl conversation list", "kmctl conversation get", "kmctl conversation placements",
-	"kmctl conversation watch", "kmctl conversation workspace", "kmctl create", "kmctl crew get",
+	"kmctl conversation watch", "kmctl conversation workspace", "kmctl create", "kmctl crew get", "kmctl crew init",
 	"kmctl crew list", "kmctl crew wait", "kmctl dashboard token", "kmctl fitness download", "kmctl fitness get", "kmctl fitness list",
 	"kmctl fitness scenarios", "kmctl info", "kmctl login", "kmctl logout", "kmctl mcp report get", "kmctl mcp report list",
 	"kmctl memory export", "kmctl model footprint", "kmctl model list", "kmctl model server get",

@@ -32,7 +32,7 @@ other kinds are refused - use kubectl for those. Lifecycle (namespaces, jobs,
 cascading cleanup) belongs to the operator's finalizers, not kmctl.`,
 		Example: `  kmctl apply -f crew.yaml
   kmctl apply -f ./demo/
-  kmctl create demo && kmctl apply -f demo/`,
+  kmctl crew init demo && kmctl apply -f demo/`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if filename == "" {

@@ -2,7 +2,7 @@
 
 Its Kubernetes name is `lab-ops-crew-2`: the crew's objects are named after it.
 
-A small, complete Kubemoot crew scaffolded by `kmctl create`: a read-only guide to its own
+A small, complete Kubemoot crew scaffolded by `kmctl crew init`: a read-only guide to its own
 Kubernetes namespace. Ask it what is running, what is wrong, and why; it reads the
 namespace with real tools and answers from what it found. It never changes anything.
 
@@ -21,21 +21,21 @@ networking, config, and a reviewer.
 
 **1. Install it.**
 
-The crew's prompts name no namespace: Kubemoot tells each agent the namespace it runs in. Only
-the RoleBinding in `access/rbac.yaml` names one, `lab-ops-crew-2`. For another namespace, change
-its `subjects[0].namespace` or scaffold again with `kmctl create lab-ops-crew-2 -n <namespace>`.
+The crew's prompts name no namespace: Kubemoot tells each agent the namespace it runs in. Every
+manifest names `lab-ops-crew-2` in its `metadata.namespace`, so `apply` needs no `-n`. For another
+namespace, scaffold again with `kmctl crew init lab-ops-crew-2 --moot <name>`.
 
 ```bash
 kubectl get moot lab-ops-crew-2 >/dev/null 2>&1 || kubectl create -f ../lab-ops-crew-2-moot.yaml
 kubectl wait --for=jsonpath='{.status.namespace}'=lab-ops-crew-2 moot/lab-ops-crew-2 --timeout=2m
-kubectl apply -n lab-ops-crew-2 -f access/
-kmctl apply -n lab-ops-crew-2 -f .
+kubectl apply -f access/
+kmctl apply -f .
 kmctl crew wait lab-ops-crew-2 -n lab-ops-crew-2   # wait until the crew can answer
 ```
 
 A Moot owns the namespace, so it comes first: the operator creates `lab-ops-crew-2` for the Moot
 `lab-ops-crew-2` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
-crew: its one door serves every crew in the namespace. `kmctl create` wrote
+crew: its one door serves every crew in the namespace. `kmctl crew init` wrote
 `lab-ops-crew-2-moot.yaml` next to this directory. It lets anyone who can reach the door ask, which a
 try-out on your own cluster needs when your kubeconfig has no bearer token. The line creates it only
 when it does not exist: one that exists is never replaced. The same step is
@@ -68,7 +68,7 @@ the coordinator's answer, add one rule:
 ALWAYS end with a one-line summary that starts "In short:"
 ```
 
-Apply it again (`kmctl apply -n lab-ops-crew-2 -f .`); the operator rolls the agents. Ask the
+Apply it again (`kmctl apply -f .`); the operator rolls the agents. Ask the
 same question: the answer now ends with that line.
 
 ## What is here
@@ -102,7 +102,7 @@ kmctl model list
 This bundle reads only the namespace `lab-ops-crew-2`: its Role binds there, and the crew is told
 it runs in it. Every answer names that namespace, and a question about other namespaces or the
 whole cluster gets a plain statement that this crew reads only that namespace. For read-only access to the whole cluster,
-scaffold the crew as a Helm chart (`kmctl create lab-ops-crew-2 --chart`) and set `access.clusterWide: true`.
+scaffold the crew as a Helm chart (`kmctl crew init lab-ops-crew-2 --chart`) and set `access.clusterWide: true`.
 
 ## Read-only by design
 

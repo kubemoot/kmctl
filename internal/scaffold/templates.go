@@ -8,12 +8,15 @@ const crewTemplate = `apiVersion: kubemoot.ai/v1alpha1
 kind: Crew
 metadata:
   name: [[ .Name ]]
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
   annotations:
     kubemoot.ai/display-name: [[ .CrewDisplayName ]]
 spec:
-  description: "A read-only guide to its own Kubernetes namespace, scaffolded by kmctl create."
+  description: "A read-only guide to its own Kubernetes namespace, scaffolded by kmctl crew init."
   # Who may ask is not set here: the Moot that owns the crew's namespace sets it for every crew in
   # it, and a crew can only narrow it with spec.discussion.restrictTo. A crew never names its Moot,
   # so one crew definition runs in any Moot. See "Who Is Asking" in the Kubemoot docs, concepts/who-is-asking.
@@ -24,6 +27,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: CrewSchedulingPolicy
 metadata:
   name: [[ .Name ]]-scheduling
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
@@ -62,6 +68,9 @@ const agentsTemplate = `apiVersion: kubemoot.ai/v1alpha1
 kind: Agent
 metadata:
   name: [[ .Name ]]-coordinator
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
     kubemoot.ai/role: coordinator
@@ -87,6 +96,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: Agent
 metadata:
   name: [[ .Name ]]
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ $.Name ]]
     kubemoot.ai/role: [[ .Role ]]
@@ -134,6 +146,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
   name: discussion-protocol
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
@@ -176,6 +191,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
   name: response-style
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
@@ -194,6 +212,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
   name: advisory-prompt
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
@@ -217,6 +238,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
   name: coordinator-decision-logic
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
@@ -244,6 +268,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
   name: synthesis-prompt
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
@@ -291,6 +318,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
   name: [[ .Name ]]-system
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ $.Name ]]
 spec:
@@ -309,6 +339,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: MCPServer
 metadata:
   name: [[ .Name ]]-kubernetes-mcp
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
@@ -339,6 +372,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: MCPServer
 metadata:
   name: [[ .Name ]]-workspace-mcp
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
@@ -377,6 +413,9 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: MCPGateway
 metadata:
   name: [[ .Name ]]-gateway
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
@@ -518,11 +557,14 @@ spec:
 
 const bundleRBACTemplate = rbacHeader + `# kmctl apply takes only kubemoot.ai kinds, so apply this file with kubectl:
 #
-#   kubectl apply -n [[ .TargetNS ]] -f access/
+#   kubectl apply -f access/
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: [[ .Name ]]-kubernetes-mcp
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 ---
@@ -530,6 +572,9 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: [[ .Name ]]-kubernetes-mcp
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 [[ .Rules ]]
@@ -538,6 +583,9 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: [[ .Name ]]-kubernetes-mcp
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 subjects:
@@ -560,6 +608,9 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: [[ .Name ]]-fitness
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
     kubemoot.ai/fitness-kind: scenarios
@@ -585,11 +636,14 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: CrewFitnessSuite
 metadata:
   name: [[ .Name ]]-starter
+[[- if not $.Chart ]]
+  namespace: [[ $.TargetNS ]]
+[[- end ]]
   labels:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
   crewRef: "[[ .Name ]]"
-  description: "Starter fitness suite scaffolded by kmctl create: the crew reads its own namespace."
+  description: "Starter fitness suite scaffolded by kmctl crew init: the crew reads its own namespace."
   iterations: 1
   scripts:
     - testRef: pods-in-namespace
@@ -676,7 +730,7 @@ spec:
 
 const chartTemplate = `apiVersion: v2
 name: [[ .Name ]]
-description: The [[ .Name ]] Kubemoot crew, a read-only guide to its own namespace, scaffolded by kmctl create.
+description: The [[ .Name ]] Kubemoot crew, a read-only guide to its own namespace, scaffolded by kmctl crew init.
 type: application
 version: 0.1.0
 annotations:
@@ -718,7 +772,7 @@ const readmeTemplate = `# [[ .Title ]]
 Its Kubernetes name is ` + "`[[ .Name ]]`" + `: the crew's objects are named after it.
 
 [[ end -]]
-A small, complete Kubemoot crew scaffolded by ` + "`kmctl create`" + `: a read-only guide to its own
+A small, complete Kubemoot crew scaffolded by ` + "`kmctl crew init`" + `: a read-only guide to its own
 Kubernetes namespace. Ask it what is running, what is wrong, and why; it reads the
 namespace with real tools and answers from what it found. It never changes anything.
 
@@ -742,9 +796,9 @@ networking, config, and a reviewer.
 **1. Install it.**
 [[- if not .Chart ]]
 
-The crew's prompts name no namespace: Kubemoot tells each agent the namespace it runs in. Only
-the RoleBinding in ` + "`access/rbac.yaml`" + ` names one, ` + mdTargetNS + `. For another namespace, change
-its ` + "`subjects[0].namespace`" + ` or scaffold again with ` + "`kmctl create [[ .Name ]] -n <namespace>`" + `.
+The crew's prompts name no namespace: Kubemoot tells each agent the namespace it runs in. Every
+manifest names ` + mdTargetNS + ` in its ` + "`metadata.namespace`" + `, so ` + "`apply`" + ` needs no ` + "`-n`" + `. For another
+namespace, scaffold again with ` + "`kmctl crew init [[ .Name ]] --moot <name>`" + `.
 [[- end ]]
 
 ` + fenceBash + `
@@ -753,15 +807,15 @@ kubectl wait --for=jsonpath='{.status.namespace}'=[[ .TargetNS ]] moot/[[ .MootN
 [[- if .Chart ]]
 helm upgrade --install [[ .Name ]] . --namespace [[ .TargetNS ]]
 [[- else ]]
-kubectl apply -n [[ .TargetNS ]] -f access/
-kmctl apply -n [[ .TargetNS ]] -f .
+kubectl apply -f access/
+kmctl apply -f .
 [[- end ]]
 kmctl crew wait [[ .Name ]] -n [[ .TargetNS ]]   # wait until the crew can answer
 ` + "```" + `
 
 A Moot owns the namespace, so it comes first: the operator creates ` + mdTargetNS + ` for the Moot
 ` + "`[[ .MootName ]]`" + ` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
-crew: its one door serves every crew in the namespace. ` + "`kmctl create`" + ` wrote
+crew: its one door serves every crew in the namespace. ` + "`kmctl crew init`" + ` wrote
 ` + "`[[ .Name ]]-moot.yaml`" + ` next to this directory. It lets anyone who can reach the door ask, which a
 try-out on your own cluster needs when your kubeconfig has no bearer token. The line creates it only
 when it does not exist: one that exists is never replaced. The same step is
@@ -794,7 +848,7 @@ the coordinator's answer, add one rule:
 ALWAYS end with a one-line summary that starts "In short:"
 ` + "```" + `
 
-Apply it again ([[ if .Chart ]]the ` + "`helm upgrade`" + ` above[[ else ]]` + "`kmctl apply -n [[ .TargetNS ]] -f .`" + `[[ end ]]); the operator rolls the agents. Ask the
+Apply it again ([[ if .Chart ]]the ` + "`helm upgrade`" + ` above[[ else ]]` + "`kmctl apply -f .`" + `[[ end ]]); the operator rolls the agents. Ask the
 same question: the answer now ends with that line.
 
 ## What is here
@@ -853,7 +907,7 @@ unless a question names one, and the crew names the namespace of each resource i
 This bundle reads only the namespace ` + mdTargetNS + `: its Role binds there, and the crew is told
 it runs in it. Every answer names that namespace, and a question about other namespaces or the
 whole cluster gets a plain statement that this crew reads only that namespace. For read-only access to the whole cluster,
-scaffold the crew as a Helm chart (` + "`kmctl create [[ .Name ]] --chart`" + `) and set ` + mdClusterWide + `.
+scaffold the crew as a Helm chart (` + "`kmctl crew init [[ .Name ]] --chart`" + `) and set ` + mdClusterWide + `.
 [[ end ]]
 ## Read-only by design
 

@@ -2,6 +2,7 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: Agent
 metadata:
   name: hello-coordinator
+  namespace: hello
   labels:
     kubemoot.ai/crew: hello
     kubemoot.ai/role: coordinator
@@ -26,6 +27,7 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: Agent
 metadata:
   name: hello-workloads
+  namespace: hello
   labels:
     kubemoot.ai/crew: hello
     kubemoot.ai/role: tooler

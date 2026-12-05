@@ -9,7 +9,7 @@ metadata:
     kubemoot.ai/crew: homelab-health-guide
 spec:
   crewRef: "homelab-health-guide"
-  description: "Starter fitness suite scaffolded by kmctl create: the crew reads its own namespace."
+  description: "Starter fitness suite scaffolded by kmctl crew init: the crew reads its own namespace."
   iterations: 1
   scripts:
     - testRef: pods-in-namespace

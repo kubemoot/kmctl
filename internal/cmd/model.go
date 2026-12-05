@@ -112,7 +112,7 @@ func emptyCatalogMessage(cat resource.Catalog) string {
 }
 
 // warnIfNoToolCalling warns when no model in the catalog can call tools: a crew
-// that requires tool-calling, as every crew kmctl create scaffolds does, applies
+// that requires tool-calling, as every crew kmctl crew init scaffolds does, applies
 // Ready but cannot run a discussion. namespace, when set, is the only namespace
 // read, and the warning says so.
 func warnIfNoToolCalling(w io.Writer, cat resource.Catalog, namespace string) {
@@ -126,7 +126,7 @@ func warnIfNoToolCalling(w io.Writer, cat resource.Catalog, namespace string) {
 	// Best-effort warning to stderr; a write failure here is not worth failing on.
 	_, _ = fmt.Fprintf(w,
 		"\nwarning: no model in %s can call tools (label %s: \"true\").\n"+
-			"A crew that requires one, as every crew kmctl create scaffolds does, applies Ready but\n"+
+			"A crew that requires one, as every crew kmctl crew init scaffolds does, applies Ready but\n"+
 			"stays Unschedulable until a model server offers one. A cluster owner adds a model with\n"+
 			"kmctl model add MODEL --model-server NAME.\n",
 		where, resource.ToolCallingLabel)

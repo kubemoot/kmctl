@@ -4,6 +4,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: hello-fitness
+  namespace: hello
   labels:
     kubemoot.ai/crew: hello
     kubemoot.ai/fitness-kind: scenarios
@@ -16,11 +17,12 @@ data:
     kind: CrewFitnessSuite
     metadata:
       name: hello-starter
+      namespace: hello
       labels:
         kubemoot.ai/crew: hello
     spec:
       crewRef: "hello"
-      description: "Starter fitness suite scaffolded by kmctl create: the crew reads its own namespace."
+      description: "Starter fitness suite scaffolded by kmctl crew init: the crew reads its own namespace."
       iterations: 1
       scripts:
         - testRef: pods-in-namespace

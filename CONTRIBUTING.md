@@ -32,7 +32,7 @@ released binaries carry the release version, stamped at build time.
 - A SonarQube quality report (`.github/workflows/quality.yaml`) runs in parallel with CI
   and never blocks builds.
 - Every command ships with unit tests; see [TESTING.md](TESTING.md) for the test tiers.
-- **The scaffold applies.** `make test-scaffold-applies` proves that what `kmctl create`
+- **The scaffold applies.** `make test-scaffold-applies` proves that what `kmctl crew init`
   writes is a crew the Kubemoot API accepts. For one to five specialists, the bundle and
   the chart (rendered with `helm template`) are applied to an ephemeral API server loaded
   with Kubemoot's CRDs, with strict field validation, so a field Kubemoot renamed or

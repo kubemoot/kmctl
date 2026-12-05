@@ -5,11 +5,12 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: CrewFitnessSuite
 metadata:
   name: lab-ops-crew-2-starter
+  namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
 spec:
   crewRef: "lab-ops-crew-2"
-  description: "Starter fitness suite scaffolded by kmctl create: the crew reads its own namespace."
+  description: "Starter fitness suite scaffolded by kmctl crew init: the crew reads its own namespace."
   iterations: 1
   scripts:
     - testRef: pods-in-namespace

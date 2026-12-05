@@ -151,7 +151,7 @@ func TestContract_CrewDetails(t *testing.T) {
 }
 
 // TestContract_Catalog asserts every ModelServer status field `kmctl model list`
-// and the `kmctl create` catalog check read exists in the CRD schema.
+// and the `kmctl crew init` catalog check read exists in the CRD schema.
 func TestContract_Catalog(t *testing.T) {
 	dir := crdDir(t)
 	crd := loadCRD(t, dir, "kubemoot.ai_modelservers.yaml")

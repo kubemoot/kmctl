@@ -75,7 +75,7 @@ func TestGather_PromptsFillMissing(t *testing.T) {
 }
 
 func TestCreateCommand_RequiresName(t *testing.T) {
-	cmd := newCreateCommand(client.NewFactory())
+	cmd := newCrewInitCommand(client.NewFactory())
 	cmd.SetArgs([]string{})
 	if err := cmd.Execute(); err == nil {
 		t.Fatal("expected error when NAME is missing")
@@ -89,7 +89,7 @@ func TestCreateCommand_RequiresName(t *testing.T) {
 func TestCreateCommand_ScaffoldsAndHints(t *testing.T) {
 	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
 	dir := t.TempDir()
-	cmd := newCreateCommand(client.NewFactory())
+	cmd := newCrewInitCommand(client.NewFactory())
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -97,9 +97,9 @@ func TestCreateCommand_ScaffoldsAndHints(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	want := "Next: (kubectl get moot demo >/dev/null 2>&1 || kubectl create -f " + dir + "/demo-moot.yaml) && kubectl wait --for=jsonpath='{.status.namespace}'=demo moot/demo --timeout=2m && kubectl apply -n demo -f " + dir + "/demo/access && kmctl apply -n demo -f " + dir + "/demo"
-	if !strings.Contains(out.String(), want) {
-		t.Fatalf("want %q, got %q", want, out.String())
+	want := "Next: (kubectl get moot demo >/dev/null 2>&1 || kubectl create -f " + dir + "/demo-moot.yaml) && kubectl wait --for=jsonpath='{.status.namespace}'=demo moot/demo --timeout=2m && kubectl apply -f " + dir + "/demo/access && kmctl apply -f " + dir + "/demo"
+	if !strings.Contains(errBuf.String(), want) || strings.Contains(out.String(), "Next:") {
+		t.Fatalf("the next step goes to stderr: want %q, got %q", want, errBuf.String())
 	}
 	if _, err := os.Stat(filepath.Join(dir, "demo", "access", "rbac.yaml")); err != nil {
 		t.Errorf("the bundle needs its RBAC in access/: %v", err)
@@ -119,7 +119,7 @@ func TestCreateCommand_SchemaURL(t *testing.T) {
 	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
 	const mirror = "https://mirror.example.com/kubemoot_v1alpha1.json"
 	dir := t.TempDir()
-	cmd := newCreateCommand(client.NewFactory())
+	cmd := newCrewInitCommand(client.NewFactory())
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
 	cmd.SetArgs([]string{"demo", "--no-input", "--dir", dir, "--schema-url", mirror})
@@ -131,7 +131,7 @@ func TestCreateCommand_SchemaURL(t *testing.T) {
 		t.Errorf("settings.json does not point only at the mirror (%v): %s", err, settings)
 	}
 
-	bad := newCreateCommand(client.NewFactory())
+	bad := newCrewInitCommand(client.NewFactory())
 	bad.SetOut(&bytes.Buffer{})
 	bad.SetErr(&bytes.Buffer{})
 	bad.SetArgs([]string{"other", "--no-input", "--dir", dir, "--schema-url", "not a url"})
@@ -151,16 +151,21 @@ func TestCreateCommand_BundleFollowsTheNamespaceFlag(t *testing.T) {
 	f := client.NewFactory()
 	team := "team-a"
 	f.ConfigFlags.Namespace = &team
-	cmd := newCreateCommand(f)
+	cmd := newCrewInitCommand(f)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
-	cmd.SetErr(&bytes.Buffer{})
+	var errBuf bytes.Buffer
+	cmd.SetErr(&errBuf)
 	cmd.SetArgs([]string{"demo", "--no-input", "--dir", dir})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if !strings.Contains(out.String(), "kmctl apply -n team-a") {
-		t.Errorf("want the hint to apply to team-a, got %q", out.String())
+	if !strings.Contains(errBuf.String(), "moot/team-a") {
+		t.Errorf("want the next step to wait for the Moot team-a, got %q", errBuf.String())
+	}
+	crew, err := os.ReadFile(filepath.Join(dir, "demo", "crew.yaml"))
+	if err != nil || !strings.Contains(string(crew), "namespace: team-a") {
+		t.Errorf("the Crew must name its namespace team-a (err %v):\n%s", err, crew)
 	}
 	rbac, err := os.ReadFile(filepath.Join(dir, "demo", "access", "rbac.yaml"))
 	if err != nil || !strings.Contains(string(rbac), "namespace: team-a") {
@@ -207,7 +212,7 @@ func TestGather_AsksOnlyForUnsetInputs(t *testing.T) {
 func TestCreateCommand_NoModelFlags(t *testing.T) {
 	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
 	for _, flag := range []string{"--servers", "--model-family", "--providers"} {
-		cmd := newCreateCommand(client.NewFactory())
+		cmd := newCrewInitCommand(client.NewFactory())
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetErr(&bytes.Buffer{})
 		cmd.SetArgs([]string{"demo", "--no-input", flag, "x", "--dir", t.TempDir()})
@@ -216,7 +221,7 @@ func TestCreateCommand_NoModelFlags(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	cmd := newCreateCommand(client.NewFactory())
+	cmd := newCrewInitCommand(client.NewFactory())
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
 	cmd.SetArgs([]string{"demo", "--no-input", "--dir", dir})
@@ -230,7 +235,7 @@ func TestCreateCommand_NoModelFlags(t *testing.T) {
 
 func TestCreateCommand_RejectsTooManyMembers(t *testing.T) {
 	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
-	cmd := newCreateCommand(client.NewFactory())
+	cmd := newCrewInitCommand(client.NewFactory())
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
 	cmd.SetArgs([]string{"demo", "--no-input", "--members", "6", "--dir", t.TempDir()})
@@ -241,7 +246,7 @@ func TestCreateCommand_RejectsTooManyMembers(t *testing.T) {
 }
 
 func TestCreateCommand_HelpListsTheSpecialists(t *testing.T) {
-	long := newCreateCommand(client.NewFactory()).Long
+	long := newCrewInitCommand(client.NewFactory()).Long
 	for _, key := range []string{"1. workloads", "2. events", "3. networking", "4. config", "5. reviewer"} {
 		if !strings.Contains(long, key) {
 			t.Errorf("help lacks %q:\n%s", key, long)
@@ -252,7 +257,7 @@ func TestCreateCommand_HelpListsTheSpecialists(t *testing.T) {
 func TestCreateCommand_ChartHintsHelm(t *testing.T) {
 	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
 	dir := t.TempDir()
-	cmd := newCreateCommand(client.NewFactory())
+	cmd := newCrewInitCommand(client.NewFactory())
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -261,8 +266,8 @@ func TestCreateCommand_ChartHintsHelm(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 	want := "Next: (kubectl get moot demo >/dev/null 2>&1 || kubectl create -f " + dir + "/demo-moot.yaml) && kubectl wait --for=jsonpath='{.status.namespace}'=demo moot/demo --timeout=2m && helm upgrade --install demo " + dir + "/demo --namespace demo"
-	if !strings.Contains(out.String(), want) {
-		t.Fatalf("want %q, got %q", want, out.String())
+	if !strings.Contains(errBuf.String(), want) {
+		t.Fatalf("want %q, got %q", want, errBuf.String())
 	}
 }
 
@@ -270,7 +275,7 @@ func TestCreateCommand_ChartHintsHelm(t *testing.T) {
 func TestCreateCommand_DisplayName(t *testing.T) {
 	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
 	dir := t.TempDir()
-	cmd := newCreateCommand(client.NewFactory())
+	cmd := newCrewInitCommand(client.NewFactory())
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&bytes.Buffer{})
@@ -297,7 +302,7 @@ func TestCreateCommand_RefusesBadNames(t *testing.T) {
 	}
 	for want, args := range cases {
 		t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
-		cmd := newCreateCommand(client.NewFactory())
+		cmd := newCrewInitCommand(client.NewFactory())
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetErr(&bytes.Buffer{})
 		cmd.SetArgs(append(args, "--no-input", "--dir", t.TempDir()))
@@ -311,7 +316,7 @@ func TestCreateCommand_RefusesBadNames(t *testing.T) {
 func TestCreateCommand_DisplayNameDefaultsToName(t *testing.T) {
 	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
 	dir := t.TempDir()
-	cmd := newCreateCommand(client.NewFactory())
+	cmd := newCrewInitCommand(client.NewFactory())
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&bytes.Buffer{})
@@ -347,5 +352,70 @@ func TestCrewNamed(t *testing.T) {
 	}
 	if got := crewNamed(scaffold.Options{Name: "demo", DisplayName: "Demo Crew"}); got != `"Demo Crew" (demo)` {
 		t.Errorf("display name: %s", got)
+	}
+}
+
+// --moot names the project: the Moot, its namespace and the namespace every manifest names.
+func TestCrewInit_MootFlagNamesTheNamespace(t *testing.T) {
+	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
+	dir := t.TempDir()
+	team := "ignored"
+	f := client.NewFactory()
+	f.ConfigFlags.Namespace = &team
+	cmd := newCrewInitCommand(f)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"demo", "--no-input", "--moot", "team-b", "--dir", dir})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	crew, _ := os.ReadFile(filepath.Join(dir, "demo", "crew.yaml"))
+	if !strings.Contains(string(crew), "namespace: team-b") || strings.Contains(string(crew), "ignored") {
+		t.Errorf("--moot must win over -n:\n%s", crew)
+	}
+	moot, _ := os.ReadFile(filepath.Join(dir, "demo-moot.yaml"))
+	if !strings.Contains(string(moot), "name: team-b") {
+		t.Errorf("the Moot is named team-b:\n%s", moot)
+	}
+}
+
+// A bad name or Moot is a usage error, refused before anything is written.
+func TestCrewInit_InvalidNamesAreUsageErrors(t *testing.T) {
+	for _, args := range [][]string{{"Bad_Name"}, {"demo", "--moot", "Not A Label"}, {"demo", "--members", "9"}} {
+		dir := t.TempDir()
+		cmd := newCrewInitCommand(client.NewFactory())
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		cmd.SetArgs(append(args, "--no-input", "--dir", dir))
+		err := cmd.Execute()
+		if err == nil || !isUsageError(err) {
+			t.Errorf("%v: want a usage error, got %v", args, err)
+		}
+		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+			t.Errorf("%v: a refused scaffold wrote files", args)
+		}
+	}
+}
+
+// kmctl create still scaffolds, hidden, and says on stderr that crew init replaces it.
+func TestCreateAlias_IsHiddenDeprecatedAndWorks(t *testing.T) {
+	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
+	dir := t.TempDir()
+	cmd := newCreateAliasCommand(client.NewFactory())
+	if !cmd.Hidden {
+		t.Error("the deprecated alias must be hidden from help")
+	}
+	var out, errBuf bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errBuf)
+	cmd.SetArgs([]string{"demo", "--no-input", "--dir", dir})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(errBuf.String(), "deprecated"); n != 1 || !strings.Contains(errBuf.String(), "kmctl crew init NAME") {
+		t.Errorf("want one deprecation line pointing at crew init, got %q", errBuf.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "demo", "crew.yaml")); err != nil {
+		t.Errorf("the alias must still scaffold: %v", err)
 	}
 }
