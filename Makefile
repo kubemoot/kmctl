@@ -40,7 +40,7 @@ test-integration: setup-envtest ## Tier 2 drift tests vs current CRDs (set KMCTL
 		go test -tags=integration ./internal/integration/...
 
 .PHONY: test-scaffold-applies
-test-scaffold-applies: ## kmctl create's output applies to the Kubemoot API (CRDs from go.mod's pin; CRD_DIR=... to choose)
+test-scaffold-applies: ## kmctl crew init's output applies to the Kubemoot API (CRDs from go.mod's pin; CRD_DIR=... to choose)
 	scripts/scaffold-applies.sh $(CRD_DIR)
 
 .PHONY: lint

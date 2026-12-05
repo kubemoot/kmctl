@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves a fresh `kmctl create` scaffold opens in VS Code with zero Problems, offline.
+# Proves a fresh `kmctl crew init` scaffold opens in VS Code with zero Problems, offline.
 #
 #   scripts/scaffold-in-editor.sh OPERATOR_DIR
 #

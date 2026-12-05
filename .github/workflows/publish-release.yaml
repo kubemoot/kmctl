@@ -63,7 +63,7 @@ jobs:
         uses: kubemoot/release-actions/setup@2e4abc96ac64b259051eb467f4794d7408b7b9d2 # v0.12.6
 
       # Before anything is tagged: the candidate this run would release must make a crew
-      # the Kubemoot it pins accepts. kmctl create's bundle and chart, every size, apply
+      # the Kubemoot it pins accepts. kmctl crew init's bundle and chart, every size, apply
       # with strict validation to an API server loaded with the CRDs of the operator
       # module go.mod pins (the Kubemoot this kmctl targets; go.mod records a Kubemoot
       # commit, not a release tag). A dry run runs it too.

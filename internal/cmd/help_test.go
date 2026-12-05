@@ -12,7 +12,7 @@ func TestCommandsHaveExamples(t *testing.T) {
 	f := client.NewFactory()
 	cmds := map[string]string{
 		"root":        NewRootCommand().Example,
-		"create":      newCreateCommand(f).Example,
+		"create":      newCrewInitCommand(f).Example,
 		"apply":       newApplyCommand(f).Example,
 		"list":        newListCommand(f, "crew", resource.Crew).Example,
 		"get":         newGetCommand(f, "crew", resource.Crew).Example,

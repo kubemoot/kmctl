@@ -7,6 +7,7 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: MCPServer
 metadata:
   name: lab-ops-crew-2-kubernetes-mcp
+  namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
 spec:
@@ -31,6 +32,7 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: MCPGateway
 metadata:
   name: lab-ops-crew-2-gateway
+  namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
 spec:

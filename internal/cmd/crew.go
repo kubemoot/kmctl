@@ -27,12 +27,12 @@ const (
 func newCrewCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "crew",
-		Short:   "List, inspect, and wait for crews",
+		Short:   "Scaffold, list, inspect, and wait for crews",
 		Aliases: []string{"crews"},
 		Args:    cobra.NoArgs,
 	}
 	addResourceCommands(cmd, f, resource.Crew)
-	cmd.AddCommand(newCrewWaitCommand(f))
+	cmd.AddCommand(newCrewInitCommand(f), newCrewWaitCommand(f))
 	return cmd
 }
 

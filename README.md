@@ -76,14 +76,14 @@ Point your kubeconfig at a cluster that runs Kubemoot, then:
 ```bash
 kmctl status                 # is the cluster reachable and is Kubemoot installed?
 kmctl version                # kmctl's version and the cluster's Kubemoot release
-kmctl create demo            # scaffold a starter crew in ./demo, and demo-moot.yaml beside it
+kmctl crew init demo            # scaffold a starter crew in ./demo, and demo-moot.yaml beside it
 kmctl moot list              # the Moots whose namespace you may view
 ```
 
 A Moot is a project's durable layer. It is cluster scoped, named for the project, and owns one
 namespace that the operator creates and deletes with it (`status.namespace`). Who may ask a crew is
 set by the Moot that owns its namespace, not by the crew, so the scaffold's crew files set no
-access and name no Moot. `create` writes `demo-moot.yaml` next to the crew's directory, never
+access and name no Moot. `crew init` writes `demo-moot.yaml` next to the crew's directory, never
 inside it, for a try-out on your own cluster: a cluster-scoped Moot named `demo` whose
 `namespacePattern: "*"` makes the namespace `demo`, and which lets anyone who can reach
 the door ask. The next step creates that Moot only where it does not exist, waits for the
@@ -133,7 +133,7 @@ with a suggestion and exit code 1, not help.
 
 `-o` means the output format (`table`, `yaml`, `json`, ...) on every command that has it.
 A command that writes a file or a directory names it with its own flag: `--dir` for
-`create` and `memory export`, `--output-file` for `fitness download` and
+`crew init` and `memory export`, `--output-file` for `fitness download` and
 `conversation export`. The old `-o`/`--output` spelling on those four still works for one
 release, prints a deprecation message, and is hidden from help. A value of `-` is refused:
 these commands write a file or directory, never standard output.
@@ -143,7 +143,7 @@ needs a usable Kubernetes context and fails before doing anything without one: n
 kubeconfig, no current context, a `--context` that is not in the kubeconfig, a context
 whose user has no credentials, a cluster that cannot be reached, or credentials the API
 server refuses. The error says what is missing; fix it with `kubectl config use-context NAME`,
-`--context NAME` or `--kubeconfig PATH`. Reading commands, and `create`, `version` and
+`--context NAME` or `--kubeconfig PATH`. Reading commands, and `crew init`, `version` and
 `completion`, keep working as before.
 
 | To do this | Run | It writes through |
@@ -265,7 +265,7 @@ and none is declared, with secure defaults (identity required, Kubernetes tokens
 it exists kmctl says "the Moot is being created" and sends nothing. The Moot's `spec.door.access` uses the token to know who you are: each
 conversation belongs to the caller that started it, and `conversation list` shows yours. A crew
 may narrow who may ask it (`spec.discussion.restrictTo`) and never widen it. A Moot with
-`allowAnonymous: true` (the one `kmctl create` writes for a try-out) accepts the call and the
+`allowAnonymous: true` (the one `kmctl crew init` writes for a try-out) accepts the call and the
 token only names the owner of the conversation. kmctl never prints or logs the token.
 
 **Operators.** Reading another caller's conversation needs `get` (to read one) or `list`
@@ -389,7 +389,7 @@ Kubemoot names the accelerator, not the GPU. Update kmctl together with Kubemoot
 `accelerator` (per event, per activity and per agent) and `waitedForAccelerator` (in the summary)
 from `kmctl conversation -o json`. The old `gpu` and `waitedForGpu` keys carry the same content
 for one release and are removed in the next. kmctl reads `accelerator` from a gateway and falls
-back to `gpu` from an older one. The `kmctl create` scaffold check flags `vramMib` (now
+back to `gpu` from an older one. The `kmctl crew init` scaffold check flags `vramMib` (now
 `acceleratorMemoryMiB`) and the `gpu-busy` reason (now `accelerator-busy`) through Kubemoot's
 published deprecated names.
 

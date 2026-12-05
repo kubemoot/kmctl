@@ -2,12 +2,13 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: Crew
 metadata:
   name: lab-ops-crew-2
+  namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
   annotations:
     kubemoot.ai/display-name: "Lab-Ops \"Crew\" #2"
 spec:
-  description: "A read-only guide to its own Kubernetes namespace, scaffolded by kmctl create."
+  description: "A read-only guide to its own Kubernetes namespace, scaffolded by kmctl crew init."
   # Who may ask is not set here: the Moot that owns the crew's namespace sets it for every crew in
   # it, and a crew can only narrow it with spec.discussion.restrictTo. A crew never names its Moot,
   # so one crew definition runs in any Moot. See "Who Is Asking" in the Kubemoot docs, concepts/who-is-asking.
@@ -18,6 +19,7 @@ apiVersion: kubemoot.ai/v1alpha1
 kind: CrewSchedulingPolicy
 metadata:
   name: lab-ops-crew-2-scheduling
+  namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
 spec:

@@ -184,7 +184,7 @@ func lostFields(applied, stored *unstructured.Unstructured) []string {
 	return lost
 }
 
-// scaffoldCase is one thing `kmctl create` makes: a bundle or a chart, of some size.
+// scaffoldCase is one thing `kmctl crew init` makes: a bundle or a chart, of some size.
 type scaffoldCase struct {
 	name    string
 	members int
@@ -196,7 +196,7 @@ func (c scaffoldCase) options(dir, ns string) scaffold.Options {
 	return scaffold.Options{Name: "starter-guide", Members: c.members, OutputDir: dir, Chart: c.chart, Namespace: ns}
 }
 
-// objects is what kmctl create writes for the case, as the objects a user's
+// objects is what kmctl crew init writes for the case, as the objects a user's
 // next step applies: the bundle's files read as written, the chart rendered by
 // helm template, and the fitness suite the scaffold keeps beside either.
 func (c scaffoldCase) objects(t *testing.T, ns string) []unstructured.Unstructured {
@@ -270,7 +270,7 @@ func scaffoldCases() []scaffoldCase {
 	return append(cases, scaffoldCase{name: "chart-1-cluster-wide", members: 1, chart: true, values: []string{"access.clusterWide=true"}})
 }
 
-// TestScaffoldApplies proves that what `kmctl create` writes is accepted by the
+// TestScaffoldApplies proves that what `kmctl crew init` writes is accepted by the
 // Kubemoot API it targets: every object of every size, bundle and chart, applies
 // with strict field validation (an unknown or renamed field fails) and reads back
 // with every field it set. It runs against the CRDs in KMCTL_CRD_DIR, with no

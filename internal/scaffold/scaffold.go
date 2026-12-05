@@ -126,7 +126,7 @@ func (o Options) data() templateData {
 	}
 	d.NATSURL = quoted(defaultNATSURL, false)
 	d.NATSNote = "Change it if your cluster runs NATS elsewhere."
-	d.Widen = "scaffolding the crew again as a Helm chart (kmctl create --chart) with access.clusterWide: true"
+	d.Widen = "scaffolding the crew again as a Helm chart (kmctl crew init --chart) with access.clusterWide: true"
 	if o.Chart {
 		d.NATSURL = "{{ .Values.nats.url | quote }}"
 		d.NATSNote = "Set nats.url in values.yaml for another server."

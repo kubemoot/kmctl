@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the scaffold-applies test: everything `kmctl create` writes (bundle and chart,
+# Runs the scaffold-applies test: everything `kmctl crew init` writes (bundle and chart,
 # 1 to 5 specialists) must apply, with strict field validation, to an API server
 # loaded with Kubemoot's CRDs, and read back whole.
 #

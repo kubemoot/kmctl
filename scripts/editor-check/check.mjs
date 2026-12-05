@@ -1,7 +1,7 @@
 // Opens a scaffolded crew the way VS Code does and reports every Problem it would show.
 //
 // It runs Red Hat's yaml-language-server, the engine of the Red Hat YAML extension, over
-// the crew's files with the settings `kmctl create` wrote to .vscode/settings.json: the
+// the crew's files with the settings `kmctl crew init` wrote to .vscode/settings.json: the
 // schema mapping (yaml.schemas) and the Helm association (files.associations), which
 // keeps a chart's templates out of the YAML checks as VS Code does. Nothing leaves this
 // machine: the schema comes from a local directory over 127.0.0.1 and the schema store

@@ -20,19 +20,14 @@ type prompter interface {
 	Int(label string, def int) (int, error)
 }
 
-func newCreateCommand(f *client.Factory) *cobra.Command {
-	var (
-		members     int
-		displayName string
-		noInput     bool
-		outputDir   string
-		chart       bool
-		schemaURL   string
-	)
+// newCrewInitCommand is `kmctl crew init`: it writes the starter crew's files on this machine and
+// changes nothing in a cluster, which is why it is not `create`.
+func newCrewInitCommand(f *client.Factory) *cobra.Command {
+	in := initInputs{}
 	cmd := &cobra.Command{
-		Use:   "create NAME",
+		Use:   "init NAME",
 		Short: "Scaffold the starter crew: small, complete, and working",
-		Long: `Create scaffolds the starter crew (the helm-create analog): a read-only guide
+		Long: `Init scaffolds the starter crew (the helm-create analog; it writes files here and changes nothing in a cluster): a read-only guide
 to its own Kubernetes namespace that works on any cluster with no configuration.
 It has a coordinator, one to five specialists, one Kubernetes MCP server in
 read-only mode with a read-only Role, ADL prompt modules, a scheduling policy, and
@@ -45,7 +40,7 @@ and the CrewSchedulingPolicy states what the crew needs: every phase requires a
 model that can call tools, mulling ranks models by qualityBias, and triage favors
 the model measured fastest. The scheduler matches it against the cluster's model
 catalog, so the crew installs unchanged on any cluster with a model that can call
-tools. Create reads the current cluster's catalog and warns when it has none
+tools. Init reads the current cluster's catalog and warns when it has none
 (kmctl model list shows it).
 
 NAME is the crew's technical name: lowercase letters, digits and hyphens, at
@@ -55,13 +50,14 @@ most ` + strconv.Itoa(scaffold.MaxNameLength) + ` characters; it becomes the Kub
 the Crew (and on a chart's Chart.yaml) and defaults to NAME.
 
 Inputs not given as flags are prompted for interactively. With --no-input nothing
-is prompted, and --members defaults to 1. A bundle (no --chart) is applied to the
-namespace of its Moot: the project, which is NAME unless -n names another.
+is prompted, and --members defaults to 1. A bundle (no --chart) names the
+namespace of its Moot in every manifest, so "kmctl apply -f" needs no -n: the project, which is NAME
+unless --moot (or -n) names another.
 
 Who may ask a crew is set by the Moot that owns its namespace, not by the crew. A Moot is
-cluster scoped and named for the project; the operator creates its namespace. Create writes
+cluster scoped and named for the project; the operator creates its namespace. Init writes
 NAME-moot.yaml beside the crew's directory, never inside it: a Moot named NAME that makes the
-namespace NAME (or, with -n, a Moot and namespace named by -n), letting anyone who can reach the door
+namespace NAME (or, with -n, a Moot and namespace named by --moot or -n), letting anyone who can reach the door
 ask, for a try-out on your own cluster. The next step creates it only when it does not exist, and never replaces one that
 exists, whose rules then apply to the crew; remove allowAnonymous and set an identity before anyone else can reach the namespace.
 
@@ -69,55 +65,103 @@ The scaffold also writes .vscode/settings.json and .vscode/extensions.json, so V
 checks the crew's manifests against the Kubemoot JSON Schemas (a Kubemoot release
 asset) as you type and recommends the extensions that do it. --schema-url points the
 settings at a mirror of the schema, for a network that cannot reach GitHub.`,
-		Example: `  kmctl create demo
-  kmctl create demo --chart --members 5 --no-input
-  kmctl create homelab-health-guide --display-name "Homelab Health Guide"
-  kmctl create demo --dir ./crews
-  kmctl create demo --members 2 --no-input -n team-a
-  kmctl create demo --schema-url https://mirror.example.com/kubemoot_v1alpha1.json`,
+		Example: `  kmctl crew init demo
+  kmctl crew init demo --chart --members 5 --no-input
+  kmctl crew init homelab-health-guide --display-name "Homelab Health Guide"
+  kmctl crew init demo --dir ./crews
+  kmctl crew init demo --members 2 --no-input --moot team-a
+  kmctl crew init demo --schema-url https://mirror.example.com/kubemoot_v1alpha1.json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := checkPath(cmd, outputDirFlag, outputDir); err != nil {
+			if err := checkPath(cmd, outputDirFlag, in.outputDir); err != nil {
 				return err
 			}
-			opts := scaffold.Options{
-				Name:        args[0],
-				DisplayName: displayName,
-				Members:     members,
-				OutputDir:   outputDir,
-				Chart:       chart,
-				Namespace:   explicitNamespace(f),
-				SchemaURL:   schemaURL,
-			}
-			if err := gather(&opts, cmd.Flags().Changed, noInput, &huhPrompter{}); err != nil {
+			opts := in.options(args[0], f)
+			if err := validateInit(opts); err != nil {
 				return err
 			}
-			written, err := scaffold.Write(opts)
-			if err != nil {
+			if err := gather(&opts, cmd.Flags().Changed, in.noInput, &huhPrompter{}); err != nil {
 				return err
 			}
-			out := cmd.OutOrStdout()
-			if _, err := fmt.Fprintf(out, "Scaffolded crew %s (%d specialist(s) beside the coordinator) in %s/%s:\n", crewNamed(opts), opts.Members, opts.OutputDir, opts.Name); err != nil {
-				return err
-			}
-			for _, p := range written {
-				if _, err := fmt.Fprintf(out, "  %s\n", p); err != nil {
-					return err
-				}
-			}
-			if _, err := fmt.Fprintf(out, "\nNext: %s\n", nextStep(opts)); err != nil {
-				return err
-			}
-			warnAboutCatalog(cmd.Context(), f, cmd.ErrOrStderr())
-			return nil
+			return runCrewInit(cmd, f, opts)
 		},
 	}
-	cmd.Flags().StringVar(&displayName, "display-name", "", "The name people read, any one line of text (default NAME; prompted if unset)")
-	cmd.Flags().IntVar(&members, "members", 1, fmt.Sprintf("Specialists beside the coordinator, 1 to %d (prompted if unset)", scaffold.MaxMembers))
-	cmd.Flags().BoolVar(&noInput, "no-input", false, "Never prompt; unset inputs take their defaults")
-	outputDirFlag.add(cmd.Flags(), &outputDir, ".", "Directory to write the scaffold into")
-	cmd.Flags().BoolVar(&chart, "chart", false, "Lay the crew out as a Helm chart (Chart.yaml, templates/, fitness/)")
-	cmd.Flags().StringVar(&schemaURL, "schema-url", "", "JSON Schema the editor checks the manifests against, for a mirror (default: the newest Kubemoot release's)")
+	cmd.Flags().StringVar(&in.displayName, "display-name", "", "The name people read, any one line of text (default NAME; prompted if unset)")
+	cmd.Flags().IntVar(&in.members, "members", 1, fmt.Sprintf("Specialists beside the coordinator, 1 to %d (prompted if unset)", scaffold.MaxMembers))
+	cmd.Flags().BoolVar(&in.noInput, "no-input", false, "Never prompt; unset inputs take their defaults")
+	outputDirFlag.add(cmd.Flags(), &in.outputDir, ".", "Directory to write the scaffold into")
+	cmd.Flags().BoolVar(&in.chart, "chart", false, "Lay the crew out as a Helm chart (Chart.yaml, templates/, fitness/)")
+	cmd.Flags().StringVar(&in.schemaURL, "schema-url", "", "JSON Schema the editor checks the manifests against, for a mirror (default: the newest Kubemoot release's)")
+	cmd.Flags().StringVar(&in.moot, "moot", "", "The Moot (the project) the crew belongs to; it owns the crew's namespace, which the manifests name (default NAME; -n is the same)")
+	return cmd
+}
+
+// initInputs are the flags of `crew init`.
+type initInputs struct {
+	displayName string
+	members     int
+	noInput     bool
+	outputDir   string
+	chart       bool
+	schemaURL   string
+	moot        string
+}
+
+// options is the scaffold's input for crew NAME. --moot wins over -n: both name the project.
+func (in initInputs) options(name string, f *client.Factory) scaffold.Options {
+	project := explicitNamespace(f)
+	if in.moot != "" {
+		project = in.moot
+	}
+	return scaffold.Options{
+		Name: name, DisplayName: in.displayName, Members: in.members, OutputDir: in.outputDir,
+		Chart: in.chart, Namespace: project, SchemaURL: in.schemaURL,
+	}
+}
+
+// validateInit rejects a bad name before anything is asked or written: a usage error.
+func validateInit(opts scaffold.Options) error {
+	if err := opts.Validate(); err != nil {
+		return usageError{err}
+	}
+	return nil
+}
+
+// runCrewInit writes the scaffold. The files are listed on stdout; the next step goes to stderr,
+// because it is advice and not the command's result.
+func runCrewInit(cmd *cobra.Command, f *client.Factory, opts scaffold.Options) error {
+	written, err := scaffold.Write(opts)
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if _, err := fmt.Fprintf(out, "Scaffolded crew %s (%d specialist(s) beside the coordinator) in %s/%s:\n", crewNamed(opts), opts.Members, opts.OutputDir, opts.Name); err != nil {
+		return err
+	}
+	for _, p := range written {
+		if _, err := fmt.Fprintf(out, "  %s\n", p); err != nil {
+			return err
+		}
+	}
+	if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "\nNext: %s\n", nextStep(opts)); err != nil {
+		return err
+	}
+	warnAboutCatalog(cmd.Context(), f, cmd.ErrOrStderr())
+	return nil
+}
+
+// newCreateAliasCommand keeps `kmctl create NAME` working as the hidden, deprecated spelling of
+// `kmctl crew init NAME`: same flags, one line on stderr that points at the new command.
+func newCreateAliasCommand(f *client.Factory) *cobra.Command {
+	cmd := newCrewInitCommand(f)
+	cmd.Use = "create NAME"
+	cmd.Hidden = true
+	cmd.Example = ""
+	run := cmd.RunE
+	cmd.RunE = func(c *cobra.Command, args []string) error {
+		writeLine(c.ErrOrStderr(), `"kmctl create" is deprecated: use "kmctl crew init NAME", which takes the same flags`)
+		return run(c, args)
+	}
 	return cmd
 }
 
@@ -140,7 +184,7 @@ func nextStep(opts scaffold.Options) string {
 	if opts.Chart {
 		return fmt.Sprintf("%s && helm upgrade --install %s %s --namespace %s", moot, opts.Name, dir, ns)
 	}
-	return fmt.Sprintf("%[1]s && kubectl apply -n %[2]s -f %[3]s/access && kmctl apply -n %[2]s -f %[3]s", moot, ns, dir)
+	return fmt.Sprintf("%s && kubectl apply -f %s/access && kmctl apply -f %s", moot, dir, dir)
 }
 
 // explicitNamespace is the -n flag when given, else "": the bundle then targets NAME.

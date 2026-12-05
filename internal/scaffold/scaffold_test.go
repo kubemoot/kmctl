@@ -405,9 +405,13 @@ func TestGenerate_NamespaceByForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for form, files := range map[string]map[string]string{"bundle": flat, "chart": chart} {
-		for _, name := range filesNamingNamespace(files, "team-a") {
-			t.Errorf("%s %s names the namespace; the runtime supplies it", form, name)
+	for _, name := range filesNamingNamespace(chart, "team-a") {
+		t.Errorf("chart %s names the namespace; Helm supplies it", name)
+	}
+	// A bundle names the namespace in every namespaced object, so apply puts it where the help says.
+	for _, name := range []string{"crew.yaml", "agents.yaml", "promptmodules.yaml", "tools.yaml", "access/rbac.yaml", "fitness/fitness.yaml"} {
+		if !strings.Contains(flat[name], "\n  namespace: team-a\n") {
+			t.Errorf("bundle %s must name the namespace team-a in its objects", name)
 		}
 	}
 	if strings.Contains(chart["templates/promptmodules.yaml"], ".Release.Namespace") {
@@ -583,6 +587,11 @@ func TestAgentPrompt_NoSwitchWithoutClusterWideRules(t *testing.T) {
 	}
 }
 
+// noNamespace drops the metadata.namespace lines a bundle writes, which a chart leaves to Helm.
+func noNamespace(s string) string {
+	return regexp.MustCompile(`(?m)^ *namespace: [a-z0-9-]+\n`).ReplaceAllString(s, "")
+}
+
 func chartData() templateData  { o := bundle(1); o.Chart = true; return o.data() }
 func bundleData() templateData { return bundle(1).data() }
 
@@ -591,21 +600,21 @@ func bundleData() templateData { return bundle(1).data() }
 func TestGenerate_ChartLayoutKeepsTheManifests(t *testing.T) {
 	flat, chart := flatAndChart(t, MaxMembers)
 	for _, name := range []string{"crew.yaml", "agents.yaml"} {
-		if chart["templates/"+name] != flat[name] {
+		if chart["templates/"+name] != noNamespace(flat[name]) {
 			t.Errorf("templates/%s differs from the bundle's %s", name, name)
 		}
 	}
 	// The tool servers differ only in where the workspace server's NATS address comes from.
 	chartTools := strings.ReplaceAll(chart["templates/tools.yaml"], chartData().NATSURL, bundleData().NATSURL)
 	chartTools = strings.ReplaceAll(chartTools, chartData().NATSNote, bundleData().NATSNote)
-	if chartTools != flat["tools.yaml"] {
+	if chartTools != noNamespace(flat["tools.yaml"]) {
 		t.Error("templates/tools.yaml differs from the bundle's tools.yaml beyond the NATS address")
 	}
 	chartPrompts := strings.ReplaceAll(namespacedBranch(chart["templates/promptmodules.yaml"]), chartData().Widen, bundleData().Widen)
-	if chartPrompts != flat["promptmodules.yaml"] {
+	if chartPrompts != noNamespace(flat["promptmodules.yaml"]) {
 		t.Error("the chart's namespaced prompt modules may differ from the bundle's only in how to widen access")
 	}
-	if chart["fitness/fitness.yaml"] != flat["fitness/fitness.yaml"] {
+	if chart["fitness/fitness.yaml"] != noNamespace(flat["fitness/fitness.yaml"]) {
 		t.Error("the fitness suite differs between the forms")
 	}
 	if _, ok := chart["templates/fitness.yaml"]; ok {
@@ -642,7 +651,7 @@ func TestGenerate_ChartMetadataAndReadme(t *testing.T) {
 	if !strings.Contains(chart["README.md"], "helm upgrade --install demo . --namespace demo") || strings.Contains(flat["README.md"], "helm upgrade") {
 		t.Error("only the chart README gives the helm install")
 	}
-	if !strings.Contains(flat["README.md"], "kubectl apply -n demo -f access/") {
+	if !strings.Contains(flat["README.md"], "kubectl apply -f access/") {
 		t.Error("the bundle README must apply access/ with kubectl")
 	}
 	for _, want := range []string{"Your first five minutes", "kmctl conversation ask demo", "kmctl fitness run -f fitness/fitness.yaml", "synthesis-prompt", "--members 5"} {

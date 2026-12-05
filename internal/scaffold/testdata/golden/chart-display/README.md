@@ -2,7 +2,7 @@
 
 Its Kubernetes name is `homelab-health-guide`: the crew's objects are named after it.
 
-A small, complete Kubemoot crew scaffolded by `kmctl create`: a read-only guide to its own
+A small, complete Kubemoot crew scaffolded by `kmctl crew init`: a read-only guide to its own
 Kubernetes namespace. Ask it what is running, what is wrong, and why; it reads the
 namespace with real tools and answers from what it found. It never changes anything.
 
@@ -30,7 +30,7 @@ kmctl crew wait homelab-health-guide -n homelab-health-guide   # wait until the 
 
 A Moot owns the namespace, so it comes first: the operator creates `homelab-health-guide` for the Moot
 `homelab-health-guide` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
-crew: its one door serves every crew in the namespace. `kmctl create` wrote
+crew: its one door serves every crew in the namespace. `kmctl crew init` wrote
 `homelab-health-guide-moot.yaml` next to this directory. It lets anyone who can reach the door ask, which a
 try-out on your own cluster needs when your kubeconfig has no bearer token. The line creates it only
 when it does not exist: one that exists is never replaced. The same step is

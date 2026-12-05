@@ -1,6 +1,6 @@
 # hello crew
 
-A small, complete Kubemoot crew scaffolded by `kmctl create`: a read-only guide to its own
+A small, complete Kubemoot crew scaffolded by `kmctl crew init`: a read-only guide to its own
 Kubernetes namespace. Ask it what is running, what is wrong, and why; it reads the
 namespace with real tools and answers from what it found. It never changes anything.
 
@@ -28,7 +28,7 @@ kmctl crew wait hello -n hello   # wait until the crew can answer
 
 A Moot owns the namespace, so it comes first: the operator creates `hello` for the Moot
 `hello` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
-crew: its one door serves every crew in the namespace. `kmctl create` wrote
+crew: its one door serves every crew in the namespace. `kmctl crew init` wrote
 `hello-moot.yaml` next to this directory. It lets anyone who can reach the door ask, which a
 try-out on your own cluster needs when your kubeconfig has no bearer token. The line creates it only
 when it does not exist: one that exists is never replaced. The same step is

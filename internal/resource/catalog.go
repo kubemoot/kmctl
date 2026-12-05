@@ -12,7 +12,7 @@ import (
 )
 
 // ToolCallingLabel is the catalog label of a model that can call tools, the
-// label every crew kmctl create scaffolds requires.
+// label every crew kmctl crew init scaffolds requires.
 const ToolCallingLabel = "capability/tool-calling"
 
 // CatalogPaths are the ModelServer status fields the catalog reads; add a path

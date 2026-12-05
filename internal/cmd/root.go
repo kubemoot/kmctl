@@ -30,7 +30,7 @@ operator remains the single source of lifecycle truth; kmctl is a client.
 
 kmctl is early. Commands are added as the tool grows.`,
 		Example: `  kmctl status                          # is the cluster reachable + Kubemoot installed?
-  kmctl create demo                     # scaffold a crew
+  kmctl crew init demo                  # scaffold a crew
   kmctl apply -f demo/                  # create its resources
   kmctl crew get demo                   # inspect it
   kmctl conversation ask demo "hello"   # ask it something
@@ -49,7 +49,7 @@ kmctl is early. Commands are added as the tool grows.`,
 	root.AddCommand(newVersionCommand(f))
 	root.AddCommand(newInfoCommand(f))
 	root.AddCommand(newStatusCommand(f))
-	root.AddCommand(newCreateCommand(f))
+	root.AddCommand(newCreateAliasCommand(f))
 	root.AddCommand(newMootCommand(f))
 	root.AddCommand(newCrewCommand(f))
 	root.AddCommand(newAgentCommand(f))
