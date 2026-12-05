@@ -165,7 +165,7 @@ func TestErrors_UnknownOutputMode(t *testing.T) {
 
 	s.srv.Close() // the format is checked before the cluster is called
 	got, code = s.run(t, "crew", "list", "-o", "table")
-	wantStderr(t, "crew list -o table", got, code, "Error: unsupported output format \"table\" (want one of \"yaml\", \"json\", \"kyaml\")\n")
+	wantStderr(t, "crew list -o table", got, code, "Error: unsupported output format \"table\" (want one of \"yaml\", \"json\", \"kyaml\", \"name\")\nHint: Usage: kmctl crew list [flags] (see kmctl crew list --help)\n")
 }
 
 func TestErrors_BadFlagsAndArgs(t *testing.T) {

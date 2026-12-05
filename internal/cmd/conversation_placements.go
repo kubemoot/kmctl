@@ -57,7 +57,7 @@ watch".
 		ValidArgsFunction: completeCrewThenConversation(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if outFmt != "" {
-				if err := output.Validate(output.Format(outFmt)); err != nil {
+				if err := checkDataOutput(outFmt); err != nil {
 					return err
 				}
 			}
@@ -71,7 +71,7 @@ watch".
 			return printPlacements(cmd.OutOrStdout(), outFmt, crew, id, closed.Receipt)
 		},
 	}
-	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.FormatHelp("table"))
+	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.DataFormatHelp("table"))
 	sf.registerWaiting(cmd)
 	return cmd
 }

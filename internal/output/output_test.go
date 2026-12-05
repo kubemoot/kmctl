@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 )
 
@@ -137,8 +138,8 @@ func TestPrint_Unsupported(t *testing.T) {
 
 func TestFormatHelp(t *testing.T) {
 	cases := map[string]string{
-		"table": "Output format: yaml, json, or kyaml (default: table)",
-		"":      "Output format: yaml, json, or kyaml",
+		"table": "Output format: yaml, json, kyaml, or name (default: table)",
+		"":      "Output format: yaml, json, kyaml, or name",
 	}
 	for fallback, want := range cases {
 		if got := FormatHelp(fallback); got != want {
@@ -199,9 +200,82 @@ func TestValidate(t *testing.T) {
 	}
 	for _, f := range []Format{"", "table", "YAML"} {
 		err := Validate(f)
-		want := `unsupported output format "` + string(f) + `" (want one of "yaml", "json", "kyaml")`
+		want := `unsupported output format "` + string(f) + `" (want one of "yaml", "json", "kyaml", "name")`
 		if err == nil || err.Error() != want {
 			t.Errorf("%q: got %v, want %s", f, err, want)
 		}
+	}
+}
+
+func crewWithManagedFields() *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "kubemoot.ai/v1alpha1", "kind": "Crew",
+		"metadata": map[string]any{"name": "demo", "managedFields": []any{map[string]any{"manager": "kmctl"}}},
+	}}
+}
+
+func TestPrint_StripsManagedFieldsButNotTheCallersObject(t *testing.T) {
+	obj := crewWithManagedFields()
+	list := &unstructured.UnstructuredList{Items: []unstructured.Unstructured{*crewWithManagedFields()}}
+	for name, v := range map[string]any{"object": obj, "list": list, "slice": list.Items} {
+		for _, f := range []Format{FormatYAML, FormatJSON, FormatKYAML} {
+			buf := new(bytes.Buffer)
+			if err := Print(buf, f, v); err != nil {
+				t.Fatalf("%s %s: %v", name, f, err)
+			}
+			if strings.Contains(buf.String(), "managedFields") || strings.Contains(buf.String(), "manager") {
+				t.Errorf("%s %s keeps managedFields:\n%s", name, f, buf)
+			}
+			if !strings.Contains(buf.String(), "demo") {
+				t.Errorf("%s %s lost the object:\n%s", name, f, buf)
+			}
+		}
+	}
+	if _, found, _ := unstructured.NestedSlice(obj.Object, "metadata", "managedFields"); !found {
+		t.Error("printing changed the caller's object")
+	}
+	if got := StripManagedFields("a string"); got != "a string" {
+		t.Errorf("a value that is not an object is returned as is, got %v", got)
+	}
+}
+
+func TestPrint_NameIsOnePerLine(t *testing.T) {
+	list := &unstructured.UnstructuredList{Items: []unstructured.Unstructured{*crewWithManagedFields(), *crewWithManagedFields()}}
+	buf := new(bytes.Buffer)
+	if err := Print(buf, FormatName, list); err != nil {
+		t.Fatal(err)
+	}
+	if want := "crew.kubemoot.ai/demo\ncrew.kubemoot.ai/demo\n"; buf.String() != want {
+		t.Errorf("got %q, want %q", buf.String(), want)
+	}
+	buf.Reset()
+	if err := Print(buf, FormatName, crewWithManagedFields()); err != nil || buf.String() != "crew.kubemoot.ai/demo\n" {
+		t.Errorf("one object: %q, %v", buf.String(), err)
+	}
+	if err := Print(buf, FormatName, map[string]string{"a": "b"}); err == nil {
+		t.Error("a result with no names cannot be printed with -o name")
+	}
+	buf.Reset()
+	if err := PrintNames(buf, []string{"a", "b"}); err != nil || buf.String() != "a\nb\n" {
+		t.Errorf("PrintNames: %q, %v", buf.String(), err)
+	}
+}
+
+func TestValidateData_RefusesName(t *testing.T) {
+	for _, f := range []Format{FormatYAML, FormatJSON, FormatKYAML} {
+		if err := ValidateData(f); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+	for _, f := range []Format{FormatName, "table", "wide", ""} {
+		if err := ValidateData(f); err == nil {
+			t.Errorf("%q must not be a data format", f)
+		}
+	}
+	if h := DataFormatHelp("x"); strings.Contains(h, "name") || !strings.Contains(h, "kyaml") {
+		t.Errorf("data help: %q", h)
+	}
+	if h := FormatHelp(""); !strings.Contains(h, "name") {
+		t.Errorf("help: %q", h)
 	}
 }

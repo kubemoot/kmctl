@@ -99,6 +99,9 @@ permission on crews/conversations and a --reason, which the gateway audits.`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeCrewArg(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkTableOutput(outFmt); err != nil {
+				return err
+			}
 			if all && strings.TrimSpace(f.Caller.Reason) == "" {
 				return errors.New(`--all lists other callers' conversations; say why with --reason "<text>"`)
 			}
@@ -114,13 +117,13 @@ permission on crews/conversations and a --reason, which the gateway audits.`,
 				}
 				return explainGateway(cmd.Context(), f, err, args[0], f.Namespace())
 			}
-			if outFmt != "" {
-				return output.Print(cmd.OutOrStdout(), output.Format(outFmt), conversations)
+			if outFmt != "" && outFmt != outputWide {
+				return printConversationList(cmd.OutOrStdout(), outFmt, conversations)
 			}
 			return printConversations(cmd.OutOrStdout(), conversations, all)
 		},
 	}
-	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.FormatHelp("table"))
+	cmd.Flags().StringVarP(&outFmt, "output", "o", "", tableFlagHelp)
 	cmd.Flags().BoolVar(&all, "all", false, "List every caller's conversations (an operator; needs --reason)")
 	return cmd
 }
@@ -150,6 +153,18 @@ func isListRefusal(se *apierrors.StatusError) bool {
 
 // printConversations writes the conversations as a table; withOwner adds the owner's
 // id, which only an operator's --all listing carries.
+// printConversationList writes the conversations in a structured format; -o name is their ids.
+func printConversationList(w io.Writer, outFmt string, conversations []discussion.ConversationInfo) error {
+	if output.Format(outFmt) == output.FormatName {
+		ids := make([]string, len(conversations))
+		for i := range conversations {
+			ids[i] = conversations[i].ConversationID
+		}
+		return output.PrintNames(w, ids)
+	}
+	return output.Print(w, output.Format(outFmt), conversations)
+}
+
 func printConversations(w io.Writer, conversations []discussion.ConversationInfo, withOwner bool) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
 	header, row := "CONVERSATION ID\tLAST TURN\tTURNS\tFIRST QUESTION", "%s\t%s\t%d\t%s\n"

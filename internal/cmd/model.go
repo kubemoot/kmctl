@@ -63,7 +63,7 @@ names. It warns when no model can call tools, because crews require one.`,
 		Example: "  kmctl model list\n  kmctl model list -o yaml\n  kmctl model list -n kubemoot",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := checkOutput(outFmt); err != nil {
+			if err := checkTableOutput(outFmt); err != nil {
 				return err
 			}
 			dc, err := f.Dynamic()
@@ -82,14 +82,21 @@ names. It warns when no model can call tools, because crews require one.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.FormatHelp("table"))
+	cmd.Flags().StringVarP(&outFmt, "output", "o", "", tableFlagHelp)
 	return cmd
 }
 
 // printCatalog writes the entries as a table, or as a list for -o; with no
 // entries the table form says why on errOut.
 func printCatalog(out, errOut io.Writer, cat resource.Catalog, outFmt string) error {
-	if outFmt != "" {
+	if output.Format(outFmt) == output.FormatName {
+		names := make([]string, len(cat.Entries))
+		for i, e := range cat.Entries {
+			names[i] = e.Model
+		}
+		return output.PrintNames(out, names)
+	}
+	if outFmt != "" && outFmt != outputWide {
 		entries := cat.Entries
 		if entries == nil {
 			entries = []resource.CatalogEntry{}

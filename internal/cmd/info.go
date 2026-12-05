@@ -18,6 +18,9 @@ func newInfoCommand(f *client.Factory) *cobra.Command {
 server version if the cluster is reachable.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := checkDataOutput(outFmt); err != nil {
+				return err
+			}
 			info := map[string]string{
 				"context":   f.CurrentContext(),
 				"namespace": f.Namespace(),
@@ -44,6 +47,6 @@ server version if the cluster is reachable.`,
 			return out.Err()
 		},
 	}
-	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.FormatHelp(""))
+	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.DataFormatHelp(""))
 	return cmd
 }
