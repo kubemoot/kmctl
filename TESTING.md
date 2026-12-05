@@ -55,7 +55,8 @@ tests run on a **schedule + manual dispatch**, not on every push. Status: runnin
 
 One envtest test is the exception and gates releases: `TestScaffoldApplies`
 (`scripts/scaffold-applies.sh`, `make test-scaffold-applies`). It applies everything
-`kmctl crew init` writes (bundle and chart, one to five specialists) with strict field
+`kmctl crew init` writes (bundle and chart: the coordinator crew, with and without an agent of each
+role that `kmctl agent add` writes, and the kubernetes-reader starter of one to five specialists) with strict field
 validation and reads each object back, so it proves the scaffold makes a crew the Kubemoot
 API accepts. It runs on every push against Kubemoot `main`'s CRDs and in Publish Release
 (dry runs too) against the CRDs of the Kubemoot `go.mod` pins. The scripts set
@@ -75,7 +76,7 @@ every push against Kubemoot `main`.
 `scripts/e2e-kind.sh` starts a kind cluster with its own throwaway `KUBECONFIG` (your `~/.kube` is
 never touched), installs the Kubemoot operator chart named by `KUBEMOOT_CHART` (a directory or an
 `oci://` reference; `KUBEMOOT_CHART_VERSION` and `KUBEMOOT_HELM_ARGS` adjust it), and walks a crew's
-life with kmctl: `moot create`, `crew init`, `apply` (created, unchanged, then configured after an
+life with kmctl: `moot create`, `crew init` (one coordinator), `apply`, `agent add` (created, unchanged, then configured after an
 edit), `crew list/get/describe`, `moot get`, `crew delete`, `delete -f --ignore-not-found`,
 `moot delete`, and a `kubectl` check that no Moot or Crew is left. Every wait polls a state; the
 cluster is deleted on exit. `make test-e2e-kind` runs it. It runs only in the Staging workflow

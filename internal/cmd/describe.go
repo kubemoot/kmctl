@@ -232,10 +232,14 @@ func (p *describePrinter) agents(agents []unstructured.Unstructured) {
 		p.printf("  <none>\n")
 		return
 	}
-	rows := [][]string{{"NAME", "TYPE", "READY", "PHASE"}}
+	rows := [][]string{{"NAME", "TYPE", "READY", "PHASE", "CATEGORY"}}
 	for i := range agents {
 		a := agents[i].Object
-		rows = append(rows, []string{agents[i].GetName(), resource.Cell(a, resource.Agent.Columns[1]), resource.Cell(a, resource.Agent.Columns[2]), resource.Cell(a, resource.Agent.Columns[3])})
+		row := []string{agents[i].GetName()}
+		for _, col := range resource.Agent.Columns[1:5] {
+			row = append(row, resource.Cell(a, col))
+		}
+		rows = append(rows, row)
 	}
 	p.table(rows)
 }
