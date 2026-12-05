@@ -177,3 +177,19 @@ func TestSummaryHelpers(t *testing.T) {
 		t.Errorf("fetch without a namespace: %q", s.Workspaces[0].Fetch)
 	}
 }
+
+func TestTracker_AllFailed(t *testing.T) {
+	tr := NewTracker(testStart)
+	at := func(s int) time.Time { return testStart.Add(time.Duration(s) * time.Second) }
+	if tr.AllFailed() {
+		t.Error("no agents is not a failure of every agent")
+	}
+	tr.Apply(discussion.Event{Type: "finding", Agent: "a", Signal: "failure", Content: "no model"}, at(1))
+	if !tr.AllFailed() {
+		t.Error("one agent that failed is every agent that took part")
+	}
+	tr.Apply(discussion.Event{Type: "finding", Agent: "b", Signal: "agree", Content: "ok"}, at(2))
+	if tr.AllFailed() {
+		t.Error("an agent that agreed makes the answer a plain one")
+	}
+}

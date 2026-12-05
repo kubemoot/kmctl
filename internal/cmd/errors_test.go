@@ -56,8 +56,12 @@ func (s *fakeAPIServer) run(t *testing.T, args ...string) (string, int) {
 // wantStderr checks that a failed command printed exactly want and exited 1.
 func wantStderr(t *testing.T, label, got string, code int, want string) {
 	t.Helper()
-	if code != 1 {
-		t.Errorf("%s: exit code %d, want 1", label, code)
+	wantExit := 1
+	if strings.Contains(want, "Hint: Usage: ") {
+		wantExit = 2 // a mistake in the command line
+	}
+	if code != wantExit {
+		t.Errorf("%s: exit code %d, want %d", label, code, wantExit)
 	}
 	if got != want {
 		t.Errorf("%s:\n got: %q\nwant: %q", label, got, want)
@@ -350,7 +354,7 @@ func TestErrors_StyledOnlyOnATerminal(t *testing.T) {
 		t.Errorf("non-terminal stderr has no escape codes: %q", plain)
 	}
 	styled, code := runKmctl(t, runOpts{styled: true}, "frobnicate")
-	if code != 1 || !strings.Contains(styled, "\x1b[") || !strings.Contains(styled, "unknown command \"frobnicate\" for \"kmctl\"") {
+	if code != 2 || !strings.Contains(styled, "\x1b[") || !strings.Contains(styled, "unknown command \"frobnicate\" for \"kmctl\"") {
 		t.Errorf("terminal stderr colors the labels and keeps the message, got %q", styled)
 	}
 }
@@ -388,5 +392,37 @@ func TestCrewNotFound_Messages(t *testing.T) {
 		if got := crewNotFound("c", "ns", c.found, c.listErr).Message; got != c.want {
 			t.Errorf("found %v, err %v: got %q, want %q", c.found, c.listErr, got, c.want)
 		}
+	}
+}
+
+func TestExitCode(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"a failure", errors.New("boom"), 1},
+		{"a usage mistake", usageError{errors.New("bad flag")}, 2},
+		{"an unknown command", errors.New(`unknown command "x" for "kmctl"`), 2},
+		{"every agent failed", fmt.Errorf("wrapped: %w", conversation.ErrAllFailed), 3},
+		{"an explicit code", exitError{code: 7, err: errors.New("x")}, 7},
+		{"a usage mistake that is also explained", usageError{clierr.New("m", "h", nil)}, 2},
+	} {
+		if got := exitCode(tc.err); got != tc.want {
+			t.Errorf("%s: exit %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A declined confirmation prints "Cancelled." on its own line, exits 0 and changes nothing.
+func TestReport_CancelledIsNotAFailure(t *testing.T) {
+	s := newFakeAPIServer(t)
+	s.add("crews", contextNS, "demo", nil)
+	stderr, code := s.run(t, "delete", "crew", "demo")
+	if code != 0 || !strings.HasSuffix(stderr, "\nCancelled.\n") {
+		t.Errorf("exit %d, stderr %q; want 0 and Cancelled. on its own line", code, stderr)
+	}
+	if s.get("crews", "demo") == nil {
+		t.Error("a declined delete removed the crew")
 	}
 }

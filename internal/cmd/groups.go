@@ -49,7 +49,7 @@ func unknownSubcommand(group *cobra.Command, name string) error {
 		}
 		hint = "Did you mean: " + strings.Join(s, ", ") + "? (" + hint + ")"
 	}
-	return clierr.New(msg, hint, nil)
+	return usageError{clierr.New(msg, hint, nil)}
 }
 
 func subcommandNames(group *cobra.Command) []string {

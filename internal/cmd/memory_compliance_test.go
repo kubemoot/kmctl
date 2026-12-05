@@ -385,6 +385,10 @@ func TestMemoryExport_OperatorRefusals(t *testing.T) {
 		s := newFakeAPIServer(t)
 		s.proxy[memoryExportKey] = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, tc.text, tc.code) }
 		stderr, code := s.run(t, "memory", "export", "demo", "--dir", filepath.Join(t.TempDir(), "m"))
+		if tc.code == http.StatusBadRequest {
+			wantInStderrExit(t, stderr, code, 2, tc.wanted, nil)
+			continue
+		}
 		wantInStderr(t, stderr, code, tc.wanted, nil)
 	}
 }
@@ -400,7 +404,7 @@ func TestMemoryExport_UsageErrors(t *testing.T) {
 		{[]string{"memory", "export", "Not A Crew"}, "crew"},
 	} {
 		stderr, code := s.run(t, tc.args...)
-		wantInStderr(t, stderr, code, []string{tc.wanted}, nil)
+		wantInStderrExit(t, stderr, code, 2, []string{tc.wanted}, nil)
 	}
 }
 
@@ -542,7 +546,7 @@ func TestReadMemoryZip_BoundsWhatItUnpacks(t *testing.T) {
 func TestMemoryExport_OriginIsForAPersonsExport(t *testing.T) {
 	s := newFakeAPIServer(t)
 	stderr, code := s.run(t, "memory", "export", "demo", "--origin", "store:x")
-	wantInStderr(t, stderr, code, []string{"--origin is for a person's export"}, nil)
+	wantInStderrExit(t, stderr, code, 2, []string{"--origin is for a person's export"}, nil)
 }
 
 func TestMemoryExport_PersonAnswerTooLarge(t *testing.T) {

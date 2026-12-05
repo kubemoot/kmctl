@@ -55,7 +55,7 @@ func TestOutputFlag_DashIsRejectedAndCreatesNothing(t *testing.T) {
 		{"conversation", "export", "demo", exportID1, "-o", "-"},
 	} {
 		got, code := runKmctl(t, runOpts{}, args...)
-		if code != 1 || !strings.Contains(got, "cannot be -") {
+		if code != 2 || !strings.Contains(got, "cannot be -") {
 			t.Errorf("%v: exit %d, stderr %q", args, code, got)
 		}
 	}

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -33,7 +34,7 @@ func TestConfirmChange(t *testing.T) {
 		if tc.yes == (errOut.Len() > 0) {
 			t.Errorf("%s: question printed = %v", tc.name, errOut.Len() > 0)
 		}
-		if err != nil && !strings.Contains(err.Error(), "nothing was changed") {
+		if err != nil && !errors.Is(err, errCancelled) {
 			t.Errorf("%s: err = %v", tc.name, err)
 		}
 	}

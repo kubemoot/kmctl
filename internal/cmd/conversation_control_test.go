@@ -146,7 +146,7 @@ func TestConversationDelete_AsksFirst(t *testing.T) {
 			s := newFakeAPIServer(t)
 			seen := serveControl(s, controlBase, 200, erasureBody)
 			_, _, err := s.kmctlWithInput(t, input, "conversation", "delete", "demo", convID)
-			if err == nil || !strings.Contains(errorText(err), "nothing was changed") {
+			if err == nil || !errors.Is(err, errCancelled) {
 				t.Fatalf("err = %v", err)
 			}
 			if seen.calls != 0 {

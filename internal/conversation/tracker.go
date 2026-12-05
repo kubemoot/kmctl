@@ -369,6 +369,19 @@ func (t *Tracker) signalCounts() map[string]int {
 	return counts
 }
 
+// AllFailed reports whether agents took part and every one of them gave the failure signal.
+func (t *Tracker) AllFailed() bool {
+	if len(t.agents) == 0 {
+		return false
+	}
+	for _, a := range t.agents {
+		if a.Signal != signalFailure {
+			return false
+		}
+	}
+	return true
+}
+
 func setIfPresent(dst *string, v string) {
 	if v != "" {
 		*dst = v
