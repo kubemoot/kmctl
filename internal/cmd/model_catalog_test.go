@@ -107,8 +107,11 @@ func TestModelList_StructuredOutputEdges(t *testing.T) {
 	if err != nil || strings.TrimSpace(out) != "[]" {
 		t.Errorf("an empty catalog is an empty list, got %q, %v", out, err)
 	}
-	if _, _, err := s.kmctl(t, "model", "list", "-o", "wide"); err == nil || !strings.Contains(err.Error(), "unsupported output format") {
-		t.Errorf("want -o wide rejected, got %v", err)
+	if _, _, err := s.kmctl(t, "model", "list", "-o", "wide"); err != nil {
+		t.Errorf("-o wide is the table, as for every command that prints one: %v", err)
+	}
+	if _, _, err := s.kmctl(t, "model", "list", "-o", "table"); err == nil || !strings.Contains(err.Error(), "unsupported output format") {
+		t.Errorf("want -o table rejected, got %v", err)
 	}
 }
 

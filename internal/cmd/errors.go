@@ -108,6 +108,14 @@ type usageError struct{ err error }
 func (u usageError) Error() string { return u.err.Error() }
 func (u usageError) Unwrap() error { return u.err }
 
+// usageOf marks err, when there is one, as a mistake in the command line.
+func usageOf(err error) error {
+	if err == nil {
+		return nil
+	}
+	return usageError{err}
+}
+
 // isUsageError reports whether err is a command-line mistake. Cobra reports an
 // unknown command from the root without a type, so that one is told by its text;
 // TestErrors_BadFlagsAndArgs pins the wording.

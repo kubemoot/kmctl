@@ -39,18 +39,24 @@ ID can be a unique prefix, or the full ID of a question still waiting in the que
 			return runConversationGet(cmd, f, outFmt, args[0], args[1])
 		},
 	}
-	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.FormatHelp("table"))
+	cmd.Flags().StringVarP(&outFmt, "output", "o", "", tableFlagHelp)
 	return cmd
 }
 
 func runConversationGet(cmd *cobra.Command, f *client.Factory, outFmt, crew, id string) error {
+	if err := checkTableOutput(outFmt); err != nil {
+		return err
+	}
 	act := readAction
 	return withResolvedConversation(cmd, f, crew, id, act, func(ctx context.Context, rc rest.Interface, id string) error {
 		state, err := discussion.State(ctx, rc, crew, id)
 		if err != nil {
 			return explainState(ctx, f, err, crew, act)
 		}
-		if outFmt != "" {
+		if output.Format(outFmt) == output.FormatName {
+			return output.PrintNames(cmd.OutOrStdout(), []string{state.ConversationID})
+		}
+		if outFmt != "" && outFmt != outputWide {
 			return output.Print(cmd.OutOrStdout(), output.Format(outFmt), state)
 		}
 		return printConversationState(cmd.OutOrStdout(), state)

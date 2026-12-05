@@ -69,6 +69,7 @@ kmctl is early. Commands are added as the tool grows.`,
 
 	markGroups(root)
 	markUsageErrors(root)
+	completeOutputValues(root)
 	return root
 }
 

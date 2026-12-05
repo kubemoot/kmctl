@@ -95,7 +95,7 @@ with -o.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if outFmt != "" {
-				if err := output.Validate(output.Format(outFmt)); err != nil {
+				if err := checkDataOutput(outFmt); err != nil {
 					return err
 				}
 			}
@@ -115,7 +115,7 @@ with -o.`,
 	}
 	cmd.Flags().BoolVar(&short, "short", false, "Print just the kmctl version number")
 	cmd.Flags().BoolVar(&clientOnly, "client", false, "Print only the client version; do not contact the cluster")
-	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.FormatHelp(""))
+	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.DataFormatHelp(""))
 	cmd.MarkFlagsMutuallyExclusive("output", "short")
 	return cmd
 }

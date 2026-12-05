@@ -166,13 +166,21 @@ func checkTableOutput(outFmt string) error {
 	return checkOutput(outFmt)
 }
 
+// checkDataOutput is checkOutput for a command whose result is one document: yaml, json or kyaml.
+func checkDataOutput(outFmt string) error {
+	if outFmt == "" {
+		return nil
+	}
+	return usageOf(output.ValidateData(output.Format(outFmt)))
+}
+
 // checkOutput rejects an unsupported -o before kmctl calls the cluster; empty is
 // the table.
 func checkOutput(outFmt string) error {
 	if outFmt == "" {
 		return nil
 	}
-	return output.Validate(output.Format(outFmt))
+	return usageOf(output.Validate(output.Format(outFmt)))
 }
 
 // withArticle prefixes a singular noun with "a", or "an" before a vowel.
