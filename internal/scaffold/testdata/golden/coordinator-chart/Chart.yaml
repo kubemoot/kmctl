@@ -1,0 +1,8 @@
+apiVersion: v2
+name: hello
+description: The hello Kubemoot crew, one coordinator, scaffolded by kmctl crew init.
+type: application
+version: 0.1.0
+annotations:
+  kubemoot.ai/crew-chart: "true"
+  kubemoot.ai/display-name: "hello"

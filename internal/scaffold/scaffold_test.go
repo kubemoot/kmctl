@@ -359,7 +359,9 @@ func TestValidate(t *testing.T) {
 	bad := []Options{
 		{Name: "", Members: 1},
 		{Name: "Bad_Name", Members: 1},
-		{Name: "ok", Members: 0},
+		{Name: "ok", Archetype: ArchetypeKubernetesReader},
+		{Name: "ok", Members: 2, Archetype: ArchetypeCoordinator},
+		{Name: "ok", Archetype: "nope"},
 		{Name: "ok", Members: MaxMembers + 1},
 		{Name: "ok", Members: 1, Namespace: "Team_A"},
 		{Name: "ok", Members: 1, Namespace: strings.Repeat("a", 64)},
@@ -680,7 +682,7 @@ func TestWrite_RefusesOverwrite(t *testing.T) {
 }
 
 func TestWrite_RejectsInvalidOptions(t *testing.T) {
-	if _, err := Write(Options{Name: "demo", Members: 0, OutputDir: t.TempDir()}); err == nil {
+	if _, err := Write(Options{Name: "demo", Archetype: ArchetypeKubernetesReader, OutputDir: t.TempDir()}); err == nil {
 		t.Error("Write must validate first")
 	}
 }

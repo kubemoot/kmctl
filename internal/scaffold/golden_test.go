@@ -17,9 +17,11 @@ var update = flag.Bool("update", false, "rewrite the golden files in testdata/go
 // goldenCases are the scaffolds kept byte for byte in testdata/golden, so a change
 // to any template shows up as a reviewable diff of what users get.
 var goldenCases = map[string]Options{
-	"chart-1":  {Name: "hello", Members: 1, Chart: true},
-	"chart-5":  {Name: "hello", Members: 5, Chart: true},
-	"bundle-1": {Name: "hello", Members: 1},
+	"coordinator-bundle": {Name: "hello"},
+	"coordinator-chart":  {Name: "hello", Chart: true},
+	"chart-1":            {Name: "hello", Members: 1, Chart: true},
+	"chart-5":            {Name: "hello", Members: 5, Chart: true},
+	"bundle-1":           {Name: "hello", Members: 1},
 	// With a display name: the Crew's annotation, the chart's annotation, and the README title.
 	"chart-display":  {Name: "team-health-guide", DisplayName: "Team Health Guide", Members: 1, Chart: true},
 	"bundle-display": {Name: "lab-ops-crew-2", DisplayName: `Lab-Ops "Crew" #2`, Members: 1},

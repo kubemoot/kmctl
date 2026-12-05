@@ -1,0 +1,24 @@
+apiVersion: kubemoot.ai/v1alpha1
+kind: Agent
+metadata:
+  name: hello-coordinator
+  namespace: hello
+  labels:
+    kubemoot.ai/crew: hello
+    kubemoot.ai/role: coordinator
+spec:
+  type: chat
+  description: "Coordinator for the hello crew: answers each question itself until agents are added, then picks the agents to ask and writes the answer."
+  discussRole: coordinator
+  capabilities: [tool-calling, reasoning]
+  discussChannels: [general]
+  promptRefs: [advisory-prompt, coordinator-decision-logic, synthesis-prompt]
+  temperature: "0.1"
+  maxTokens: 4096
+  deployment:
+    replicas: 1
+    port: 8080
+    env:
+      # The coordinator calls no tools: the agents added later gather, it writes the answer.
+      - name: KUBEMOOT_GATEWAY_ENABLED
+        value: "false"

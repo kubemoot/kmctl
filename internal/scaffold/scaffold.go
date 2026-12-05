@@ -21,7 +21,8 @@ import (
 type Options struct {
 	Name        string // technical crew name, a DNS-1123 label: the Kubernetes name of the crew's objects
 	DisplayName string // the name people read, any one line of text; "" means Name
-	Members     int    // specialists beside the coordinator, 1 to MaxMembers
+	Archetype   string // ArchetypeCoordinator (the default) or ArchetypeKubernetesReader; see ArchetypeName
+	Members     int    // specialists beside the coordinator, 1 to MaxMembers; only the kubernetes-reader archetype has any
 	Namespace   string // the project: the name of the Moot and of the namespace it owns (the RBAC binds there); default Name
 	OutputDir   string // directory to write into
 	Chart       bool   // lay the crew out as a Helm chart (Chart.yaml, templates/, fitness/)
@@ -42,10 +43,7 @@ func (o Options) Validate() error {
 	if o.Namespace != "" && (len(o.Namespace) > 63 || !dnsLabel.MatchString(o.Namespace)) {
 		return fmt.Errorf("the project name %q (-n) is the Moot's name and its namespace, so it must be a DNS label: lowercase letters, digits and hyphens, starting and ending with a letter or digit, at most 63 characters", o.Namespace)
 	}
-	if o.Members < 1 || o.Members > MaxMembers {
-		return fmt.Errorf("the starter crew has 1 to %d specialists (got %d); add more agents by hand once it runs", MaxMembers, o.Members)
-	}
-	return nil
+	return o.validateArchetype()
 }
 
 // Display is the crew's display name: DisplayName without surrounding spaces,
@@ -94,6 +92,7 @@ type templateData struct {
 	Title              string // the README's title
 	Renamed            bool   // the display name differs from the technical name
 	Agents             []agent
+	CrewDescription    string // the Crew's spec.description
 	HasReviewer        bool
 	Has                map[string]bool // specialist key -> in this crew
 	TargetNS           string          // the namespace the README installs into
@@ -123,6 +122,7 @@ func (o Options) data() templateData {
 		Rules:              rbacRules,
 		KubernetesMCPImage: kubernetesMCPImage,
 		Agents:             o.agents(),
+		CrewDescription:    crewDescription(o.ArchetypeName()),
 	}
 	d.NATSURL = quoted(defaultNATSURL, false)
 	d.NATSNote = "Change it if your cluster runs NATS elsewhere."
@@ -146,7 +146,7 @@ func (o Options) data() templateData {
 // agents is the crew's specialists, or none when Members is out of range
 // (Generate validates first).
 func (o Options) agents() []agent {
-	if o.Members < 1 || o.Members > MaxMembers {
+	if o.ArchetypeName() != ArchetypeKubernetesReader || o.Members < 1 || o.Members > MaxMembers {
 		return nil
 	}
 	return crewAgents(o.Name, o.Members)
@@ -156,6 +156,9 @@ func (o Options) agents() []agent {
 func Generate(o Options) (map[string]string, error) {
 	if err := o.Validate(); err != nil {
 		return nil, err
+	}
+	if o.ArchetypeName() == ArchetypeCoordinator {
+		return generateCoordinator(o)
 	}
 	d := o.data()
 	fitness, err := render("fitness/fitness.yaml", fitnessTemplate, d)

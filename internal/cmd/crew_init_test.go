@@ -64,7 +64,7 @@ func TestGather_FlagsProvided_NoPrompting(t *testing.T) {
 }
 
 func TestGather_PromptsFillMissing(t *testing.T) {
-	opts := scaffold.Options{Name: "demo"}
+	opts := scaffold.Options{Name: "demo", Archetype: scaffold.ArchetypeKubernetesReader, Members: 1}
 	fp := &fakePrompter{textVal: "  Demo Crew ", intVal: 5}
 	if err := gather(&opts, changedSet(), false, fp); err != nil {
 		t.Fatalf("gather: %v", err)
@@ -93,7 +93,7 @@ func TestCreateCommand_ScaffoldsAndHints(t *testing.T) {
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
-	cmd.SetArgs([]string{"demo", "--no-input", "--members", "2", "--dir", dir})
+	cmd.SetArgs([]string{"demo", "--no-input", "--archetype", "kubernetes-reader", "--members", "2", "--dir", dir})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestCreateCommand_BundleFollowsTheNamespaceFlag(t *testing.T) {
 	cmd.SetOut(&out)
 	var errBuf bytes.Buffer
 	cmd.SetErr(&errBuf)
-	cmd.SetArgs([]string{"demo", "--no-input", "--dir", dir})
+	cmd.SetArgs([]string{"demo", "--no-input", "--archetype", "kubernetes-reader", "--dir", dir})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestCreateCommand_RejectsTooManyMembers(t *testing.T) {
 	cmd := newCrewInitCommand(client.NewFactory())
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
-	cmd.SetArgs([]string{"demo", "--no-input", "--members", "6", "--dir", t.TempDir()})
+	cmd.SetArgs([]string{"demo", "--no-input", "--archetype", "kubernetes-reader", "--members", "6", "--dir", t.TempDir()})
 	err := cmd.Execute()
 	if err == nil || !strings.Contains(err.Error(), "1 to 5") {
 		t.Fatalf("want a 1 to 5 members error, got %v", err)
@@ -261,7 +261,7 @@ func TestCreateCommand_ChartHintsHelm(t *testing.T) {
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
-	cmd.SetArgs([]string{"demo", "--chart", "--no-input", "--members", "1", "--dir", dir})
+	cmd.SetArgs([]string{"demo", "--chart", "--no-input", "--archetype", "kubernetes-reader", "--members", "1", "--dir", dir})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -417,5 +417,83 @@ func TestCreateAlias_IsHiddenDeprecatedAndWorks(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "demo", "crew.yaml")); err != nil {
 		t.Errorf("the alias must still scaffold: %v", err)
+	}
+}
+
+func initCmd(t *testing.T, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
+	cmd := newCrewInitCommand(client.NewFactory())
+	var out, errBuf bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errBuf)
+	cmd.SetArgs(args)
+	err = cmd.Execute()
+	return out.String(), errBuf.String(), err
+}
+
+// A new crew is one coordinator, and the output says how to add agents.
+func TestCrewInit_DefaultsToOneCoordinator(t *testing.T) {
+	dir := t.TempDir()
+	out, errOut, err := initCmd(t, "demo", "--no-input", "--dir", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "(one coordinator)") {
+		t.Errorf("summary: %q", out)
+	}
+	for _, want := range []string{"kmctl apply -f " + dir + "/demo", "kmctl agent add NAME --crew " + dir + "/demo"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("the next step lacks %q: %q", want, errOut)
+		}
+	}
+	if strings.Contains(errOut, "access") {
+		t.Errorf("a coordinator crew has no access/ to apply: %q", errOut)
+	}
+	agents, _ := os.ReadFile(filepath.Join(dir, "demo", "agents.yaml"))
+	if strings.Count(string(agents), "kind: Agent") != 1 {
+		t.Errorf("want one Agent:\n%s", agents)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "demo", "access")); err == nil {
+		t.Error("a coordinator crew writes no access/")
+	}
+}
+
+func TestCrewInit_MembersNeedTheKubernetesReader(t *testing.T) {
+	_, _, err := initCmd(t, "demo", "--no-input", "--members", "3", "--dir", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "--archetype=kubernetes-reader") || exitCode(err) != 2 {
+		t.Errorf("members on the default archetype: %v (exit %d)", err, exitCode(err))
+	}
+	_, _, err = initCmd(t, "demo", "--no-input", "--archetype", "bogus", "--dir", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "unknown archetype") || exitCode(err) != 2 {
+		t.Errorf("an unknown archetype: %v (exit %d)", err, exitCode(err))
+	}
+}
+
+func TestCrewInit_KubernetesReaderDefaultsToOneSpecialist(t *testing.T) {
+	dir := t.TempDir()
+	out, _, err := initCmd(t, "demo", "--no-input", "--archetype=kubernetes-reader", "--dir", dir)
+	if err != nil || !strings.Contains(out, "1 specialist(s) beside the coordinator") {
+		t.Errorf("%v %q", err, out)
+	}
+}
+
+// Interactive init asks for the display name and no longer for a number of specialists.
+func TestGather_DoesNotAskForSpecialistsOfACoordinatorCrew(t *testing.T) {
+	opts := scaffold.Options{Name: "demo", Archetype: scaffold.ArchetypeCoordinator}
+	fp := &fakePrompter{textVal: "Demo", intVal: 5}
+	if err := gather(&opts, changedSet(), false, fp); err != nil {
+		t.Fatal(err)
+	}
+	if opts.Members != 0 || opts.DisplayName != "Demo" {
+		t.Errorf("options: %+v", opts)
+	}
+}
+
+func TestCrewInit_InteractiveSaysTheCrewAnswersFromItsCoordinator(t *testing.T) {
+	// Not --no-input: the intro is printed before the prompts, which fail here without a terminal.
+	_, errOut, _ := initCmd(t, "demo", "--display-name", "Demo", "--dir", t.TempDir())
+	if !strings.Contains(errOut, "answers from its own knowledge until you add agents") {
+		t.Errorf("stderr: %q", errOut)
 	}
 }

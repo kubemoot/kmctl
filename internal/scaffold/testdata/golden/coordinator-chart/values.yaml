@@ -1,0 +1,3 @@
+# Values for the hello crew. The crew's manifests are under templates/; move a
+# setting here when you want it to vary per install. It has none yet.
+{}

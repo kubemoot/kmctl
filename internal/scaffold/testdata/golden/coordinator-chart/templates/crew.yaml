@@ -1,0 +1,52 @@
+apiVersion: kubemoot.ai/v1alpha1
+kind: Crew
+metadata:
+  name: hello
+  labels:
+    kubemoot.ai/crew: hello
+  annotations:
+    kubemoot.ai/display-name: "hello"
+spec:
+  description: "A crew that starts as one coordinator, scaffolded by kmctl crew init. Add agents with kmctl agent add."
+  # Who may ask is not set here: the Moot that owns the crew's namespace sets it for every crew in
+  # it, and a crew can only narrow it with spec.discussion.restrictTo. A crew never names its Moot,
+  # so one crew definition runs in any Moot. See "Who Is Asking" in the Kubemoot docs, concepts/who-is-asking.
+  discussion:
+    enabled: true
+---
+apiVersion: kubemoot.ai/v1alpha1
+kind: CrewSchedulingPolicy
+metadata:
+  name: hello-scheduling
+  labels:
+    kubemoot.ai/crew: hello
+spec:
+  crewRef: "hello"
+  archetypeRef: consent-3
+  # The crew names no model and no model server. These rules state what it needs,
+  # and the scheduler matches them against the cluster's model catalog, so the crew
+  # installs unchanged on any cluster with a model that can call tools. See the
+  # catalog with: kmctl model list
+  #
+  # qualityBias leans each agent between speed (0) and quality (1) by the
+  # capabilities it declares: the scheduler favors larger models (label
+  # kubemoot.ai/size) for a higher bias. It applies to a rule that states no
+  # preference of its own: mulling below.
+  qualityBias:
+    reasoning: "0.7"
+    tool-calling: "0.3"
+    default: "0.4"
+  rules:
+    # Mulling, where the specialists do the work: any model that can call tools,
+    # ranked by qualityBias.
+    - phase: mulling
+      require:
+        matchLabels:
+          capability/tool-calling: "true"
+    # Triage, the quick check of whether a question is for this agent: any model
+    # that can call tools, favoring the one the cluster measured fastest.
+    - phase: triage
+      require:
+        matchLabels:
+          capability/tool-calling: "true"
+      preferFaster: 50

@@ -190,6 +190,7 @@ type scaffoldCase struct {
 	members int
 	chart   bool
 	values  []string // helm --set, chart only
+	roles   []string // kmctl agent add, one agent per role, after crew init
 }
 
 func (c scaffoldCase) options(dir, ns string) scaffold.Options {
@@ -206,11 +207,20 @@ func (c scaffoldCase) objects(t *testing.T, ns string) []unstructured.Unstructur
 		t.Fatalf("scaffold.Write: %v", err)
 	}
 	root := filepath.Join(dir, "starter-guide")
+	for _, role := range c.roles {
+		o := scaffold.AgentOptions{Dir: root, Name: "added-" + role, Purpose: "A " + role + " added by kmctl agent add", Role: role, Category: "added"}
+		if _, err := scaffold.AddAgent(o); err != nil {
+			t.Fatalf("scaffold.AddAgent(%s): %v", role, err)
+		}
+	}
 	if c.chart {
 		out := helmTemplate(t, root, ns, c.values)
 		objs, err := manifest.Decode(bytes.NewReader(out))
 		if err != nil {
 			t.Fatalf("helm template output is not manifests: %v", err)
+		}
+		if c.members == 0 {
+			return objs // a coordinator crew has no fitness suite
 		}
 		suite, err := manifest.FromPath(filepath.Join(root, "fitness", "fitness.yaml"), nil)
 		if err != nil {
@@ -259,7 +269,12 @@ func helmTemplate(t *testing.T, chartDir, ns string, set []string) []byte {
 }
 
 func scaffoldCases() []scaffoldCase {
-	var cases []scaffoldCase
+	// A new crew is one coordinator: no specialists, no tool server.
+	roles := []string{scaffold.RoleTooler, scaffold.RoleAnalyst, scaffold.RoleResearcher}
+	cases := []scaffoldCase{
+		{name: "bundle-coordinator"}, {name: "chart-coordinator", chart: true},
+		{name: "bundle-coordinator-agents", roles: roles}, {name: "chart-coordinator-agents", chart: true, roles: roles},
+	}
 	for m := 1; m <= scaffold.MaxMembers; m++ {
 		cases = append(cases,
 			scaffoldCase{name: fmt.Sprintf("bundle-%d", m), members: m},
