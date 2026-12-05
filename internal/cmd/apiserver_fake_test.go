@@ -27,6 +27,7 @@ type fakeAPIServer struct {
 	mu            sync.Mutex
 	objs          map[string]map[string]any   // by objKey
 	services      map[string][]map[string]any // by namespace
+	events        map[string][]map[string]any // core Events, by namespace
 	proxy         map[string]http.HandlerFunc // by "<service>/<path>"
 	tokenRequests []string                    // each TokenRequest served: "<ns>/<name> <body>"
 	denyTokens    bool                        // a TokenRequest is forbidden
@@ -297,7 +298,7 @@ func (s *fakeAPIServer) serveKubemoot(w http.ResponseWriter, r *http.Request, re
 	}
 	switch r.Method {
 	case http.MethodGet:
-		s.read(w, plural, ns, name)
+		s.readSelected(w, plural, ns, name, r.URL.Query().Get("labelSelector"))
 	case http.MethodPost:
 		s.create(w, r, plural, ns)
 	case http.MethodPatch:
@@ -309,7 +310,8 @@ func (s *fakeAPIServer) serveKubemoot(w http.ResponseWriter, r *http.Request, re
 	}
 }
 
-func (s *fakeAPIServer) read(w http.ResponseWriter, plural, ns, name string) {
+// readSelected reads one object, or lists them narrowed by a label selector of "key=value" terms.
+func (s *fakeAPIServer) readSelected(w http.ResponseWriter, plural, ns, name, selector string) {
 	if name != "" {
 		obj, ok := s.objs[objKey(plural, ns, name)]
 		if !ok {
@@ -321,7 +323,7 @@ func (s *fakeAPIServer) read(w http.ResponseWriter, plural, ns, name string) {
 	}
 	keys := []string{}
 	for key := range s.objs {
-		if strings.HasPrefix(key, plural+"/") && (ns == "" || strings.HasPrefix(key, plural+"/"+ns+"/")) {
+		if strings.HasPrefix(key, plural+"/") && (ns == "" || strings.HasPrefix(key, plural+"/"+ns+"/")) && matchesSelector(s.objs[key], selector) {
 			keys = append(keys, key)
 		}
 	}
@@ -334,6 +336,21 @@ func (s *fakeAPIServer) read(w http.ResponseWriter, plural, ns, name string) {
 		"apiVersion": "kubemoot.ai/v1alpha1", "kind": kubemootKinds[plural] + "List",
 		"metadata": map[string]any{}, "items": items,
 	})
+}
+
+// matchesSelector reports whether the object's labels satisfy every "key=value" term of selector.
+func matchesSelector(obj map[string]any, selector string) bool {
+	if selector == "" {
+		return true
+	}
+	labels, _ := obj["metadata"].(map[string]any)["labels"].(map[string]any)
+	for _, term := range strings.Split(selector, ",") {
+		k, v, _ := strings.Cut(term, "=")
+		if labels[k] != v {
+			return false
+		}
+	}
+	return true
 }
 
 // create stores a POSTed object, naming it from generateName as the API server does.
@@ -418,8 +435,7 @@ func (s *fakeAPIServer) remove(w http.ResponseWriter, r *http.Request, plural, n
 // serveCore serves <ns>/services[/<name>] and the service proxy,
 // <ns>/services/<name>:<port>/proxy/<path>.
 func (s *fakeAPIServer) serveCore(w http.ResponseWriter, r *http.Request, parts []string) {
-	if len(parts) == 4 && parts[1] == "serviceaccounts" && parts[3] == "token" && r.Method == http.MethodPost {
-		s.serveTokenRequest(w, r, parts[0], parts[2])
+	if s.serveSpecial(w, r, parts) {
 		return
 	}
 	if len(parts) < 2 || parts[1] != "services" {
@@ -452,6 +468,38 @@ func (s *fakeAPIServer) serveTokenRequest(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"kind": "TokenRequest", "apiVersion": "authentication.k8s.io/v1",
 		"status": map[string]any{"token": "minted-" + name, "expirationTimestamp": "2099-01-01T00:10:00Z"}})
+}
+
+// serveSpecial serves a ServiceAccount's TokenRequest and a namespace's Events, and says whether it did.
+func (s *fakeAPIServer) serveSpecial(w http.ResponseWriter, r *http.Request, parts []string) bool {
+	switch {
+	case len(parts) == 4 && parts[1] == "serviceaccounts" && parts[3] == "token" && r.Method == http.MethodPost:
+		s.serveTokenRequest(w, r, parts[0], parts[2])
+	case len(parts) == 2 && parts[1] == "events":
+		s.serveEvents(w, r, parts[0])
+	default:
+		return false
+	}
+	return true
+}
+
+// serveEvents serves a namespace's core Events, narrowed by the field selector's involvedObject.name.
+func (s *fakeAPIServer) serveEvents(w http.ResponseWriter, r *http.Request, ns string) {
+	name := ""
+	for _, part := range strings.Split(r.URL.Query().Get("fieldSelector"), ",") {
+		if v, ok := strings.CutPrefix(part, "involvedObject.name="); ok {
+			name = v
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	items := []any{}
+	for _, e := range s.events[ns] {
+		if involved, _ := e["involvedObject"].(map[string]any); name == "" || involved["name"] == name {
+			items = append(items, e)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"kind": "EventList", "apiVersion": "v1", "metadata": map[string]any{}, "items": items})
 }
 
 func (s *fakeAPIServer) serveProxy(w http.ResponseWriter, r *http.Request, key string) {

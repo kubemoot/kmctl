@@ -1,5 +1,5 @@
-# Moots: kmctl keeps the commands that list, create and delete a Moot, which is cluster scoped and owns its namespace.
+# Moots: kmctl keeps the commands that list, get, describe, create and delete a Moot, which is cluster scoped and owns its namespace.
 DEFINE COMPONENT moot-commands
 DESCRIPTION kmctl's moot commands are a kept feature, and no change removes one, or one of its documented flags, without a recorded decision
 PATHS internal/cmd/moot.go
-ASSERT [moot-kmctl-commands] kmctl keeps its moot commands: list (with --output), create (with --namespace-pattern and --dry-run) and delete (with --yes and --dry-run)
+ASSERT [moot-kmctl-commands] kmctl keeps its moot commands: list (with --output), get (with --output), describe, create (with --namespace-pattern and --dry-run) and delete (with --yes and --dry-run)
