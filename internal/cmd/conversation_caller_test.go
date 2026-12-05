@@ -160,8 +160,14 @@ func TestConversationAsk_GatewayRefusals(t *testing.T) {
 // none of the absent ones, and carries no token.
 func wantInStderr(t *testing.T, stderr string, code int, wanted, absent []string) {
 	t.Helper()
-	if code != 1 {
-		t.Errorf("exit code %d, want 1", code)
+	wantInStderrExit(t, stderr, code, 1, wanted, absent)
+}
+
+// wantInStderrExit is wantInStderr for a command that exits with code want.
+func wantInStderrExit(t *testing.T, stderr string, code, want int, wanted, absent []string) {
+	t.Helper()
+	if code != want {
+		t.Errorf("exit code %d, want %d", code, want)
 	}
 	for _, w := range wanted {
 		if !strings.Contains(stderr, w) {

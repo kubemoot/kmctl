@@ -89,10 +89,20 @@ const StoppedNote = "Stopped by you. The crew did not answer this turn."
 // command that showed it does not succeed.
 var ErrStopped = errors.New("the turn was stopped before the crew answered")
 
-// stoppedErr is ErrStopped for a turn the person stopped, else nil.
+// ErrAllFailed ends a render whose answer is a failure: every agent that took part reported a
+// failure, so the crew has nothing to stand behind. The answer was printed; the command that
+// showed it does not succeed (exit code 3).
+var ErrAllFailed = errors.New("every agent failed: the answer is a failure, not an answer")
+
+// stoppedErr is the error a finished turn ends with: ErrStopped for a turn the person stopped,
+// ErrAllFailed when every agent failed, else nil. An answer with any other signal is a plain
+// answer.
 func stoppedErr(t *Tracker) error {
-	if t.Stopped {
+	switch {
+	case t.Stopped:
 		return ErrStopped
+	case t.AllFailed():
+		return ErrAllFailed
 	}
 	return nil
 }

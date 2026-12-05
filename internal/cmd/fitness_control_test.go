@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -43,7 +44,7 @@ func TestFitnessPauseAndResumeSetSpecSuspend(t *testing.T) {
 func TestFitnessStopAsksFirstAndSetsSpecCancel(t *testing.T) {
 	dc := newWriteDyn(suiteObj("Running"))
 	_, errOut, err := runSuite(t, dc, "n\n", "stop", "starter")
-	if err == nil || !strings.Contains(err.Error(), "aborted") || !strings.Contains(errOut, "Stop suite starter?") {
+	if err == nil || !errors.Is(err, errCancelled) || !strings.Contains(errOut, "Stop suite starter?") {
 		t.Fatalf("declined stop: %v\n%s", err, errOut)
 	}
 	if len(dc.patches) != 0 {

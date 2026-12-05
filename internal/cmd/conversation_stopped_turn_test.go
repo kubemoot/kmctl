@@ -121,3 +121,45 @@ func TestConversationAsk_NoStateReadIsNoNoise(t *testing.T) {
 		t.Errorf("an older gateway runs as before: %q, %v", errOut, err)
 	}
 }
+
+const allFailedEvents = `data: {"type":"connected"}
+
+data: {"type":"finding","agent":"demo-workloads","signal":"failure","content":"no model could run"}
+
+data: {"type":"synthesis","content":"I could not answer."}
+
+data: {"type":"done"}
+
+`
+
+const agreedEvents = `data: {"type":"finding","agent":"demo-workloads","signal":"agree","content":"fine"}
+
+data: {"type":"finding","agent":"demo-other","signal":"failure","content":"one failed"}
+
+data: {"type":"synthesis","content":"All is well."}
+
+data: {"type":"done"}
+
+`
+
+// An answer in which every agent failed exits 3 and still prints the answer; a plain answer exits 0,
+// even when one agent failed.
+func TestConversationAsk_EveryAgentFailedExits3(t *testing.T) {
+	s := newFakeAPIServer(t)
+	serveAsk(s, allFailedEvents)
+	for _, mode := range []string{"plain", "json", "quiet"} {
+		stderr, code := s.run(t, "conversation", "ask", "demo", "hi", "-o", mode)
+		if code != exitNoAnswer || !strings.Contains(stderr, "every agent failed") {
+			t.Errorf("%s: exit %d, stderr %q; want 3 and the reason", mode, code, stderr)
+		}
+	}
+	out, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi", "-o", "plain")
+	if err == nil || !strings.Contains(out, "I could not answer.") {
+		t.Errorf("the answer is still printed: %q, %v", out, err)
+	}
+
+	serveAsk(s, agreedEvents)
+	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi", "-o", "plain"); err != nil {
+		t.Errorf("a plain answer exits 0 even when one agent failed: %v", err)
+	}
+}

@@ -98,6 +98,10 @@ Output modes (-o):
          final result line with the answer and the summary
   quiet  only the answer (-q is the same as -o quiet)
 
+Exit codes: 0 when the crew answered, 1 for a failure, 2 for a mistake in the command line, and 3
+when the answer is a failure because every agent failed (the answer is still printed). A stopped
+turn exits 1.
+
 full is the default and falls back to plain when stdout is not a terminal or
 NO_COLOR is set. Every mode ends with a summary of how the answer was made and,
 as the last line, the command that asks a follow-up in the same conversation.
@@ -336,7 +340,7 @@ func (w *streamWatch) seen(e discussion.Event) {
 // idle limit, or --timeout passed. Either way the discussion may still finish, so
 // the message names the conversation and thread and how to reattach.
 func (w *streamWatch) endErr(ctx context.Context, err error, timeout time.Duration, o conversation.Options) error {
-	if err == nil || errors.Is(err, conversation.ErrStopped) {
+	if err == nil || errors.Is(err, conversation.ErrStopped) || errors.Is(err, conversation.ErrAllFailed) {
 		return err
 	}
 	var why string

@@ -8,6 +8,7 @@ import (
 
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmctl/internal/conversation"
 	"github.com/spf13/cobra"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
@@ -15,17 +16,59 @@ import (
 // verboseFlag is the root flag that adds the underlying error to the message.
 const verboseFlag = "verbose"
 
+// Exit codes: 0 success, 1 any other failure, 2 a mistake in the command line (an unknown command
+// or flag, the wrong number of arguments, an invalid name), 3 an answer that is a failure.
+const (
+	exitFailure   = 1
+	exitUsage     = 2
+	exitNoAnswer  = 3
+	cancelledText = "Cancelled."
+)
+
+// errCancelled is a change the person declined at the confirmation: nothing was changed, and that
+// is the outcome they asked for, so it is not a failure.
+var errCancelled = errors.New(cancelledText)
+
+// exitError gives a failure its own exit code.
+type exitError struct {
+	code int
+	err  error
+}
+
+func (e exitError) Error() string { return e.err.Error() }
+func (e exitError) Unwrap() error { return e.err }
+
+// exitCode is the process exit code for a command's error: 2 for a usage mistake, the code an
+// exitError carries, else 1.
+func exitCode(err error) int {
+	var x exitError
+	switch {
+	case errors.As(err, &x):
+		return x.code
+	case errors.Is(err, conversation.ErrAllFailed):
+		return exitNoAnswer
+	case isUsageError(err):
+		return exitUsage
+	}
+	return exitFailure
+}
+
 // report runs root and, when it fails, writes the explained error to stderr and
-// returns exit code 1. Verbose output comes from --verbose or KMCTL_DEBUG.
+// returns the exit code. A declined confirmation prints "Cancelled." and is not a failure.
+// Verbose output comes from --verbose or KMCTL_DEBUG.
 func report(root *cobra.Command, f *client.Factory, stderr io.Writer, styled bool, getenv func(string) string) int {
 	cmd, err := root.ExecuteC()
 	if err == nil {
 		return 0
 	}
+	if errors.Is(err, errCancelled) {
+		_, _ = fmt.Fprintln(stderr, cancelledText)
+		return 0
+	}
 	verbose, _ := root.PersistentFlags().GetBool(verboseFlag)
 	format := clierr.Format{Verbose: verbose || clierr.Debug(getenv), Styled: styled}
 	_ = clierr.Write(stderr, explain(err, cmd, f), format)
-	return 1
+	return exitCode(err)
 }
 
 // explain turns a command's error into the message kmctl prints: an explanation
@@ -36,6 +79,9 @@ func explain(err error, cmd *cobra.Command, f *client.Factory) *clierr.Error {
 	// that missingObject would explain differently.
 	if e, ok := clierr.As(err); ok {
 		return e
+	}
+	if errors.Is(err, conversation.ErrAllFailed) {
+		return clierr.New(err.Error(), "Each agent's failure is in the summary above; -o json has it under summary.agents", err)
 	}
 	if isUsageError(err) {
 		return usageHint(cmd, err)

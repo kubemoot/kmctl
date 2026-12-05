@@ -195,7 +195,7 @@ func TestMemoryDelete_MissingFactAndRefusedConfirmation(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	before := seen.calls
-	if _, _, err := s.kmctlWithInput(t, "n\n", "memory", "delete", "demo", "hardware", "gpu0"); err == nil || !strings.Contains(err.Error(), "aborted") {
+	if _, _, err := s.kmctlWithInput(t, "n\n", "memory", "delete", "demo", "hardware", "gpu0"); err == nil || !errors.Is(err, errCancelled) {
 		t.Fatalf("a no must abort: %v", err)
 	}
 	if seen.calls != before {
@@ -207,7 +207,7 @@ func TestMemoryClear_ConfirmationAndResult(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveMemory(s, 200, `{"facts":3}`)
 	before := seen.calls
-	if _, _, err := s.kmctlWithInput(t, "\n", "memory", "clear", "demo"); err == nil || !strings.Contains(err.Error(), "aborted") {
+	if _, _, err := s.kmctlWithInput(t, "\n", "memory", "clear", "demo"); err == nil || !errors.Is(err, errCancelled) {
 		t.Fatalf("no answer must abort: %v", err)
 	}
 	if seen.calls != before {
