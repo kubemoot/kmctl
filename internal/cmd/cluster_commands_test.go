@@ -185,7 +185,7 @@ func TestApply_AgainstCluster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, "dry run", out, "crew/demo applied (dry run)")
+	assertContains(t, "dry run", out, "crew/demo created (dry run)")
 	if s.get("crews", "demo") != nil {
 		t.Error("a dry run must not store the crew")
 	}
@@ -194,7 +194,7 @@ func TestApply_AgainstCluster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, "apply", out, "crew/demo applied")
+	assertContains(t, "apply", out, "crew/demo created")
 	if s.get("crews", "demo") == nil {
 		t.Error("apply stores the crew in the context's namespace")
 	}
@@ -269,7 +269,7 @@ func TestDelete_AsksFirst(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 					t.Fatalf("want error %q, got %v", c.wantErr, err)
 				}
-				assertContains(t, "question", errOut, "Delete crew/demo in namespace "+contextNS)
+				assertContains(t, "question", errOut, "crew/demo (namespace "+contextNS+")", "Delete crew/demo?")
 			} else if err != nil {
 				t.Fatal(err)
 			}
@@ -422,7 +422,7 @@ spec:
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, "run -f", out, "crewfitnesssuite/starter applied", "Completed")
+	assertContains(t, "run -f", out, "crewfitnesssuite/starter created", "Completed")
 
 	// A manifest with its own namespace: run follows the suite there, not in -n.
 	other := writeManifest(t, `apiVersion: kubemoot.ai/v1alpha1
@@ -437,7 +437,7 @@ spec:
 	if err != nil {
 		t.Fatalf("a manifest namespace other than the context's must be followed: %v", err)
 	}
-	assertContains(t, "run -f with namespace", out, "crewfitnesssuite/elsewhere applied", "Completed")
+	assertContains(t, "run -f with namespace", out, "crewfitnesssuite/elsewhere created", "Completed")
 
 	// A manifest without a namespace: run waits in -n, where it applied.
 	out, _, err = s.kmctl(t, "fitness", "run", "-f", suite, "-n", "team-b")

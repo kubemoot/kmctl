@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +31,8 @@ type fakeAPIServer struct {
 	tokenRequests []string                    // each TokenRequest served: "<ns>/<name> <body>"
 	denyTokens    bool                        // a TokenRequest is forbidden
 	noKubemoot    bool                        // the cluster does not serve kubemoot.ai
+	missingNS     map[string]bool             // namespaces that do not exist: a write or read there is a 404 for the namespace
+	resourceVer   int                         // the last resourceVersion handed out
 	// react, when set, stands in for the operator: it sees each object the server
 	// stores on create or apply and may change it (set a status) before it is stored.
 	react func(obj map[string]any)
@@ -61,15 +65,18 @@ func (s *fakeAPIServer) openService(_ context.Context, namespace, service, port 
 
 // kubemootKinds maps each kubemoot.ai resource the fake serves to its kind.
 var kubemootKinds = map[string]string{
-	"crews":             "Crew",
-	"agents":            "Agent",
-	"promptmodules":     "PromptModule",
-	"modelservers":      "ModelServer",
-	"models":            "Model",
-	"crewfitnesssuites": "CrewFitnessSuite",
-	"crewfitnesses":     "CrewFitness",
-	"kubemootconfigs":   "KubemootConfig",
-	"moots":             "Moot",
+	"crews":                  "Crew",
+	"agents":                 "Agent",
+	"promptmodules":          "PromptModule",
+	"modelservers":           "ModelServer",
+	"models":                 "Model",
+	"crewfitnesssuites":      "CrewFitnessSuite",
+	"crewfitnesses":          "CrewFitness",
+	"kubemootconfigs":        "KubemootConfig",
+	"moots":                  "Moot",
+	"crewschedulingpolicies": "CrewSchedulingPolicy",
+	"mcpservers":             "MCPServer",
+	"mcpgateways":            "MCPGateway",
 }
 
 const (
@@ -281,6 +288,13 @@ func (s *fakeAPIServer) serveKubemoot(w http.ResponseWriter, r *http.Request, re
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.missingNS[ns] {
+		writeJSON(w, http.StatusNotFound, map[string]any{
+			"kind": "Status", "apiVersion": "v1", "status": "Failure", "message": `namespaces "` + ns + `" not found`,
+			"reason": "NotFound", "code": http.StatusNotFound, "details": map[string]any{"name": ns, "kind": "namespaces"},
+		})
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		s.read(w, plural, ns, name)
@@ -344,11 +358,37 @@ func (s *fakeAPIServer) apply(w http.ResponseWriter, r *http.Request, plural, ns
 	if !ok {
 		return
 	}
-	obj["metadata"].(map[string]any)["namespace"] = ns
+	meta := obj["metadata"].(map[string]any)
+	meta["namespace"] = ns
+	old, had := s.objs[objKey(plural, ns, meta["name"].(string))]
+	if had && sameApplied(old, obj) {
+		// As the API server does, an apply that changes nothing keeps the resourceVersion.
+		meta["resourceVersion"] = old["metadata"].(map[string]any)["resourceVersion"]
+		writeJSON(w, http.StatusOK, obj)
+		return
+	}
+	s.resourceVer++
+	meta["resourceVersion"] = strconv.Itoa(s.resourceVer)
 	if r.URL.Query().Get("dryRun") == "" {
 		s.store(plural, obj)
 	}
 	writeJSON(w, http.StatusOK, obj)
+}
+
+// sameApplied reports whether an applied object equals the stored one, resourceVersion aside.
+func sameApplied(stored, applied map[string]any) bool {
+	strip := func(o map[string]any) map[string]any {
+		c := map[string]any{}
+		_ = json.Unmarshal(mustJSON(o), &c)
+		delete(c["metadata"].(map[string]any), "resourceVersion")
+		return c
+	}
+	return reflect.DeepEqual(strip(stored), strip(applied))
+}
+
+func mustJSON(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
 }
 
 func (s *fakeAPIServer) store(plural string, obj map[string]any) {

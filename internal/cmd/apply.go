@@ -7,8 +7,11 @@ import (
 	"strings"
 
 	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmctl/internal/clierr"
 	"github.com/kubemoot/kmctl/internal/manifest"
+	"github.com/kubemoot/kmctl/internal/output"
 	"github.com/spf13/cobra"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -18,25 +21,35 @@ import (
 // newApplyCommand applies Kubemoot CRD manifests via server-side apply. It is a
 // CRD editor only: non-kubemoot.ai kinds are refused (use kubectl for those).
 func newApplyCommand(f *client.Factory) *cobra.Command {
-	var filename string
+	var filename, outFmt string
 	var dryRun bool
 	var force bool
 	cmd := &cobra.Command{
 		Use:         "apply -f FILE|DIR|-",
 		Annotations: changesState(),
 		Short:       "Apply Kubemoot resource manifests (server-side apply)",
-		Long: `Apply creates or updates Kubemoot custom resources via server-side apply.
+		Long: `Apply creates or updates Kubemoot custom resources via server-side apply, and says for each
+object whether it was created, configured or unchanged.
 
 It manages kubemoot.ai resources only (Crew, Agent, PromptModule, and the rest);
 other kinds are refused - use kubectl for those. Lifecycle (namespaces, jobs,
-cascading cleanup) belongs to the operator's finalizers, not kmctl.`,
+cascading cleanup) belongs to the operator's finalizers, not kmctl.
+
+The namespace is the one the manifest names (metadata.namespace), else the kubeconfig's current
+namespace, as kubectl does. -n must agree with a manifest that names another namespace. The
+scaffold "kmctl crew init" writes its namespace into every manifest, so "kmctl apply -f DIR" needs
+no -n. A namespace that does not exist is created by its Moot: kmctl moot create NAME.`,
 		Example: `  kmctl apply -f crew.yaml
   kmctl apply -f ./demo/
+  kmctl apply -f ./demo/ --dry-run -o name
   kmctl crew init demo && kmctl apply -f demo/`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if filename == "" {
-				return fmt.Errorf("a manifest is required: -f FILE|DIR|-")
+				return usageError{fmt.Errorf("a manifest is required: -f FILE|DIR|-")}
+			}
+			if err := checkOutput(outFmt); err != nil {
+				return err
 			}
 			objs, err := manifest.FromPath(filename, cmd.InOrStdin())
 			if err != nil {
@@ -53,54 +66,149 @@ cascading cleanup) belongs to the operator's finalizers, not kmctl.`,
 			if err != nil {
 				return err
 			}
-			opts := applyOpts{defaultNS: f.Namespace(), dryRun: dryRun, force: force}
-			for i := range objs {
-				if err := applyObject(cmd.Context(), dyn, mapper, objs[i], opts, cmd.OutOrStdout()); err != nil {
-					return err
-				}
-			}
-			return nil
+			opts := applyOpts{defaultNS: f.Namespace(), explicitNS: explicitNamespace(f), dryRun: dryRun, force: force}
+			return applyAll(cmd, dyn, mapper, objs, opts, outFmt)
 		},
 	}
 	cmd.Flags().StringVarP(&filename, "filename", "f", "", "Manifest file, directory, or - for stdin")
+	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.FormatHelp("text"))
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Submit a server-side dry-run without persisting")
 	cmd.Flags().BoolVar(&force, "force", false, "Force apply, taking ownership of conflicting fields")
 	return cmd
 }
 
-// applyOpts groups the per-apply behavior knobs so applyObject keeps a small
-// signature.
-type applyOpts struct {
-	defaultNS string
-	dryRun    bool
-	force     bool
+// applyAll applies every object in order and reports each: a line per object, or, for -o, the
+// objects as the server returned them. A failure ends the run after what was applied is reported.
+func applyAll(cmd *cobra.Command, dyn dynamic.Interface, mapper meta.RESTMapper, objs []unstructured.Unstructured, opts applyOpts, outFmt string) error {
+	var done []unstructured.Unstructured
+	var failure error
+	for i := range objs {
+		res, err := applyOne(cmd.Context(), dyn, mapper, objs[i], opts)
+		if err != nil {
+			failure = err
+			break
+		}
+		if outFmt == "" {
+			if err := printLine(cmd.OutOrStdout(), res.line(opts.dryRun)); err != nil {
+				return err
+			}
+			continue
+		}
+		done = append(done, *res.obj)
+	}
+	if outFmt != "" {
+		if err := printObjects(cmd.OutOrStdout(), outFmt, done); err != nil {
+			return err
+		}
+	}
+	return failure
 }
 
+// applyOpts groups the per-apply behavior knobs so applyObject keeps a small
+// signature. explicitNS is the -n flag when it was given.
+type applyOpts struct {
+	defaultNS  string
+	explicitNS string
+	dryRun     bool
+	force      bool
+}
+
+// Verbs an apply reports for an object, as kubectl does.
+const (
+	verbCreated    = "created"
+	verbConfigured = "configured"
+	verbUnchanged  = "unchanged"
+	verbApplied    = "applied" // the object could not be read first, so what changed is not known
+)
+
+// applyResult is one applied object, as the server returned it, and what the apply did to it.
+type applyResult struct {
+	obj  *unstructured.Unstructured
+	verb string
+}
+
+// line is the report of one object: "crew/demo created".
+func (r applyResult) line(dryRun bool) string {
+	return strings.ToLower(r.obj.GetKind()) + "/" + r.obj.GetName() + " " + r.verb + dryRunSuffix(dryRun)
+}
+
+// applyObject applies one object and writes its report line.
 func applyObject(ctx context.Context, dyn dynamic.Interface, mapper meta.RESTMapper, obj unstructured.Unstructured, ao applyOpts, w io.Writer) error {
+	res, err := applyOne(ctx, dyn, mapper, obj, ao)
+	if err != nil {
+		return err
+	}
+	return printLine(w, res.line(ao.dryRun))
+}
+
+// applyOne server-side applies one object into its namespace and reports what it did.
+func applyOne(ctx context.Context, dyn dynamic.Interface, mapper meta.RESTMapper, obj unstructured.Unstructured, ao applyOpts) (applyResult, error) {
 	gvk := obj.GroupVersionKind()
 	if gvk.Group != client.KubemootGroup {
-		return fmt.Errorf("refusing to apply %s (group %q): kmctl only manages %s resources - use kubectl for others",
+		return applyResult{}, fmt.Errorf("refusing to apply %s (group %q): kmctl only manages %s resources - use kubectl for others",
 			gvk.Kind, gvk.Group, client.KubemootGroup)
 	}
 	mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
 	if err != nil {
-		return fmt.Errorf("resolve %s: %w", gvk.Kind, err)
+		return applyResult{}, fmt.Errorf("resolve %s: %w", gvk.Kind, err)
 	}
-
 	ns := ""
 	if mapping.Scope.Name() == meta.RESTScopeNameNamespace {
-		ns = obj.GetNamespace()
-		if ns == "" {
-			ns = ao.defaultNS
-			obj.SetNamespace(ns)
+		if ns, err = objectNamespace(obj, ao); err != nil {
+			return applyResult{}, err
 		}
+		obj.SetNamespace(ns)
 	}
-	applied, err := serverSideApply(ctx, scopedResource(dyn, mapping, ns), &obj, ao)
+	ri := scopedResource(dyn, mapping, ns)
+	before, known := existing(ctx, ri, obj.GetName())
+	applied, err := serverSideApply(ctx, ri, &obj, ao)
 	if err != nil {
-		return err
+		return applyResult{}, err
 	}
-	_, err = fmt.Fprintf(w, "%s/%s applied%s\n", strings.ToLower(gvk.Kind), applied.GetName(), dryRunSuffix(ao.dryRun))
-	return err
+	return applyResult{obj: applied, verb: verbFor(before, known, applied)}, nil
+}
+
+// objectNamespace is the namespace an object is applied into, as kubectl chooses it: the one the
+// manifest names, else the current one. An explicit -n that names another namespace than the
+// manifest does is a conflict, not a silent choice.
+func objectNamespace(obj unstructured.Unstructured, ao applyOpts) (string, error) {
+	declared := obj.GetNamespace()
+	switch {
+	case declared == "":
+		return ao.defaultNS, nil
+	case ao.explicitNS != "" && ao.explicitNS != declared:
+		return "", clierr.New(
+			fmt.Sprintf("%s/%s names namespace %q but -n says %q", strings.ToLower(obj.GetKind()), obj.GetName(), declared, ao.explicitNS),
+			"Drop -n to use the manifest's namespace, or scaffold or edit the manifest for the namespace you want", nil)
+	}
+	return declared, nil
+}
+
+// existing reads the object an apply is about to change. known is false when it cannot be read
+// for a reason other than not existing (a Forbidden get), so the apply cannot say what it changed.
+func existing(ctx context.Context, ri dynamic.ResourceInterface, name string) (obj *unstructured.Unstructured, known bool) {
+	obj, err := ri.Get(ctx, name, metav1.GetOptions{})
+	switch {
+	case err == nil:
+		return obj, true
+	case apierrors.IsNotFound(err):
+		return nil, true
+	}
+	return nil, false
+}
+
+// verbFor says what an apply did, from the object before it and the server's answer: created when
+// there was none, unchanged when the server kept the same resourceVersion, else configured.
+func verbFor(before *unstructured.Unstructured, known bool, applied *unstructured.Unstructured) string {
+	switch {
+	case !known:
+		return verbApplied
+	case before == nil:
+		return verbCreated
+	case before.GetResourceVersion() != "" && before.GetResourceVersion() == applied.GetResourceVersion():
+		return verbUnchanged
+	}
+	return verbConfigured
 }
 
 // serverSideApply applies obj as kmctl's field manager, as a dry run or forcing
