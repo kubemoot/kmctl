@@ -129,7 +129,7 @@ and each one that cannot be undone asks first unless you pass `--yes`. That incl
 `kmctl delete`: it names what it will delete (`Delete crew/demo in namespace demo?`) and
 waits for `y`; `--yes` skips the question for scripts and `--dry-run` has the API server check
 the delete and changes nothing. A mistyped subcommand in a group (`kmctl crew lst`) is an error
-with a suggestion and exit code 1, not help.
+with a suggestion and exit code 2, not help.
 
 `-o` means the output format (`table`, `yaml`, `json`, ...) on every command that has it.
 A command that writes a file or a directory names it with its own flag: `--dir` for
@@ -359,6 +359,53 @@ Errors name the door you reached: "the Moot door of namespace ...".
   another caller, so an id cannot be probed. Only a door that lacks the state route at all is
   called older than this kmctl.
 
+## Moots, deleting, output and exit codes
+
+```bash
+kmctl moot create team-a             # a Moot, and the namespace it owns
+kmctl moot get team-a -o yaml        # one Moot (also: moot list, moot describe team-a)
+kmctl crew init demo --moot team-a   # scaffold a crew; every manifest names its namespace
+kmctl apply -f demo                  # says created, configured or unchanged for each object
+kmctl crew describe demo -n team-a   # the crew, its agents and its recent events
+kmctl crew delete demo -n team-a     # the Crew and everything labeled for it; asks first
+kmctl delete -f demo --ignore-not-found   # repeatable: an object already gone is not an error
+```
+
+`kmctl create` is now `kmctl crew init`. The old name still works as a hidden, deprecated alias
+that prints one line to stderr; it will not be removed in this release line.
+
+`apply -f` follows kubectl for the namespace: a manifest's own namespace is used, `-n` names the
+namespace for a manifest that has none, and the two disagreeing is an error. A namespace that does
+not exist gets the hint `kmctl moot create NAME`. `crew delete` lists what it will remove one per
+line, and takes `--yes` and `--dry-run`. It removes Kubemoot objects only; for a ServiceAccount,
+Role, RoleBinding or ConfigMap that carries the crew's label it prints the `kubectl` command.
+
+Every `get`, `list` and `status` command, and `apply` and `delete`, takes the same `-o` set:
+`json`, `yaml` and `name` (`kind.group/name`), with `wide` where a table has more columns. The
+`managedFields` noise is left out of `json` and `yaml`, and shell completion offers the values.
+A warning the API server sends is printed to stderr as `warning: ...`. `kmctl options` lists the
+flags every command accepts (`--kubeconfig`, `--context`, `-n`, `-v` and the connection set); each
+command's help lists its own flags after its examples.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | Success, or you answered no at a confirmation (`Cancelled.` on stderr) |
+| 1 | The command failed, including an offline `kmctl info` (`no cluster`) |
+| 2 | A usage error: a bad flag, a missing argument, an unknown subcommand; found before any request is made |
+| 3 | `conversation ask` ran and every agent failed |
+
+`--timeout` is a deadline on the whole wait, the last read included.
+
+### Configuration precedence
+
+For every setting that has more than one source, the first of these wins:
+
+1. A flag (`--kubeconfig`, `--context`, `-n`, `--cache-dir`, `--server`, ...).
+2. An environment variable: `KUBECONFIG` (the kubeconfig), `KUBECACHEDIR` (the discovery cache),
+   `XDG_CACHE_HOME` (the cache lives in `$XDG_CACHE_HOME/kmctl` when it is an absolute path), `TZ`.
+3. The kubeconfig: its current context and that context's namespace.
+4. The default: `~/.kube/config`, `~/.kube/cache`, namespace `default`.
+
 ## Documentation
 
 The [kmctl reference](https://kubemoot.org/docs/reference/kmctl/) describes every command,
@@ -388,7 +435,7 @@ does not have it, so a newer kmctl works against an older Kubemoot.
 Kubemoot names the accelerator, not the GPU. Update kmctl together with Kubemoot, then read
 `accelerator` (per event, per activity and per agent) and `waitedForAccelerator` (in the summary)
 from `kmctl conversation -o json`. The old `gpu` and `waitedForGpu` keys carry the same content
-for one release and are removed in the next. kmctl reads `accelerator` from a gateway and falls
+for one release and are removed in the next release (deprecated: read `accelerator` and `waitedForAccelerator`). kmctl reads `accelerator` from a gateway and falls
 back to `gpu` from an older one. The `kmctl crew init` scaffold check flags `vramMib` (now
 `acceleratorMemoryMiB`) and the `gpu-busy` reason (now `accelerator-busy`) through Kubemoot's
 published deprecated names.
