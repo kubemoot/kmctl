@@ -35,6 +35,7 @@ const (
 	fieldStatusReady               = "status.ready"
 	fieldMetadataCreationTimestamp = "metadata.creationTimestamp"
 	fieldStatusConditions          = "status.conditions"
+	fieldMetadataLabels            = "metadata.labels"
 )
 
 // Computed column headers: their cell is derived from several fields, so Cell does
@@ -43,6 +44,7 @@ const (
 const (
 	headerCapacity       = "CAPACITY"
 	headerMoot           = "MOOT"
+	headerCategory       = "CATEGORY"
 	headerReady          = "READY" // computed only where its path is the conditions (a Moot's)
 	headerCapacityReason = "CAPACITY-REASON"
 )
@@ -106,6 +108,7 @@ var (
 			{"TYPE", "spec.type"},
 			{"READY", fieldStatusReady},
 			{"PHASE", fieldStatusPhase},
+			{headerCategory, fieldMetadataLabels},
 			{"ENDPOINT", "status.endpoint"},
 			{"AGE", fieldMetadataCreationTimestamp},
 		},
@@ -300,6 +303,8 @@ func computedCell(obj map[string]any, c Column, mootOf map[string]string) (strin
 		return capacityCell(obj, func(cond *crewstate.Condition) string { return cond.Reason }), true
 	case c.Header == headerMoot:
 		return mootCell(obj, mootOf), true
+	case c.Header == headerCategory:
+		return categoryCell(obj), true
 	case c.Header == headerReady && c.Path == fieldStatusConditions:
 		return conditionStatus(obj, "Ready"), true
 	}
@@ -342,6 +347,19 @@ func mootCell(obj map[string]any, mootOf map[string]string) string {
 	ns, _, _ := unstructured.NestedString(obj, "metadata", "namespace")
 	if name := mootOf[ns]; name != "" {
 		return name
+	}
+	return none
+}
+
+// CategoryLabel is the label that holds an agent's category, a word people choose and only people
+// read; Kubemoot ignores it.
+const CategoryLabel = "kubemoot.ai/category"
+
+// categoryCell is an agent's category, or <none> when it has none.
+func categoryCell(obj map[string]any) string {
+	labels, _, _ := unstructured.NestedStringMap(obj, "metadata", "labels")
+	if c := labels[CategoryLabel]; c != "" {
+		return c
 	}
 	return none
 }

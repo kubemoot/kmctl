@@ -16,7 +16,7 @@ metadata:
   annotations:
     kubemoot.ai/display-name: [[ .CrewDisplayName ]]
 spec:
-  description: "A read-only guide to its own Kubernetes namespace, scaffolded by kmctl crew init."
+  description: "[[ .CrewDescription ]]"
   # Who may ask is not set here: the Moot that owns the crew's namespace sets it for every crew in
   # it, and a crew can only narrow it with spec.discussion.restrictTo. A crew never names its Moot,
   # so one crew definition runs in any Moot. See "Who Is Asking" in the Kubemoot docs, concepts/who-is-asking.
