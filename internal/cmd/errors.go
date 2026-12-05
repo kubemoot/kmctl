@@ -10,6 +10,7 @@ import (
 	"github.com/kubemoot/kmctl/internal/clierr"
 	"github.com/kubemoot/kmctl/internal/conversation"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 
@@ -139,6 +140,44 @@ func usageHint(cmd *cobra.Command, err error) *clierr.Error {
 func markUsageErrors(root *cobra.Command) {
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 	markArgErrors(root)
+	markRequiredFlags(root)
+}
+
+// markRequiredFlags makes a missing required flag (one marked with MarkFlagRequired) a usage error,
+// for c and its subcommands: cobra reports it as a plain error, which would exit 1.
+func markRequiredFlags(c *cobra.Command) {
+	prev := c.PreRunE
+	prevRun := c.PreRun
+	c.PreRunE = func(cmd *cobra.Command, args []string) error {
+		if err := missingRequiredFlag(cmd); err != nil {
+			return usageError{err}
+		}
+		switch {
+		case prev != nil:
+			return prev(cmd, args)
+		case prevRun != nil:
+			prevRun(cmd, args)
+		}
+		return nil
+	}
+	c.PreRun = nil
+	for _, sub := range c.Commands() {
+		markRequiredFlags(sub)
+	}
+}
+
+// missingRequiredFlag names the required flags the command line did not set.
+func missingRequiredFlag(cmd *cobra.Command) error {
+	var missing []string
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if _, required := f.Annotations[cobra.BashCompOneRequiredFlag]; required && !f.Changed {
+			missing = append(missing, f.Name)
+		}
+	})
+	if len(missing) == 0 {
+		return nil
+	}
+	return fmt.Errorf("required flag(s) %q not set", strings.Join(missing, `", "`))
 }
 
 // markArgErrors wraps the argument validator of c and its subcommands.

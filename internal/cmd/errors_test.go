@@ -8,10 +8,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/clierr"
@@ -454,5 +459,45 @@ func TestNotReadyMessage(t *testing.T) {
 		if got := notReadyMessage(d, err); got != want {
 			t.Errorf("notReadyMessage(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A missing required flag is a usage error, exit 2, for every command that marks one.
+func TestRequiredFlagMissing_IsAUsageError(t *testing.T) {
+	for _, args := range [][]string{
+		{"memory", "import", "demo"},
+		{"model", "add", "tiny"},
+		{"agent", "add", "x", "--role", "tooler", "--purpose", "p", "--no-input"},
+	} {
+		root := newRootCommand(client.NewFactory())
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
+		root.SetArgs(args)
+		err := root.Execute()
+		if err == nil || exitCode(err) != 2 {
+			t.Errorf("%v: %v (exit %d)", args, err, exitCode(err))
+		}
+	}
+}
+
+// Every command that marks a flag required is covered by the table above.
+func TestRequiredFlagMissing_TableCoversEveryCommand(t *testing.T) {
+	var found []string
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		c.Flags().VisitAll(func(f *pflag.Flag) {
+			if _, ok := f.Annotations[cobra.BashCompOneRequiredFlag]; ok {
+				found = append(found, c.CommandPath()+" --"+f.Name)
+			}
+		})
+		for _, s := range c.Commands() {
+			walk(s)
+		}
+	}
+	walk(newRootCommand(client.NewFactory()))
+	want := []string{"kmctl memory import --file", "kmctl model add --model-server"}
+	sort.Strings(found)
+	if !reflect.DeepEqual(found, want) {
+		t.Errorf("commands with a required flag = %v, want %v: add the new one to the table above", found, want)
 	}
 }
