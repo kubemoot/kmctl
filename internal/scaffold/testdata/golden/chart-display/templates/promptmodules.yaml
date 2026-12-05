@@ -6,7 +6,7 @@ kind: PromptModule
 metadata:
   name: discussion-protocol
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 spec:
   order: 10
   content: |
@@ -44,7 +44,7 @@ kind: PromptModule
 metadata:
   name: response-style
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 spec:
   order: 20
   content: |
@@ -62,7 +62,7 @@ kind: PromptModule
 metadata:
   name: advisory-prompt
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 spec:
   order: 5
   content: |
@@ -82,7 +82,7 @@ kind: PromptModule
 metadata:
   name: coordinator-decision-logic
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 spec:
   order: 45
   content: |
@@ -105,7 +105,7 @@ kind: PromptModule
 metadata:
   name: synthesis-prompt
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 spec:
   order: 50
   content: |
@@ -142,9 +142,9 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: homelab-health-guide-workloads-system
+  name: team-health-guide-workloads-system
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 spec:
   order: 30
   content: |

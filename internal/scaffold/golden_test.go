@@ -21,7 +21,7 @@ var goldenCases = map[string]Options{
 	"chart-5":  {Name: "hello", Members: 5, Chart: true},
 	"bundle-1": {Name: "hello", Members: 1},
 	// With a display name: the Crew's annotation, the chart's annotation, and the README title.
-	"chart-display":  {Name: "homelab-health-guide", DisplayName: "Homelab Health Guide", Members: 1, Chart: true},
+	"chart-display":  {Name: "team-health-guide", DisplayName: "Team Health Guide", Members: 1, Chart: true},
 	"bundle-display": {Name: "lab-ops-crew-2", DisplayName: `Lab-Ops "Crew" #2`, Members: 1},
 }
 

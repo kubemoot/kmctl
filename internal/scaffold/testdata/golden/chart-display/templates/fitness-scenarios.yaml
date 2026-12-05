@@ -3,9 +3,9 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: homelab-health-guide-fitness
+  name: team-health-guide-fitness
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
     kubemoot.ai/fitness-kind: scenarios
 data:
 {{- range $path, $bytes := .Files.Glob "fitness/*" }}

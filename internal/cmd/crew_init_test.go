@@ -279,16 +279,16 @@ func TestCreateCommand_DisplayName(t *testing.T) {
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&bytes.Buffer{})
-	cmd.SetArgs([]string{"homelab-health-guide", "--display-name", "Homelab Health Guide", "--chart", "--no-input", "--dir", dir})
+	cmd.SetArgs([]string{"team-health-guide", "--display-name", "Team Health Guide", "--chart", "--no-input", "--dir", dir})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if !strings.Contains(out.String(), `Scaffolded crew "Homelab Health Guide" (homelab-health-guide)`) {
+	if !strings.Contains(out.String(), `Scaffolded crew "Team Health Guide" (team-health-guide)`) {
 		t.Errorf("the summary names the display name and the technical name: %q", out.String())
 	}
 	for _, file := range []string{"Chart.yaml", "templates/crew.yaml"} {
-		body, err := os.ReadFile(filepath.Join(dir, "homelab-health-guide", file))
-		if err != nil || !strings.Contains(string(body), `kubemoot.ai/display-name: "Homelab Health Guide"`) {
+		body, err := os.ReadFile(filepath.Join(dir, "team-health-guide", file))
+		if err != nil || !strings.Contains(string(body), `kubemoot.ai/display-name: "Team Health Guide"`) {
 			t.Errorf("%s lacks the display name (err %v):\n%s", file, err, body)
 		}
 	}

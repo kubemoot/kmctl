@@ -1,13 +1,13 @@
 apiVersion: kubemoot.ai/v1alpha1
 kind: Agent
 metadata:
-  name: homelab-health-guide-coordinator
+  name: team-health-guide-coordinator
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
     kubemoot.ai/role: coordinator
 spec:
   type: chat
-  description: "Coordinator for the homelab-health-guide crew: picks the specialists for each question and writes the answer."
+  description: "Coordinator for the team-health-guide crew: picks the specialists for each question and writes the answer."
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [kubernetes, general]
@@ -25,9 +25,9 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: Agent
 metadata:
-  name: homelab-health-guide-workloads
+  name: team-health-guide-workloads
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
     kubemoot.ai/role: tooler
 spec:
   type: chat
@@ -41,7 +41,7 @@ spec:
   capabilities: [tool-calling, kubernetes]
   discussChannels: [kubernetes]
   discussKeywords: [pod, pods, deployment, deployments, replicaset, statefulset, job, jobs, replicas, workload, logs, running]
-  promptRefs: [discussion-protocol, response-style, homelab-health-guide-workloads-system]
+  promptRefs: [discussion-protocol, response-style, team-health-guide-workloads-system]
   # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [pods_list_in_namespace, pods_get, pods_log, resources_list, resources_get]
   temperature: "0.3"

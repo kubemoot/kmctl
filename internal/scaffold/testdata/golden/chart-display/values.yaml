@@ -1,4 +1,4 @@
-# Values for the homelab-health-guide crew. The crew's manifests are under templates/; move a
+# Values for the team-health-guide crew. The crew's manifests are under templates/; move a
 # setting here when you want it to vary per install.
 
 access:

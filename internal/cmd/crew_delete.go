@@ -17,6 +17,7 @@ import (
 
 func newCrewDeleteCommand(f *client.Factory) *cobra.Command {
 	var df deleteFlags
+	var force bool
 	cmd := &cobra.Command{
 		Use:         "delete NAME",
 		Annotations: changesState(),
@@ -32,42 +33,40 @@ objects only: a ServiceAccount, Role or ConfigMap the scaffold also labeled is l
 command says how to remove them with kubectl. It does not delete a Moot or its namespace;
 "kmctl moot delete" does.
 
+When the Crew itself is already gone, the command refuses rather than delete what it left behind
+(a name given wrongly would otherwise remove another crew's leftovers); --force deletes the
+labeled leftovers anyway.
+
 Pass --yes to skip the question, --dry-run to have the API server check the deletes and change
 nothing, or --ignore-not-found to succeed when the crew is already gone.`,
 		Example: `  kmctl crew delete demo
   kmctl crew delete demo -n team-a --dry-run
-  kmctl crew delete demo --yes --ignore-not-found`,
+  kmctl crew delete demo --yes --ignore-not-found
+  kmctl crew delete demo -n team-a --force   # the Crew is gone; remove what it left`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeNames(f, resource.Crew),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := checkOutput(df.outFmt); err != nil {
-				return err
-			}
-			dc, err := f.Dynamic()
-			if err != nil {
-				return fmt.Errorf("build client: %w", err)
-			}
-			ns, err := crewNamespace(cmd.Context(), f, dc, args[0])
-			if err != nil {
-				if df.ignoreNotFound && isMissingCrew(err) {
-					return nil
-				}
-				return err
-			}
-			targets, err := crewTargets(cmd.Context(), f, dc, ns, args[0])
-			if err != nil {
-				return err
-			}
-			if err := runDeletes(cmd, targets, df); err != nil {
-				return err
-			}
-			hintLeftovers(cmd, args[0], ns, df)
-			return nil
+			return runCrewDelete(cmd, f, args[0], df, force)
 		},
 	}
 	df.register(cmd)
-	preflight(cmd, func(*cobra.Command, []string) error { return checkOutput(df.outFmt) })
+	cmd.Flags().BoolVar(&force, "force", false, "With the Crew already gone: delete the labeled objects it left")
+	preflight(cmd, func(_ *cobra.Command, args []string) error {
+		if err := validateCrewName(args[0]); err != nil {
+			return err
+		}
+		return checkOutput(df.outFmt)
+	})
 	return cmd
+}
+
+// validateCrewName requires a crew name to be a DNS-1123 label, so a name with a comma (which
+// would widen a label selector), an empty one or one with other characters is a usage error.
+func validateCrewName(name string) error {
+	if len(name) > maxLabelLength || !dnsLabel.MatchString(name) {
+		return usageError{fmt.Errorf("the crew name %q must be a DNS label: lowercase letters, digits and hyphens, starting and ending with a letter or digit, at most %d characters", name, maxLabelLength)}
+	}
+	return nil
 }
 
 // isMissingCrew reports whether err says the crew is nowhere to be found.
@@ -107,12 +106,15 @@ func crewNotFoundIn(ctx context.Context, dc dynamic.Interface, crew, current str
 
 // crewTargets are the Crew and every Kubemoot object labeled for it in the namespace, the Crew
 // first so the operator starts its cleanup, then the rest in the order of their kinds.
-func crewTargets(ctx context.Context, f *client.Factory, dc dynamic.Interface, ns, crew string) ([]deleteTarget, error) {
+func crewTargets(ctx context.Context, f *client.Factory, dc dynamic.Interface, ns, crew string, force bool) ([]deleteTarget, error) {
 	gvrs, err := namespacedKubemootKinds(f)
 	if err != nil {
 		return nil, err
 	}
-	targets := []deleteTarget{crewTarget(dc, ns, crew)}
+	targets, err := crewHead(ctx, dc, ns, crew, force)
+	if err != nil {
+		return nil, err
+	}
 	for _, gvr := range gvrs {
 		if gvr == resource.Crew.GVR() {
 			continue
@@ -131,6 +133,21 @@ func crewTargets(ctx context.Context, f *client.Factory, dc dynamic.Interface, n
 		}
 	}
 	return targets, nil
+}
+
+// crewHead is the Crew's own target, first in the list, or none when it is gone and force asks for
+// its leftovers; a gone Crew without force is an error.
+func crewHead(ctx context.Context, dc dynamic.Interface, ns, crew string, force bool) ([]deleteTarget, error) {
+	_, err := resource.Get(ctx, dc, resource.Crew, ns, crew)
+	switch {
+	case err == nil:
+		return []deleteTarget{crewTarget(dc, ns, crew)}, nil
+	case !apierrors.IsNotFound(err):
+		return nil, err
+	case force:
+		return nil, nil
+	}
+	return nil, crewNotFoundIn(ctx, dc, crew, ns)
 }
 
 func crewTarget(dc dynamic.Interface, ns, crew string) deleteTarget {
@@ -177,4 +194,30 @@ func hintLeftovers(cmd *cobra.Command, crew, ns string, df deleteFlags) {
 		return
 	}
 	writeLine(cmd.ErrOrStderr(), fmt.Sprintf("Objects of other kinds that the crew's access/ files made (ServiceAccount, Role, RoleBinding, ConfigMap) are left: kubectl delete serviceaccount,role,rolebinding,configmap -n %s -l %s=%s", ns, crewLabel, crew))
+}
+
+func runCrewDelete(cmd *cobra.Command, f *client.Factory, crew string, df deleteFlags, force bool) error {
+	if err := checkOutput(df.outFmt); err != nil {
+		return err
+	}
+	dc, err := f.Dynamic()
+	if err != nil {
+		return fmt.Errorf("build client: %w", err)
+	}
+	ns, err := crewNamespace(cmd.Context(), f, dc, crew)
+	var targets []deleteTarget
+	if err == nil {
+		targets, err = crewTargets(cmd.Context(), f, dc, ns, crew, force)
+	}
+	if err != nil {
+		if df.ignoreNotFound && isMissingCrew(err) {
+			return nil
+		}
+		return err
+	}
+	if err := runDeletes(cmd, targets, df); err != nil {
+		return err
+	}
+	hintLeftovers(cmd, crew, ns, df)
+	return nil
 }
