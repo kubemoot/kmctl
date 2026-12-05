@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -77,15 +78,17 @@ What you do not pass as a flag is asked, unless --no-input is set.`,
 	cmd.Flags().StringVar(&in.role, "role", "", "How Kubemoot sees the agent: "+strings.Join(scaffold.RoleNames(), ", ")+" (prompted if unset)")
 	cmd.Flags().StringVar(&in.category, "category", "", "A word of your own that groups agents; only people read it (optional)")
 	cmd.Flags().BoolVar(&in.noInput, "no-input", false, "Never prompt; --purpose and --role are then required")
-	_ = cmd.MarkFlagRequired("crew")
 	_ = cmd.RegisterFlagCompletionFunc("role", cobra.FixedCompletions(scaffold.RoleNames(), cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.MarkFlagDirname("crew")
 	return cmd
 }
 
 func runAgentAdd(cmd *cobra.Command, name string, in agentAddInputs, p prompter) error {
+	if in.crew == "" {
+		return usageError{errors.New("--crew is required: the directory kmctl crew init wrote")}
+	}
 	o := scaffold.AgentOptions{Dir: in.crew, Name: name, Purpose: in.purpose, Role: in.role, Category: in.category}
-	if err := o.Validate(); err != nil && !askable(err, o, in.noInput) {
+	if err := o.Validate(); err != nil && !askable(err, in.noInput) {
 		return usageError{err}
 	}
 	if err := askAgentInputs(cmd, &o, in.noInput, p); err != nil {
@@ -95,6 +98,9 @@ func runAgentAdd(cmd *cobra.Command, name string, in agentAddInputs, p prompter)
 		return usageError{err}
 	}
 	path, err := scaffold.AddAgent(o)
+	if errors.Is(err, scaffold.ErrFullNameTooLong) {
+		return usageError{err}
+	}
 	if err != nil {
 		return err
 	}
@@ -106,15 +112,10 @@ func runAgentAdd(cmd *cobra.Command, name string, in agentAddInputs, p prompter)
 	return nil
 }
 
-// askable reports whether the validation error is only about an input that interactive mode asks for,
-// so the command goes on to ask; with --no-input every error is a usage error.
-func askable(err error, o scaffold.AgentOptions, noInput bool) bool {
-	if noInput {
-		return false
-	}
-	missing := (o.Purpose == "" && strings.Contains(err.Error(), "--purpose is required")) ||
-		(o.Role == "" && strings.Contains(err.Error(), "unknown role"))
-	return missing
+// askable reports whether the validation error is only about an input that interactive mode asks
+// for, so the command goes on to ask; with --no-input every error is a usage error.
+func askable(err error, noInput bool) bool {
+	return !noInput && (errors.Is(err, scaffold.ErrPurposeMissing) || errors.Is(err, scaffold.ErrRoleMissing))
 }
 
 // askAgentInputs asks for the purpose, the role and the category when they were not given as flags.

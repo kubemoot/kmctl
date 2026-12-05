@@ -88,8 +88,8 @@ func TestAgentAdd_UsageErrorsAreFoundBeforeAnythingIsWritten(t *testing.T) {
 		"no crew flag":               {"x", "--role", "tooler", "--purpose", "p", "--no-input"},
 	} {
 		_, _, err := agentAdd(t, args...)
-		if err == nil {
-			t.Errorf("%s: want an error", name)
+		if err == nil || exitCode(err) != 2 {
+			t.Errorf("%s: want a usage error (exit 2), got %v (exit %d)", name, err, exitCode(err))
 		}
 	}
 	if entries, _ := filepath.Glob(filepath.Join(crew, "agent-*.yaml")); len(entries) != 0 {
@@ -97,17 +97,51 @@ func TestAgentAdd_UsageErrorsAreFoundBeforeAnythingIsWritten(t *testing.T) {
 	}
 }
 
-func TestAgentAdd_NotACrewDirectoryOrADuplicateIsAnError(t *testing.T) {
-	if _, _, err := agentAdd(t, "x", "--crew", t.TempDir(), "--role", "tooler", "--purpose", "p", "--no-input"); err == nil || !strings.Contains(err.Error(), "holds no crew") {
-		t.Errorf("not a crew: %v", err)
+func TestAgentAdd_NotACrewDirectoryOrADuplicateIsAFailureNotAUsageError(t *testing.T) {
+	_, _, err := agentAdd(t, "x", "--crew", t.TempDir(), "--role", "tooler", "--purpose", "p", "--no-input")
+	if err == nil || !strings.Contains(err.Error(), "holds no crew") || exitCode(err) != 1 {
+		t.Errorf("not a crew: %v (exit %d)", err, exitCode(err))
 	}
 	crew := newCrewFiles(t)
 	args := []string{"x", "--crew", crew, "--role", "tooler", "--purpose", "p", "--no-input"}
 	if _, _, err := agentAdd(t, args...); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := agentAdd(t, args...); err == nil || !strings.Contains(err.Error(), "already exists") {
-		t.Errorf("a duplicate: %v", err)
+	if _, _, err := agentAdd(t, args...); err == nil || !strings.Contains(err.Error(), "already exists") || exitCode(err) != 1 {
+		t.Errorf("a duplicate: %v (exit %d)", err, exitCode(err))
+	}
+}
+
+func TestAgentAdd_AFullNameOverTheLimitIsAUsageError(t *testing.T) {
+	crew := newCrewFiles(t) // the crew is "demo": "demo-" plus 48 is 53
+	_, _, err := agentAdd(t, strings.Repeat("a", 48), "--crew", crew, "--role", "tooler", "--purpose", "p", "--no-input")
+	if err == nil || !strings.Contains(err.Error(), "too long") || exitCode(err) != 2 {
+		t.Errorf("over 52: %v (exit %d)", err, exitCode(err))
+	}
+	if _, _, err := agentAdd(t, strings.Repeat("a", 47), "--crew", crew, "--role", "tooler", "--purpose", "p", "--no-input"); err != nil {
+		t.Errorf("exactly 52: %v", err)
+	}
+}
+
+func TestAgentAdd_AChartCrewGetsATemplate(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := scaffold.Write(scaffold.Options{Name: "demo", OutputDir: dir, Chart: true}); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := agentAdd(t, "pods", "--crew", filepath.Join(dir, "demo"), "--role", "analyst", "--purpose", "p", "--no-input")
+	if err != nil || !strings.Contains(out, filepath.Join("templates", "agent-pods.yaml")) {
+		t.Errorf("chart crew: %v\n%s", err, out)
+	}
+}
+
+func TestAgentAdd_AMalformedCrewFileIsAFailureWithAWayOut(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "crew.yaml"), []byte("kind: [unclosed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := agentAdd(t, "x", "--crew", dir, "--role", "tooler", "--purpose", "p", "--no-input")
+	if err == nil || !strings.Contains(err.Error(), "kmctl crew init") || exitCode(err) != 1 {
+		t.Errorf("malformed crew.yaml: %v (exit %d)", err, exitCode(err))
 	}
 }
 

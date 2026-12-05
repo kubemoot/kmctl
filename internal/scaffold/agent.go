@@ -1,9 +1,12 @@
 package scaffold
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -51,6 +54,21 @@ func RoleNames() []string {
 // ignores it. kmctl agent list and crew describe read it through the same constant.
 const CategoryLabel = resource.CategoryLabel
 
+// The errors a caller tells apart: what interactive mode asks for, and what is the person's input
+// as against the state of the crew's files.
+var (
+	// ErrPurposeMissing is returned when no purpose was given; interactive mode asks for it.
+	ErrPurposeMissing = errors.New("--purpose is required: say in plain words what the agent is for")
+	// ErrRoleMissing is returned when no role was given; interactive mode asks for it.
+	ErrRoleMissing = fmt.Errorf("--role is required: choose one of %s", strings.Join(RoleNames(), ", "))
+	// ErrFullNameTooLong is returned when the crew's name and the agent's together are too long.
+	ErrFullNameTooLong = errors.New("the agent's full name is too long")
+	// ErrNotACrew is returned when the directory holds no crew kmctl crew init wrote.
+	ErrNotACrew = errors.New("not a crew directory")
+	// ErrAgentExists is returned when the crew already has an object of that name.
+	ErrAgentExists = errors.New("the agent already exists")
+)
+
 // maxAgentName is the longest Agent name: Kubernetes names the agent's pods, services and gateway
 // objects from it with suffixes, inside the 63 characters a label allows.
 const maxAgentName = 52
@@ -85,6 +103,9 @@ func (o AgentOptions) Validate() error {
 	if err := checkPurpose(o.Purpose); err != nil {
 		return err
 	}
+	if o.Role == "" {
+		return ErrRoleMissing
+	}
 	if !contains(RoleNames(), o.Role) {
 		return fmt.Errorf("unknown role %q: choose one of %s", o.Role, strings.Join(RoleNames(), ", "))
 	}
@@ -111,7 +132,7 @@ func checkPurpose(purpose string) error {
 	text := strings.TrimSpace(purpose)
 	switch {
 	case text == "":
-		return fmt.Errorf("--purpose is required: say in plain words what the agent is for")
+		return ErrPurposeMissing
 	case len(text) > maxPurpose:
 		return fmt.Errorf("--purpose is %d characters; keep it to %d, one or two sentences", len(text), maxPurpose)
 	case strings.ContainsAny(text, "\n\r\t"):
@@ -145,14 +166,14 @@ func AddAgent(o AgentOptions) (string, error) {
 	}
 	full := crew.Name + "-" + o.Name
 	if len(full) > maxAgentName {
-		return "", fmt.Errorf("the agent's full name %q (the crew's name, a hyphen and the agent's) is %d characters, over the %d a name may have; choose a shorter agent name", full, len(full), maxAgentName)
+		return "", fmt.Errorf("%w: %q (the crew's name, a hyphen and the agent's) is %d characters, over the %d a name may have; choose a shorter agent name", ErrFullNameTooLong, full, len(full), maxAgentName)
 	}
 	dir := o.Dir
 	if crew.Chart {
 		dir = filepath.Join(o.Dir, "templates")
 	}
 	path := filepath.Join(dir, "agent-"+o.Name+".yaml")
-	if err := refuseExisting(dir, path, full); err != nil {
+	if err := refuseExisting(o.Dir, path, full); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(path, []byte(renderAgent(o, crew, full)), 0o644); err != nil {
@@ -161,26 +182,84 @@ func AddAgent(o AgentOptions) (string, error) {
 	return path, nil
 }
 
-// refuseExisting fails when the agent's file exists or another file of the crew already names it.
-func refuseExisting(dir, path, full string) error {
+// refuseExisting fails when the agent's file exists or any file of the crew already holds an Agent
+// of that name or the PromptModule the agent adds. It parses every YAML document under the crew's
+// directory, in any subdirectory, and compares kind and name, so quoting, line endings and a
+// comment that mentions the name make no difference.
+func refuseExisting(root, path, full string) error {
 	if _, err := os.Stat(path); err == nil {
-		return fmt.Errorf("file %q already exists; choose another agent name or remove it", path)
+		return fmt.Errorf("%w: file %q already exists; choose another agent name or remove it", ErrAgentExists, path)
 	}
-	entries, err := os.ReadDir(dir)
+	taken := map[objectID]bool{{"Agent", full}: true, {"PromptModule", full + "-system"}: true}
+	var clash error
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && p != root && strings.HasPrefix(d.Name(), "."):
+			return filepath.SkipDir
+		case d.IsDir() || !isYAML(p):
+			return nil
+		}
+		id, found, err := firstTaken(p, taken)
+		if found {
+			clash = fmt.Errorf("%w: the crew already has the %s %q (in %s); choose another agent name", ErrAgentExists, id.kind, id.name, p)
+			return filepath.SkipAll
+		}
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	needle := "name: " + full + "\n"
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		if err == nil && strings.Contains(string(body), needle) {
-			return fmt.Errorf("the crew already has an object named %q (in %s); choose another agent name", full, e.Name())
+	return clash
+}
+
+// firstTaken reads a file and returns the first object in it whose identity is in taken.
+func firstTaken(path string, taken map[objectID]bool) (objectID, bool, error) {
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return objectID{}, false, err
+	}
+	for _, id := range objectsIn(string(body)) {
+		if taken[id] {
+			return id, true, nil
 		}
 	}
-	return nil
+	return objectID{}, false, nil
+}
+
+func isYAML(path string) bool {
+	ext := filepath.Ext(path)
+	return ext == ".yaml" || ext == ".yml"
+}
+
+// objectID is the identity of a Kubernetes object within a crew: its kind and name.
+type objectID struct{ kind, name string }
+
+var (
+	documentBreak = regexp.MustCompile(`(?m)^---[ \t]*$`)
+	// helmActionLine is a line that holds only a Helm action, such as {{- if .Values.x }}; a chart's
+	// templates carry them between the fields, and they are not YAML.
+	helmActionLine = regexp.MustCompile(`(?m)^[ \t]*\{\{.*\}\}[ \t]*$\n?`)
+)
+
+// objectsIn is the kind and name of each object in a file's YAML documents. A document that is not
+// YAML once a chart's action lines are taken out is skipped: it cannot name an object.
+func objectsIn(content string) []objectID {
+	content = strings.ReplaceAll(content, "\r\n", "\n")
+	var ids []objectID
+	for _, doc := range documentBreak.Split(content, -1) {
+		var obj struct {
+			Kind     string `json:"kind"`
+			Metadata struct {
+				Name string `json:"name"`
+			} `json:"metadata"`
+		}
+		if yaml.Unmarshal([]byte(helmActionLine.ReplaceAllString(doc, "")), &obj) == nil && obj.Kind != "" && obj.Metadata.Name != "" {
+			ids = append(ids, objectID{obj.Kind, obj.Metadata.Name})
+		}
+	}
+	return ids
 }
 
 // readCrewDir finds the crew's name, and the namespace of a bundle, in the files crew init wrote.
@@ -190,9 +269,9 @@ func readCrewDir(dir string) (crewDir, error) {
 	}
 	body, err := os.ReadFile(filepath.Join(dir, "crew.yaml"))
 	if err != nil {
-		return crewDir{}, fmt.Errorf("%q holds no crew (no crew.yaml or Chart.yaml): point --crew at a directory kmctl crew init wrote", dir)
+		return crewDir{}, fmt.Errorf("%w: %q holds no crew (no crew.yaml or Chart.yaml): point --crew at a directory kmctl crew init wrote", ErrNotACrew, dir)
 	}
-	first, _, _ := strings.Cut(string(body), "\n---")
+	first, _, _ := strings.Cut(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n---")
 	var crew struct {
 		Kind     string `json:"kind"`
 		Metadata struct {
@@ -201,7 +280,10 @@ func readCrewDir(dir string) (crewDir, error) {
 		} `json:"metadata"`
 	}
 	if err := yaml.Unmarshal([]byte(first), &crew); err != nil || crew.Kind != "Crew" || crew.Metadata.Name == "" {
-		return crewDir{}, fmt.Errorf("%s/crew.yaml does not start with a Crew: point --crew at a directory kmctl crew init wrote", dir)
+		return crewDir{}, fmt.Errorf("%w: %s/crew.yaml does not start with a Crew: point --crew at a directory kmctl crew init wrote", ErrNotACrew, dir)
+	}
+	if ns := crew.Metadata.Namespace; ns == "" || len(ns) > 63 || !dnsLabel.MatchString(ns) {
+		return crewDir{}, fmt.Errorf("%w: the Crew in %s/crew.yaml names no valid namespace (got %q), and every manifest of a bundle names its namespace; scaffold the crew again with kmctl crew init, or set metadata.namespace to a DNS label", ErrNotACrew, dir, ns)
 	}
 	return crewDir{Name: crew.Metadata.Name, Namespace: crew.Metadata.Namespace}, nil
 }
@@ -211,7 +293,7 @@ func crewFromChart(body []byte, dir string) (crewDir, error) {
 		Name string `json:"name"`
 	}
 	if err := yaml.Unmarshal(body, &chart); err != nil || chart.Name == "" {
-		return crewDir{}, fmt.Errorf("%s/Chart.yaml names no chart: point --crew at a directory kmctl crew init wrote", dir)
+		return crewDir{}, fmt.Errorf("%w: %s/Chart.yaml names no chart: point --crew at a directory kmctl crew init wrote", ErrNotACrew, dir)
 	}
 	return crewDir{Name: chart.Name, Chart: true}, nil
 }
@@ -255,7 +337,7 @@ func renderAgent(o AgentOptions, crew crewDir, full string) string {
 	if o.Role == RoleResearcher {
 		b.WriteString("  discussKeywords: [\"*\"]   # a researcher takes part in every question\n")
 	}
-	b.WriteString("  promptRefs: [" + full + "-system]\n")
+	b.WriteString("  promptRefs: [" + strings.Join(append(append([]string{}, sharedModuleRefs...), full+"-system"), ", ") + "]\n")
 	b.WriteString("  temperature: \"" + spec.temperature + "\"\n  maxTokens: 4096\n")
 	b.WriteString("  deployment:\n    replicas: 1\n    port: 8080\n")
 	if o.Role == RoleTooler {
@@ -278,36 +360,30 @@ const toolerNote = `  # A tooler calls tools from an MCP server. Add an MCPServe
 // systemPrompt is the agent's prompt in ADL, from its purpose, in the pattern of the starter crew's
 // specialists: a DOMAIN, a DESCRIPTION, and a contribute component of WHEN/THEN rules.
 func systemPrompt(name, role, purpose string) string {
-	head := "DEFINE DOMAIN " + name + "\nDESCRIPTION " + purpose + "\n\nDEFINE COMPONENT contribute\n"
+	head := "DEFINE DOMAIN " + name + "\nDESCRIPTION " + purpose + "\n\nDEFINE COMPONENT " + role + "\n"
 	return head + strings.Join(roleRules(role, purpose), "\n")
 }
 
+// roleRules are what the role adds to the shared contribute rules (discussion-protocol), in the
+// agent's own module: how a tooler, an analyst or a researcher treats the question its purpose names.
 func roleRules(role, purpose string) []string {
-	touches := "WHEN the question touches your purpose (" + purpose + ") THEN "
-	off := "WHEN the question does not touch your purpose THEN respond NOTHING_TO_ADD"
 	switch role {
 	case RoleAnalyst:
 		return []string{
-			touches + "reason over the findings of the other agents and state the conclusion they support",
+			"WHEN the findings of the other agents touch your purpose (" + purpose + ") THEN reason over them and state the conclusion they support",
 			"WHEN two findings contradict each other THEN name both and say which one the tool output supports",
 			"WHEN the findings are not enough to answer THEN say exactly what is missing",
 			"NEVER add a resource, number, or status of your own",
-			off,
 		}
 	case RoleResearcher:
 		return []string{
-			touches + "add background that helps the answer, and say it is background",
+			"WHEN the question touches your purpose (" + purpose + ") THEN add background that helps the answer, and say it is background",
 			"ALWAYS say where the background comes from",
 			"NEVER present background as a finding that settles the question",
-			off,
 		}
 	}
 	return []string{
-		touches + "call your tools first and report what they returned",
-		"WHEN a tool returns an empty result THEN report \"none found\"; that is a finding",
-		"WHEN a tool returns an error THEN report the error; NEVER present an error as data",
 		"WHEN you have no tool for the question THEN say so plainly; NEVER answer from memory as if a tool returned it",
 		"NEVER report anything the tools did not return",
-		off,
 	}
 }

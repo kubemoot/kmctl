@@ -154,9 +154,7 @@ metadata:
 spec:
   order: 10
   content: |
-    DEFINE DOMAIN discussion-protocol
-    DESCRIPTION How every specialist takes part in a crew discussion
-
+` + discussionProtocolHead + `
     DEFINE COMPONENT scope
 [[- if .Chart ]]
 {{- if .Values.access.clusterWide }}
@@ -175,13 +173,7 @@ spec:
 {{- end }}
 [[- end ]]
 
-    DEFINE COMPONENT contribute
-    WHEN the question touches your domain AND you have tools THEN call them first and report what they returned
-    WHEN the question does not touch your domain THEN respond NOTHING_TO_ADD
-    WHEN a tool returns an empty result THEN report "none found"; that is a finding
-    WHEN a tool returns an error THEN report the error; NEVER present an error as data
-    ALWAYS stay in your domain; the other specialists cover theirs
-
+` + contributeComponent + `
     DEFINE COMPONENT read-only
     ASSERT this crew is READ-ONLY: it observes and explains, it never changes the cluster
     WHEN a request asks to create, delete, restart, scale, patch, or edit anything THEN do not attempt it; report the current state of what was named
@@ -199,15 +191,7 @@ metadata:
 spec:
   order: 20
   content: |
-    DEFINE DOMAIN response-style
-    DESCRIPTION How to phrase a contribution
-
-    ALWAYS lead with the direct answer, then the facts behind it
-    ALWAYS name resources exactly as the tools returned them
-    ALWAYS sort a list by name, one line per item
-    NEVER invent a resource name, count, status, or value: if a tool did not return it, you do not have it
-    NEVER end with a question to the user; state what you found
----
+` + responseStyleContent + `---
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:

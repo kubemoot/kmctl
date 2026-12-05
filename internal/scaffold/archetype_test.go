@@ -1,8 +1,11 @@
 package scaffold
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -39,8 +42,8 @@ func TestCoordinatorCrew_IsOneCoordinatorAndNothingElse(t *testing.T) {
 	if role, _, _ := unstructured.NestedString(agents[0].Object, "spec", "discussRole"); role != "coordinator" {
 		t.Errorf("role = %q", role)
 	}
-	if len(ofKind(p, "Crew")) != 1 || len(ofKind(p, "CrewSchedulingPolicy")) != 1 || len(ofKind(p, "PromptModule")) != 3 {
-		t.Error("want one Crew, one CrewSchedulingPolicy and the coordinator's three prompt modules")
+	if len(ofKind(p, "Crew")) != 1 || len(ofKind(p, "CrewSchedulingPolicy")) != 1 || len(ofKind(p, "PromptModule")) != 5 {
+		t.Error("want one Crew, one CrewSchedulingPolicy and five prompt modules: the coordinator's three and the two shared ones")
 	}
 }
 
@@ -153,13 +156,13 @@ func checkAgentObject(t *testing.T, role string, agent *unstructured.Unstructure
 func checkPromptObject(t *testing.T, role string, agent, module *unstructured.Unstructured) {
 	t.Helper()
 	content, _, _ := unstructured.NestedString(module.Object, "spec", "content")
-	for _, want := range []string{"DEFINE DOMAIN pods", "DESCRIPTION Reads the pods and says which are unhealthy", "DEFINE COMPONENT contribute", "NOTHING_TO_ADD"} {
+	for _, want := range []string{"DEFINE DOMAIN pods", "DESCRIPTION Reads the pods and says which are unhealthy", "DEFINE COMPONENT " + role} {
 		if !strings.Contains(content, want) {
 			t.Errorf("%s: prompt lacks %q:\n%s", role, want, content)
 		}
 	}
 	refs, _, _ := unstructured.NestedStringSlice(agent.Object, "spec", "promptRefs")
-	if len(refs) != 1 || refs[0] != module.GetName() {
+	if want := []string{"discussion-protocol", "response-style", module.GetName()}; !reflect.DeepEqual(refs, want) {
 		t.Errorf("promptRefs = %v, module %s", refs, module.GetName())
 	}
 }
@@ -244,6 +247,95 @@ func TestRoles_AreTheDocumentedOnes(t *testing.T) {
 	for _, r := range Roles() {
 		if r.Explain == "" {
 			t.Errorf("role %s has no explanation", r.Name)
+		}
+	}
+}
+
+func moduleContent(t *testing.T, p map[string][]unstructured.Unstructured, name string) string {
+	t.Helper()
+	for _, m := range ofKind(p, "PromptModule") {
+		if m.GetName() == name {
+			c, _, _ := unstructured.NestedString(m.Object, "spec", "content")
+			return c
+		}
+	}
+	t.Fatalf("no PromptModule %q", name)
+	return ""
+}
+
+// The coordinator crew ships the shared modules, role-neutral, from the same text the starter uses,
+// so the contribute rules exist once.
+func TestCoordinatorCrew_SharedModulesAreRoleNeutralAndMatchTheStarter(t *testing.T) {
+	coord := generated(t, coordinatorOnly(false))
+	starter := generated(t, Options{Name: "demo", Archetype: ArchetypeKubernetesReader, Members: 1})
+	for _, name := range sharedModuleRefs {
+		got := moduleContent(t, coord, name)
+		if strings.Contains(got, "Kubernetes") || strings.Contains(got, "READ-ONLY") {
+			t.Errorf("%s carries the starter's Kubernetes scope:\n%s", name, got)
+		}
+	}
+	for _, shared := range []string{contributeComponent, responseStyleContent} {
+		text := strings.ReplaceAll(shared, "\n    ", "\n")
+		text = strings.TrimPrefix(text, "    ")
+		in := moduleContent(t, coord, "discussion-protocol") + moduleContent(t, coord, "response-style")
+		inStarter := moduleContent(t, starter, "discussion-protocol") + moduleContent(t, starter, "response-style")
+		if !strings.Contains(in, text) || !strings.Contains(inStarter, text) {
+			t.Errorf("the shared text is missing from the coordinator crew or the starter:\n%s", text)
+		}
+	}
+}
+
+func TestAddAgent_RefusesAnExistingNameWhateverTheYAMLLooksLike(t *testing.T) {
+	object := "apiVersion: kubemoot.ai/v1alpha1\nkind: Agent\nmetadata:\n  name: %s\n"
+	cases := map[string]struct{ file, body string }{
+		"plain":      {"extra.yaml", fmt.Sprintf(object, "demo-pods")},
+		"quoted":     {"extra.yaml", fmt.Sprintf(object, `"demo-pods"`)},
+		"single":     {"extra.yaml", fmt.Sprintf(object, "'demo-pods'")},
+		"crlf":       {"extra.yaml", strings.ReplaceAll(fmt.Sprintf(object, "demo-pods"), "\n", "\r\n")},
+		"subdir":     {"more/extra.yml", fmt.Sprintf(object, "demo-pods")},
+		"after sep":  {"extra.yaml", "# first\n---\n" + fmt.Sprintf(object, "demo-pods")},
+		"the module": {"extra.yaml", "kind: PromptModule\nmetadata:\n  name: demo-pods-system\n"},
+	}
+	for name, c := range cases {
+		dir := newCrewDir(t, false)
+		full := filepath.Join(dir, c.file)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(c.body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := AddAgent(AgentOptions{Dir: dir, Name: "pods", Purpose: "Reads pods", Role: RoleTooler})
+		if !errors.Is(err, ErrAgentExists) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestAddAgent_IgnoresANameInAComment(t *testing.T) {
+	dir := newCrewDir(t, false)
+	note := "# the old agent was name: demo-pods\n# metadata:\n#   name: demo-pods\nkind: ConfigMap\nmetadata:\n  name: other\n"
+	if err := os.WriteFile(filepath.Join(dir, "note.yaml"), []byte(note), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddAgent(AgentOptions{Dir: dir, Name: "pods", Purpose: "Reads pods", Role: RoleTooler}); err != nil {
+		t.Errorf("a comment is not an object: %v", err)
+	}
+}
+
+func TestAddAgent_RefusesABundleCrewWithoutAValidNamespace(t *testing.T) {
+	for _, ns := range []string{"", "Bad_NS", strings.Repeat("a", 64)} {
+		dir := t.TempDir()
+		crew := "kind: Crew\nmetadata:\n  name: demo\n"
+		if ns != "" {
+			crew += "  namespace: " + ns + "\n"
+		}
+		if err := os.WriteFile(filepath.Join(dir, "crew.yaml"), []byte(crew), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := AddAgent(AgentOptions{Dir: dir, Name: "pods", Purpose: "Reads pods", Role: RoleTooler})
+		if !errors.Is(err, ErrNotACrew) || !strings.Contains(err.Error(), "namespace") {
+			t.Errorf("namespace %q: %v", ns, err)
 		}
 	}
 }
