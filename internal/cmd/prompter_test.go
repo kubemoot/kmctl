@@ -28,8 +28,8 @@ func typed(lines ...string) huhPrompter {
 }
 
 func TestHuhPrompterText(t *testing.T) {
-	got, err := typed("Homelab Health Guide").Text("Display name:", "demo")
-	if err != nil || got != "Homelab Health Guide" {
+	got, err := typed("Team Health Guide").Text("Display name:", "demo")
+	if err != nil || got != "Team Health Guide" {
 		t.Fatalf("typed answer: got %q, %v", got, err)
 	}
 	got, err = typed("").Text("Display name:", "demo")

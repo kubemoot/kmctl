@@ -1,21 +1,21 @@
 # The crew's tool server: the Kubernetes MCP server in read-only mode, which
 # registers only tools that do not change the cluster. It runs as the
-# homelab-health-guide-kubernetes-mcp ServiceAccount, whose RBAC grants read access to this
+# team-health-guide-kubernetes-mcp ServiceAccount, whose RBAC grants read access to this
 # namespace. Agents reach it through the crew's MCPGateway, never directly, and
 # each specialist enables only its own tools (agents.yaml).
 apiVersion: kubemoot.ai/v1alpha1
 kind: MCPServer
 metadata:
-  name: homelab-health-guide-kubernetes-mcp
+  name: team-health-guide-kubernetes-mcp
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 spec:
   # A pinned release of the Kubernetes MCP server; move to a newer tag when you upgrade.
   image: quay.io/containers/kubernetes_mcp_server:v0.0.63
   transport: stdio
   port: 8080
   replicas: 1
-  serviceAccountName: homelab-health-guide-kubernetes-mcp
+  serviceAccountName: team-health-guide-kubernetes-mcp
   securityMode: relaxed
   command: ["/app/kubernetes-mcp-server", "--read-only"]
   capabilities: [kubernetes, pods, resources, events]
@@ -30,16 +30,16 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: MCPGateway
 metadata:
-  name: homelab-health-guide-gateway
+  name: team-health-guide-gateway
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 spec:
   implementation: kubemoot
   port: 8080
   replicas: 1
   mcpServerSelector:
     matchLabels:
-      kubemoot.ai/crew: homelab-health-guide
+      kubemoot.ai/crew: team-health-guide
   resources:
     requests:
       cpu: 100m

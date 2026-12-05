@@ -14,7 +14,7 @@ import (
 
 func TestCheckName(t *testing.T) {
 	longest := strings.Repeat("a", MaxNameLength)
-	for _, ok := range []string{"a", "demo", "homelab-health-guide", "lab-2", "2lab", longest} {
+	for _, ok := range []string{"a", "demo", "team-health-guide", "lab-2", "2lab", longest} {
 		if err := checkName(ok); err != nil {
 			t.Errorf("%q rejected: %v", ok, err)
 		}
@@ -41,7 +41,7 @@ func TestCheckName(t *testing.T) {
 }
 
 func TestCheckDisplayName(t *testing.T) {
-	for _, ok := range []string{"", "Homelab Health Guide", `Lab-Ops "Crew" #2`, "Caf\u00e9 Crew", "{{ .Values.x }}", strings.Repeat("\u00e9", MaxDisplayNameLength), "  " + strings.Repeat("x", MaxDisplayNameLength) + "  "} {
+	for _, ok := range []string{"", "Team Health Guide", `Lab-Ops "Crew" #2`, "Caf\u00e9 Crew", "{{ .Values.x }}", strings.Repeat("\u00e9", MaxDisplayNameLength), "  " + strings.Repeat("x", MaxDisplayNameLength) + "  "} {
 		if err := checkDisplayName(ok); err != nil {
 			t.Errorf("%q rejected: %v", ok, err)
 		}
@@ -73,7 +73,7 @@ func TestValidate_DisplayName(t *testing.T) {
 
 // Whatever a display name holds, YAML reads back exactly that text.
 func TestYAMLString_RoundTrips(t *testing.T) {
-	for _, s := range []string{"Homelab Health Guide", `Lab-Ops "Crew" #2`, `back\slash`, "key: value", "- dash", "# hash", "Caf\u00e9 \u00a0nbsp", "'single'", "{{ x }}", "@at", "*star", "&amp", "!tag", "%pct", "true", "123"} {
+	for _, s := range []string{"Team Health Guide", `Lab-Ops "Crew" #2`, `back\slash`, "key: value", "- dash", "# hash", "Caf\u00e9 \u00a0nbsp", "'single'", "{{ x }}", "@at", "*star", "&amp", "!tag", "%pct", "true", "123"} {
 		var got map[string]string
 		if err := yaml.Unmarshal([]byte("k: "+quoted(s, false)), &got); err != nil {
 			t.Fatalf("%q: %v", s, err)
@@ -109,7 +109,7 @@ func TestChart_HelmRendersDisplayNameVerbatim(t *testing.T) {
 	if err != nil {
 		t.Skip("helm is not on PATH")
 	}
-	for _, display := range []string{"Homelab Health Guide", `Ops {{ .Release.Name }} "x" }} {{- fail "boom" }}`, `{{{ a }}}`, `back\slash {{"`} {
+	for _, display := range []string{"Team Health Guide", `Ops {{ .Release.Name }} "x" }} {{- fail "boom" }}`, `{{{ a }}}`, `back\slash {{"`} {
 		dir := t.TempDir()
 		if _, err := Write(Options{Name: "hello", DisplayName: display, Members: 1, OutputDir: dir, Chart: true}); err != nil {
 			t.Fatal(err)

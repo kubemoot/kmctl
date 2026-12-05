@@ -7,17 +7,17 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: homelab-health-guide-kubernetes-mcp
+  name: team-health-guide-kubernetes-mcp
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 ---
 {{- if .Values.access.clusterWide }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ .Release.Namespace }}-homelab-health-guide-kubernetes-mcp
+  name: {{ .Release.Namespace }}-team-health-guide-kubernetes-mcp
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 rules:
   - apiGroups: [""]
     resources: [pods, pods/log, services, endpoints, configmaps, serviceaccounts, events, persistentvolumeclaims]
@@ -50,24 +50,24 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: {{ .Release.Namespace }}-homelab-health-guide-kubernetes-mcp
+  name: {{ .Release.Namespace }}-team-health-guide-kubernetes-mcp
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 subjects:
   - kind: ServiceAccount
-    name: homelab-health-guide-kubernetes-mcp
+    name: team-health-guide-kubernetes-mcp
     namespace: {{ .Release.Namespace }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ .Release.Namespace }}-homelab-health-guide-kubernetes-mcp
+  name: {{ .Release.Namespace }}-team-health-guide-kubernetes-mcp
 {{- else }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: homelab-health-guide-kubernetes-mcp
+  name: team-health-guide-kubernetes-mcp
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 rules:
   - apiGroups: [""]
     resources: [pods, pods/log, services, endpoints, configmaps, serviceaccounts, events, persistentvolumeclaims]
@@ -97,15 +97,15 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: homelab-health-guide-kubernetes-mcp
+  name: team-health-guide-kubernetes-mcp
   labels:
-    kubemoot.ai/crew: homelab-health-guide
+    kubemoot.ai/crew: team-health-guide
 subjects:
   - kind: ServiceAccount
-    name: homelab-health-guide-kubernetes-mcp
+    name: team-health-guide-kubernetes-mcp
     namespace: {{ .Release.Namespace }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: homelab-health-guide-kubernetes-mcp
+  name: team-health-guide-kubernetes-mcp
 {{- end }}

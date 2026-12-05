@@ -46,7 +46,7 @@ tools. Init reads the current cluster's catalog and warns when it has none
 NAME is the crew's technical name: lowercase letters, digits and hyphens, at
 most ` + strconv.Itoa(scaffold.MaxNameLength) + ` characters; it becomes the Kubernetes name of the crew's objects.
 --display-name is the name people read, any one line of text, such as
-"Homelab Health Guide"; it is stored as the kubemoot.ai/display-name annotation on
+"Team Health Guide"; it is stored as the kubemoot.ai/display-name annotation on
 the Crew (and on a chart's Chart.yaml) and defaults to NAME.
 
 Inputs not given as flags are prompted for interactively. With --no-input nothing
@@ -67,7 +67,7 @@ asset) as you type and recommends the extensions that do it. --schema-url points
 settings at a mirror of the schema, for a network that cannot reach GitHub.`,
 		Example: `  kmctl crew init demo
   kmctl crew init demo --chart --members 5 --no-input
-  kmctl crew init homelab-health-guide --display-name "Homelab Health Guide"
+  kmctl crew init team-health-guide --display-name "Team Health Guide"
   kmctl crew init demo --dir ./crews
   kmctl crew init demo --members 2 --no-input --moot team-a
   kmctl crew init demo --schema-url https://mirror.example.com/kubemoot_v1alpha1.json`,

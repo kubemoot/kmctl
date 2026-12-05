@@ -10,7 +10,7 @@ import (
 )
 
 // DisplayNameAnnotation holds the crew's display name, the name people read: any
-// text, such as "Homelab Health Guide". The crew's technical name (its
+// text, such as "Team Health Guide". The crew's technical name (its
 // Kubernetes name) stays a DNS-1123 label.
 const DisplayNameAnnotation = "kubemoot.ai/display-name"
 

@@ -236,3 +236,32 @@ func TestWarningsFromTheServerAreRenderedOnStderr(t *testing.T) {
 		t.Errorf("stdout %q, stderr %q: a warning is a line on stderr, not a log record", out, errOut)
 	}
 }
+
+func TestCrewDelete_NameMustBeADNSLabel(t *testing.T) {
+	s := newFakeAPIServer(t)
+	s.srv.Close() // a bad name is found before any request
+	for _, name := range []string{"", "a,b", "Demo", "x-", "x_y", strings.Repeat("a", 64)} {
+		stderr, code := s.run(t, "crew", "delete", name, "--yes")
+		if code != 2 || !strings.Contains(stderr, "DNS label") || strings.Contains(stderr, "cannot reach") {
+			t.Errorf("name %q: exit %d, %q", name, code, stderr)
+		}
+	}
+}
+
+// With the Crew already gone, -n NAME refuses instead of deleting labeled leftovers; --force deletes them.
+func TestCrewDelete_MissingCrewRefusesUnlessForced(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrew(s, "elsewhere")
+	delete(s.objs, objKey("crews", "elsewhere", "demo"))
+	stderr, code := s.run(t, "crew", "delete", "demo", "-n", "elsewhere", "--yes")
+	if code != 1 || !strings.Contains(stderr, `no crew "demo"`) || s.objs[objKey("agents", "elsewhere", "demo-workloads")] == nil {
+		t.Fatalf("refusal: exit %d, %q", code, stderr)
+	}
+	if _, code := s.run(t, "crew", "delete", "demo", "-n", "elsewhere", "--yes", "--ignore-not-found"); code != 0 {
+		t.Errorf("--ignore-not-found: exit %d", code)
+	}
+	if out, errOut, err := s.kmctl(t, "crew", "delete", "demo", "-n", "elsewhere", "--yes", "--force"); err != nil ||
+		s.objs[objKey("agents", "elsewhere", "demo-workloads")] != nil || strings.Contains(out+errOut, "crew/demo deleted") {
+		t.Errorf("--force: %v %q %q", err, out, errOut)
+	}
+}
