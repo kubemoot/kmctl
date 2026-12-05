@@ -42,7 +42,7 @@ jobs:
 
       - name: Calculate the release candidate version
         id: version
-        uses: kubemoot/release-actions/release-candidate-version@2e4abc96ac64b259051eb467f4794d7408b7b9d2 # v0.12.6
+        uses: kubemoot/release-actions/release-candidate-version@77017e17f344408ea83996348d7c52acaacbe80b # v0.13.1
         with:
           tag_prefix: "v"
           force: ${{ github.event_name == 'repository_dispatch' }}
