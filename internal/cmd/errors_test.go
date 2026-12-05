@@ -464,6 +464,12 @@ func TestNotReadyMessage(t *testing.T) {
 
 // A missing required flag is a usage error, exit 2, for every command that marks one.
 func TestRequiredFlagMissing_IsAUsageError(t *testing.T) {
+	// The host's kubeconfig must not matter: a usage error is found before any cluster is read.
+	empty := filepath.Join(t.TempDir(), "kubeconfig")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", empty)
 	for _, args := range [][]string{
 		{"memory", "import", "demo"},
 		{"model", "add", "tiny"},

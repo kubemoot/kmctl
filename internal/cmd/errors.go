@@ -144,23 +144,21 @@ func markUsageErrors(root *cobra.Command) {
 }
 
 // markRequiredFlags makes a missing required flag (one marked with MarkFlagRequired) a usage error,
-// for c and its subcommands: cobra reports it as a plain error, which would exit 1.
+// for c and its subcommands. cobra reports it as a plain error (exit 1) and only after the root's
+// PersistentPreRunE has asked the cluster whether the context works. Cobra runs a command's Args
+// before that, so the check rides on Args: a usage error never touches the cluster or the kubeconfig.
 func markRequiredFlags(c *cobra.Command) {
-	prev := c.PreRunE
-	prevRun := c.PreRun
-	c.PreRunE = func(cmd *cobra.Command, args []string) error {
-		if err := missingRequiredFlag(cmd); err != nil {
-			return usageError{err}
+	if args := c.Args; args != nil || !c.HasSubCommands() {
+		if args == nil {
+			args = cobra.ArbitraryArgs // what cobra accepts for a command without Args and subcommands
 		}
-		switch {
-		case prev != nil:
-			return prev(cmd, args)
-		case prevRun != nil:
-			prevRun(cmd, args)
+		c.Args = func(cmd *cobra.Command, a []string) error {
+			if err := missingRequiredFlag(cmd); err != nil {
+				return usageError{err}
+			}
+			return args(cmd, a)
 		}
-		return nil
 	}
-	c.PreRun = nil
 	for _, sub := range c.Commands() {
 		markRequiredFlags(sub)
 	}
