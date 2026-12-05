@@ -43,6 +43,10 @@ test-integration: setup-envtest ## Tier 2 drift tests vs current CRDs (set KMCTL
 test-scaffold-applies: ## kmctl crew init's output applies to the Kubemoot API (CRDs from go.mod's pin; CRD_DIR=... to choose)
 	scripts/scaffold-applies.sh $(CRD_DIR)
 
+.PHONY: test-e2e-kind
+test-e2e-kind: ## Medium tier: kmctl against the Kubemoot operator in a throwaway kind cluster (KUBEMOOT_CHART=...)
+	scripts/e2e-kind.sh
+
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint (CC<=10, dupl, fmt)
 	$(GOLANGCI_LINT) run

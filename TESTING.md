@@ -70,6 +70,17 @@ misspelled field, and a chart's templates read as plain YAML), so a clean result
 vacuous. The schema is served from 127.0.0.1 and nothing else leaves the machine. It runs on
 every push against Kubemoot `main`.
 
+## Medium tier - kind e2e (pre-release staging only)
+
+`scripts/e2e-kind.sh` starts a kind cluster with its own throwaway `KUBECONFIG` (your `~/.kube` is
+never touched), installs the Kubemoot operator chart named by `KUBEMOOT_CHART` (a directory or an
+`oci://` reference; `KUBEMOOT_CHART_VERSION` and `KUBEMOOT_HELM_ARGS` adjust it), and walks a crew's
+life with kmctl: `moot create`, `crew init`, `apply` (created, unchanged, then configured after an
+edit), `crew list/get/describe`, `moot get`, `crew delete`, `delete -f --ignore-not-found`,
+`moot delete`, and a `kubectl` check that no Moot or Crew is left. Every wait polls a state; the
+cluster is deleted on exit. `make test-e2e-kind` runs it. It runs only in the Staging workflow
+(`.github/workflows/staging.yaml`, job `e2e`), never per push or pull request.
+
 ## Tier 3 - e2e dogfood (manual; lives in Kubemoot's e2e)
 
 The real "does kmctl still work against real Kubemoot" check belongs in **Kubemoot's own

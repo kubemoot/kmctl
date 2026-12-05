@@ -1,6 +1,7 @@
 # Staging: every check that is not in the Short CI, run when a release is being staged and on
 # demand. Pull requests and pushes to main run only the Short CI; this workflow runs the rest:
 #   codeql          CodeQL for the chosen languages (codeql.yaml)
+#   e2e             kmctl against the Kubemoot operator in a kind cluster (scripts/e2e-kind.sh)
 # All are selected by default: that is the full run. A check can be run alone, for a branch or a
 # commit, by narrowing it:
 #   gh workflow run staging.yaml -f ref=agent/x -f codeql_languages=go,actions
@@ -20,6 +21,14 @@ on:
         description: CodeQL languages, comma-separated
         type: string
         default: 'go,javascript-typescript,actions'
+      e2e:
+        description: Run the kind end-to-end test (a full run needs it)
+        type: boolean
+        default: true
+      kubemoot_chart_version:
+        description: Kubemoot operator chart version the end-to-end test installs (default the newest)
+        type: string
+        default: ''
 
 concurrency:
   group: staging-${{ inputs.ref || github.ref }}
@@ -50,6 +59,7 @@ jobs:
         id: resolve
         env:
           LANGUAGES: ${{ inputs.codeql_languages }}
+          E2E: ${{ inputs.e2e }}
         run: |
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           full=true
@@ -57,6 +67,7 @@ jobs:
           for l in go javascript-typescript actions; do
             case ",${LANGUAGES// /}," in *",${l},"*) ;; *) full=false ;; esac
           done
+          [ "${E2E}" = true ] || full=false
           echo "full=${full}" >> "$GITHUB_OUTPUT"
           echo "Staging $(git rev-parse HEAD) (full run: ${full})"
 
@@ -71,9 +82,37 @@ jobs:
       ref: ${{ needs.plan.outputs.sha }}
       languages: ${{ inputs.codeql_languages }}
 
+  # The medium-tier end-to-end test: kmctl against the Kubemoot operator in a throwaway kind cluster.
+  e2e:
+    needs: plan
+    if: inputs.e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Run the end-to-end test
+        env:
+          KUBEMOOT_CHART: oci://ghcr.io/kubemoot/charts/kubemoot-operator
+          KUBEMOOT_CHART_VERSION: ${{ inputs.kubemoot_chart_version }}
+          KUBEMOOT_HELM_ARGS: --set dashboard.enabled=false
+        run: scripts/e2e-kind.sh
+
   # Records the verdict on the commit. A full run records "staging"; a subset "staging/partial".
   record:
-    needs: [plan, codeql]
+    needs: [plan, codeql, e2e]
     if: always()
     runs-on: ubuntu-latest
     permissions:
