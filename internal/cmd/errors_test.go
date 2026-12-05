@@ -263,7 +263,7 @@ func TestErrors_GatewayHasNoReadyPod(t *testing.T) {
 	s.openErr = fmt.Errorf("the service team-a/moot-door has %w", svcforward.ErrNoReadyPod)
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "no ready pod", got, code,
-		"Error: the Moot door of namespace \"team-a\" is not ready\n"+
+		"Error: the Moot door of namespace \"team-a\" is not ready: the service team-a/moot-door has no ready pod\n"+
 			"Hint: Its pods may still be starting. Check the crew with: kmctl crew get demo -n team-a\n")
 }
 
@@ -424,5 +424,35 @@ func TestReport_CancelledIsNotAFailure(t *testing.T) {
 	}
 	if s.get("crews", "demo") == nil {
 		t.Error("a declined delete removed the crew")
+	}
+}
+
+// Without -v, a gateway that is not ready says why in its own words.
+func TestErrors_GatewayNotReadyShowsItsOwnReason(t *testing.T) {
+	s := newFakeAPIServer(t)
+	s.add("crews", contextNS, "demo", nil)
+	s.proxy["demo-discussion/api/v1/discussions/demo"] = func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "the bus is not connected yet", http.StatusServiceUnavailable)
+	}
+	got, code := s.run(t, "conversation", "ask", "demo", "hi")
+	wantStderr(t, "503 with a reason", got, code,
+		"Error: the Moot door of namespace \"team-a\" is not ready: the bus is not connected yet\n"+
+			"Hint: Its pods may still be starting. Check the crew with: kmctl crew get demo -n team-a\n")
+}
+
+func TestNotReadyMessage(t *testing.T) {
+	d := doorRef{namespace: "ns"}
+	for in, want := range map[string]string{
+		"":        `the Moot door of namespace "ns" is not ready`,
+		"unknown": `the Moot door of namespace "ns" is not ready`,
+		"boom":    `the Moot door of namespace "ns" is not ready: boom`,
+	} {
+		var err error
+		if in != "" {
+			err = errors.New(in)
+		}
+		if got := notReadyMessage(d, err); got != want {
+			t.Errorf("notReadyMessage(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

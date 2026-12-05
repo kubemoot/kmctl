@@ -20,6 +20,10 @@ func changesClusterState(cmd *cobra.Command) bool { return cmd.Annotations[state
 // here, before it does anything, unless the kubeconfig gives a usable context.
 func requireContext(f *client.Factory) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, _ []string) error {
+		if f.WarningOut == nil {
+			// The API server's warnings go where the command's errors go, as "warning: ..." lines.
+			f.WarningOut = cmd.ErrOrStderr()
+		}
 		if !changesClusterState(cmd) {
 			return nil
 		}

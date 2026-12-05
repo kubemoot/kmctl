@@ -32,6 +32,7 @@ type fakeAPIServer struct {
 	tokenRequests []string                    // each TokenRequest served: "<ns>/<name> <body>"
 	denyTokens    bool                        // a TokenRequest is forbidden
 	noKubemoot    bool                        // the cluster does not serve kubemoot.ai
+	warning       string                      // when set, every answer carries this as a Warning header
 	missingNS     map[string]bool             // namespaces that do not exist: a write or read there is a 404 for the namespace
 	resourceVer   int                         // the last resourceVersion handed out
 	// react, when set, stands in for the operator: it sees each object the server
@@ -196,6 +197,9 @@ func (s *fakeAPIServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := r.URL.Path
+	if s.warning != "" {
+		w.Header().Add("Warning", `299 - "`+s.warning+`"`)
+	}
 	if doc, ok := s.discovery()[p]; ok {
 		writeJSON(w, http.StatusOK, doc)
 		return
