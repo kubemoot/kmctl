@@ -73,7 +73,10 @@ func TestConversationWatch_AStoppedTurnWithoutSynthesis(t *testing.T) {
 }
 
 // A question that waits behind others shows its place instead of silence, and the line goes to
-// stderr so the answer and the JSON stay clean.
+// stderr so the answer and the JSON stay clean. The stream is released only when the client polls
+// a fourth time: it polls again only after it wrote the line for the position it last read, so the
+// answer never lands while a position is still in flight (the finished ask cancels the poll, and a
+// position read at that moment is rightly not shown: the crew has started).
 func TestConversationAsk_ShowsTheQueuePosition(t *testing.T) {
 	defer func(d time.Duration) { queuePollEvery = d }(queuePollEvery)
 	queuePollEvery = 5 * time.Millisecond
@@ -83,8 +86,11 @@ func TestConversationAsk_ShowsTheQueuePosition(t *testing.T) {
 	release := make(chan struct{})
 	s.proxy[askedBase+"/"+askedID+"/state"] = func(w http.ResponseWriter, _ *http.Request) {
 		position := 2
-		if polls.Add(1) > 2 {
+		n := polls.Add(1)
+		if n > 2 {
 			position = 1
+		}
+		if n > 3 {
 			select {
 			case <-release:
 			default:
