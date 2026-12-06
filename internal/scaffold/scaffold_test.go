@@ -228,8 +228,8 @@ func TestGenerate_ReadOnly(t *testing.T) {
 	if !slices.Contains(strs(&server, "spec", "command"), "--read-only") {
 		t.Error("the Kubernetes MCP server must run with --read-only")
 	}
-	protocol := str(named(ofKind(p, "PromptModule"), "discussion-protocol"), "spec", "content")
-	decision := str(named(ofKind(p, "PromptModule"), "coordinator-decision-logic"), "spec", "content")
+	protocol := str(named(ofKind(p, "PromptModule"), "demo-discussion-protocol"), "spec", "content")
+	decision := str(named(ofKind(p, "PromptModule"), "demo-coordinator-decision-logic"), "spec", "content")
 	if !strings.Contains(protocol, "READ-ONLY") || !strings.Contains(decision, "decline on principle") {
 		t.Error("the shared protocol and the coordinator must both keep the crew read-only")
 	}
@@ -340,7 +340,7 @@ func TestGenerate_ScenariosAreGroundedAndJudged(t *testing.T) {
 // The coordinator still answers general knowledge directly and never leaks the
 // discussion's mechanics into the answer.
 func TestGenerate_SynthesisRules(t *testing.T) {
-	synth := str(named(ofKind(generated(t, bundle(1)), "PromptModule"), "synthesis-prompt"), "spec", "content")
+	synth := str(named(ofKind(generated(t, bundle(1)), "PromptModule"), "demo-synthesis-prompt"), "spec", "content")
 	for _, want := range []string{"general knowledge", "NEVER mention agent names", "internal signals", "NEVER fabricate"} {
 		if !strings.Contains(synth, want) {
 			t.Errorf("synthesis-prompt lacks %q:\n%s", want, synth)
@@ -349,7 +349,7 @@ func TestGenerate_SynthesisRules(t *testing.T) {
 	if strings.Contains(synth, "review flagged") {
 		t.Error("a crew without the reviewer must not mention its review")
 	}
-	full := str(named(ofKind(generated(t, bundle(MaxMembers)), "PromptModule"), "synthesis-prompt"), "spec", "content")
+	full := str(named(ofKind(generated(t, bundle(MaxMembers)), "PromptModule"), "demo-synthesis-prompt"), "spec", "content")
 	if !strings.Contains(full, "review flagged") {
 		t.Error("with the reviewer, synthesis must drop the claims it flags")
 	}

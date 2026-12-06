@@ -60,7 +60,7 @@ spec:
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [general]
-  promptRefs: [advisory-prompt, coordinator-decision-logic, synthesis-prompt]
+  promptRefs: [[ "[" ]][[ .Name ]]-advisory-prompt, [[ .Name ]]-coordinator-decision-logic, [[ .Name ]]-synthesis-prompt]
   temperature: "0.1"
   maxTokens: 4096
   deployment:
@@ -78,7 +78,7 @@ const coordinatorPromptModulesTemplate = `# The crew's behavior, in ADL. Edit a 
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: discussion-protocol
+  name: [[ .Name ]]-discussion-protocol
 [[- if not $.Chart ]]
   namespace: [[ $.TargetNS ]]
 [[- end ]]
@@ -92,7 +92,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: response-style
+  name: [[ .Name ]]-response-style
 [[- if not $.Chart ]]
   namespace: [[ $.TargetNS ]]
 [[- end ]]
@@ -105,7 +105,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: advisory-prompt
+  name: [[ .Name ]]-advisory-prompt
 [[- if not $.Chart ]]
   namespace: [[ $.TargetNS ]]
 [[- end ]]
@@ -126,7 +126,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: coordinator-decision-logic
+  name: [[ .Name ]]-coordinator-decision-logic
 [[- if not $.Chart ]]
   namespace: [[ $.TargetNS ]]
 [[- end ]]
@@ -147,7 +147,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: synthesis-prompt
+  name: [[ .Name ]]-synthesis-prompt
 [[- if not $.Chart ]]
   namespace: [[ $.TargetNS ]]
 [[- end ]]

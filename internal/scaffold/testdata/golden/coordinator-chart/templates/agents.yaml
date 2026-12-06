@@ -11,7 +11,7 @@ spec:
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [general]
-  promptRefs: [advisory-prompt, coordinator-decision-logic, synthesis-prompt]
+  promptRefs: [hello-advisory-prompt, hello-coordinator-decision-logic, hello-synthesis-prompt]
   temperature: "0.1"
   maxTokens: 4096
   deployment:

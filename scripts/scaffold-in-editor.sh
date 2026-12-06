@@ -5,7 +5,7 @@
 #
 # OPERATOR_DIR is the operator module of a kubemoot checkout (its config/crd/bases holds
 # the CRDs and cmd/crd-schema writes their JSON Schemas, which a Kubemoot release
-# publishes). The script scaffolds a bundle and a chart with five specialists and runs
+# publishes). The script scaffolds a bundle and a chart with five agents and runs
 # Red Hat's yaml-language-server, the engine of the Red Hat YAML extension, over each
 # with the settings kmctl wrote to .vscode/settings.json (scripts/editor-check/check.mjs).
 # Both must show no Problem. Two controls must show Problems, so a clean result means

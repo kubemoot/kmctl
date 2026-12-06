@@ -162,7 +162,7 @@ func checkPromptObject(t *testing.T, role string, agent, module *unstructured.Un
 		}
 	}
 	refs, _, _ := unstructured.NestedStringSlice(agent.Object, "spec", "promptRefs")
-	if want := []string{"discussion-protocol", "response-style", module.GetName()}; !reflect.DeepEqual(refs, want) {
+	if want := append(sharedModuleNames("demo"), module.GetName()); !reflect.DeepEqual(refs, want) {
 		t.Errorf("promptRefs = %v, module %s", refs, module.GetName())
 	}
 }
@@ -268,7 +268,7 @@ func moduleContent(t *testing.T, p map[string][]unstructured.Unstructured, name 
 func TestCoordinatorCrew_SharedModulesAreRoleNeutralAndMatchTheStarter(t *testing.T) {
 	coord := generated(t, coordinatorOnly(false))
 	starter := generated(t, Options{Name: "demo", Archetype: ArchetypeKubernetesReader, Members: 1})
-	for _, name := range sharedModuleRefs {
+	for _, name := range sharedModuleNames("demo") {
 		got := moduleContent(t, coord, name)
 		if strings.Contains(got, "Kubernetes") || strings.Contains(got, "READ-ONLY") {
 			t.Errorf("%s carries the starter's Kubernetes scope:\n%s", name, got)
@@ -277,8 +277,8 @@ func TestCoordinatorCrew_SharedModulesAreRoleNeutralAndMatchTheStarter(t *testin
 	for _, shared := range []string{contributeComponent, responseStyleContent} {
 		text := strings.ReplaceAll(shared, "\n    ", "\n")
 		text = strings.TrimPrefix(text, "    ")
-		in := moduleContent(t, coord, "discussion-protocol") + moduleContent(t, coord, "response-style")
-		inStarter := moduleContent(t, starter, "discussion-protocol") + moduleContent(t, starter, "response-style")
+		in := moduleContent(t, coord, "demo-discussion-protocol") + moduleContent(t, coord, "demo-response-style")
+		inStarter := moduleContent(t, starter, "demo-discussion-protocol") + moduleContent(t, starter, "demo-response-style")
 		if !strings.Contains(in, text) || !strings.Contains(inStarter, text) {
 			t.Errorf("the shared text is missing from the coordinator crew or the starter:\n%s", text)
 		}
@@ -336,6 +336,55 @@ func TestAddAgent_RefusesABundleCrewWithoutAValidNamespace(t *testing.T) {
 		_, err := AddAgent(AgentOptions{Dir: dir, Name: "pods", Purpose: "Reads pods", Role: RoleTooler})
 		if !errors.Is(err, ErrNotACrew) || !strings.Contains(err.Error(), "namespace") {
 			t.Errorf("namespace %q: %v", ns, err)
+		}
+	}
+}
+
+// Two crews fit in one namespace: no two objects of two scaffolded crews, or of a crew and the agents
+// added to it, share a kind and name, for each archetype as a bundle and as a chart.
+func TestTwoCrews_ShareNoKindAndName(t *testing.T) {
+	for _, chart := range []bool{false, true} {
+		for _, arch := range []Options{{Archetype: ArchetypeCoordinator}, {Archetype: ArchetypeKubernetesReader, Members: 2}} {
+			seen := map[objectID]string{}
+			for _, crew := range []string{"alpha", "beta"} {
+				o := arch
+				o.Name, o.Chart = crew, chart
+				files, err := Generate(o)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for file, content := range files {
+					for _, id := range objectsIn(content) {
+						if other, dup := seen[id]; dup {
+							t.Errorf("chart=%v %s: %s %q is in %s and in %s/%s", chart, arch.Archetype, id.kind, id.name, other, crew, file)
+						}
+						seen[id] = crew + "/" + file
+					}
+				}
+			}
+		}
+	}
+}
+
+// An agent added to a crew references that crew's shared modules, so two crews with an agent of the
+// same name do not collide either.
+func TestAddAgent_TwoCrewsWithTheSameAgentNameDoNotCollide(t *testing.T) {
+	seen := map[objectID]bool{}
+	for _, crew := range []string{"alpha", "beta"} {
+		dir := t.TempDir()
+		if _, err := Write(Options{Name: crew, OutputDir: dir}); err != nil {
+			t.Fatal(err)
+		}
+		path, err := AddAgent(AgentOptions{Dir: filepath.Join(dir, crew), Name: "pods", Purpose: "Reads pods", Role: RoleTooler})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := os.ReadFile(path)
+		for _, id := range objectsIn(string(body)) {
+			if seen[id] {
+				t.Errorf("%s %q is written for both crews", id.kind, id.name)
+			}
+			seen[id] = true
 		}
 	}
 }

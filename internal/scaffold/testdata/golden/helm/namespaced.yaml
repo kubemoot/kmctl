@@ -89,7 +89,7 @@ spec:
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [kubernetes, general]
-  promptRefs: [advisory-prompt, coordinator-decision-logic, synthesis-prompt]
+  promptRefs: [hello-advisory-prompt, hello-coordinator-decision-logic, hello-synthesis-prompt]
   temperature: "0.1"
   maxTokens: 4096
   deployment:
@@ -120,7 +120,7 @@ spec:
   capabilities: [tool-calling, kubernetes]
   discussChannels: [kubernetes]
   discussKeywords: [pod, pods, deployment, deployments, replicaset, statefulset, job, jobs, replicas, workload, logs, running]
-  promptRefs: [discussion-protocol, response-style, hello-workloads-system]
+  promptRefs: [hello-discussion-protocol, hello-response-style, hello-workloads-system]
   # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [pods_list_in_namespace, pods_get, pods_log, resources_list, resources_get]
   temperature: "0.3"
@@ -243,7 +243,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: discussion-protocol
+  name: hello-discussion-protocol
   labels:
     kubemoot.ai/crew: hello
 spec:
@@ -274,7 +274,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: response-style
+  name: hello-response-style
   labels:
     kubemoot.ai/crew: hello
 spec:
@@ -293,7 +293,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: advisory-prompt
+  name: hello-advisory-prompt
   labels:
     kubemoot.ai/crew: hello
 spec:
@@ -314,7 +314,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: coordinator-decision-logic
+  name: hello-coordinator-decision-logic
   labels:
     kubemoot.ai/crew: hello
 spec:
@@ -336,7 +336,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: synthesis-prompt
+  name: hello-synthesis-prompt
   labels:
     kubemoot.ai/crew: hello
 spec:

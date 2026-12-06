@@ -337,7 +337,7 @@ func renderAgent(o AgentOptions, crew crewDir, full string) string {
 	if o.Role == RoleResearcher {
 		b.WriteString("  discussKeywords: [\"*\"]   # a researcher takes part in every question\n")
 	}
-	b.WriteString("  promptRefs: [" + strings.Join(append(append([]string{}, sharedModuleRefs...), full+"-system"), ", ") + "]\n")
+	b.WriteString("  promptRefs: [" + strings.Join(append(sharedModuleNames(crew.Name), full+"-system"), ", ") + "]\n")
 	b.WriteString("  temperature: \"" + spec.temperature + "\"\n  maxTokens: 4096\n")
 	b.WriteString("  deployment:\n    replicas: 1\n    port: 8080\n")
 	if o.Role == RoleTooler {

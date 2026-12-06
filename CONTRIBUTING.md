@@ -33,7 +33,7 @@ released binaries carry the release version, stamped at build time.
   and never blocks builds.
 - Every command ships with unit tests; see [TESTING.md](TESTING.md) for the test tiers.
 - **The scaffold applies.** `make test-scaffold-applies` proves that what `kmctl crew init`
-  writes (and `kmctl agent add` adds to it) is a crew the Kubemoot API accepts. For the default coordinator crew with one agent of each role, and for the kubernetes-reader starter of one to five specialists, the bundle and
+  writes (and `kmctl agent add` adds to it) is a crew the Kubemoot API accepts. For the default coordinator crew with one agent of each role, and for the kubernetes-reader starter of one to five agents, the bundle and
   the chart (rendered with `helm template`) are applied to an ephemeral API server loaded
   with Kubemoot's CRDs, with strict field validation, so a field Kubemoot renamed or
   removed is an error rather than silently dropped, and each object is read back to check

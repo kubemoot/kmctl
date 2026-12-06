@@ -4,7 +4,7 @@
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: discussion-protocol
+  name: hello-discussion-protocol
   labels:
     kubemoot.ai/crew: hello
 spec:
@@ -42,7 +42,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: response-style
+  name: hello-response-style
   labels:
     kubemoot.ai/crew: hello
 spec:
@@ -60,7 +60,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: advisory-prompt
+  name: hello-advisory-prompt
   labels:
     kubemoot.ai/crew: hello
 spec:
@@ -80,7 +80,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: coordinator-decision-logic
+  name: hello-coordinator-decision-logic
   labels:
     kubemoot.ai/crew: hello
 spec:
@@ -103,7 +103,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: synthesis-prompt
+  name: hello-synthesis-prompt
   labels:
     kubemoot.ai/crew: hello
 spec:

@@ -56,7 +56,7 @@ tests run on a **schedule + manual dispatch**, not on every push. Status: runnin
 One envtest test is the exception and gates releases: `TestScaffoldApplies`
 (`scripts/scaffold-applies.sh`, `make test-scaffold-applies`). It applies everything
 `kmctl crew init` writes (bundle and chart: the coordinator crew, with and without an agent of each
-role that `kmctl agent add` writes, and the kubernetes-reader starter of one to five specialists) with strict field
+role that `kmctl agent add` writes, and the kubernetes-reader starter of one to five agents) with strict field
 validation and reads each object back, so it proves the scaffold makes a crew the Kubemoot
 API accepts. It runs on every push against Kubemoot `main`'s CRDs and in Publish Release
 (dry runs too) against the CRDs of the Kubemoot `go.mod` pins. The scripts set

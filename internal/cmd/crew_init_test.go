@@ -473,7 +473,7 @@ func TestCrewInit_MembersNeedTheKubernetesReader(t *testing.T) {
 func TestCrewInit_KubernetesReaderDefaultsToOneSpecialist(t *testing.T) {
 	dir := t.TempDir()
 	out, _, err := initCmd(t, "demo", "--no-input", "--archetype=kubernetes-reader", "--dir", dir)
-	if err != nil || !strings.Contains(out, "1 specialist(s) beside the coordinator") {
+	if err != nil || !strings.Contains(out, "1 agent(s) beside the coordinator") {
 		t.Errorf("%v %q", err, out)
 	}
 }

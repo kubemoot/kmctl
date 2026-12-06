@@ -191,10 +191,18 @@ type scaffoldCase struct {
 	chart   bool
 	values  []string // helm --set, chart only
 	roles   []string // kmctl agent add, one agent per role, after crew init
+	crew    string   // the crew's name; starter-guide when empty
+}
+
+func (c scaffoldCase) crewName() string {
+	if c.crew == "" {
+		return "starter-guide"
+	}
+	return c.crew
 }
 
 func (c scaffoldCase) options(dir, ns string) scaffold.Options {
-	return scaffold.Options{Name: "starter-guide", Members: c.members, OutputDir: dir, Chart: c.chart, Namespace: ns}
+	return scaffold.Options{Name: c.crewName(), Members: c.members, OutputDir: dir, Chart: c.chart, Namespace: ns}
 }
 
 // objects is what kmctl crew init writes for the case, as the objects a user's
@@ -206,7 +214,7 @@ func (c scaffoldCase) objects(t *testing.T, ns string) []unstructured.Unstructur
 	if _, err := scaffold.Write(c.options(dir, ns)); err != nil {
 		t.Fatalf("scaffold.Write: %v", err)
 	}
-	root := filepath.Join(dir, "starter-guide")
+	root := filepath.Join(dir, c.crewName())
 	for _, role := range c.roles {
 		o := scaffold.AgentOptions{Dir: root, Name: "added-" + role, Purpose: "A " + role + " added by kmctl agent add", Role: role, Category: "added"}
 		if _, err := scaffold.AddAgent(o); err != nil {
@@ -214,7 +222,7 @@ func (c scaffoldCase) objects(t *testing.T, ns string) []unstructured.Unstructur
 		}
 	}
 	if c.chart {
-		out := helmTemplate(t, root, ns, c.values)
+		out := helmTemplate(t, c.crewName(), root, ns, c.values)
 		objs, err := manifest.Decode(bytes.NewReader(out))
 		if err != nil {
 			t.Fatalf("helm template output is not manifests: %v", err)
@@ -248,13 +256,13 @@ func bundleObjects(t *testing.T, root string) []unstructured.Unstructured {
 	return objs
 }
 
-func helmTemplate(t *testing.T, chartDir, ns string, set []string) []byte {
+func helmTemplate(t *testing.T, release, chartDir, ns string, set []string) []byte {
 	t.Helper()
 	helm, err := exec.LookPath("helm")
 	if err != nil {
 		notRunnable(t, "helm not on PATH; the chart half of the test renders with helm template")
 	}
-	args := []string{"template", "starter-guide", chartDir, "--namespace", ns}
+	args := []string{"template", release, chartDir, "--namespace", ns}
 	for _, s := range set {
 		args = append(args, "--set", s)
 	}
@@ -304,6 +312,38 @@ func TestScaffoldApplies(t *testing.T) {
 			}
 			for i := range objs {
 				applyAndCheck(ctx, t, a, &objs[i], ns)
+			}
+		})
+	}
+}
+
+// TestTwoCrewsApplyIntoOneNamespace proves that two crews scaffolded by kmctl crew init, each with
+// agents added by kmctl agent add, share one namespace (a Moot is one namespace): no two objects
+// share a kind and name, so a second crew's install does not take over the first one's objects,
+// and every object of both is accepted and read back whole.
+func TestTwoCrewsApplyIntoOneNamespace(t *testing.T) {
+	a := startAPIServer(t)
+	ctx := context.Background()
+	roles := []string{scaffold.RoleTooler, scaffold.RoleAnalyst, scaffold.RoleResearcher}
+	for _, chart := range []bool{false, true} {
+		kind := map[bool]string{false: "bundle", true: "chart"}[chart]
+		t.Run(kind, func(t *testing.T) {
+			ns := "t-two-crews-" + kind
+			a.namespace(ctx, t, ns)
+			owner := map[string]string{}
+			for _, c := range []scaffoldCase{
+				{crew: "first", chart: chart, roles: roles},
+				{crew: "second", chart: chart, members: 2, roles: roles},
+			} {
+				objs := c.objects(t, ns)
+				for i := range objs {
+					id := objs[i].GetKind() + "/" + objs[i].GetName()
+					if first, dup := owner[id]; dup {
+						t.Errorf("%s of crew %s is also crew %s's", id, c.crew, first)
+					}
+					owner[id] = c.crew
+					applyAndCheck(ctx, t, a, &objs[i], ns)
+				}
 			}
 		})
 	}

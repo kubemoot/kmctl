@@ -4,7 +4,7 @@
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: discussion-protocol
+  name: lab-ops-crew-2-discussion-protocol
   namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
@@ -35,7 +35,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: response-style
+  name: lab-ops-crew-2-response-style
   namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
@@ -54,7 +54,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: advisory-prompt
+  name: lab-ops-crew-2-advisory-prompt
   namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
@@ -75,7 +75,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: coordinator-decision-logic
+  name: lab-ops-crew-2-coordinator-decision-logic
   namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2
@@ -97,7 +97,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: synthesis-prompt
+  name: lab-ops-crew-2-synthesis-prompt
   namespace: lab-ops-crew-2
   labels:
     kubemoot.ai/crew: lab-ops-crew-2

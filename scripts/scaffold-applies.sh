@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the scaffold-applies test: everything `kmctl crew init` writes (bundle and chart,
-# 1 to 5 specialists) must apply, with strict field validation, to an API server
+# 1 to 5 agents) must apply, with strict field validation, to an API server
 # loaded with Kubemoot's CRDs, and read back whole.
 #
 #   scripts/scaffold-applies.sh [CRD_DIR]
@@ -31,4 +31,4 @@ KUBEBUILDER_ASSETS="$(scripts/envtest-assets.sh)"
 export KUBEBUILDER_ASSETS
 export KMCTL_CRD_DIR="${crds}"
 export KMCTL_REQUIRE_SCAFFOLD_APPLIES=1
-exec go test -tags=integration -count=1 -v -run '^TestScaffoldApplies$' ./internal/integration/
+exec go test -tags=integration -count=1 -v -run '^(TestScaffoldApplies|TestTwoCrewsApplyIntoOneNamespace)$' ./internal/integration/

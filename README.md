@@ -121,7 +121,7 @@ kmctl apply -f ./demo
 | `researcher` | Adds background to the answer, such as a web search, without gating it: the crew does not wait on it to settle. |
 
 The coordinator is never added this way: a crew has one. `--purpose` becomes the agent's description
-and its system prompt, in ADL. Every added agent also uses the crew's shared `discussion-protocol` and `response-style` modules (in `promptmodules.yaml`), so the rules for taking part in a discussion are written once; edit them to change how every agent behaves. `--category` is a word of your own (a label value, so no spaces) kept
+and its system prompt, in ADL. Every added agent also uses the crew's shared `<crew>-discussion-protocol` and `<crew>-response-style` modules (in `promptmodules.yaml`; every object of a crew carries the crew's name, so two crews fit in one namespace), so the rules for taking part in a discussion are written once; edit them to change how every agent behaves. `--category` is a word of your own (a label value, so no spaces) kept
 as `kubemoot.ai/category`; only people read it, in the CATEGORY column of `kmctl agent list` and in
 `kmctl crew describe`, and Kubemoot ignores it. Without `--purpose` or `--role`, the command asks, and
 explains each choice.
