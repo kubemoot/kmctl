@@ -25,6 +25,8 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/restmapper"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"github.com/kubemoot/kmctl/internal/envtestauth"
 	"sigs.k8s.io/yaml"
 )
 
@@ -63,6 +65,7 @@ func startAPIServer(t *testing.T) *applier {
 		notRunnable(t, "KMCTL_CRD_DIR not set; point it at the Kubemoot CRD bases dir")
 	}
 	env := &envtest.Environment{CRDDirectoryPaths: []string{dir}, ErrorIfCRDPathMissing: true}
+	envtestauth.Use(env)
 	cfg, err := env.Start()
 	if err != nil {
 		t.Fatalf("envtest start: %v", err)
