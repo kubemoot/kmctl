@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -29,13 +30,20 @@ const controlBase = "demo-discussion/api/v1/discussions/demo/" + convID
 // kmctlWithInput runs a command with stdin text, as an answer to a question.
 func (s *fakeAPIServer) kmctlWithInput(t *testing.T, input string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
+	return s.kmctlStdin(t, strings.NewReader(input), args...)
+}
+
+// kmctlStdin runs kmctl with the given stdin. A strings.Reader stands for a person at a terminal
+// (see TestMain); an *os.File that is not a terminal is a script's stdin.
+func (s *fakeAPIServer) kmctlStdin(t *testing.T, in io.Reader, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
 	f := client.NewFactory()
 	f.OpenService = s.openService
 	root := newRootCommand(f)
 	var out, errOut bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&errOut)
-	root.SetIn(strings.NewReader(input))
+	root.SetIn(in)
 	root.SetArgs(append([]string{"--kubeconfig", s.kubeconfig, "--cache-dir", t.TempDir()}, args...))
 	err = root.Execute()
 	return out.String(), errOut.String(), err

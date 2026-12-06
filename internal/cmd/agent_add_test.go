@@ -147,7 +147,6 @@ func TestAgentAdd_AMalformedCrewFileIsAFailureWithAWayOut(t *testing.T) {
 
 // Interactive mode asks for the purpose and the role, never for the optional category, and explains
 // each choice in plain words.
-
 func TestAgentAdd_InteractiveExplainsEachChoice(t *testing.T) {
 	crew := newCrewFiles(t)
 	cmd := newAgentAddCommand(client.NewFactory())
@@ -226,5 +225,37 @@ func TestAgentListAndCrewDescribe_ShowTheCategory(t *testing.T) {
 	yml, _, err := s.kmctl(t, "agent", "list", "-o", "name")
 	if err != nil || strings.Contains(yml, "CATEGORY") {
 		t.Errorf("-o name is unchanged: %q %v", yml, err)
+	}
+}
+
+// With one of --purpose and --role missing, interactive mode asks for just that one.
+func TestAgentAdd_InteractiveAsksOnlyForWhatIsMissing(t *testing.T) {
+	cases := map[string]struct {
+		in      agentAddInputs
+		answers []string
+		want    string
+	}{
+		"purpose missing": {agentAddInputs{role: "researcher"}, []string{"Looks things up"}, "discussRole: researcher"},
+		"role missing":    {agentAddInputs{purpose: "Looks things up"}, []string{"analyst"}, "discussRole: analyst"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			crew := newCrewFiles(t)
+			c.in.crew = crew
+			cmd := newAgentAddCommand(client.NewFactory())
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+			p := &scriptedPrompter{answers: c.answers}
+			if err := runAgentAdd(cmd, "pods", c.in, p); err != nil {
+				t.Fatal(err)
+			}
+			if len(p.questions) != 1 {
+				t.Errorf("asked %d questions: %q", len(p.questions), p.questions)
+			}
+			body, _ := os.ReadFile(filepath.Join(crew, "agent-pods.yaml"))
+			if !strings.Contains(string(body), c.want) || !strings.Contains(string(body), "Looks things up") {
+				t.Errorf("the answer was not used:\n%s", body)
+			}
+		})
 	}
 }

@@ -85,10 +85,11 @@ settings at a mirror of the schema, for a network that cannot reach GitHub.`,
 			if err := validateInit(opts); err != nil {
 				return err
 			}
-			if !in.noInput && opts.ArchetypeName() == scaffold.ArchetypeCoordinator {
+			asking := canPrompt(cmd, in.noInput)
+			if asking && opts.ArchetypeName() == scaffold.ArchetypeCoordinator {
 				writeLine(cmd.ErrOrStderr(), coordinatorIntro)
 			}
-			if err := gather(&opts, cmd.Flags().Changed, !canPrompt(cmd, in.noInput), &huhPrompter{}); err != nil {
+			if err := gather(&opts, cmd.Flags().Changed, !asking, &huhPrompter{}); err != nil {
 				return err
 			}
 			return runCrewInit(cmd, f, opts)
