@@ -159,7 +159,7 @@ asks a crew through its gateway, nothing more. A change is made with your own cr
 kmctl makes the ones the dashboard used to. Each command that changes state takes `--dry-run`,
 and each one that cannot be undone asks first unless you pass `--yes`. That includes
 `kmctl delete`: it names what it will delete (`Delete crew/demo in namespace demo?`) and
-waits for `y`; `--yes` skips the question for scripts and `--dry-run` has the API server check
+waits for `y`; `--yes` skips the question, and is required when there is no terminal to answer on (a script, a pipe, CI: without it the command exits 2 and changes nothing) and `--dry-run` has the API server check
 the delete and changes nothing. A mistyped subcommand in a group (`kmctl crew lst`) is an error
 with a suggestion and exit code 2, not help.
 

@@ -491,9 +491,21 @@ func TestGather_DoesNotAskForSpecialistsOfACoordinatorCrew(t *testing.T) {
 }
 
 func TestCrewInit_InteractiveSaysTheCrewAnswersFromItsCoordinator(t *testing.T) {
-	// Not --no-input: the intro is printed before the prompts, which fail here without a terminal.
-	_, errOut, _ := initCmd(t, "demo", "--display-name", "Demo", "--dir", t.TempDir())
-	if !strings.Contains(errOut, "answers from its own knowledge until you add agents") {
-		t.Errorf("stderr: %q", errOut)
+	// A person at a terminal (the injected stdin stands for one) sees the intro; a script does not.
+	cmd := newCrewInitCommand(client.NewFactory())
+	var errBuf bytes.Buffer
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&errBuf)
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetArgs([]string{"demo", "--display-name", "Demo", "--dir", t.TempDir()})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(errBuf.String(), "answers from its own knowledge until you add agents") {
+		t.Errorf("stderr: %q", errBuf.String())
+	}
+	_, errOut, err := runWithStdin(t, newCrewInitCommand(client.NewFactory()), "demo", "--display-name", "Demo", "--dir", t.TempDir())
+	if err != nil || strings.Contains(errOut, "answers from its own knowledge until you add agents") {
+		t.Errorf("without a terminal: %v, stderr %q", err, errOut)
 	}
 }

@@ -14,10 +14,14 @@ import (
 // confirmChange asks before a command does something that cannot be undone, unless
 // the command was given --yes. The question goes to stderr and the answer is read
 // from stdin, so output piped from the command stays clean. Anything but y or yes,
-// including no input at all, is "Cancelled.": nothing is changed and the exit code is 0.
+// including no input at all, is "Cancelled.": nothing is changed and the exit code is 0. With no
+// terminal to answer (a script, a pipe, CI) it does not ask: without --yes it is a usage error.
 func confirmChange(cmd *cobra.Command, yes bool, question string) error {
 	if yes {
 		return nil
+	}
+	if !canPrompt(cmd, false) {
+		return usageError{fmt.Errorf("%s needs a confirmation and there is no terminal to ask on: pass --yes to proceed", question)}
 	}
 	if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "%s [y/N]: ", question); err != nil {
 		return err

@@ -59,6 +59,11 @@ func canPrompt(cmd *cobra.Command, noInput bool) bool {
 	if noInput || os.Getenv("CI") != "" {
 		return false
 	}
-	f, ok := cmd.InOrStdin().(*os.File)
+	return isTerminalReader(cmd.InOrStdin())
+}
+
+// isTerminalReader reports whether r is a terminal. A variable, so a test can stand in for a person.
+var isTerminalReader = func(r io.Reader) bool {
+	f, ok := r.(*os.File)
 	return ok && term.IsTerminal(int(f.Fd()))
 }
