@@ -145,18 +145,20 @@ func TestAgentAdd_AMalformedCrewFileIsAFailureWithAWayOut(t *testing.T) {
 	}
 }
 
-// Interactive mode asks for what is missing and explains each choice in plain words.
+// Interactive mode asks for the purpose and the role, never for the optional category, and explains
+// each choice in plain words.
+
 func TestAgentAdd_InteractiveExplainsEachChoice(t *testing.T) {
 	crew := newCrewFiles(t)
 	cmd := newAgentAddCommand(client.NewFactory())
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
 	_ = cmd.ParseFlags([]string{"--crew", crew})
-	p := &scriptedPrompter{answers: []string{"Reads the pods", " Analyst ", "kubernetes"}}
+	p := &scriptedPrompter{answers: []string{"Reads the pods", " Analyst "}}
 	if err := runAgentAdd(cmd, "pods", agentAddInputs{crew: crew}, p); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.questions) != 3 {
+	if len(p.questions) != 2 {
 		t.Fatalf("questions = %d: %q", len(p.questions), p.questions)
 	}
 	roleQ := p.questions[1]
@@ -165,7 +167,7 @@ func TestAgentAdd_InteractiveExplainsEachChoice(t *testing.T) {
 			t.Errorf("the role question lacks %q:\n%s", want, roleQ)
 		}
 	}
-	if !strings.Contains(p.questions[0], "plain words") || !strings.Contains(p.questions[2], "Kubemoot ignores it") {
+	if !strings.Contains(p.questions[0], "plain words") {
 		t.Errorf("questions: %q", p.questions)
 	}
 	body, _ := os.ReadFile(filepath.Join(crew, "agent-pods.yaml"))

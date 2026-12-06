@@ -11,10 +11,10 @@ it reads is in the namespace you install it into, starting with its own pods.
 
 ## The crew
 
-- **coordinator** (`team-health-guide-coordinator`) picks the specialists for each question and writes the answer.
+- **coordinator** (`team-health-guide-coordinator`) picks the agents for each question and writes the answer.
 - **workloads** (`team-health-guide-workloads`, tooler): Pods, Deployments, ReplicaSets, StatefulSets, and Jobs.
 
-Scaffold with `--members 5` for the full crew of five specialists: workloads, events,
+Scaffold with `--members 5` for the full crew of five agents: workloads, events,
 networking, config, and a reviewer.
 
 ## Your first five minutes
@@ -69,7 +69,7 @@ same question: the answer now ends with that line.
 ## What is here
 
 - `templates/crew.yaml`: the Crew and its CrewSchedulingPolicy.
-- `templates/agents.yaml`: the coordinator and the specialists. Agents declare capabilities,
+- `templates/agents.yaml`: the coordinator and the agents. Agents declare capabilities,
   never a model.
 - `templates/promptmodules.yaml`: every prompt, in ADL.
 - `templates/tools.yaml`: the Kubernetes MCP server, read-only, and the MCP gateway the agents reach it through.
@@ -101,7 +101,7 @@ namespace, and its prompts say so. Every answer names the namespace, and a quest
 other namespaces or the whole cluster gets a plain "this crew reads only ..." with the way
 to widen it. Set `access.clusterWide: true` in `values.yaml` and redeploy (the `helm upgrade` above) to
 widen both: a ClusterRole lets the tool server read every namespace, still read-only and
-without Secrets, and the prompts switch with it: the specialists read every namespace
+without Secrets, and the prompts switch with it: the agents read every namespace
 unless a question names one, and the crew names the namespace of each resource it reports.
 
 ## Read-only by design
@@ -113,7 +113,7 @@ pod specs instead.
 
 ## Its results are the workspace
 
-Every tool result a specialist gets is stored as a file in the discussion's workspace, and a
+Every tool result an agent gets is stored as a file in the discussion's workspace, and a
 small one is posted in the discussion as well. Each agent declares what it does with the
 workspace in `spec.workspace.access`: the toolers declare `write` (they store what they fetched and
 read nothing), and the coordinator calls no tool, so it declares nothing. With the `reviewer` (`--members 5`) the crew also has an analyst that reads those

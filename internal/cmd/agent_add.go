@@ -21,8 +21,7 @@ type agentAddInputs struct {
 
 // The questions interactive `agent add` asks, each with the plain words that explain it.
 const (
-	purposeQuestion  = `What is this agent for? Say it in plain words, for example "Reads the pods of this namespace and says which are unhealthy". The coordinator reads this to decide when to ask the agent:`
-	categoryQuestion = `Category (optional): a word of your own that groups agents, such as "kubernetes" or "billing". Only people read it; Kubemoot ignores it. Leave it empty for none:`
+	purposeQuestion = `What is this agent for? Say it in plain words, for example "Reads the pods of this namespace and says which are unhealthy". The coordinator reads this to decide when to ask the agent:`
 )
 
 // roleQuestion explains each role in the words of Kubemoot's documentation and asks for one.
@@ -63,14 +62,15 @@ in the agent's enabledTools.
 --category is a word of your own, kept as the label ` + scaffold.CategoryLabel + `. Only people read it, in
 "kmctl agent list" and "kmctl crew describe"; Kubemoot ignores it.
 
-What you do not pass as a flag is asked, unless --no-input is set.`,
+The purpose and the role are asked on a terminal when not given as flags; with --no-input, with CI
+set, or when stdin is not a terminal they are required flags. The category is never asked.`,
 		Example: `  kmctl agent add pod-reader --crew ./demo --role tooler --purpose "Reads the pods of this namespace and says which are unhealthy" --category kubernetes
   kmctl agent add summarizer --crew ./demo --role analyst --purpose "Draws one conclusion from what the others found"
   kmctl agent add web-search --crew ./demo --role researcher --purpose "Adds current background from the web" --no-input
   kmctl agent add helper --crew ./demo`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runAgentAdd(cmd, args[0], in, &huhPrompter{})
+			return runAgentAdd(cmd, args[0], in.withoutPrompts(!canPrompt(cmd, in.noInput)), &huhPrompter{})
 		},
 	}
 	cmd.Flags().StringVar(&in.crew, "crew", "", "The crew's directory, as kmctl crew init wrote it (required)")
@@ -91,7 +91,7 @@ func runAgentAdd(cmd *cobra.Command, name string, in agentAddInputs, p prompter)
 	if err := o.Validate(); err != nil && !askable(err, in.noInput) {
 		return usageError{err}
 	}
-	if err := askAgentInputs(cmd, &o, in.noInput, p); err != nil {
+	if err := askAgentInputs(&o, in.noInput, p); err != nil {
 		return err
 	}
 	if err := o.Validate(); err != nil {
@@ -118,8 +118,9 @@ func askable(err error, noInput bool) bool {
 	return !noInput && (errors.Is(err, scaffold.ErrPurposeMissing) || errors.Is(err, scaffold.ErrRoleMissing))
 }
 
-// askAgentInputs asks for the purpose, the role and the category when they were not given as flags.
-func askAgentInputs(cmd *cobra.Command, o *scaffold.AgentOptions, noInput bool, p prompter) error {
+// askAgentInputs asks for the purpose and the role when they were not given as flags. The category
+// is optional and never asked: it is empty unless --category gives it.
+func askAgentInputs(o *scaffold.AgentOptions, noInput bool, p prompter) error {
 	if noInput {
 		return nil
 	}
@@ -137,12 +138,11 @@ func askAgentInputs(cmd *cobra.Command, o *scaffold.AgentOptions, noInput bool, 
 		}
 		o.Role = strings.ToLower(strings.TrimSpace(answer))
 	}
-	if !cmd.Flags().Changed("category") {
-		answer, err := p.Text(categoryQuestion, "")
-		if err != nil {
-			return err
-		}
-		o.Category = strings.TrimSpace(answer)
-	}
 	return nil
+}
+
+// withoutPrompts is the inputs with --no-input forced when nothing can be asked.
+func (in agentAddInputs) withoutPrompts(none bool) agentAddInputs {
+	in.noInput = in.noInput || none
+	return in
 }

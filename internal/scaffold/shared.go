@@ -11,7 +11,7 @@ const contributeComponent = `    DEFINE COMPONENT contribute
     WHEN the question does not touch your domain THEN respond NOTHING_TO_ADD
     WHEN a tool returns an empty result THEN report "none found"; that is a finding
     WHEN a tool returns an error THEN report the error; NEVER present an error as data
-    ALWAYS stay in your domain; the other specialists cover theirs
+    ALWAYS stay in your domain; the other agents cover theirs
 `
 
 // responseStyleContent is the response-style module's whole content.
@@ -28,7 +28,7 @@ const responseStyleContent = `    DEFINE DOMAIN response-style
 // discussionProtocolHead opens the discussion-protocol module: a coordinator crew's shared module is
 // this and contributeComponent; the starter adds its Kubernetes scope and read-only components.
 const discussionProtocolHead = `    DEFINE DOMAIN discussion-protocol
-    DESCRIPTION How every specialist takes part in a crew discussion
+    DESCRIPTION How every agent takes part in a crew discussion
 `
 
 // sharedModuleNames are the modules every added agent references before its own system module. Every

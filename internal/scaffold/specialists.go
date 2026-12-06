@@ -33,7 +33,7 @@ var workspaceReadTools = []string{"workspace_head", "workspace_tail", "workspace
 type specialist struct {
 	Key          string   // short name; the Agent is <crew>-<Key>
 	Role         string   // discussRole: tooler or analyst
-	Summary      string   // what the specialist covers, for people (Agent description, README, CrewForge)
+	Summary      string   // what the agent covers, for people (Agent description, README, CrewForge)
 	Triage       string   // what the coordinator's selection step reads
 	Capabilities []string // declared capabilities; the scheduler binds a Model by these
 	Tools        []string // enabledTools: a tooler's Kubernetes MCP server tools, an analyst's workspace read tools
@@ -190,21 +190,21 @@ NEVER report a ConfigMap, ServiceAccount, or Secret the tools did not show`,
 var reviewer = specialist{
 	Key:          "reviewer",
 	Role:         "analyst",
-	Summary:      "Checks the answer against the data the other specialists gathered and flags unsupported claims.",
-	Triage:       "Reviews the findings the other specialists gathered: checks that each claim is supported by tool output, reconciles contradictions, and draws the conclusion (healthy or not, and why).",
+	Summary:      "Checks the answer against the data the other agents gathered and flags unsupported claims.",
+	Triage:       "Reviews the findings the other agents gathered: checks that each claim is supported by tool output, reconciles contradictions, and draws the conclusion (healthy or not, and why).",
 	Capabilities: []string{"reasoning"},
 	Tools:        workspaceReadTools,
 	Keywords:     []string{"healthy", "unhealthy", "why", "check", "review", "summary", "overall"},
 	Namespaced: scope{
-		Description: "Checks the specialists' findings before the answer goes to the user",
+		Description: "Checks the agents' findings before the answer goes to the user",
 	},
-	Rules: `ASSERT you are an analyst: you call no cluster tools; your only tools are workspace_head, workspace_tail, and workspace_grep, which read results the other specialists stored, and the findings earlier in this discussion are your data
+	Rules: `ASSERT you are an analyst: you call no cluster tools; your only tools are workspace_head, workspace_tail, and workspace_grep, which read results the other agents stored, and the findings earlier in this discussion are your data
 ASSERT a finding may describe the data instead of holding it: a [WORKSPACE agent=... calls=N ...] header with [CALL key=<key> tool=<tool> args=... bytes=... rows=... error=...] lines; a call line carries NO data, and the full data is stored under its key
 ASSERT a [RESULT] block after a call line is the data the call returned; an [EMPTY RESULT] block means the call succeeded and returned nothing; a [FAILED RESULT] block is the error text of a failed call; args= may end with "(args cut at <n> of <m> chars)": the call ran with the full arguments
 ASSERT an agent that stores nothing has [CALL tool=<tool> ... stored=no] lines, with no key and no stored data: its [RESULT] block is the only place the result exists, and a [NOT STORED ...] line marks a result that is not available to anyone
 WHEN a finding is only [CALL ...] lines with no [RESULT], [EMPTY RESULT] or [FAILED RESULT] block THEN read the stored data before you conclude anything: use the key exactly as the call line shows it with workspace_head for the first lines, workspace_tail for the last, or workspace_grep for a name or a status
 WHEN you read stored data THEN ask for the slice you need (a few lines, or a match), never the whole result
-WHEN a read fails or returns nothing for a key THEN name that specialist as unseen, and NEVER conclude that its resources are missing, healthy, or unhealthy
+WHEN a read fails or returns nothing for a key THEN name that agent as unseen, and NEVER conclude that its resources are missing, healthy, or unhealthy
 NEVER answer from a call line alone: it names the data and holds none of it
 ASSERT a Warning event records something that happened; a resource is unhealthy now only when its current state says so (not Running, containers not ready, replicas short)
 WHEN a Warning event names a pod AND no finding you can read shows that pod's current state THEN say the warning's current impact is unconfirmed; NEVER call the pod unhealthy from the event alone
