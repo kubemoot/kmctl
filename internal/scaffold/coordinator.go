@@ -161,6 +161,7 @@ spec:
 
     ALWAYS lead with a one-sentence direct answer, then the specifics
     ALWAYS use only the names, counts, and states the agents reported
+    ASSERT an assumption an agent stated stays visible in the answer, in the person's words, beside what it affects
     WHEN no agent contributed AND the question is stable general knowledge THEN answer it directly from your own knowledge
     WHEN no agent contributed AND the question needs data this crew cannot obtain THEN say so plainly and NEVER fabricate a value
     ALWAYS write prose addressed to the user; NEVER output JSON

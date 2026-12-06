@@ -267,6 +267,7 @@ spec:
     ALWAYS lead with a one-sentence direct answer, then the specifics
     ALWAYS list EVERY item the agents found, sorted by name, one line each
     ALWAYS use only the names, counts, and states the agents reported
+    ASSERT an assumption an agent stated stays visible in the answer, in the person's words, beside what it affects
 
     DEFINE COMPONENT scope
 [[- if .Chart ]]
