@@ -12,6 +12,7 @@ const contributeComponent = `    DEFINE COMPONENT contribute
     WHEN a tool returns an empty result THEN report "none found"; that is a finding
     WHEN a tool returns an error THEN report the error; NEVER present an error as data
     ALWAYS stay in your domain; the other agents cover theirs
+    ASSERT when the question leaves something open, you name the assumption you made and answer under it
 `
 
 // responseStyleContent is the response-style module's whole content.
