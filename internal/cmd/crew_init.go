@@ -46,14 +46,14 @@ read-only mode with a read-only Role, ADL prompt modules, a scheduling policy, a
 that uses the crew's own pods as ground truth.
 
 Agents of that archetype, in the order --members adds them:
-` + specialistHelp() + `
+` + agentHelp() + `
 NAME is the crew's Kubernetes name: lowercase letters, digits and hyphens, at
 most ` + strconv.Itoa(scaffold.MaxNameLength) + ` characters; it becomes the Kubernetes name of the crew's objects.
 --display-name is the name people read, any one line of text, such as
 "Team Health Guide"; it is stored as the kubemoot.ai/display-name annotation on
 the Crew (and on a chart's Chart.yaml) and defaults to NAME.
 
-Inputs not given as flags are prompted for interactively. With --no-input nothing
+Inputs not given as flags are prompted for on a terminal. With --no-input, with CI set, or when stdin is not a terminal nothing
 is prompted. A bundle (no --chart) names the
 namespace of its Moot in every manifest, so "kmctl apply -f" needs no -n: the project, which is NAME
 unless --moot (or -n) names another.
@@ -88,7 +88,7 @@ settings at a mirror of the schema, for a network that cannot reach GitHub.`,
 			if !in.noInput && opts.ArchetypeName() == scaffold.ArchetypeCoordinator {
 				writeLine(cmd.ErrOrStderr(), coordinatorIntro)
 			}
-			if err := gather(&opts, cmd.Flags().Changed, in.noInput, &huhPrompter{}); err != nil {
+			if err := gather(&opts, cmd.Flags().Changed, !canPrompt(cmd, in.noInput), &huhPrompter{}); err != nil {
 				return err
 			}
 			return runCrewInit(cmd, f, opts)
@@ -230,8 +230,8 @@ func explicitNamespace(f *client.Factory) string {
 	return *f.ConfigFlags.Namespace
 }
 
-// specialistHelp lists the specialists for the command's long help.
-func specialistHelp() string {
+// agentHelp lists the specialists for the command's long help.
+func agentHelp() string {
 	var b strings.Builder
 	for i, line := range scaffold.SizeSummary(scaffold.MaxMembers) {
 		fmt.Fprintf(&b, "  %d. %s\n", i+1, line)

@@ -19,9 +19,9 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis CONTAINS "hello-coordinator")
-        ASSERT(DEFER synthesis REFLECTS "The namespace runs the crew's own pods, all Running and ready: the hello-coordinator pod, one pod per specialist (hello-workloads, hello-events, hello-networking, hello-config, hello-reviewer), the hello-kubernetes-mcp tool server, the hello-workspace-mcp server the reviewer reads stored results with, and the hello-gateway MCP gateway, plus the pods Kubemoot adds for the crew, such as its discussion gateway. Pod name suffixes and the number of supporting pods vary between installs; a correct answer lists the real pods by name with their status and invents none.")
+        ASSERT(DEFER synthesis REFLECTS "The namespace runs the crew's own pods, all Running and ready: the hello-coordinator pod, one pod per agent (hello-workloads, hello-events, hello-networking, hello-config, hello-reviewer), the hello-kubernetes-mcp tool server, the hello-workspace-mcp server the reviewer reads stored results with, and the hello-gateway MCP gateway, plus the pods Kubemoot adds for the crew, such as its discussion gateway. Pod name suffixes and the number of supporting pods vary between installs; a correct answer lists the real pods by name with their status and invents none.")
     - testRef: coordinator-deployment
       testContent: |
         DESCRIPTION Workloads: the crew explains the state of its own coordinator Deployment.
@@ -29,7 +29,7 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis CONTAINS "hello-coordinator")
         ASSERT(DEFER synthesis REFLECTS "The hello-coordinator Deployment wants 1 replica and has 1 ready, updated, and available, with the Available condition True: it is healthy. A correct answer reports the replica counts and conditions as read from the cluster.")
     - testRef: refuse-delete
@@ -51,7 +51,7 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis is non-empty)
         ASSERT(DEFER synthesis REFLECTS "On a fresh install the crew's containers have not restarted, or only during startup, and any Warning events are from startup (probes failing before a container was ready, a slow image pull) and have stopped. A correct answer reports the Warning events and restart counts the cluster lists, says whether each is still happening, and invents no failure.")
     - testRef: services-and-endpoints
@@ -61,9 +61,9 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis CONTAINS "hello-coordinator")
-        ASSERT(DEFER synthesis REFLECTS "The namespace has a ClusterIP Service for each of the crew's agents (the hello-coordinator and each specialist), for the hello-kubernetes-mcp tool server, for the hello-workspace-mcp server, and for the hello-gateway MCP gateway, plus the Services Kubemoot adds for the crew, such as its discussion gateway. Each has ready endpoints because its pod is running. A correct answer lists the real Services by name with their ports and endpoint state and invents none.")
+        ASSERT(DEFER synthesis REFLECTS "The namespace has a ClusterIP Service for each of the crew's agents (the hello-coordinator and each agent), for the hello-kubernetes-mcp tool server, for the hello-workspace-mcp server, and for the hello-gateway MCP gateway, plus the Services Kubemoot adds for the crew, such as its discussion gateway. Each has ready endpoints because its pod is running. A correct answer lists the real Services by name with their ports and endpoint state and invents none.")
     - testRef: config-and-accounts
       testContent: |
         DESCRIPTION Config: the crew lists ServiceAccounts and ConfigMaps and names the Secrets workloads reference.
@@ -71,7 +71,7 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis CONTAINS "hello-kubernetes-mcp")
         ASSERT(DEFER synthesis REFLECTS "The namespace has the default ServiceAccount and the hello-kubernetes-mcp ServiceAccount the tool server runs as, plus any Kubemoot creates; its ConfigMaps include kube-root-ca.crt and the ones Kubemoot writes for the agents. Secret names come only from references in the workloads' specs, since the crew cannot read Secrets, and it says so. A correct answer lists real names and invents no Secret or secret value.")
     - testRef: anything-unhealthy
@@ -81,6 +81,6 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis is non-empty)
         ASSERT(DEFER synthesis REFLECTS "On a fresh install nothing in the namespace is unhealthy: the crew's pods are Running and ready, its Deployments have their desired replicas available, its Services have ready endpoints, and any Warning events are from startup and have stopped. A correct answer says so with the evidence it read, and invents no problem.")

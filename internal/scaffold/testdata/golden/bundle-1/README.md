@@ -9,10 +9,10 @@ it reads is in the namespace you install it into, starting with its own pods.
 
 ## The crew
 
-- **coordinator** (`hello-coordinator`) picks the specialists for each question and writes the answer.
+- **coordinator** (`hello-coordinator`) picks the agents for each question and writes the answer.
 - **workloads** (`hello-workloads`, tooler): Pods, Deployments, ReplicaSets, StatefulSets, and Jobs.
 
-Scaffold with `--members 5` for the full crew of five specialists: workloads, events,
+Scaffold with `--members 5` for the full crew of five agents: workloads, events,
 networking, config, and a reviewer.
 
 ## Your first five minutes
@@ -72,7 +72,7 @@ same question: the answer now ends with that line.
 ## What is here
 
 - `crew.yaml`: the Crew and its CrewSchedulingPolicy.
-- `agents.yaml`: the coordinator and the specialists. Agents declare capabilities, never a
+- `agents.yaml`: the coordinator and the agents. Agents declare capabilities, never a
   model.
 - `promptmodules.yaml`: every prompt, in ADL.
 - `tools.yaml`: the Kubernetes MCP server, read-only, and the MCP gateway the agents reach it through.
@@ -111,7 +111,7 @@ pod specs instead.
 
 ## Its results are the workspace
 
-Every tool result a specialist gets is stored as a file in the discussion's workspace, and a
+Every tool result an agent gets is stored as a file in the discussion's workspace, and a
 small one is posted in the discussion as well. Each agent declares what it does with the
 workspace in `spec.workspace.access`: the toolers declare `write` (they store what they fetched and
 read nothing), and the coordinator calls no tool, so it declares nothing. With the `reviewer` (`--members 5`) the crew also has an analyst that reads those

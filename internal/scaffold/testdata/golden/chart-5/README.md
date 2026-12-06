@@ -9,12 +9,12 @@ it reads is in the namespace you install it into, starting with its own pods.
 
 ## The crew
 
-- **coordinator** (`hello-coordinator`) picks the specialists for each question and writes the answer.
+- **coordinator** (`hello-coordinator`) picks the agents for each question and writes the answer.
 - **workloads** (`hello-workloads`, tooler): Pods, Deployments, ReplicaSets, StatefulSets, and Jobs.
 - **events** (`hello-events`, tooler): Warning events, container restarts, and recent failures.
 - **networking** (`hello-networking`, tooler): Services, endpoints, Ingresses or HTTPRoutes, and NetworkPolicies.
 - **config** (`hello-config`, tooler): ConfigMaps, ServiceAccounts, and the Secrets workloads reference.
-- **reviewer** (`hello-reviewer`, analyst): Checks the answer against the data the other specialists gathered and flags unsupported claims.
+- **reviewer** (`hello-reviewer`, analyst): Checks the answer against the data the other agents gathered and flags unsupported claims.
 
 ## Your first five minutes
 
@@ -68,7 +68,7 @@ same question: the answer now ends with that line.
 ## What is here
 
 - `templates/crew.yaml`: the Crew and its CrewSchedulingPolicy.
-- `templates/agents.yaml`: the coordinator and the specialists. Agents declare capabilities,
+- `templates/agents.yaml`: the coordinator and the agents. Agents declare capabilities,
   never a model.
 - `templates/promptmodules.yaml`: every prompt, in ADL.
 - `templates/tools.yaml`: the Kubernetes MCP server, read-only, the workspace server the reviewer reads stored results with, and the MCP gateway the agents reach them through.
@@ -100,7 +100,7 @@ namespace, and its prompts say so. Every answer names the namespace, and a quest
 other namespaces or the whole cluster gets a plain "this crew reads only ..." with the way
 to widen it. Set `access.clusterWide: true` in `values.yaml` and redeploy (the `helm upgrade` above) to
 widen both: a ClusterRole lets the tool server read every namespace, still read-only and
-without Secrets, and the prompts switch with it: the specialists read every namespace
+without Secrets, and the prompts switch with it: the agents read every namespace
 unless a question names one, and the crew names the namespace of each resource it reports.
 
 ## Read-only by design
@@ -112,7 +112,7 @@ pod specs instead.
 
 ## Its results are the workspace
 
-Every tool result a specialist gets is stored as a file in the discussion's workspace, and a
+Every tool result an agent gets is stored as a file in the discussion's workspace, and a
 small one is posted in the discussion as well. Each agent declares what it does with the
 workspace in `spec.workspace.access`: the toolers declare `write` (they store what they fetched and
 read nothing), and the coordinator calls no tool, so it declares nothing. The reviewer declares `read`: when a finding holds only a pointer to a stored result,

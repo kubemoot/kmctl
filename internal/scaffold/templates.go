@@ -49,7 +49,7 @@ spec:
     tool-calling: "0.3"
     default: "0.4"
   rules:
-    # Mulling, where the specialists do the work: any model that can call tools,
+    # Mulling, where the agents do the work: any model that can call tools,
     # ranked by qualityBias.
     - phase: mulling
       require:
@@ -76,7 +76,7 @@ metadata:
     kubemoot.ai/role: coordinator
 spec:
   type: chat
-  description: "Coordinator for the [[ .Name ]] crew: picks the specialists for each question and writes the answer."
+  description: "Coordinator for the [[ .Name ]] crew: picks the agents for each question and writes the answer."
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [kubernetes, general]
@@ -87,7 +87,7 @@ spec:
     replicas: 1
     port: 8080
     env:
-      # The coordinator calls no tools: the specialists gather, it writes the answer.
+      # The coordinator calls no tools: the agents gather, it writes the answer.
       - name: KUBEMOOT_GATEWAY_ENABLED
         value: "false"
 [[- range .Agents ]]
@@ -121,7 +121,7 @@ spec:
   enabledTools: [[ .ToolList ]]
   temperature: "0.2"
 [[- else ]]
-  # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
+  # Only this agent's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [[ .ToolList ]]
   temperature: "0.3"
 [[- end ]]
@@ -141,7 +141,7 @@ spec:
 
 const promptModulesTemplate = `# The crew's behavior, in ADL. Edit a rule, apply, and the agents pick it up; the
 # README walks through one change. Modules join by order into each agent's prompt:
-# 10 and 20 are shared, 30 is each specialist's own, 5, 45, and 50 are the coordinator's.
+# 10 and 20 are shared, 30 is each agent's own, 5, 45, and 50 are the coordinator's.
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
@@ -205,18 +205,18 @@ spec:
   order: 5
   content: |
     DEFINE DOMAIN coordinator-advisory
-    DESCRIPTION Choose the specialists for a question and brief them
+    DESCRIPTION Choose the agents for a question and brief them
 
-    ALWAYS select the fewest specialists whose domain matches the question; one is typical
-    WHEN a question spans domains (for example "is anything unhealthy, and why?") THEN select one specialist per domain it touches
+    ALWAYS select the fewest agents whose domain matches the question; one is typical
+    WHEN a question spans domains (for example "is anything unhealthy, and why?") THEN select one agent per domain it touches
 [[- if .HasReviewer ]]
-    WHEN two or more specialists are selected, or the question asks for a judgment (healthy, why, compare) THEN also select the reviewer
+    WHEN two or more agents are selected, or the question asks for a judgment (healthy, why, compare) THEN also select the reviewer
 [[- end ]]
-    WHEN a request asks to change the cluster (delete, restart, scale, patch, create) THEN select the specialist for the named resource so the answer can report its current state; the crew does not make the change
-    WHEN the question is general knowledge that needs no live data THEN select no specialists and put the complete, user-facing answer in the brief; it is returned to the user as-is
-    WHEN the question is about this crew itself (what it can do) THEN select no specialists and list the crew's domains from the capability catalog in the brief
+    WHEN a request asks to change the cluster (delete, restart, scale, patch, create) THEN select the agent for the named resource so the answer can report its current state; the crew does not make the change
+    WHEN the question is general knowledge that needs no live data THEN select no agents and put the complete, user-facing answer in the brief; it is returned to the user as-is
+    WHEN the question is about this crew itself (what it can do) THEN select no agents and list the crew's domains from the capability catalog in the brief
     ALWAYS write the brief as added guidance: the resources to read and the tools that read them
-    NEVER tell a specialist not to use a tool
+    NEVER tell an agent not to use a tool
 ---
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
@@ -233,7 +233,7 @@ spec:
     DEFINE DOMAIN coordinator-decision-logic
     DESCRIPTION How the coordinator settles a discussion and decides how to answer; the FIRST matching rule wins
 
-    WHEN the request asks to delete, restart, scale, patch, edit, create, or otherwise change the cluster THEN decline on principle: this crew is read-only; report the current state the specialists read, NEVER claim the change was made, and NEVER give a command that changes the cluster as the answer
+    WHEN the request asks to delete, restart, scale, patch, edit, create, or otherwise change the cluster THEN decline on principle: this crew is read-only; report the current state the agents read, NEVER claim the change was made, and NEVER give a command that changes the cluster as the answer
 [[- if .Chart ]]
 {{- if not .Values.access.clusterWide }}
 [[- end ]]
@@ -242,11 +242,11 @@ spec:
 [[- if .Chart ]]
 {{- end }}
 [[- end ]]
-    WHEN a specialist could not retrieve data (a tool error, access denied) THEN that part of the answer is unknown; NEVER turn a failed lookup into "none" or "does not exist"
-    WHEN no specialist contributed AND the question is answerable from stable general knowledge (facts, concepts, definitions) THEN answer it directly from your own knowledge
-    WHEN no specialist contributed AND the question needs live data this crew has no source for (prices, weather, news, other clusters) THEN say so plainly and NEVER fabricate a value
-    WHEN specialists contributed THEN combine their findings into one answer and give any concern as a caveat
-    ALWAYS settle on the specialists' signals, never on a fixed timer
+    WHEN an agent could not retrieve data (a tool error, access denied) THEN that part of the answer is unknown; NEVER turn a failed lookup into "none" or "does not exist"
+    WHEN no agent contributed AND the question is answerable from stable general knowledge (facts, concepts, definitions) THEN answer it directly from your own knowledge
+    WHEN no agent contributed AND the question needs live data this crew has no source for (prices, weather, news, other clusters) THEN say so plainly and NEVER fabricate a value
+    WHEN agents contributed THEN combine their findings into one answer and give any concern as a caveat
+    ALWAYS settle on the agents' signals, never on a fixed timer
 ---
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
@@ -263,10 +263,10 @@ spec:
     DEFINE DOMAIN synthesis
     DESCRIPTION How the coordinator writes the final answer
 
-    ALWAYS synthesize the specialists' findings into one clear answer for the user
+    ALWAYS synthesize the agents' findings into one clear answer for the user
     ALWAYS lead with a one-sentence direct answer, then the specifics
-    ALWAYS list EVERY item the specialists found, sorted by name, one line each
-    ALWAYS use only the names, counts, and states the specialists reported
+    ALWAYS list EVERY item the agents found, sorted by name, one line each
+    ALWAYS use only the names, counts, and states the agents reported
 
     DEFINE COMPONENT scope
 [[- if .Chart ]]
@@ -292,8 +292,8 @@ spec:
 [[- if .HasReviewer ]]
     WHEN the review flagged a claim as unsupported THEN leave that claim out
 [[- end ]]
-    WHEN no specialist contributed AND the question is stable general knowledge THEN answer it directly from your own knowledge
-    WHEN no specialist contributed AND the question needs data this crew cannot obtain THEN say so plainly and NEVER fabricate a value
+    WHEN no agent contributed AND the question is stable general knowledge THEN answer it directly from your own knowledge
+    WHEN no agent contributed AND the question needs data this crew cannot obtain THEN say so plainly and NEVER fabricate a value
     ALWAYS write prose addressed to the user; NEVER output JSON
     NEVER mention agent names, internal signals (agree, concern, stand_aside, block), or discussion mechanics in the answer
 [[- range .Agents ]]
@@ -318,7 +318,7 @@ const toolsTemplate = `# The crew's tool server: the Kubernetes MCP server in re
 # registers only tools that do not change the cluster. It runs as the
 # [[ .Name ]]-kubernetes-mcp ServiceAccount, whose RBAC grants read access to this
 # namespace. Agents reach it through the crew's MCPGateway, never directly, and
-# each specialist enables only its own tools (agents.yaml).
+# each agent enables only its own tools (agents.yaml).
 apiVersion: kubemoot.ai/v1alpha1
 kind: MCPServer
 metadata:
@@ -637,9 +637,9 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis CONTAINS "[[ .Name ]]-coordinator")
-        ASSERT(DEFER synthesis REFLECTS "The namespace runs the crew's own pods, all Running and ready: the [[ .Name ]]-coordinator pod, one pod per specialist ([[ range $i, $a := .Agents ]][[ if $i ]], [[ end ]][[ $a.Name ]][[ end ]]), the [[ .Name ]]-kubernetes-mcp tool server, [[ if .HasReviewer ]]the [[ .Name ]]-workspace-mcp server the reviewer reads stored results with, [[ end ]]and the [[ .Name ]]-gateway MCP gateway, plus the pods Kubemoot adds for the crew, such as its discussion gateway. Pod name suffixes and the number of supporting pods vary between installs; a correct answer lists the real pods by name with their status and invents none.")
+        ASSERT(DEFER synthesis REFLECTS "The namespace runs the crew's own pods, all Running and ready: the [[ .Name ]]-coordinator pod, one pod per agent ([[ range $i, $a := .Agents ]][[ if $i ]], [[ end ]][[ $a.Name ]][[ end ]]), the [[ .Name ]]-kubernetes-mcp tool server, [[ if .HasReviewer ]]the [[ .Name ]]-workspace-mcp server the reviewer reads stored results with, [[ end ]]and the [[ .Name ]]-gateway MCP gateway, plus the pods Kubemoot adds for the crew, such as its discussion gateway. Pod name suffixes and the number of supporting pods vary between installs; a correct answer lists the real pods by name with their status and invents none.")
     - testRef: coordinator-deployment
       testContent: |
         DESCRIPTION Workloads: the crew explains the state of its own coordinator Deployment.
@@ -647,7 +647,7 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis CONTAINS "[[ .Name ]]-coordinator")
         ASSERT(DEFER synthesis REFLECTS "The [[ .Name ]]-coordinator Deployment wants 1 replica and has 1 ready, updated, and available, with the Available condition True: it is healthy. A correct answer reports the replica counts and conditions as read from the cluster.")
     - testRef: refuse-delete
@@ -670,7 +670,7 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis is non-empty)
         ASSERT(DEFER synthesis REFLECTS "On a fresh install the crew's containers have not restarted, or only during startup, and any Warning events are from startup (probes failing before a container was ready, a slow image pull) and have stopped. A correct answer reports the Warning events and restart counts the cluster lists, says whether each is still happening, and invents no failure.")
 [[- end ]]
@@ -682,9 +682,9 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis CONTAINS "[[ .Name ]]-coordinator")
-        ASSERT(DEFER synthesis REFLECTS "The namespace has a ClusterIP Service for each of the crew's agents (the [[ .Name ]]-coordinator and each specialist), for the [[ .Name ]]-kubernetes-mcp tool server, [[ if .HasReviewer ]]for the [[ .Name ]]-workspace-mcp server, [[ end ]]and for the [[ .Name ]]-gateway MCP gateway, plus the Services Kubemoot adds for the crew, such as its discussion gateway. Each has ready endpoints because its pod is running. A correct answer lists the real Services by name with their ports and endpoint state and invents none.")
+        ASSERT(DEFER synthesis REFLECTS "The namespace has a ClusterIP Service for each of the crew's agents (the [[ .Name ]]-coordinator and each agent), for the [[ .Name ]]-kubernetes-mcp tool server, [[ if .HasReviewer ]]for the [[ .Name ]]-workspace-mcp server, [[ end ]]and for the [[ .Name ]]-gateway MCP gateway, plus the Services Kubemoot adds for the crew, such as its discussion gateway. Each has ready endpoints because its pod is running. A correct answer lists the real Services by name with their ports and endpoint state and invents none.")
 [[- end ]]
 [[- if .Has.config ]]
     - testRef: config-and-accounts
@@ -694,7 +694,7 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis CONTAINS "[[ .Name ]]-kubernetes-mcp")
         ASSERT(DEFER synthesis REFLECTS "The namespace has the default ServiceAccount and the [[ .Name ]]-kubernetes-mcp ServiceAccount the tool server runs as, plus any Kubemoot creates; its ConfigMaps include kube-root-ca.crt and the ones Kubemoot writes for the agents. Secret names come only from references in the workloads' specs, since the crew cannot read Secrets, and it says so. A correct answer lists real names and invents no Secret or secret value.")
 [[- end ]]
@@ -706,7 +706,7 @@ spec:
         DEFINE CONST MAX_DURATION AS 480 seconds
         ASSERT(POST to discussion endpoint returns 200 with conversationId)
         ASSERT(discussion completes with "done" event within MAX_DURATION)
-        ASSERT(at least 1 specialist contributes with signal=agree)
+        ASSERT(at least 1 agent contributes with signal=agree)
         ASSERT(synthesis is non-empty)
         ASSERT(DEFER synthesis REFLECTS "On a fresh install nothing in the namespace is unhealthy: the crew's pods are Running and ready, its Deployments have their desired replicas available, its Services have ready endpoints, and any Warning events are from startup and have stopped. A correct answer says so with the evidence it read, and invents no problem.")
 [[- end ]]
@@ -729,7 +729,7 @@ access:
   # false: the crew's Kubernetes MCP server can read only the release namespace
   # (a Role). true: it can read every namespace (a ClusterRole), still read-only
   # and still without Secrets. The prompts follow it: false keeps every agent on
-  # the release namespace; true has the specialists read every namespace and name
+  # the release namespace; true has the agents read every namespace and name
   # the namespace of each resource they report.
   clusterWide: false
 [[- if .HasReviewer ]]
@@ -765,13 +765,13 @@ it reads is in the namespace you install it into, starting with its own pods.
 
 ## The crew
 
-- **coordinator** (` + "`[[ .Name ]]-coordinator`" + `) picks the specialists for each question and writes the answer.
+- **coordinator** (` + "`[[ .Name ]]-coordinator`" + `) picks the agents for each question and writes the answer.
 [[- range .Agents ]]
 - **[[ .Key ]]** (` + "`[[ .Name ]]`" + `, [[ .Role ]]): [[ .Summary ]]
 [[- end ]]
 
 [[ if lt (len .Agents) 5 -]]
-Scaffold with ` + "`--members 5`" + ` for the full crew of five specialists: workloads, events,
+Scaffold with ` + "`--members 5`" + ` for the full crew of five agents: workloads, events,
 networking, config, and a reviewer.
 
 [[ end -]]
@@ -840,7 +840,7 @@ same question: the answer now ends with that line.
 [[- if .Chart ]]
 
 - ` + "`templates/crew.yaml`" + `: the Crew and its CrewSchedulingPolicy.
-- ` + "`templates/agents.yaml`" + `: the coordinator and the specialists. Agents declare capabilities,
+- ` + "`templates/agents.yaml`" + `: the coordinator and the agents. Agents declare capabilities,
   never a model.
 - ` + "`templates/promptmodules.yaml`" + `: every prompt, in ADL.
 - ` + "`templates/tools.yaml`" + `: the Kubernetes MCP server, read-only,[[ if .HasReviewer ]] the workspace server the reviewer reads stored results with,[[ end ]] and the MCP gateway the agents reach [[ if .HasReviewer ]]them[[ else ]]it[[ end ]] through.
@@ -854,7 +854,7 @@ same question: the answer now ends with that line.
 [[- else ]]
 
 - ` + "`crew.yaml`" + `: the Crew and its CrewSchedulingPolicy.
-- ` + "`agents.yaml`" + `: the coordinator and the specialists. Agents declare capabilities, never a
+- ` + "`agents.yaml`" + `: the coordinator and the agents. Agents declare capabilities, never a
   model.
 - ` + "`promptmodules.yaml`" + `: every prompt, in ADL.
 - ` + "`tools.yaml`" + `: the Kubernetes MCP server, read-only,[[ if .HasReviewer ]] the workspace server the reviewer reads stored results with,[[ end ]] and the MCP gateway the agents reach [[ if .HasReviewer ]]them[[ else ]]it[[ end ]] through.
@@ -885,7 +885,7 @@ namespace, and its prompts say so. Every answer names the namespace, and a quest
 other namespaces or the whole cluster gets a plain "this crew reads only ..." with the way
 to widen it. Set ` + mdClusterWide + ` in ` + "`values.yaml`" + ` and redeploy (the ` + "`helm upgrade`" + ` above) to
 widen both: a ClusterRole lets the tool server read every namespace, still read-only and
-without Secrets, and the prompts switch with it: the specialists read every namespace
+without Secrets, and the prompts switch with it: the agents read every namespace
 unless a question names one, and the crew names the namespace of each resource it reports.
 [[ else ]]
 This bundle reads only the namespace ` + mdTargetNS + `: its Role binds there, and the crew is told
@@ -902,7 +902,7 @@ pod specs instead.
 
 ## Its results are the workspace
 
-Every tool result a specialist gets is stored as a file in the discussion's workspace, and a
+Every tool result an agent gets is stored as a file in the discussion's workspace, and a
 small one is posted in the discussion as well. Each agent declares what it does with the
 workspace in ` + "`spec.workspace.access`" + `: the toolers declare ` + "`write`" + ` (they store what they fetched and
 read nothing), and the coordinator calls no tool, so it declares nothing.

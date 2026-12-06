@@ -8,7 +8,7 @@ metadata:
     kubemoot.ai/role: coordinator
 spec:
   type: chat
-  description: "Coordinator for the lab-ops-crew-2 crew: picks the specialists for each question and writes the answer."
+  description: "Coordinator for the lab-ops-crew-2 crew: picks the agents for each question and writes the answer."
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [kubernetes, general]
@@ -19,7 +19,7 @@ spec:
     replicas: 1
     port: 8080
     env:
-      # The coordinator calls no tools: the specialists gather, it writes the answer.
+      # The coordinator calls no tools: the agents gather, it writes the answer.
       - name: KUBEMOOT_GATEWAY_ENABLED
         value: "false"
 ---
@@ -44,7 +44,7 @@ spec:
   discussChannels: [kubernetes]
   discussKeywords: [pod, pods, deployment, deployments, replicaset, statefulset, job, jobs, replicas, workload, logs, running]
   promptRefs: [lab-ops-crew-2-discussion-protocol, lab-ops-crew-2-response-style, lab-ops-crew-2-workloads-system]
-  # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
+  # Only this agent's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [pods_list_in_namespace, pods_get, pods_log, resources_list, resources_get]
   temperature: "0.3"
   maxTokens: 4096

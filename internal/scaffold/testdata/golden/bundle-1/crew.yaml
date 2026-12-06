@@ -39,7 +39,7 @@ spec:
     tool-calling: "0.3"
     default: "0.4"
   rules:
-    # Mulling, where the specialists do the work: any model that can call tools,
+    # Mulling, where the agents do the work: any model that can call tools,
     # ranked by qualityBias.
     - phase: mulling
       require:
