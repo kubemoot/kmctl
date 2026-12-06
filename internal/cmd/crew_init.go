@@ -41,13 +41,13 @@ any cluster with such a model. Init reads the current cluster's catalog and warn
 
 --archetype=kubernetes-reader scaffolds the Kubernetes-reading starter instead: a read-only guide
 to its own Kubernetes namespace that works on any cluster with no configuration. It has a
-coordinator, one to five specialists (--members N, default 1), one Kubernetes MCP server in
+coordinator, one to five agents (--members N, default 1), one Kubernetes MCP server in
 read-only mode with a read-only Role, ADL prompt modules, a scheduling policy, and a fitness suite
 that uses the crew's own pods as ground truth.
 
-Specialists of that archetype, in the order --members adds them:
+Agents of that archetype, in the order --members adds them:
 ` + specialistHelp() + `
-NAME is the crew's technical name: lowercase letters, digits and hyphens, at
+NAME is the crew's Kubernetes name: lowercase letters, digits and hyphens, at
 most ` + strconv.Itoa(scaffold.MaxNameLength) + ` characters; it becomes the Kubernetes name of the crew's objects.
 --display-name is the name people read, any one line of text, such as
 "Team Health Guide"; it is stored as the kubemoot.ai/display-name annotation on
@@ -96,7 +96,7 @@ settings at a mirror of the schema, for a network that cannot reach GitHub.`,
 	}
 	cmd.Flags().StringVar(&in.displayName, "display-name", "", "The name people read, any one line of text (default NAME; prompted if unset)")
 	cmd.Flags().StringVar(&in.archetype, "archetype", "", "What to scaffold: "+scaffold.ArchetypeCoordinator+" (the default, one coordinator) or "+scaffold.ArchetypeKubernetesReader+" (the read-only Kubernetes starter)")
-	cmd.Flags().IntVar(&in.members, "members", 0, fmt.Sprintf("With --archetype=%s: specialists beside the coordinator, 1 to %d (default 1, prompted if unset)", scaffold.ArchetypeKubernetesReader, scaffold.MaxMembers))
+	cmd.Flags().IntVar(&in.members, "members", 0, fmt.Sprintf("With --archetype=%s: agents beside the coordinator, 1 to %d (default 1, prompted if unset)", scaffold.ArchetypeKubernetesReader, scaffold.MaxMembers))
 	_ = cmd.RegisterFlagCompletionFunc("archetype", cobra.FixedCompletions(scaffold.Archetypes, cobra.ShellCompDirectiveNoFileComp))
 	cmd.Flags().BoolVar(&in.noInput, "no-input", false, "Never prompt; unset inputs take their defaults")
 	outputDirFlag.add(cmd.Flags(), &in.outputDir, ".", "Directory to write the scaffold into")
@@ -203,7 +203,7 @@ func crewSize(opts scaffold.Options) string {
 	if opts.ArchetypeName() == scaffold.ArchetypeCoordinator {
 		return "one coordinator"
 	}
-	return fmt.Sprintf("%d specialist(s) beside the coordinator", opts.Members)
+	return fmt.Sprintf("%d agent(s) beside the coordinator", opts.Members)
 }
 
 // nextStep is the command that deploys what was just scaffolded: the Moot first, which makes the
@@ -271,7 +271,7 @@ func askDisplayName(opts *scaffold.Options, p prompter) error {
 }
 
 func askMembers(opts *scaffold.Options, p prompter) error {
-	n, err := p.Int(fmt.Sprintf("How many specialists beside the coordinator (1-%d)?", scaffold.MaxMembers), 1)
+	n, err := p.Int(fmt.Sprintf("How many agents beside the coordinator (1-%d)?", scaffold.MaxMembers), 1)
 	if err == nil {
 		opts.Members = n
 	}

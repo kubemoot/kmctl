@@ -27,10 +27,10 @@ const MaxDisplayNameLength = 100
 
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 
-// nameRule says, in plain words, what a technical crew name may hold.
+// nameRule says, in plain words, what a Kubernetes name of the crew may hold.
 const nameRule = "use lowercase letters, digits and hyphens, starting and ending with a letter or digit; it becomes the Kubernetes name of the crew's objects"
 
-// checkName reports why name cannot be a technical crew name, or nil.
+// checkName reports why name cannot be a Kubernetes name of the crew, or nil.
 func checkName(name string) error {
 	if name == "" {
 		return fmt.Errorf("crew name is required")

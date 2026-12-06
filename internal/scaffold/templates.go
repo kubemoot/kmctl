@@ -80,7 +80,7 @@ spec:
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [kubernetes, general]
-  promptRefs: [advisory-prompt, coordinator-decision-logic, synthesis-prompt]
+  promptRefs: [[ "[" ]][[ .Name ]]-advisory-prompt, [[ .Name ]]-coordinator-decision-logic, [[ .Name ]]-synthesis-prompt]
   temperature: "0.1"
   maxTokens: 4096
   deployment:
@@ -114,7 +114,7 @@ spec:
   capabilities: [[ .CapabilityList ]]
   discussChannels: [kubernetes]
   discussKeywords: [[ .KeywordList ]]
-  promptRefs: [discussion-protocol, response-style, [[ .Name ]]-system]
+  promptRefs: [[ "[" ]][[ $.Name ]]-discussion-protocol, [[ $.Name ]]-response-style, [[ .Name ]]-system]
 [[- if .IsAnalyst ]]
   # Only the tools that read a stored result by key, from the crew's workspace MCP
   # server (tools.yaml). The analyst has no cluster tool.
@@ -145,7 +145,7 @@ const promptModulesTemplate = `# The crew's behavior, in ADL. Edit a rule, apply
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: discussion-protocol
+  name: [[ .Name ]]-discussion-protocol
 [[- if not $.Chart ]]
   namespace: [[ $.TargetNS ]]
 [[- end ]]
@@ -182,7 +182,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: response-style
+  name: [[ .Name ]]-response-style
 [[- if not $.Chart ]]
   namespace: [[ $.TargetNS ]]
 [[- end ]]
@@ -195,7 +195,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: advisory-prompt
+  name: [[ .Name ]]-advisory-prompt
 [[- if not $.Chart ]]
   namespace: [[ $.TargetNS ]]
 [[- end ]]
@@ -221,7 +221,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: coordinator-decision-logic
+  name: [[ .Name ]]-coordinator-decision-logic
 [[- if not $.Chart ]]
   namespace: [[ $.TargetNS ]]
 [[- end ]]
@@ -251,7 +251,7 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: synthesis-prompt
+  name: [[ .Name ]]-synthesis-prompt
 [[- if not $.Chart ]]
   namespace: [[ $.TargetNS ]]
 [[- end ]]
@@ -825,7 +825,7 @@ Each scenario asks a question whose answer the namespace itself proves. Delete t
 before running it again: ` + "`kubectl delete crewfitnesssuite [[ .Name ]]-starter -n [[ .TargetNS ]]`" + `.
 
 **4. Change one rule and see the difference.** The crew's behavior is the ADL in
-` + "`[[ if .Chart ]]templates/[[ end ]]promptmodules.yaml`" + `. In the ` + "`synthesis-prompt`" + ` module, which shapes
+` + "`[[ if .Chart ]]templates/[[ end ]]promptmodules.yaml`" + `. In the ` + "`[[ .Name ]]-synthesis-prompt`" + ` module, which shapes
 the coordinator's answer, add one rule:
 
 ` + "```text" + `

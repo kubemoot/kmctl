@@ -34,11 +34,11 @@ func (o Options) validateArchetype() error {
 	switch o.ArchetypeName() {
 	case ArchetypeCoordinator:
 		if o.Members != 0 {
-			return fmt.Errorf("a coordinator crew has no specialists to size (got --members %d); use --archetype=%s for the starter crew, or add agents with kmctl agent add", o.Members, ArchetypeKubernetesReader)
+			return fmt.Errorf("a coordinator crew has no agents to size (got --members %d); use --archetype=%s for the starter crew, or add agents with kmctl agent add", o.Members, ArchetypeKubernetesReader)
 		}
 	case ArchetypeKubernetesReader:
 		if o.Members < 1 || o.Members > MaxMembers {
-			return fmt.Errorf("the starter crew has 1 to %d specialists (got %d); add more agents by hand once it runs", MaxMembers, o.Members)
+			return fmt.Errorf("the starter crew has 1 to %d agents (got %d); add more agents by hand once it runs", MaxMembers, o.Members)
 		}
 	default:
 		return fmt.Errorf("unknown archetype %q: choose one of %v", o.Archetype, Archetypes)

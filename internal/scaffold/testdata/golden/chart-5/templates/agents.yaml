@@ -11,7 +11,7 @@ spec:
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [kubernetes, general]
-  promptRefs: [advisory-prompt, coordinator-decision-logic, synthesis-prompt]
+  promptRefs: [hello-advisory-prompt, hello-coordinator-decision-logic, hello-synthesis-prompt]
   temperature: "0.1"
   maxTokens: 4096
   deployment:
@@ -41,7 +41,7 @@ spec:
   capabilities: [tool-calling, kubernetes]
   discussChannels: [kubernetes]
   discussKeywords: [pod, pods, deployment, deployments, replicaset, statefulset, job, jobs, replicas, workload, logs, running]
-  promptRefs: [discussion-protocol, response-style, hello-workloads-system]
+  promptRefs: [hello-discussion-protocol, hello-response-style, hello-workloads-system]
   # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [pods_list_in_namespace, pods_get, pods_log, resources_list, resources_get]
   temperature: "0.3"
@@ -69,7 +69,7 @@ spec:
   capabilities: [tool-calling, kubernetes]
   discussChannels: [kubernetes]
   discussKeywords: [event, events, warning, warnings, restart, restarts, crash, failing, failed, error, unhealthy, problem]
-  promptRefs: [discussion-protocol, response-style, hello-events-system]
+  promptRefs: [hello-discussion-protocol, hello-response-style, hello-events-system]
   # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [events_list, pods_list_in_namespace, pods_get, pods_log]
   temperature: "0.3"
@@ -97,7 +97,7 @@ spec:
   capabilities: [tool-calling, kubernetes]
   discussChannels: [kubernetes]
   discussKeywords: [service, services, endpoint, endpoints, port, ports, ingress, httproute, route, networkpolicy, network, traffic, dns]
-  promptRefs: [discussion-protocol, response-style, hello-networking-system]
+  promptRefs: [hello-discussion-protocol, hello-response-style, hello-networking-system]
   # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [resources_list, resources_get]
   temperature: "0.3"
@@ -125,7 +125,7 @@ spec:
   capabilities: [tool-calling, kubernetes]
   discussChannels: [kubernetes]
   discussKeywords: [configmap, configmaps, config, configuration, secret, secrets, serviceaccount, serviceaccounts, account, env, volume]
-  promptRefs: [discussion-protocol, response-style, hello-config-system]
+  promptRefs: [hello-discussion-protocol, hello-response-style, hello-config-system]
   # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [resources_list, resources_get]
   temperature: "0.3"
@@ -153,7 +153,7 @@ spec:
   capabilities: [reasoning]
   discussChannels: [kubernetes]
   discussKeywords: [healthy, unhealthy, why, check, review, summary, overall]
-  promptRefs: [discussion-protocol, response-style, hello-reviewer-system]
+  promptRefs: [hello-discussion-protocol, hello-response-style, hello-reviewer-system]
   # Only the tools that read a stored result by key, from the crew's workspace MCP
   # server (tools.yaml). The analyst has no cluster tool.
   enabledTools: [workspace_head, workspace_tail, workspace_grep]

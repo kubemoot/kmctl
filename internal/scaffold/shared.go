@@ -31,5 +31,8 @@ const discussionProtocolHead = `    DEFINE DOMAIN discussion-protocol
     DESCRIPTION How every specialist takes part in a crew discussion
 `
 
-// sharedModuleRefs are the modules every added agent references before its own system module.
-var sharedModuleRefs = []string{"discussion-protocol", "response-style"}
+// sharedModuleNames are the modules every added agent references before its own system module. Every
+// object a crew owns is named with the crew's name, so two crews fit in one namespace.
+func sharedModuleNames(crew string) []string {
+	return []string{crew + "-discussion-protocol", crew + "-response-style"}
+}

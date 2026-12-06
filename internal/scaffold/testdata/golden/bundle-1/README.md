@@ -59,7 +59,7 @@ Each scenario asks a question whose answer the namespace itself proves. Delete t
 before running it again: `kubectl delete crewfitnesssuite hello-starter -n hello`.
 
 **4. Change one rule and see the difference.** The crew's behavior is the ADL in
-`promptmodules.yaml`. In the `synthesis-prompt` module, which shapes
+`promptmodules.yaml`. In the `hello-synthesis-prompt` module, which shapes
 the coordinator's answer, add one rule:
 
 ```text

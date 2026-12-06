@@ -11,7 +11,7 @@ spec:
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [kubernetes, general]
-  promptRefs: [advisory-prompt, coordinator-decision-logic, synthesis-prompt]
+  promptRefs: [team-health-guide-advisory-prompt, team-health-guide-coordinator-decision-logic, team-health-guide-synthesis-prompt]
   temperature: "0.1"
   maxTokens: 4096
   deployment:
@@ -41,7 +41,7 @@ spec:
   capabilities: [tool-calling, kubernetes]
   discussChannels: [kubernetes]
   discussKeywords: [pod, pods, deployment, deployments, replicaset, statefulset, job, jobs, replicas, workload, logs, running]
-  promptRefs: [discussion-protocol, response-style, team-health-guide-workloads-system]
+  promptRefs: [team-health-guide-discussion-protocol, team-health-guide-response-style, team-health-guide-workloads-system]
   # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [pods_list_in_namespace, pods_get, pods_log, resources_list, resources_get]
   temperature: "0.3"
