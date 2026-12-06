@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kubemoot/kmctl/internal/envtestauth"
 	"github.com/kubemoot/kmctl/internal/manifest"
 	"github.com/kubemoot/kmctl/internal/scaffold"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -25,8 +26,6 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/restmapper"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
-
-	"github.com/kubemoot/kmctl/internal/envtestauth"
 	"sigs.k8s.io/yaml"
 )
 
