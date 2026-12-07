@@ -51,13 +51,13 @@ func answers() map[string]any {
 		"conditions": []any{map[string]any{"type": "CapacityAvailable", "status": "True", "reason": "ModelAvailable"}}}
 }
 
-func runWait(t *testing.T, dc runtime.Object, q crewstate.Question, timeout time.Duration) (stdout, stderr string, err error) {
+func runWait(t *testing.T, dc runtime.Object, q crewstate.Question, timeout time.Duration, extra ...runtime.Object) (stdout, stderr string, err error) {
 	t.Helper()
 	cmd := newCrewWaitCommand(client.NewFactory())
 	var out, errb bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errb)
-	err = runCrewWait(context.Background(), fakeDyn(dc), "ns", "demo", q, timeout, cmd)
+	err = runCrewWait(context.Background(), fakeDyn(append([]runtime.Object{dc}, extra...)...), "ns", "demo", q, timeout, cmd)
 	return out.String(), errb.String(), err
 }
 

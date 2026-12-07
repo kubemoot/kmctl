@@ -20,7 +20,9 @@ var crewGVR = schema.GroupVersionResource{Group: "kubemoot.ai", Version: "v1alph
 
 func fakeDyn(objs ...runtime.Object) *dynamicfake.FakeDynamicClient {
 	scheme := runtime.NewScheme()
-	listKinds := map[schema.GroupVersionResource]string{crewGVR: "CrewList"}
+	listKinds := map[schema.GroupVersionResource]string{crewGVR: "CrewList",
+		{Group: "kubemoot.ai", Version: "v1alpha1", Resource: "agents"}: "AgentList",
+		{Version: "v1", Resource: "pods"}:                               "PodList"}
 	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, listKinds, objs...)
 }
 

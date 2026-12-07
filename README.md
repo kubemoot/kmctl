@@ -150,6 +150,8 @@ reason, and keeps waiting; the crew answers when a model returns. `conversation 
 same note before it asks a crew that is waiting, and asks anyway. Against a Kubemoot that does
 not report `CapacityAvailable` (0.95), `CAPACITY` shows `<none>` and a crew can answer when it
 is reconciled and its phase is `Ready`.
+`crew wait` also requires every agent of the crew to have a Ready pod, and prints which agent
+it still waits for (`waiting for agent NAME: no pod yet`, or the pod that is not Ready).
 
 ## Changing things
 

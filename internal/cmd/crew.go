@@ -43,7 +43,8 @@ func newCrewWaitCommand(f *client.Factory) *cobra.Command {
 		Use:   "wait NAME",
 		Short: "Wait until a crew can answer",
 		Long: `Wait until a crew can answer a question: it is reconciled as declared, its phase
-is Ready, and its CapacityAvailable condition is True. While no model in the
+is Ready, its CapacityAvailable condition is True, and every agent of the crew has a
+Ready pod (while one does not, kmctl names the agent and its state). While no model in the
 cluster catalog can run the crew's agents, kmctl says "waiting for an accelerator"
 with the scheduler's reason, and keeps waiting: the crew answers once a model
 returns, and nothing needs to be applied again.
@@ -96,7 +97,12 @@ func runCrewWait(ctx context.Context, dc dynamic.Interface, ns, name string, q c
 	get := func(ctx context.Context) (*unstructured.Unstructured, error) {
 		return resource.Get(ctx, dc, resource.Crew, ns, name)
 	}
-	opts := crewstate.Options{Progress: func(waiting string) { writeLine(cmd.ErrOrStderr(), waiting) }}
+	opts := crewstate.Options{
+		Progress: func(waiting string) { writeLine(cmd.ErrOrStderr(), waiting) },
+		AgentsReady: func(ctx context.Context) (bool, string, error) {
+			return crewstate.AgentPodsReady(ctx, dc, ns, name)
+		},
+	}
 	if _, err := crewstate.Wait(ctx, get, q, opts); err != nil {
 		return explainCrewWait(err, name, ns, timeout)
 	}
