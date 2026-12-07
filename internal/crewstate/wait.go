@@ -33,6 +33,10 @@ type Options struct {
 	Interval time.Duration
 	// Progress is told each time what the crew waits for changes; it may be nil.
 	Progress func(waiting string)
+	// AgentsReady, when set, is asked after the crew's status says it can answer; it
+	// reports whether every agent has a Ready pod and, if not, what it waits for. It
+	// applies to ForAnswer only. An error from it ends the wait.
+	AgentsReady func(ctx context.Context) (bool, string, error)
 }
 
 // ErrNotReady is wrapped by the error Wait returns when its context ends first.
@@ -53,7 +57,10 @@ func Wait(ctx context.Context, get Getter, q Question, opts Options) (State, err
 			return State{}, readFailed(ctx, err, last)
 		}
 		st := Read(obj.Object)
-		ok, why := check(st, q)
+		ok, why, err := checkAll(ctx, st, q, opts)
+		if err != nil {
+			return State{}, readFailed(ctx, err, last)
+		}
 		if ok {
 			return st, nil
 		}
@@ -81,6 +88,15 @@ func readFailed(ctx context.Context, err error, waiting string) error {
 		return notReady(ctx, waiting)
 	}
 	return err
+}
+
+// checkAll is check plus, for ForAnswer, the agents' pods.
+func checkAll(ctx context.Context, st State, q Question, opts Options) (bool, string, error) {
+	ok, why := check(st, q)
+	if !ok || q != ForAnswer || opts.AgentsReady == nil {
+		return ok, why, nil
+	}
+	return opts.AgentsReady(ctx)
 }
 
 func check(st State, q Question) (bool, string) {
