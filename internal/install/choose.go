@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"charm.land/huh/v2"
 	"github.com/kubemoot/kmctl/internal/clierr"
@@ -21,7 +22,24 @@ type Options struct {
 	Yes           bool   // --yes: do not ask for confirmation
 	NoAsk         bool   // --no-ask: do not ask the crew a question at the end
 	Chart         string // --chart: a chart path or OCI reference
-	ChartVersion  string // --chart-version
+	// Version is the Kubemoot release: the chart and its installer manifests together (--version).
+	Version string
+	// DryRun runs every check, prints the plan and changes nothing (--dry-run).
+	DryRun bool
+	// Sets and ValuesFiles go to the Kubemoot charts: --set key=value, -f FILE, overlaid left to right.
+	Sets        []string
+	ValuesFiles []string
+	// Manifests is a local manifests directory used in place of the download (--manifests).
+	Manifests string
+	// The opt-ins, off unless asked and never inferred: where the charts and images live (--source), plain
+	// HTTP or an unverified registry (--insecure-registry), and unchecked signatures (--allow-unsigned).
+	Source           string
+	InsecureRegistry bool
+	AllowUnsigned    bool
+	// The timeouts, each a flag; zero means its default.
+	ReadinessTimeout time.Duration
+	DownloadTimeout  time.Duration
+	AskTimeout       time.Duration
 }
 
 // Answers of the two question phases.

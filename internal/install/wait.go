@@ -1,0 +1,109 @@
+package install
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+)
+
+// Defaults of the timeouts. None is hardcoded elsewhere: each is a flag, and each is a safety net, since
+// every wait ends on the state it waits for, not on the clock.
+const (
+	DefaultReadinessTimeout = 5 * time.Minute
+	DefaultAskTimeout       = 15 * time.Minute
+	pollEvery               = 5 * time.Second
+)
+
+// wait is one thing the install waits to become ready.
+type wait struct {
+	what    string // in plain words: "the model server"
+	look    string // the command that looks closer, with the real names
+	timeout time.Duration
+	flag    string // the flag that raises the timeout
+	ready   func(context.Context) (bool, error)
+	measure func(context.Context) (Measure, bool) // optional: progress for the bar
+}
+
+// waitFor polls until the state holds. A timeout says in plain words what did not become ready (or never
+// appeared), names the flag that raises it, gives the command to look closer, and says the cluster is left
+// as it is.
+func (r *run) waitFor(ctx context.Context, w wait) error {
+	if w.timeout <= 0 {
+		w.timeout = r.in.O.readiness()
+		w.flag = "--readiness-timeout"
+	}
+	deadline := r.in.D.Now().Add(w.timeout)
+	seen := false
+	for {
+		ok, err := w.ready(ctx)
+		if err == nil {
+			seen = true
+		}
+		if err == nil && ok {
+			return nil
+		}
+		if w.measure != nil {
+			if m, has := w.measure(ctx); has {
+				r.in.UI.Report(m)
+			}
+		}
+		if r.in.D.Now().After(deadline) {
+			return r.timedOut(w, seen, err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+		r.in.D.Sleep(pollEvery)
+	}
+}
+
+// timedOut is the refusal at the deadline.
+func (r *run) timedOut(w wait, seen bool, last error) error {
+	problem := fmt.Sprintf("%s did not become ready within %s.", w.what, w.timeout)
+	if !seen {
+		problem = fmt.Sprintf("%s did not appear within %s.", w.what, w.timeout)
+		if last != nil {
+			problem += " The last answer was: " + last.Error() + "."
+		}
+	}
+	return fmt.Errorf("%s Raise the wait with %s if the machine is slow. To look closer: %s. The cluster is left as it is, for you to inspect; kmctl uninstall --context %s removes it",
+		problem, w.flag, w.look, r.target.Context)
+}
+
+// podsReady counts the pods of a namespace that are Ready.
+func (r *run) podsReady(ctx context.Context, ns string) (Measure, bool) {
+	pods, err := r.cluster.List(ctx, gvrPod, ns)
+	if err != nil || len(pods) == 0 {
+		return Measure{}, false
+	}
+	ready := 0
+	for i := range pods {
+		conds, _, _ := unstructured.NestedSlice(pods[i].Object, "status", "conditions")
+		for _, c := range conds {
+			if m, ok := c.(map[string]any); ok && m["type"] == "Ready" && m["status"] == "True" {
+				ready++
+			}
+		}
+	}
+	return Measure{Done: int64(ready), Total: int64(len(pods)), Noun: "pods ready"}, true
+}
+
+// modelPull is how much of the model the server has downloaded, from the status the operator keeps.
+func (r *run) modelPull(ctx context.Context) (Measure, bool) {
+	models, err := r.cluster.List(ctx, gvrModel, operatorNS)
+	if err != nil {
+		return Measure{}, false
+	}
+	for i := range models {
+		done, _, _ := unstructured.NestedInt64(models[i].Object, "status", "pull", "completedBytes")
+		total, _, _ := unstructured.NestedInt64(models[i].Object, "status", "pull", "totalBytes")
+		if total > 0 {
+			return Measure{Done: done, Total: total, Bytes: true}, true
+		}
+	}
+	return Measure{}, false
+}

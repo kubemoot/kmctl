@@ -1,0 +1,185 @@
+package install
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"charm.land/bubbles/v2/progress"
+	"charm.land/bubbles/v2/spinner"
+)
+
+// Measure is one reading of something whose progress can be measured: bytes downloaded, or a count of
+// things ready ("3 of 5 pods ready").
+type Measure struct {
+	Done, Total int64
+	Bytes       bool
+	Noun        string // for a count: what is ready, "pods ready"
+}
+
+// The plain output prints a bar line when the percentage moved this far, or this long passed, so a CI log
+// stays readable.
+const (
+	plainBarStep  = 10
+	plainBarEvery = 15 * time.Second
+	barWidth      = 10
+)
+
+// stepState is the step on screen: its counter, when it began, and the latest reading.
+type stepState struct {
+	mu          sync.Mutex
+	n, total    int
+	label       string
+	start       time.Time
+	reading     *Measure
+	lastPct     int
+	lastPrinted time.Time
+	printed     bool
+}
+
+func (u *UI) now() time.Time {
+	if u.Now != nil {
+		return u.Now()
+	}
+	return time.Now()
+}
+
+// Step runs step n of total with its words: a spinner with the elapsed time on a terminal (and a bar when
+// the step reports a measure), a start line and a done line otherwise. The step ends on its own state; the
+// clock only shows how long it took.
+func (u *UI) Step(ctx context.Context, n, total int, label string, run func(context.Context) error) error {
+	st := &stepState{n: n, total: total, label: label, start: u.now(), lastPct: -plainBarStep}
+	u.mu.Lock()
+	u.cur = st
+	u.mu.Unlock()
+	defer func() {
+		u.mu.Lock()
+		u.cur = nil
+		u.mu.Unlock()
+	}()
+	if u.Plain {
+		u.Printf("\nStep %d of %d: %s\n", n, total, label)
+		err := run(ctx)
+		if err == nil {
+			u.Printf("Step %d of %d done in %s\n", n, total, clock(u.now().Sub(st.start)))
+		}
+		return err
+	}
+	return u.animate(ctx, st, run)
+}
+
+// Report puts a reading on the step in progress; a call outside a step is ignored.
+func (u *UI) Report(m Measure) {
+	u.mu.Lock()
+	st := u.cur
+	u.mu.Unlock()
+	if st == nil || m.Total <= 0 {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.reading = &m
+	if !u.Plain {
+		return
+	}
+	pct := int(min(m.Done, m.Total) * 100 / m.Total)
+	now := u.now()
+	due := !st.printed || pct >= st.lastPct+plainBarStep || now.Sub(st.lastPrinted) >= plainBarEvery
+	if pct >= 100 && st.lastPct >= 100 {
+		due = false
+	}
+	if !due {
+		return
+	}
+	st.printed, st.lastPct, st.lastPrinted = true, pct, now
+	u.Printf("  %s\n", barLine(m, now.Sub(st.start)))
+}
+
+// barLine is "[#####.....] 52% 1.1/2.1 GB 18 MB/s 0:42" for bytes, "[######....] 3 of 5 pods ready 0:42" for a count.
+func barLine(m Measure, elapsed time.Duration) string {
+	pct := float64(min(m.Done, m.Total)) / float64(m.Total)
+	filled := int(pct * barWidth)
+	bar := "[" + strings.Repeat("#", filled) + strings.Repeat(".", barWidth-filled) + "]"
+	if !m.Bytes {
+		return fmt.Sprintf("%s %d of %d %s %s", bar, m.Done, m.Total, m.Noun, clock(elapsed))
+	}
+	rate := ""
+	if secs := elapsed.Seconds(); secs >= 1 {
+		rate = " " + size(int64(float64(m.Done)/secs)) + "/s"
+	}
+	return fmt.Sprintf("%s %d%% %s/%s%s %s", bar, int(pct*100), size(m.Done), size(m.Total), rate, clock(elapsed))
+}
+
+// size is a byte count in the unit a person reads: 1.1 GB, 18 MB.
+func size(b int64) string {
+	const kb = 1000
+	switch {
+	case b >= kb*kb*kb:
+		return fmt.Sprintf("%.1f GB", float64(b)/(kb*kb*kb))
+	case b >= kb*kb:
+		return fmt.Sprintf("%.0f MB", float64(b)/(kb*kb))
+	case b >= kb:
+		return fmt.Sprintf("%.0f kB", float64(b)/kb)
+	}
+	return fmt.Sprintf("%d B", b)
+}
+
+// clock is elapsed time as m:ss (h:mm:ss from an hour).
+func clock(d time.Duration) string {
+	s := int(d.Seconds())
+	if s >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", s/3600, s%3600/60, s%60)
+	}
+	return fmt.Sprintf("%d:%02d", s/60, s%60)
+}
+
+// animate redraws one line on a terminal: a spinner frame, the step's words and the elapsed time, and a
+// bubbles progress bar when the step reports a measure. It is not used without a terminal.
+func (u *UI) animate(ctx context.Context, st *stepState, run func(context.Context) error) error {
+	out := u.writer()
+	sp := spinner.Dot
+	bar := progress.New(progress.WithWidth(barWidth*2), progress.WithoutPercentage())
+	done := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		tick := time.NewTicker(sp.FPS)
+		defer tick.Stop()
+		for i := 0; ; i++ {
+			_, _ = fmt.Fprint(out, "\r\x1b[K"+u.frame(st, sp.Frames[i%len(sp.Frames)], bar))
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	err := run(ctx)
+	close(done)
+	<-stopped
+	mark := "done in " + clock(u.now().Sub(st.start))
+	if err != nil {
+		mark = "failed after " + clock(u.now().Sub(st.start))
+	}
+	_, _ = fmt.Fprintf(out, "\r\x1b[KStep %d of %d: %s - %s\n", st.n, st.total, st.label, mark)
+	return err
+}
+
+func (u *UI) frame(st *stepState, glyph string, bar progress.Model) string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	line := fmt.Sprintf("%s Step %d of %d: %s  %s", glyph, st.n, st.total, st.label, clock(u.now().Sub(st.start)))
+	if m := st.reading; m != nil {
+		line += "  " + bar.ViewAs(float64(min(m.Done, m.Total))/float64(m.Total)) + " " + barDetail(*m, u.now().Sub(st.start))
+	}
+	return line
+}
+
+// barDetail is the words after the bar: "52% 1.1/2.1 GB 18 MB/s" or "3 of 5 pods ready".
+func barDetail(m Measure, elapsed time.Duration) string {
+	line := barLine(m, elapsed)
+	_, after, _ := strings.Cut(line, "] ")
+	return strings.TrimSuffix(after, " "+clock(elapsed))
+}

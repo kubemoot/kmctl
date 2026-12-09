@@ -17,6 +17,9 @@ type Deps struct {
 	ReadFile func(string) ([]byte, error)
 	Have     func(tool string) bool
 	HTTP     *http.Client
+	// Releases reads the Kubemoot releases and downloads their assets; Verifier checks their signature.
+	Releases *Releases
+	Verifier Verifier
 	Sleep    func(time.Duration)
 	Now      func() time.Time
 	// StateDir is where the record of each install lives.
@@ -34,6 +37,8 @@ func RealDeps(kube Kube) *Deps {
 		ReadFile: os.ReadFile,
 		Have:     func(tool string) bool { _, err := exec.LookPath(tool); return err == nil },
 		HTTP:     &http.Client{Timeout: 3 * time.Second},
+		Releases: &Releases{HTTP: &http.Client{}},
+		Verifier: &SigstoreVerifier{},
 		Sleep:    time.Sleep,
 		Now:      time.Now,
 		StateDir: DefaultStateDir(os.Getenv, os.UserHomeDir),

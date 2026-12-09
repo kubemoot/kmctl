@@ -28,6 +28,8 @@ const (
 	keyManifest       = "manifest"
 	keyFingerprintUID = "fingerprint_uid"
 	keyFingerprintSrv = "fingerprint_server"
+	keyVersion        = "version"
+	keyOptIn          = "optin"
 )
 
 // Names of what the install creates; the record accepts nothing else.
@@ -70,6 +72,8 @@ var allowedValues = map[string]func(string) bool{
 	keyManifest:       oneOf(ollamaManifest),
 	keyFingerprintUID: matches(uidRe),
 	keyFingerprintSrv: matches(serverRe),
+	keyVersion:        func(v string) bool { return finalRe.MatchString(v) || rcRe.MatchString(v) },
+	keyOptIn:          oneOf(optSource, optUnsigned, optInsecure, optManifestsDir),
 }
 
 // ErrRecordUntrusted is returned for a record that holds a key or value the install never writes.

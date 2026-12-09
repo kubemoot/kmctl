@@ -1,0 +1,216 @@
+package install
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kubemoot/kmctl/internal/clierr"
+)
+
+func installWith(t *testing.T, gh *fakeGitHub, v Verifier, o Options) (*installRig, error) {
+	t.Helper()
+	rig := newRig(t, "ollama-local", depsOpts{github: gh, verifier: v})
+	if o.Context == "" {
+		o.Context = "prod"
+	}
+	o.ModelServer, o.Yes, o.NoAsk = "cpu", true, true
+	return rig, rig.install("", o)
+}
+
+func message(err error) string {
+	if ce, ok := clierr.As(err); ok {
+		return ce.Message + " " + ce.Hint
+	}
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func TestFinalIsDownloadedAndVerified(t *testing.T) {
+	v := &fakeVerifier{}
+	rig, err := installWith(t, nil, v, Options{})
+	expect(t, err == nil, "install: %v", err)
+	expect(t, v.called == 1, "the signature was checked %d times", v.called)
+	expect(t, rig.runner.has("helm", "--version 0.99.0"), "ran %v", rig.runner.ran())
+	rec := rig.record(t, "prod")
+	expect(t, len(rec.All("optin")) == 0, "a verified install records no opt-in: %v", rec.lines)
+	expectAbsent(t, rig.out.String(), "WARNING")
+}
+
+func TestSignatureMismatchRefuses(t *testing.T) {
+	rig, err := installWith(t, nil, &fakeVerifier{err: errors.New("signature does not match")}, Options{})
+	expectContains(t, message(err), "did not verify", "signature does not match", "--allow-unsigned")
+	expect(t, !rig.runner.has("helm upgrade"), "went on after a bad signature")
+}
+
+func TestWrongIdentityRefuses(t *testing.T) {
+	_, err := installWith(t, nil, &fakeVerifier{err: errors.New("no matching certificate identity")}, Options{})
+	expectContains(t, message(err), "did not verify", "certificate identity")
+}
+
+func TestChecksumMismatchRefuses(t *testing.T) {
+	gh := defaultGitHub(t)
+	gh.tamper = true
+	rig, err := installWith(t, gh, nil, Options{})
+	expectContains(t, message(err), "do not match their checksum", "Nothing was changed")
+	expect(t, !rig.runner.has("kind create", "helm upgrade"), "changed the cluster after a bad checksum")
+}
+
+func TestMissingSignatureRefusesUnlessAllowed(t *testing.T) {
+	gh := defaultGitHub(t)
+	gh.noBundle = true
+	_, err := installWith(t, gh, nil, Options{})
+	expectContains(t, message(err), "has no signature", "cosign verify-blob", "--allow-unsigned")
+	gh2 := defaultGitHub(t)
+	gh2.noBundle = true
+	v := &fakeVerifier{}
+	rig, err := installWith(t, gh2, v, Options{AllowUnsigned: true})
+	expect(t, err == nil && v.called == 0, "err=%v called=%d", err, v.called)
+	expectContains(t, rig.out.String(), "WARNING: --allow-unsigned")
+}
+
+func TestReleaseWithoutTheAssetNamesTheOldestSupported(t *testing.T) {
+	_, err := installWith(t, nil, nil, Options{Version: "0.96.0"})
+	expectContains(t, message(err), "0.96.0 does not publish installer manifests", "oldest release kmctl can install is 0.97.1")
+	_, err = installWith(t, nil, nil, Options{Version: "9.9.9"})
+	expectContains(t, message(err), "9.9.9 does not publish installer manifests")
+}
+
+func TestNoReleaseHasTheAssetYet(t *testing.T) {
+	gh := &fakeGitHub{noAsset: []string{"0.96.0"}, t: t}
+	_, err := installWith(t, gh, nil, Options{})
+	expectContains(t, message(err), "No Kubemoot release publishes installer manifests yet")
+}
+
+func TestOfflineSaysSo(t *testing.T) {
+	gh := defaultGitHub(t)
+	gh.offline = true
+	rig, err := installWith(t, gh, nil, Options{})
+	expectContains(t, message(err), "cannot reach GitHub", "--manifests DIR")
+	expect(t, !rig.runner.has("kind create", "helm upgrade"), "changed the cluster while offline")
+}
+
+func TestManifestsDirNeedsNoNetworkAndIsNotVerified(t *testing.T) {
+	gh := defaultGitHub(t)
+	gh.offline = true
+	v := &fakeVerifier{}
+	abs, _ := filepath.Abs("testdata/manifests")
+	rig, err := installWith(t, gh, v, Options{Manifests: abs, Version: "0.99.0"})
+	expect(t, err == nil && v.called == 0, "err=%v", err)
+	expectContains(t, rig.out.String(), "WARNING: --manifests", "not checked against a Kubemoot release")
+	rec := rig.record(t, "prod")
+	expect(t, rec.Has("optin", "manifests-dir"), "record: %v", rec.lines)
+	_, err = installWith(t, nil, nil, Options{Manifests: t.TempDir(), Version: "0.99.0"})
+	expectContains(t, message(err), "lacks", "nats-values.yaml")
+}
+
+func TestVersionPicksMustBeKubemootVersions(t *testing.T) {
+	_, err := installWith(t, nil, nil, Options{Version: "latest"})
+	expectContains(t, message(err), "is not a Kubemoot version")
+}
+
+// A release candidate is never on the public sources: it needs --source, and its manifests a --manifests.
+func TestReleaseCandidateNeedsASource(t *testing.T) {
+	rig, err := installWith(t, nil, nil, Options{Version: "0.98.0-rc.5"})
+	expectContains(t, message(err), "Release candidate 0.98.0-rc.5 is not on the public sources", "--source oci://HOST/PROJECT")
+	expect(t, !rig.runner.has("kind create", "helm upgrade"), "changed the cluster")
+	_, err = installWith(t, nil, nil, Options{Version: "0.98.0-rc.5", Source: "oci://harbor.test/kubemoot"})
+	expectContains(t, message(err), "manifests of release candidate 0.98.0-rc.5 are not published", "--manifests DIR")
+}
+
+func TestReleaseCandidateWithSourceAndOptInsWarnsAndProceeds(t *testing.T) {
+	abs, _ := filepath.Abs("testdata/manifests")
+	rig, err := installWith(t, nil, nil, Options{Version: "0.98.0-rc.5", Source: "oci://harbor.test/kubemoot", Manifests: abs, AllowUnsigned: true})
+	expect(t, err == nil, "install: %v", err)
+	out := rig.out.String()
+	expectContains(t, out, "WARNING: --source oci://harbor.test/kubemoot", "WARNING: --manifests", "WARNING: --allow-unsigned")
+	expect(t, rig.runner.has("helm", "oci://harbor.test/kubemoot/charts/kubemoot-operator", "--version 0.98.0-rc.5", "global.imageRegistry=harbor.test/kubemoot"), "ran %v", rig.runner.ran())
+	rec := rig.record(t, "prod")
+	expect(t, rec.Has("optin", "source") && rec.Has("optin", "allow-unsigned") && rec.Has("optin", "manifests-dir") && rec.Get("version") == "0.98.0-rc.5", "record: %v", rec.lines)
+}
+
+func TestPlainHTTPNeedsInsecureRegistry(t *testing.T) {
+	abs, _ := filepath.Abs("testdata/manifests")
+	o := Options{Version: "0.98.0-rc.5", Source: "oci+http://harbor.test/kubemoot", Manifests: abs}
+	_, err := installWith(t, nil, nil, o)
+	expectContains(t, message(err), "plain HTTP", "--insecure-registry")
+	o.InsecureRegistry = true
+	rig, err := installWith(t, nil, nil, o)
+	expect(t, err == nil, "install: %v", err)
+	expect(t, rig.runner.has("helm", "oci://harbor.test/kubemoot/charts/kubemoot-operator", "--plain-http", "--insecure-skip-tls-verify"), "ran %v", rig.runner.ran())
+	expectContains(t, rig.out.String(), "WARNING: --insecure-registry")
+	expect(t, rig.record(t, "prod").Has("optin", "insecure-registry"), "record")
+	_, err = installWith(t, nil, nil, Options{Source: "https://x"})
+	expectContains(t, message(err), "not an OCI registry address")
+}
+
+func TestOptInsAreNeverInferred(t *testing.T) {
+	expect(t, len(Options{Version: "0.98.0-rc.5"}.OptIns()) == 0, "an rc version switched an opt-in on")
+	expect(t, strings.Join(Options{Source: "s", Manifests: "m", AllowUnsigned: true, InsecureRegistry: true}.OptIns(), ",") == "source,manifests-dir,allow-unsigned,insecure-registry", "order")
+}
+
+func TestDryRunChangesNothingAndListsOptIns(t *testing.T) {
+	abs, _ := filepath.Abs("testdata/manifests")
+	rig, err := installWith(t, nil, nil, Options{Version: "0.98.0-rc.5", Source: "oci://harbor.test/kubemoot", Manifests: abs, DryRun: true})
+	expect(t, err == nil, "dry run: %v", err)
+	expectContains(t, rig.out.String(), "Dry run: nothing was changed", "0.98.0-rc.5", "Opt-ins:      source, manifests-dir", "existing context prod")
+	expect(t, !rig.runner.has("kind create", "helm upgrade", "kubectl apply"), "a dry run changed something: %v", rig.runner.ran())
+	_, statErr := os.Stat(rig.StateDir + "/kind-kubemoot.state")
+	expect(t, statErr != nil, "a dry run wrote a record")
+}
+
+func TestSetAndValuesFilesReachTheOperatorChartInOrder(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "mine.yaml")
+	_ = os.WriteFile(f, []byte("a: 1\n"), 0o600)
+	rig, err := installWith(t, nil, nil, Options{ValuesFiles: []string{f}, Sets: []string{"x=1", "y=2"}})
+	expect(t, err == nil, "install: %v", err)
+	var line string
+	for _, l := range rig.runner.ran() {
+		if strings.Contains(l, "upgrade --install kubemoot-operator") {
+			line = l
+		}
+	}
+	i, j, k := strings.Index(line, "model-servers-values.yaml"), strings.Index(line, f), strings.Index(line, "--set x=1 --set y=2")
+	expect(t, i > 0 && j > i && k > j, "values order wrong: %s", line)
+}
+
+func TestTimeoutDefaultsAndFlagsReachTheirWaits(t *testing.T) {
+	o := Options{}
+	expect(t, o.readiness() == DefaultReadinessTimeout && o.download() == DefaultDownloadTimeout && o.askTimeout() == DefaultAskTimeout, "defaults")
+	o = Options{ReadinessTimeout: 7 * time.Minute, DownloadTimeout: 41 * time.Minute, AskTimeout: 3 * time.Minute}
+	rig, err := installWith(t, nil, nil, o)
+	expect(t, err == nil, "install: %v", err)
+	expect(t, rig.runner.has("helm upgrade --install kubemoot-operator", "--timeout 420s"), "readiness reaches helm: %v", rig.runner.ran())
+	expect(t, rig.runner.has("rollout status", "--timeout=420s"), "readiness reaches rollout")
+}
+
+func TestModelDownloadTimeoutNamesItsFlag(t *testing.T) {
+	objs := readyObjects("ollama-local")
+	cluster := newTestCluster(t, clusterOpts{objects: objs[:2]}) // the store and the server, no model
+	rig := newRig(t, "ollama-local", depsOpts{cluster: cluster})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true, DownloadTimeout: 2 * time.Minute})
+	expectContains(t, message(err), "The model download did not", "--download-timeout", "kubectl get models -n kubemoot", "left as it is", "kmctl uninstall --context prod")
+}
+
+func TestReadinessTimeoutMessageIsPlain(t *testing.T) {
+	objs := readyObjects("ollama-local")
+	cluster := newTestCluster(t, clusterOpts{objects: objs[:1]})
+	rig := newRig(t, "ollama-local", depsOpts{cluster: cluster})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true, ReadinessTimeout: time.Minute})
+	expectContains(t, message(err), "The model server did not appear within 1m0s", "--readiness-timeout",
+		"kubectl describe modelserver ollama-local -n kubemoot", "left as it is", "kmctl uninstall --context prod")
+	expectAbsent(t, message(err), "kubemoot-vectors", "CNPG")
+}
+
+func TestWaitThatSeesItsObjectButNeverReadySaysNotReady(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{})
+	r := &run{in: &Installer{D: rig.Deps, UI: &UI{Out: rig.out, Plain: true}}, target: Target{Context: "prod"}}
+	err := r.waitFor(context.Background(), wait{what: "The thing", look: "kubectl describe thing", ready: func(context.Context) (bool, error) { return false, nil }})
+	expectContains(t, err.Error(), "The thing did not become ready within 5m0s", "--readiness-timeout")
+}

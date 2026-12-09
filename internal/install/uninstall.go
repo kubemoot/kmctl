@@ -182,11 +182,19 @@ func (u *Uninstaller) Run(ctx context.Context) error {
 	for _, a := range plan {
 		u.UI.Printf("-> %s\n", a)
 		if err := u.apply(ctx, runner, rec, a); err != nil {
-			return fmt.Errorf("%s: %w", a, err)
+			return fmt.Errorf("%s: %w%s", a, err, u.timeoutHint(err))
 		}
 	}
 	u.UI.Printf("uninstall: done\n")
 	return nil
+}
+
+// timeoutHint names the flag that raises the deletion timeout when a deletion ran out of time.
+func (u *Uninstaller) timeoutHint(err error) string {
+	if msg := err.Error(); strings.Contains(msg, "timed out") || strings.Contains(msg, "timeout") {
+		return fmt.Sprintf(" (a deletion waited %s; raise --timeout if the cluster is slow)", u.O.timeoutArg())
+	}
+	return ""
 }
 
 // nothingFound is true for a run with no record that found no labelled object: there is nothing to delete.

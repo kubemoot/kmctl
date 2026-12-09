@@ -133,23 +133,26 @@ func TestInstallVLLMHostServer(t *testing.T) {
 	}
 }
 
-// The chart is the published one at the newest final release it reads from the registry; no version is
-// typed in kmctl, and --chart-version overrides it.
-func TestInstallChartVersionComesFromThePublishedChart(t *testing.T) {
+// The chart and the manifests are one release: the newest final that publishes the installer manifests
+// (no version is typed in kmctl), or the one --version names.
+func TestInstallVersionIsTheNewestFinalOrTheOneAsked(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	if err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !rig.runner.has("helm", "upgrade --install kubemoot-operator oci://ghcr.io/kubemoot/charts/kubemoot-operator", "--version 9.8.7") ||
-		!rig.runner.has("helm show crds", "--version 9.8.7") {
-		t.Errorf("version 9.8.7 not pinned:\n%s", strings.Join(rig.runner.ran(), "\n"))
+	if !rig.runner.has("helm", "upgrade --install kubemoot-operator oci://ghcr.io/kubemoot/charts/kubemoot-operator", "--version 0.99.0") ||
+		!rig.runner.has("helm show crds", "--version 0.99.0") {
+		t.Errorf("0.99.0 not pinned:\n%s", strings.Join(rig.runner.ran(), "\n"))
+	}
+	if rec := rig.record(t, "prod"); rec.Get("version") != "0.99.0" {
+		t.Errorf("record: %v", rec.lines)
 	}
 	pinned := newRig(t, "ollama-local", depsOpts{})
-	if err := pinned.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, ChartVersion: "1.2.3"}); err != nil {
+	if err := pinned.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Version: "0.98.0"}); err != nil {
 		t.Fatal(err)
 	}
-	if !pinned.runner.has("upgrade --install kubemoot-operator", "--version 1.2.3") || pinned.runner.has("show chart") {
-		t.Errorf("--chart-version ignored:\n%s", strings.Join(pinned.runner.ran(), "\n"))
+	if !pinned.runner.has("upgrade --install kubemoot-operator", "--version 0.98.0") || pinned.runner.has("show chart") {
+		t.Errorf("--version ignored:\n%s", strings.Join(pinned.runner.ran(), "\n"))
 	}
 }
 
@@ -344,20 +347,15 @@ func TestInstallModelServerNeverReady(t *testing.T) {
 	cluster := newTestCluster(t, clusterOpts{objects: objs[:1]}) // the vector store only
 	rig := newRig(t, "ollama-host", depsOpts{cluster: cluster, http: ollamaHost.http})
 	err := rig.install("", Options{NewKind: true, ModelServer: "host", Yes: true})
-	if err == nil || !strings.Contains(err.Error(), "ModelServer ollama-host not ready") || !strings.Contains(err.Error(), "OLLAMA_HOST=0.0.0.0") {
+	if err == nil || !strings.Contains(err.Error(), "The model server did not appear") || !strings.Contains(err.Error(), "OLLAMA_HOST=0.0.0.0") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
-func TestAssetsAreEmbedded(t *testing.T) {
-	for _, name := range []string{"nats-values.yaml", "ollama.yaml", "operator-values.yaml", "crew/moot.yaml", "crew/crew.yaml", "crew/agents.yaml", "crew/promptmodules.yaml"} {
-		if len(asset(name)) == 0 {
-			t.Errorf("asset %s is empty", name)
-		}
-	}
-	if strings.Contains(asset("operator-values.yaml"), "modelServers:") {
-		t.Error("the model server is chosen at install time, not in the values file")
-	}
+func TestManifestFixturesAreComplete(t *testing.T) {
+	expect(t, CheckManifestsDir("testdata/manifests") == nil, "the fixtures lack a manifest")
+	data, _ := os.ReadFile("testdata/manifests/operator-values.yaml")
+	expect(t, !strings.Contains(string(data), "modelServers:"), "the model server is chosen at install time, not in the values file")
 }
 
 // The CPU model needs 9 GiB (3 base and 6 for the model); with a host server only 3.
