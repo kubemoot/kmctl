@@ -258,7 +258,7 @@ func (r *run) recordRelease() error {
 func (r *run) createKind(ctx context.Context) error {
 	d := r.in.D
 	_, previous, _ := d.ContextNames()
-	if _, err := d.Run.Run(ctx, "", "kind", "create", "cluster", "--name", r.target.KindName, "--wait", "5m"); err != nil {
+	if _, err := d.Run.Run(ctx, "", "kind", "create", "cluster", "--name", r.target.KindName, "--wait", r.timeoutSeconds()); err != nil {
 		return err
 	}
 	if previous == "" {
@@ -298,7 +298,10 @@ func (r *run) recordWhatItCreates(ctx context.Context) error {
 	if err := r.recordMissing(ctx); err != nil {
 		return err
 	}
-	fixed := [][2]string{{keyMoot, crewName}}
+	var fixed [][2]string
+	if r.mootIsOurs(ctx) {
+		fixed = append(fixed, [2]string{keyMoot, crewName})
+	}
 	if r.model.Host == nil {
 		fixed = append(fixed, [2]string{keyManifest, ollamaManifest})
 	}
@@ -308,6 +311,14 @@ func (r *run) recordWhatItCreates(ctx context.Context) error {
 		}
 	}
 	return r.recordClusterScoped(ctx)
+}
+
+// mootIsOurs is true when this install makes the Moot: it is not there yet, or an earlier run recorded it.
+func (r *run) mootIsOurs(ctx context.Context) bool {
+	if r.rec.Has(keyMoot, crewName) {
+		return true
+	}
+	return !exists(ctx, r.kubectl, "kubectl", "get", "moot", crewName)
 }
 
 // recordClusterScoped records the cluster-scoped objects this install will create, and only those: a CRD
@@ -398,7 +409,12 @@ func (r *run) markNamespaces(ctx context.Context) error {
 	return nil
 }
 
+// markRelease labels a release's Helm secrets, only when the record says this install made the release: a
+// release that was there before is the user's, and an uninstall with no record must never find it.
 func (r *run) markRelease(ctx context.Context, name, ns string) error {
+	if !r.rec.Has(keyRelease, name+"/"+ns) {
+		return nil
+	}
 	return r.mark(ctx, "secrets", "-n", ns, "-l", "owner=helm,name="+name)
 }
 

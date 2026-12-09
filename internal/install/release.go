@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -38,6 +39,8 @@ const (
 	// DefaultDownloadTimeout is the safety net for each download (the manifests, the model).
 	DefaultDownloadTimeout = 30 * time.Minute
 	maxDownload            = 64 << 20
+	maxUnpacked            = 16 << 20 // the whole archive, all entries together
+	maxEntry               = 4 << 20
 )
 
 var (
@@ -55,6 +58,22 @@ type Release struct {
 type Releases struct {
 	HTTP *http.Client
 	API  string // the API base; githubAPI when empty
+	// AllowHosts, for tests, adds hosts a download may come from besides GitHub's.
+	AllowHosts []string
+}
+
+// checkHost refuses a download from anywhere but GitHub: the release asset URLs come from an API answer,
+// and a hostile answer must not send the install elsewhere.
+func checkHost(raw string, extra []string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" {
+		return fmt.Errorf("refusing to download %q: not an https address", raw)
+	}
+	h := u.Hostname()
+	if h == "github.com" || strings.HasSuffix(h, ".githubusercontent.com") || slices.Contains(extra, h) {
+		return nil
+	}
+	return fmt.Errorf("refusing to download from %s: Kubemoot release files come from github.com", h)
 }
 
 type ghRelease struct {
@@ -170,6 +189,9 @@ func (c *Releases) Find(ctx context.Context, version string) (Release, error) {
 
 // Download fetches one asset, bounded by the download timeout.
 func (c *Releases) Download(ctx context.Context, url string, timeout time.Duration) ([]byte, error) {
+	if err := checkHost(url, c.AllowHosts); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	body, status, err := c.get(ctx, url)
@@ -217,7 +239,7 @@ func fetchAsset(ctx context.Context, c *Releases, rel Release, name string, time
 }
 
 func checkSignature(ctx context.Context, c *Releases, v Verifier, rel Release, sums []byte, timeout time.Duration) error {
-	hint := "Check the files yourself with: cosign verify-blob --bundle " + bundleAsset + " --certificate-identity-regexp '" + signerIdentity + "' --certificate-oidc-issuer " + signerIssuer + " " + checksumsAsset + ". To go on without verifying, pass --allow-unsigned."
+	hint := "Check the files yourself with: cosign verify-blob --bundle " + bundleAsset + " --certificate-identity '" + signerIdentity + "' --certificate-oidc-issuer " + signerIssuer + " " + checksumsAsset + ". To go on without verifying, pass --allow-unsigned."
 	bundle, err := fetchAsset(ctx, c, rel, bundleAsset, timeout)
 	if err != nil {
 		return stop(fmt.Sprintf("The Kubemoot %s release has no signature (%s), so its manifests cannot be verified. Nothing was changed.", rel.Version, bundleAsset), hint)
@@ -250,7 +272,8 @@ func unpack(tarball []byte, dir string) error {
 	if err != nil {
 		return fmt.Errorf("the manifests archive is not a gzip file: %w", err)
 	}
-	tr := tar.NewReader(zr)
+	tr := tar.NewReader(io.LimitReader(zr, maxUnpacked+1))
+	var total int64
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -261,6 +284,9 @@ func unpack(tarball []byte, dir string) error {
 		}
 		if h.Typeflag != tar.TypeReg {
 			continue
+		}
+		if total += h.Size; total > maxUnpacked {
+			return fmt.Errorf("the manifests archive unpacks to more than %d MiB", maxUnpacked>>20)
 		}
 		if err := unpackFile(tr, h.Name, dir); err != nil {
 			return err
@@ -278,9 +304,12 @@ func unpackFile(r io.Reader, name, dir string) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return err
 	}
-	data, err := io.ReadAll(io.LimitReader(r, maxDownload))
+	data, err := io.ReadAll(io.LimitReader(r, maxEntry+1))
 	if err != nil {
 		return err
+	}
+	if len(data) > maxEntry {
+		return fmt.Errorf("%s in the manifests archive is larger than %d MiB", name, maxEntry>>20)
 	}
 	return os.WriteFile(target, data, 0o600)
 }

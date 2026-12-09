@@ -18,12 +18,14 @@ func TestVerifyEntity(t *testing.T) {
 		artifact         []byte
 		ok               bool
 	}{
-		"the Publish Release workflow verifies":   {goodSigner, signerIssuer, sums, true},
-		"a tag ref of the workflow verifies":      {strings.Replace(goodSigner, "heads/main", "tags/operator-chart-v1.0.0", 1), signerIssuer, sums, true},
-		"another workflow is refused":             {strings.Replace(goodSigner, "publish-release", "other", 1), signerIssuer, sums, false},
-		"another repository is refused":           {strings.Replace(goodSigner, "kubemoot/kubemoot", "evil/kubemoot", 1), signerIssuer, sums, false},
-		"another issuer is refused":               {goodSigner, "https://accounts.example.com", sums, false},
-		"a signature over other bytes is refused": {goodSigner, signerIssuer, []byte("tampered\n"), false},
+		"the Publish Release workflow verifies":       {goodSigner, signerIssuer, sums, true},
+		"a feature branch ref is refused":             {strings.Replace(goodSigner, "heads/main", "heads/agent/x", 1), signerIssuer, sums, false},
+		"a ref that only starts with main is refused": {goodSigner + "-evil", signerIssuer, sums, false},
+		"a tag ref of the workflow is refused":        {strings.Replace(goodSigner, "heads/main", "tags/operator-chart-v1.0.0", 1), signerIssuer, sums, false},
+		"another workflow is refused":                 {strings.Replace(goodSigner, "publish-release", "other", 1), signerIssuer, sums, false},
+		"another repository is refused":               {strings.Replace(goodSigner, "kubemoot/kubemoot", "evil/kubemoot", 1), signerIssuer, sums, false},
+		"another issuer is refused":                   {goodSigner, "https://accounts.example.com", sums, false},
+		"a signature over other bytes is refused":     {goodSigner, signerIssuer, []byte("tampered\n"), false},
 	}
 	for name, c := range cases {
 		entity, err := vs.Sign(c.identity, c.issuer, sums)

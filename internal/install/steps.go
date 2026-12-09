@@ -309,7 +309,7 @@ func (r *run) crew(ctx context.Context) error {
 	if err := r.apply(ctx, r.manifest("crew/moot.yaml")); err != nil {
 		return err
 	}
-	if err := r.mark(ctx, "moot", crewName); err != nil {
+	if err := r.markOurMoot(ctx, "moot", crewName); err != nil {
 		return err
 	}
 	err := r.waitFor(ctx, wait{what: "The crew's workspace", look: "kubectl describe moot " + crewName, ready: func(ctx context.Context) (bool, error) {
@@ -333,7 +333,7 @@ func (r *run) crew(ctx context.Context) error {
 	if err := r.apply(ctx, strings.Join(docs, "\n---\n"), "-n", crewNamespace); err != nil {
 		return err
 	}
-	if err := r.mark(ctx, "crew", crewName, "-n", crewNamespace); err != nil {
+	if err := r.markOurMoot(ctx, "crew", crewName, "-n", crewNamespace); err != nil {
 		return err
 	}
 	err = r.waitFor(ctx, wait{what: "The crew", look: "kubectl describe crew " + crewName + " -n " + crewNamespace,
@@ -344,6 +344,14 @@ func (r *run) crew(ctx context.Context) error {
 	}
 	_, err = r.kubectl.Run(ctx, "", "kubectl", "rollout", "status", "deployment", "-n", crewNamespace, "-l", "kubemoot.ai/crew="+crewName, "--timeout="+r.timeoutSeconds())
 	return err
+}
+
+// markOurMoot labels the Moot or its crew only when the record says this install made the Moot.
+func (r *run) markOurMoot(ctx context.Context, args ...string) error {
+	if !r.rec.Has(keyMoot, crewName) {
+		return nil
+	}
+	return r.mark(ctx, args...)
 }
 
 // summary is the box at the end: what was made, and what to do next.

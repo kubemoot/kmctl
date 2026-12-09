@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
@@ -58,7 +59,7 @@ func (r *ExecRunner) Run(ctx context.Context, stdin, name string, args ...string
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		return stdout.String(), &CommandError{
-			Command: strings.Join(append([]string{name}, args...), " "),
+			Command: redactSets(strings.Join(append([]string{name}, args...), " ")),
 			Stderr:  tail(stderr.String(), 600),
 			Err:     err,
 		}
@@ -100,3 +101,9 @@ func crdExists(ctx context.Context, r Runner, name string) bool {
 func secretExists(ctx context.Context, r Runner, ns, name string) bool {
 	return exists(ctx, r, "kubectl", "get", "secret", name, "-n", ns)
 }
+
+var setRe = regexp.MustCompile(`(--set(?:-string|-file)?[= ])([^\s=]+)=\S*`)
+
+// redactSets hides the value of every --set pair in a command line a message may show: a value can be a
+// password or a token.
+func redactSets(line string) string { return setRe.ReplaceAllString(line, "${1}${2}=<redacted>") }
