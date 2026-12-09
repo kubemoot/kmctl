@@ -1,0 +1,454 @@
+package install
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	authv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
+	storagev1 "k8s.io/api/storage/v1"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	apiextfake "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset/fake"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/version"
+	fakediscovery "k8s.io/client-go/discovery/fake"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	kubefake "k8s.io/client-go/kubernetes/fake"
+	clienttesting "k8s.io/client-go/testing"
+)
+
+// call is one command the install ran.
+type call struct {
+	Stdin      string
+	Name       string
+	Args       []string
+	Kubeconfig string
+}
+
+func (c call) String() string { return c.Name + " " + strings.Join(c.Args, " ") }
+
+// fakeRunner records every command and answers from a table of canned results.
+type fakeRunner struct {
+	mu         *sync.Mutex
+	calls      *[]call
+	respond    func(c call) (string, error)
+	kubeconfig string
+}
+
+func newFakeRunner(respond func(c call) (string, error)) *fakeRunner {
+	return &fakeRunner{mu: &sync.Mutex{}, calls: &[]call{}, respond: respond}
+}
+
+func (f *fakeRunner) Run(_ context.Context, stdin, name string, args ...string) (string, error) {
+	c := call{Stdin: stdin, Name: name, Args: args, Kubeconfig: f.kubeconfig}
+	f.mu.Lock()
+	*f.calls = append(*f.calls, c)
+	f.mu.Unlock()
+	if f.respond == nil {
+		return "", nil
+	}
+	return f.respond(c)
+}
+
+func (f *fakeRunner) WithKubeconfig(path string) Runner {
+	cp := *f
+	cp.kubeconfig = path
+	return &cp
+}
+
+// ran lists the commands as text, in order.
+func (f *fakeRunner) ran() []string {
+	var out []string
+	for _, c := range *f.calls {
+		out = append(out, c.String())
+	}
+	return out
+}
+
+// has reports whether any command line contains all the parts.
+func (f *fakeRunner) has(parts ...string) bool {
+	for _, line := range f.ran() {
+		ok := true
+		for _, p := range parts {
+			ok = ok && strings.Contains(line, p)
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+// firstIndex is the position of the first command containing all the parts, or -1.
+func (f *fakeRunner) firstIndex(parts ...string) int {
+	for i, line := range f.ran() {
+		ok := true
+		for _, p := range parts {
+			ok = ok && strings.Contains(line, p)
+		}
+		if ok {
+			return i
+		}
+	}
+	return -1
+}
+
+// fakeKube serves contexts and clusters from memory.
+type fakeKube struct {
+	names    []string
+	current  string
+	clusters map[string]Cluster
+	pinned   Cluster
+	pins     []string
+}
+
+func (k *fakeKube) Contexts() ([]string, string, error) { return k.names, k.current, nil }
+
+func (k *fakeKube) Pin(name, dir string) (string, error) {
+	if !hasContext(k.names, name) && !strings.HasPrefix(name, "kind-") {
+		return "", fmt.Errorf("no context %s", name)
+	}
+	k.pins = append(k.pins, name)
+	path := filepath.Join(dir, "kubeconfig")
+	return path, os.WriteFile(path, []byte("pinned: "+name), 0o600)
+}
+
+func (k *fakeKube) Cluster(name, kubeconfig string) (Cluster, error) {
+	if kubeconfig != "" {
+		if k.pinned == nil {
+			return nil, errors.New("no cluster")
+		}
+		return k.pinned, nil
+	}
+	c, ok := k.clusters[name]
+	if !ok {
+		return nil, errors.New("connection refused")
+	}
+	return c, nil
+}
+
+const (
+	testUID    = "uid-1234"
+	testServer = "https://127.0.0.1:6443"
+)
+
+// clusterOpts shapes a fake cluster.
+type clusterOpts struct {
+	major, minor string
+	memGiB       int64
+	noStorage    bool
+	deny         string // a resource the caller may not create
+	crds         []string
+	objects      []runtime.Object
+}
+
+func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
+	t.Helper()
+	if o.major == "" {
+		o.major = "1"
+	}
+	if o.minor == "" {
+		o.minor = "35"
+	}
+	if o.memGiB == 0 {
+		o.memGiB = 16
+	}
+	node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node1"}, Status: corev1.NodeStatus{
+		Allocatable: corev1.ResourceList{corev1.ResourceMemory: *resource.NewQuantity(o.memGiB<<30, resource.BinarySI)}}}
+	objs := []runtime.Object{node, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: testUID}}}
+	if !o.noStorage {
+		objs = append(objs, &storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: "std",
+			Annotations: map[string]string{"storageclass.kubernetes.io/is-default-class": "true"}}})
+	}
+	core := kubefake.NewClientset(objs...)
+	core.Discovery().(*fakediscovery.FakeDiscovery).FakedServerVersion = &version.Info{Major: o.major, Minor: o.minor}
+	core.PrependReactor("create", "selfsubjectaccessreviews", func(a clienttesting.Action) (bool, runtime.Object, error) {
+		review := a.(clienttesting.CreateAction).GetObject().(*authv1.SelfSubjectAccessReview)
+		allowed := review.Spec.ResourceAttributes.Resource != o.deny
+		return true, &authv1.SelfSubjectAccessReview{Status: authv1.SubjectAccessReviewStatus{Allowed: allowed}}, nil
+	})
+	var crdObjs []runtime.Object
+	for _, name := range o.crds {
+		crdObjs = append(crdObjs, &apiextv1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: name}})
+	}
+	kinds := map[schema.GroupVersionResource]string{
+		gvrCNPGCluster: "ClusterList", gvrModelServer: "ModelServerList", gvrModel: "ModelList", gvrMoot: "MootList", gvrCrew: "CrewList",
+	}
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, o.objects...)
+	return &KubeCluster{Core: core, Ext: apiextfake.NewClientset(crdObjs...), Dyn: dyn, Server: testServer}
+}
+
+// readyObjects is what a healthy install ends up with, so the waits finish at once.
+func readyObjects(server string) []runtime.Object {
+	obj := func(gv, kind, ns, name string, status map[string]any, spec map[string]any) *unstructured.Unstructured {
+		u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": gv, "kind": kind,
+			"metadata": map[string]any{"name": name}, "status": status}}
+		if ns != "" {
+			u.SetNamespace(ns)
+		}
+		if spec != nil {
+			u.Object["spec"] = spec
+		}
+		return u
+	}
+	return []runtime.Object{
+		obj("postgresql.cnpg.io/v1", "Cluster", "kubemoot", "kubemoot-vectors", map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}}, nil),
+		obj("kubemoot.ai/v1alpha1", "ModelServer", "kubemoot", server, map[string]any{"ready": true}, nil),
+		obj("kubemoot.ai/v1alpha1", "Model", "kubemoot", server+"-m", map[string]any{"ready": true}, map[string]any{"serverRef": server}),
+		obj("kubemoot.ai/v1alpha1", "Moot", "", "hello", map[string]any{"namespace": "hello"}, nil),
+		obj("kubemoot.ai/v1alpha1", "Crew", "hello", "hello", map[string]any{"ready": true}, nil),
+	}
+}
+
+// testDeps is a Deps whose every outside is a fake, and a record of what it was asked.
+type testDeps struct {
+	*Deps
+	runner *fakeRunner
+	kube   *fakeKube
+	out    *bytes.Buffer
+}
+
+type depsOpts struct {
+	goos     string
+	meminfo  string
+	vmstat   string
+	respond  func(c call) (string, error)
+	http     http.RoundTripper
+	contexts []string
+	cluster  *KubeCluster
+	have     map[string]bool
+	// helmInstalled makes `helm status` find a release.
+	helmInstalled bool
+}
+
+const (
+	meminfo16G = "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+	meminfo2G  = "MemTotal: 8388608 kB\nMemAvailable: 2097152 kB\n"
+)
+
+func newTestDeps(t *testing.T, o depsOpts) *testDeps {
+	t.Helper()
+	if o.goos == "" {
+		o.goos = "linux"
+	}
+	if o.meminfo == "" {
+		o.meminfo = meminfo16G
+	}
+	runner := newFakeRunner(o.answer)
+	kube := &fakeKube{names: o.contexts, clusters: map[string]Cluster{}, pinned: o.cluster}
+	for _, n := range o.contexts {
+		if o.cluster != nil {
+			kube.clusters[n] = o.cluster
+		}
+	}
+	have := map[string]bool{"kubectl": true, "helm": true, "kind": true, "docker": true}
+	for k, v := range o.have {
+		have[k] = v
+	}
+	now := time.Unix(1_800_000_000, 0)
+	d := &Deps{
+		Run: runner, Kube: kube, GOOS: o.goos, ReadFile: o.readFile,
+		Have:     func(tool string) bool { return have[tool] },
+		HTTP:     o.httpClient(),
+		Sleep:    func(time.Duration) {},
+		Now:      func() time.Time { now = now.Add(time.Second); return now },
+		StateDir: t.TempDir(),
+		TempDir:  func() (string, error) { return os.MkdirTemp(t.TempDir(), "tmp") },
+	}
+	return &testDeps{Deps: d, runner: runner, kube: kube, out: &bytes.Buffer{}}
+}
+
+func (o depsOpts) httpClient() *http.Client {
+	if o.http != nil {
+		return &http.Client{Transport: o.http}
+	}
+	return &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) { return nil, errors.New("connection refused") })}
+}
+
+func (o depsOpts) readFile(p string) ([]byte, error) {
+	switch p {
+	case "/proc/meminfo":
+		return []byte(o.meminfo), nil
+	case "/proc/sys/kernel/osrelease":
+		if o.goos == "linux" && strings.Contains(o.meminfo, "WSL") {
+			return []byte("5.15.0-microsoft-standard-WSL2"), nil
+		}
+		return []byte("6.1.0"), nil
+	}
+	return os.ReadFile(p)
+}
+
+// reply is a canned answer; ok says a rule handled the command.
+type reply struct {
+	out string
+	err error
+	ok  bool
+}
+
+func say(out string) reply { return reply{out: out, ok: true} }
+
+func fail(msg string) reply { return reply{err: errors.New(msg), ok: true} }
+
+// answer is what the fake commands print: canned answers for the ones every install makes, then the
+// test's own respond for the rest.
+func (o depsOpts) answer(c call) (string, error) {
+	for _, rule := range []func(call) reply{o.vmStat, o.kindRule, o.dockerRule, o.helmRule, o.kubectlRule} {
+		if r := rule(c); r.ok {
+			return r.out, r.err
+		}
+	}
+	if o.respond != nil {
+		return o.respond(c)
+	}
+	return "", nil
+}
+
+func (o depsOpts) delegate(c call) reply {
+	if o.respond == nil {
+		return reply{}
+	}
+	out, err := o.respond(c)
+	return reply{out: out, err: err, ok: true}
+}
+
+func (o depsOpts) vmStat(c call) reply {
+	if c.Name == "vm_stat" {
+		return say(o.vmstat)
+	}
+	return reply{}
+}
+
+func (o depsOpts) kindRule(c call) reply {
+	if c.Name != "kind" || len(c.Args) == 0 || c.Args[0] != "get" {
+		return reply{}
+	}
+	if r := o.delegate(c); r.ok {
+		return r
+	}
+	return say("")
+}
+
+func (o depsOpts) dockerRule(c call) reply {
+	switch {
+	case c.Name != "docker":
+		return reply{}
+	case len(c.Args) > 0 && c.Args[0] == "network":
+		return say("172.18.0.1 \n")
+	}
+	if r := o.delegate(c); r.ok {
+		return r
+	}
+	return fail("no docker")
+}
+
+func (o depsOpts) helmRule(c call) reply {
+	switch {
+	case c.Name != "helm":
+		return reply{}
+	case len(c.Args) > 1 && c.Args[0] == "show" && c.Args[1] == "chart":
+		return say("apiVersion: v2\nname: kubemoot-operator\nversion: 9.8.7\n")
+	case len(c.Args) > 0 && c.Args[0] == "template":
+		return say("kind: Deployment\n        image: \"ghcr.io/kubemoot/operator:9.8.7\"\n")
+	case slices.Contains(c.Args, "status") && o.helmInstalled:
+		return say("deployed")
+	case slices.Contains(c.Args, "status"):
+		return fail("release: not found")
+	}
+	return reply{}
+}
+
+func (o depsOpts) kubectlRule(c call) reply {
+	switch {
+	case c.Name != "kubectl" || len(c.Args) == 0:
+		return reply{}
+	case c.Args[0] == "run":
+		return say("kind: Secret\n" + natsValuesMarker + "\nconfig: {}\n")
+	case len(c.Args) > 1 && c.Args[0] == "get" && c.Args[1] != "crd":
+		return fail("NotFound")
+	}
+	return reply{}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+const (
+	ollamaTags = `{"models":[{"name":"qwen2.5:7b"},{"name":"llama3.2:3b"}]}`
+	vllmModels = `{"object":"list","data":[{"id":"Qwen/Qwen2.5-7B-Instruct","owned_by":"vllm"}]}`
+)
+
+// plainUI is a UI that reads answers from stdin text and writes to the deps' buffer.
+func plainUI(d *testDeps, stdin string) *UI {
+	return &UI{In: strings.NewReader(stdin), Out: d.out, Plain: true}
+}
+
+// serveFunc is an http.RoundTripper that answers by host and path; anything else is a refused connection
+// (unknown host) or a 404.
+type serveFunc func(host, path string) (string, bool)
+
+func (f serveFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	rec := httptest.NewRecorder()
+	body, ok := f(r.URL.Host, r.URL.Path)
+	if !ok {
+		rec.WriteHeader(http.StatusNotFound)
+		return rec.Result(), nil
+	}
+	_, _ = rec.WriteString(body)
+	return rec.Result(), nil
+}
+
+// mootNamed is a Moot of someone else's.
+func mootNamed(name string) runtime.Object {
+	return &unstructured.Unstructured{Object: map[string]any{"apiVersion": "kubemoot.ai/v1alpha1", "kind": "Moot", "metadata": map[string]any{"name": name}}}
+}
+
+func bufioReader(s string) *bufio.Reader { return bufio.NewReader(strings.NewReader(s)) }
+
+// expect reports a failed condition; the tests use it so each test function stays simple.
+func expect(t *testing.T, ok bool, format string, args ...any) {
+	t.Helper()
+	if !ok {
+		t.Errorf(format, args...)
+	}
+}
+
+// expectContains fails for each of subs that s lacks.
+func expectContains(t *testing.T, s string, subs ...string) {
+	t.Helper()
+	for _, sub := range subs {
+		expect(t, strings.Contains(s, sub), "lacks %q in:\n%s", sub, s)
+	}
+}
+
+// expectAbsent fails for each of subs that s holds.
+func expectAbsent(t *testing.T, s string, subs ...string) {
+	t.Helper()
+	for _, sub := range subs {
+		expect(t, !strings.Contains(s, sub), "holds %q in:\n%s", sub, s)
+	}
+}
+
+func writeFile(t *testing.T, path, content string) string {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
