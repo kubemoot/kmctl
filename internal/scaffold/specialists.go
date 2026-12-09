@@ -28,7 +28,7 @@ const (
 var workspaceReadTools = []string{"workspace_head", "workspace_tail", "workspace_grep"}
 
 // specialist is one member of the starter crew beside the coordinator. The crew
-// is a read-only guide to its own namespace, so every specialist owns one slice
+// is a read-only guide to its own namespace, so every agent owns one slice
 // of that namespace and carries only the tools for it.
 type specialist struct {
 	Key          string   // short name; the Agent is <crew>-<Key>
@@ -43,12 +43,12 @@ type specialist struct {
 	Rules        string   // the rest of its <crew>-<Key>-system PromptModule, the same in either scope
 }
 
-// scoped reports whether the specialist's prompt depends on how much of the cluster
+// scoped reports whether the agent's prompt depends on how much of the cluster
 // the crew reads. One that is not (the reviewer, which has no tools) keeps its
 // one DESCRIPTION in Namespaced and renders it in either scope.
 func (s specialist) scoped() bool { return s.ClusterWide != scope{} }
 
-// scope is the part of a specialist's prompt that depends on how much of the
+// scope is the part of an agent's prompt that depends on how much of the
 // cluster the crew reads: its DESCRIPTION and its gather rules.
 type scope struct {
 	Description string
@@ -216,7 +216,7 @@ NEVER add a resource, number, or status of your own
 NEVER respond NOTHING_TO_ADD only because the question needs live data: the live data is already in the findings`,
 }
 
-// agent is a specialist as the templates render it, named for its crew.
+// agent is a specialist (a starter crew member) as the templates render it, named for its crew.
 type agent struct {
 	specialist
 	Name string
@@ -235,13 +235,13 @@ func (a agent) WorkspaceAccess() string {
 	return accessTooler
 }
 
-// IsAnalyst reports whether the specialist reasons over gathered data with no tools.
+// IsAnalyst reports whether the agent reasons over gathered data with no tools.
 func (a agent) IsAnalyst() bool { return a.Role == "analyst" }
 
-// Prompt is the content of the specialist's <crew>-<Key>-system PromptModule,
+// Prompt is the content of the agent's <crew>-<Key>-system PromptModule,
 // indented for its block scalar. A bundle reads one namespace, so it gets the
 // namespaced rules; a chart holds both scopes behind access.clusterWide, so a
-// widened crew's specialists gather across namespaces and a namespaced crew's do not.
+// widened crew's agents gather across namespaces and a namespaced crew's do not.
 func (a agent) Prompt(chart bool) string {
 	head := "DEFINE DOMAIN " + a.Key + "\n"
 	rules := "\n\n" + indent(promptIndent, a.Rules)
@@ -278,7 +278,7 @@ func flow(items []string) string {
 	return "[" + strings.Join(items, ", ") + "]"
 }
 
-// crewAgents returns the first n specialists, named for the crew.
+// crewAgents returns the first n agents, named for the crew.
 func crewAgents(crew string, n int) []agent {
 	out := make([]agent, 0, n)
 	for _, s := range specialists[:n] {
@@ -287,7 +287,7 @@ func crewAgents(crew string, n int) []agent {
 	return out
 }
 
-// SizeSummary describes the starter crew of each size, one line per specialist, for
+// SizeSummary describes the starter crew of each size, one line per agent, for
 // prompts and help text: "workloads: Pods, Deployments, ...".
 func SizeSummary(n int) []string {
 	n = min(max(n, 0), MaxMembers)

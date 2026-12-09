@@ -358,7 +358,7 @@ const toolerNote = `  # A tooler calls tools from an MCP server. Add an MCPServe
 `
 
 // systemPrompt is the agent's prompt in ADL, from its purpose, in the pattern of the starter crew's
-// specialists: a DOMAIN, a DESCRIPTION, and a contribute component of WHEN/THEN rules.
+// agents: a DOMAIN, a DESCRIPTION, and a contribute component of WHEN/THEN rules.
 func systemPrompt(name, role, purpose string) string {
 	head := "DEFINE DOMAIN " + name + "\nDESCRIPTION " + purpose + "\n\nDEFINE COMPONENT " + role + "\n"
 	return head + strings.Join(roleRules(role, purpose), "\n")

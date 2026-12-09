@@ -232,7 +232,7 @@ func explicitNamespace(f *client.Factory) string {
 	return *f.ConfigFlags.Namespace
 }
 
-// agentHelp lists the specialists for the command's long help.
+// agentHelp lists the agents for the command's long help.
 func agentHelp() string {
 	var b strings.Builder
 	for i, line := range scaffold.SizeSummary(scaffold.MaxMembers) {

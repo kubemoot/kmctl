@@ -3,13 +3,13 @@ package scaffold
 import "fmt"
 
 // The starter archetypes. A new crew is one coordinator; the Kubernetes-reading starter, with its
-// specialists, stays available as an archetype and is never the default.
+// agents, stays available as an archetype and is never the default.
 const (
 	// ArchetypeCoordinator is a crew of one coordinator, which answers from its own knowledge until
 	// agents are added (kmctl agent add).
 	ArchetypeCoordinator = "coordinator"
 	// ArchetypeKubernetesReader is the read-only guide to its own namespace: a coordinator and one
-	// to MaxMembers specialists, a Kubernetes MCP server and a fitness suite.
+	// to MaxMembers agents, a Kubernetes MCP server and a fitness suite.
 	ArchetypeKubernetesReader = "kubernetes-reader"
 )
 
