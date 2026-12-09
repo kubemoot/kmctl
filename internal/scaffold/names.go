@@ -10,7 +10,7 @@ import (
 )
 
 // DisplayNameAnnotation holds the crew's display name, the name people read: any
-// text, such as "Team Health Guide". The crew's technical name (its
+// text, such as "Team Health Guide". The crew's Kubernetes name (its
 // Kubernetes name) stays a DNS-1123 label.
 const DisplayNameAnnotation = "kubemoot.ai/display-name"
 
@@ -46,7 +46,7 @@ func checkName(name string) error {
 
 // checkDisplayName reports why s cannot be a display name, or nil. A display
 // name is one line of any text, without surrounding spaces; empty means the
-// technical name.
+// Kubernetes name.
 func checkDisplayName(s string) error {
 	s = strings.TrimSpace(s)
 	if !utf8.ValidString(s) {

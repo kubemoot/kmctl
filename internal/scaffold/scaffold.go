@@ -22,7 +22,7 @@ type Options struct {
 	Name        string // technical crew name, a DNS-1123 label: the Kubernetes name of the crew's objects
 	DisplayName string // the name people read, any one line of text; "" means Name
 	Archetype   string // ArchetypeCoordinator (the default) or ArchetypeKubernetesReader; see ArchetypeName
-	Members     int    // specialists beside the coordinator, 1 to MaxMembers; only the kubernetes-reader archetype has any
+	Members     int    // agents beside the coordinator, 1 to MaxMembers; only the kubernetes-reader archetype has any
 	Namespace   string // the project: the name of the Moot and of the namespace it owns (the RBAC binds there); default Name
 	OutputDir   string // directory to write into
 	Chart       bool   // lay the crew out as a Helm chart (Chart.yaml, templates/, fitness/)
@@ -90,11 +90,11 @@ type templateData struct {
 	DisplayName        string // the display name as a YAML scalar, for Chart.yaml
 	CrewDisplayName    string // the display name as the Crew's manifest writes it (Helm-safe in a chart)
 	Title              string // the README's title
-	Renamed            bool   // the display name differs from the technical name
+	Renamed            bool   // the display name differs from the Kubernetes name
 	Agents             []agent
 	CrewDescription    string // the Crew's spec.description
 	HasReviewer        bool
-	Has                map[string]bool // specialist key -> in this crew
+	Has                map[string]bool // agent key -> in this crew
 	TargetNS           string          // the namespace the README installs into
 	MootName           string          // the Moot that owns it
 	MootPattern        string          // the Moot's namespacePattern, which makes TargetNS
@@ -143,7 +143,7 @@ func (o Options) data() templateData {
 	return d
 }
 
-// agents is the crew's specialists, or none when Members is out of range
+// agents is the crew's agents, or none when Members is out of range
 // (Generate validates first).
 func (o Options) agents() []agent {
 	if o.ArchetypeName() != ArchetypeKubernetesReader || o.Members < 1 || o.Members > MaxMembers {
