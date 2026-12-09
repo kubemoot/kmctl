@@ -1,5 +1,5 @@
-NAME        READY   PHASE                CAPACITY   COORDINATOR             AGENTS   MOOT     CAPACITY-REASON
-available   true    Ready                True       available-coordinator   3        <none>   ModelAvailable
-waiting     true    WaitingForCapacity   False      waiting-coordinator     3        <none>   NoModelAvailable
-mooted      true    Ready                <none>     mooted-coordinator      3        <none>   <none>
-old         true    Ready                <none>     old-coordinator         3        <none>   <none>
+NAME        READY   PHASE                CAPACITY   COORDINATOR             AGENTS   CONTEXT   MOOT     CAPACITY-REASON
+available   true    Ready                True       available-coordinator   3        -         <none>   ModelAvailable
+waiting     true    WaitingForCapacity   False      waiting-coordinator     3        -         <none>   NoModelAvailable
+mooted      true    Ready                <none>     mooted-coordinator      3        -         <none>   <none>
+old         true    Ready                <none>     old-coordinator         3        -         <none>   <none>

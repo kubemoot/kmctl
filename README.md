@@ -138,9 +138,17 @@ policies exist as declared (`READY`). It **can answer** when a model in the clus
 can run its agents now (`CAPACITY`, the `CapacityAvailable` condition). Accelerators come and
 go, so a crew can be reconciled and still wait for one (phase `WaitingForCapacity`).
 
+`CONTEXT` is what the crew's context costs: the system prompt plus the tool definitions each agent
+sends with every call, in characters (`12.4k chars`). `kmctl crew describe demo` and `kmctl crew get demo`
+break it down per agent (prompt characters, tool characters, tool count) and per model (the last and
+average prompt tokens the model server counted, with the number of samples). An agent that has not
+reported shows `no report`, and a crew where none has shows `-`. kmctl reads these figures from the
+Crew status and never computes them; `-o json` and `-o yaml` carry the status as is.
+
 ```bash
 kmctl crew get demo -o wide    # READY, PHASE, CAPACITY, and the capacity reason
 kmctl crew get demo            # also the capacity message and the last retention cleanup
+kmctl crew list                # CONTEXT: prompt plus tool characters the crew sends, or - before any agent reports
 kmctl crew wait demo           # wait until the crew can answer
 kmctl crew wait demo --for reconciled   # wait only until it is reconciled as declared
 ```

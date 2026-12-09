@@ -265,3 +265,48 @@ func TestCrewDelete_MissingCrewRefusesUnlessForced(t *testing.T) {
 		t.Errorf("--force: %v %q %q", err, out, errOut)
 	}
 }
+
+func seedCrewContext(s *fakeAPIServer, ns string) {
+	s.addLabeled("crews", ns, "demo", "demo", map[string]any{
+		"status": map[string]any{
+			"phase": "Ready", "ready": true, "agentCount": 2,
+			"context": map[string]any{"promptChars": int64(4000), "toolChars": int64(8400)},
+			"agents": []any{
+				map[string]any{"name": "coordinator", "context": map[string]any{
+					"promptChars": int64(4000), "toolChars": int64(8400), "tools": int64(14),
+					"models": []any{map[string]any{"name": "qwen", "lastPromptTokens": int64(3100), "avgPromptTokens": int64(2950), "samples": int64(12)}},
+				}},
+				map[string]any{"name": "worker"},
+			},
+		},
+	})
+}
+
+func TestCrewDescribe_ShowsContextCostPerAgent(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrewContext(s, contextNS)
+	out, _, err := s.kmctl(t, "crew", "describe", "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, "describe", out,
+		"Context:   12.4k chars in total",
+		"coordinator: prompt 4.0k chars, tools 8.4k chars (14 tools)",
+		"model qwen: last 3100 tokens, average 2950 tokens, 12 samples",
+		"worker: no report")
+}
+
+func TestCrewGet_ContextColumnAndStatusAsIs(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrewContext(s, contextNS)
+	out, _, err := s.kmctl(t, "crew", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, "get", out, "CONTEXT", "12.4k chars")
+	out, _, err = s.kmctl(t, "crew", "get", "demo", "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, "json", out, `"promptChars": 4000`, `"lastPromptTokens": 3100`)
+}
