@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/install"
@@ -51,8 +52,8 @@ func TestUninstallCommandWithNoRecord(t *testing.T) {
 func TestInstallFlagsAndHelp(t *testing.T) {
 	root := NewRootCommand()
 	for name, flags := range map[string][]string{
-		"install":   {"new-kind", "kind-name", "model-server", "model-endpoint", "rerun", "plain", "yes", "chart", "chart-version"},
-		"uninstall": {"plan", "keep-cluster", "include-others", "plain", "yes"},
+		"install":   {"new-kind", "kind-name", "model-server", "model-endpoint", "rerun", "plain", "yes", "chart", "chart-version", "no-ask"},
+		"uninstall": {"plan", "keep-cluster", "include-others", "plain", "yes", "timeout"},
 	} {
 		c, _, err := root.Find([]string{name})
 		if err != nil || c.Name() != name {
@@ -93,5 +94,14 @@ func TestNewUIPicksTheModeFromTheTerminal(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	if ui := newUI(cmd, false, "kmctl install"); ui.Styled {
 		t.Error("NO_COLOR must turn colour off")
+	}
+}
+
+func TestDefaultUninstallTimeoutReadsTheShellsVariable(t *testing.T) {
+	env := func(v string) func(string) string { return func(string) string { return v } }
+	for in, want := range map[string]time.Duration{"": 600 * time.Second, "90": 90 * time.Second, "x": 600 * time.Second, "-5": 600 * time.Second} {
+		if got := defaultUninstallTimeout(env(in)); got != want {
+			t.Errorf("UNINSTALL_TIMEOUT=%q: %v, want %v", in, got, want)
+		}
 	}
 }

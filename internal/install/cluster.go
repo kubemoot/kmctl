@@ -35,8 +35,8 @@ type Cluster interface {
 	HasDefaultStorageClass(ctx context.Context) (bool, error)
 	// CanCreate asks whether the caller may create a resource ("namespaces", "customresourcedefinitions").
 	CanCreate(ctx context.Context, group, resource string) (bool, error)
-	// HasKubemootCRDs reports whether any CRD of the kubemoot.ai group exists.
-	HasKubemootCRDs(ctx context.Context) (bool, error)
+	// HasCRDGroup reports whether any CRD of the group (kubemoot.ai, cnpg.io) exists.
+	HasCRDGroup(ctx context.Context, group string) (bool, error)
 	// Fingerprint is the kube-system namespace UID and the API server URL: which cluster this is.
 	Fingerprint(ctx context.Context) (uid, server string, err error)
 	Get(ctx context.Context, gvr schema.GroupVersionResource, namespace, name string) (*unstructured.Unstructured, error)
@@ -194,14 +194,14 @@ func (c *KubeCluster) CanCreate(ctx context.Context, group, res string) (bool, e
 	return got.Status.Allowed, nil
 }
 
-// HasKubemootCRDs implements Cluster.
-func (c *KubeCluster) HasKubemootCRDs(ctx context.Context) (bool, error) {
+// HasCRDGroup implements Cluster.
+func (c *KubeCluster) HasCRDGroup(ctx context.Context, group string) (bool, error) {
 	list, err := c.Ext.ApiextensionsV1().CustomResourceDefinitions().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return false, err
 	}
 	for i := range list.Items {
-		if strings.HasSuffix(list.Items[i].Name, "."+crdGroup) {
+		if strings.HasSuffix(list.Items[i].Name, "."+group) {
 			return true, nil
 		}
 	}

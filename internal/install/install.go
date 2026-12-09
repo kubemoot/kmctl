@@ -155,6 +155,7 @@ type run struct {
 	chart     string
 	version   string
 	msName    string // the model server's name
+	answer    string // the crew's answer to the first question
 }
 
 func (r *run) execute(ctx context.Context) error {
@@ -174,7 +175,15 @@ func (r *run) execute(ctx context.Context) error {
 			return fmt.Errorf("%s: %w", s.label, err)
 		}
 	}
+	var askErr error
+	if !r.in.O.NoAsk {
+		label := "Asking the crew: " + firstQuestion + " (a CPU model can take a minute or two)"
+		askErr = r.in.UI.Step(ctx, label, r.ask)
+	}
 	r.summary()
+	if askErr != nil {
+		return fmt.Errorf("the install finished, but the crew did not answer: %w", askErr)
+	}
 	return nil
 }
 
@@ -264,7 +273,7 @@ func (r *run) recordWhatItCreates(ctx context.Context) error {
 	if err := r.recordMissing(ctx); err != nil {
 		return err
 	}
-	fixed := [][2]string{{keyMoot, crewName}, {keyCRDGroup, crdGroup}, {keySecret, trustSecret}}
+	fixed := [][2]string{{keyMoot, crewName}}
 	if r.model.Host == nil {
 		fixed = append(fixed, [2]string{keyManifest, ollamaManifest})
 	}
@@ -272,6 +281,27 @@ func (r *run) recordWhatItCreates(ctx context.Context) error {
 		if err := r.rec.Add(kv[0], kv[1]); err != nil {
 			return err
 		}
+	}
+	return r.recordClusterScoped(ctx)
+}
+
+// recordClusterScoped records the cluster-scoped objects this install will create, and only those: a CRD
+// group or the NATS trust Secret that exists before the install belongs to someone else, so the uninstall
+// is never told to remove it.
+func (r *run) recordClusterScoped(ctx context.Context) error {
+	for _, group := range []string{crdGroup, cnpgCRDGroup} {
+		there, err := r.cluster.HasCRDGroup(ctx, group)
+		if err != nil {
+			return err
+		}
+		if !there || r.rec.Has(keyCRDGroup, group) {
+			if err := r.rec.Add(keyCRDGroup, group); err != nil {
+				return err
+			}
+		}
+	}
+	if !secretExists(ctx, r.kubectl, operatorNS, "kubemoot-nats-trust") || r.rec.Has(keySecret, trustSecret) {
+		return r.rec.Add(keySecret, trustSecret)
 	}
 	return nil
 }
@@ -283,14 +313,14 @@ func (r *run) recordMissing(ctx context.Context) error {
 		namespaces = append(namespaces, ollamaNS)
 	}
 	for _, ns := range namespaces {
-		if _, err := r.kubectl.Run(ctx, "", "kubectl", "get", "namespace", ns); err != nil {
+		if !namespaceExists(ctx, r.kubectl, ns) {
 			if err := r.rec.Add(keyNamespace, ns); err != nil {
 				return err
 			}
 		}
 	}
 	for _, rel := range []struct{ name, ns string }{{"nats", natsNS}, {"cnpg", cnpgNS}, {"kubemoot-operator", operatorNS}} {
-		if _, err := r.kubectl.Run(ctx, "", "helm", "status", rel.name, "-n", rel.ns); err != nil {
+		if !releaseExists(ctx, r.kubectl, rel.name, rel.ns) {
 			if err := r.rec.Add(keyRelease, rel.name+"/"+rel.ns); err != nil {
 				return err
 			}
@@ -337,7 +367,7 @@ func (r *run) mark(ctx context.Context, args ...string) error {
 
 func (r *run) markNamespaces(ctx context.Context) error {
 	for _, ns := range r.rec.All(keyNamespace) {
-		if _, err := r.kubectl.Run(ctx, "", "kubectl", "get", "namespace", ns); err == nil {
+		if namespaceExists(ctx, r.kubectl, ns) {
 			if err := r.mark(ctx, "namespace", ns); err != nil {
 				return err
 			}

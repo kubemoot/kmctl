@@ -78,13 +78,12 @@ func unreachable(contextName string, cause error) error {
 // refuseInstalled stops when Kubemoot is already in the cluster, unless this install recorded it and
 // a rerun was asked for.
 func (d *Deps) refuseInstalled(ctx context.Context, cluster Cluster, contextName string, mayRerun func(Cluster) error) error {
-	crds, err := cluster.HasKubemootCRDs(ctx)
+	crds, err := cluster.HasCRDGroup(ctx, crdGroup)
 	if err != nil {
 		return unreachable(contextName, err)
 	}
 	if !crds {
-		_, helmErr := d.Run.Run(ctx, "", "helm", "--kube-context", contextName, "status", "kubemoot-operator", "-n", operatorNS)
-		crds = helmErr == nil
+		crds = exists(ctx, d.Run, "helm", "--kube-context", contextName, "status", "kubemoot-operator", "-n", operatorNS)
 	}
 	if !crds {
 		return nil

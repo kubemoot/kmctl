@@ -170,6 +170,10 @@ func (r *Record) Add(key, value string) error {
 	if slices.Contains(r.lines, line) {
 		return nil
 	}
+	if r.Path == "" { // an in-memory record, built from labelled objects, never written
+		r.lines = append(r.lines, line)
+		return nil
+	}
 	if err := os.MkdirAll(filepath.Dir(r.Path), 0o700); err != nil {
 		return err
 	}
@@ -197,6 +201,9 @@ func (r *Record) SetOnce(key, value string) error {
 // Forget deletes the record file.
 func (r *Record) Forget() error {
 	r.lines = nil
+	if r.Path == "" {
+		return nil
+	}
 	if err := os.Remove(r.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
