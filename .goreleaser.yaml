@@ -38,6 +38,10 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  # The download script is listed in checksums.txt, so the keyless signature of that
+  # file vouches for the script as well as every archive.
+  extra_files:
+    - glob: scripts/download-kmctl.sh
 
 # Keyless Sigstore signature of the checksums file: cosign signs with the short-lived
 # certificate Sigstore issues for the workflow's GitHub OIDC identity, so no signing key
@@ -89,3 +93,8 @@ release:
   draft: true
   replace_existing_draft: true
   prerelease: auto
+  # The one-line installer (curl -sL https://kubemoot.org/get-kmctl | sh -) redirects to
+  # releases/latest/download/download-kmctl.sh, so the served script is always the
+  # released one.
+  extra_files:
+    - glob: scripts/download-kmctl.sh
