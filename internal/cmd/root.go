@@ -68,6 +68,8 @@ kmctl is early. Commands are added as the tool grows.`,
 	root.AddCommand(newApplyCommand(f))
 	root.AddCommand(newDeleteCommand(f))
 	root.AddCommand(newDashboardCommand(f))
+	root.AddCommand(newInstallCommand(f))
+	root.AddCommand(newUninstallCommand(f))
 
 	markGroups(root)
 	markUsageErrors(root)

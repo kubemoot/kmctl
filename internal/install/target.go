@@ -1,0 +1,136 @@
+package install
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/kubemoot/kmctl/internal/clierr"
+)
+
+// The Kubernetes version the install needs: CloudNativePG mounts pgvector as an image volume.
+const (
+	minKubeMajor = 1
+	minKubeMinor = 35
+)
+
+// DefaultKindName is the name of the kind cluster the install makes.
+const DefaultKindName = "kubemoot"
+
+// Target is where the install goes: a new kind cluster, or an existing context.
+type Target struct {
+	New      bool
+	Context  string // the existing context, or "kind-<name>" once the cluster is made
+	KindName string
+}
+
+// stop is a refusal: nothing was changed, and the hint says what to do.
+func stop(message, hint string) error { return clierr.New(message, hint, nil) }
+
+// ContextNames reads the user's contexts.
+func (d *Deps) ContextNames() (names []string, current string, err error) {
+	return d.Kube.Contexts()
+}
+
+// hasContext reports whether name is one of names.
+func hasContext(names []string, name string) bool {
+	for _, n := range names {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// RefuseUnknownContext is the refusal for a --context the kubeconfig does not hold.
+func RefuseUnknownContext(name string) error {
+	return stop(fmt.Sprintf("no context named %s in your kubeconfig", name), "List yours with: kubectl config get-contexts")
+}
+
+// Preflight refuses a context that cannot take the install, naming why. It reads only: it changes
+// nothing in the cluster. It returns the cluster it read, and the memory it measured.
+func (d *Deps) Preflight(ctx context.Context, contextName string, mayRerun func(Cluster) error) (Cluster, MemoryReading, error) {
+	var none MemoryReading
+	cluster, err := d.Kube.Cluster(contextName, "")
+	if err != nil {
+		return nil, none, unreachable(contextName, err)
+	}
+	major, minor, err := cluster.ServerVersion(ctx)
+	if err != nil {
+		return nil, none, unreachable(contextName, err)
+	}
+	if err := d.refuseInstalled(ctx, cluster, contextName, mayRerun); err != nil {
+		return nil, none, err
+	}
+	if missing := missingFeatures(ctx, cluster, major, minor); len(missing) > 0 {
+		return nil, none, stop(fmt.Sprintf("context %s is missing what the install needs:\n  - %s", contextName, strings.Join(missing, "\n  - ")),
+			"Choose another context (--context), or let kmctl make a kind cluster (--new-kind).")
+	}
+	reading, err := CheckClusterMemory(ctx, cluster, BaseMemoryMiB)
+	return cluster, reading, err
+}
+
+func unreachable(contextName string, cause error) error {
+	return clierr.New(fmt.Sprintf("context %s is unreachable: no answer from its API server", contextName),
+		fmt.Sprintf("Check it with: kubectl --context %s version", contextName), cause)
+}
+
+// refuseInstalled stops when Kubemoot is already in the cluster, unless this install recorded it and
+// a rerun was asked for.
+func (d *Deps) refuseInstalled(ctx context.Context, cluster Cluster, contextName string, mayRerun func(Cluster) error) error {
+	crds, err := cluster.HasKubemootCRDs(ctx)
+	if err != nil {
+		return unreachable(contextName, err)
+	}
+	if !crds {
+		_, helmErr := d.Run.Run(ctx, "", "helm", "--kube-context", contextName, "status", "kubemoot-operator", "-n", operatorNS)
+		crds = helmErr == nil
+	}
+	if !crds {
+		return nil
+	}
+	if mayRerun != nil {
+		if err := mayRerun(cluster); err == nil {
+			return nil
+		}
+	}
+	return stop(fmt.Sprintf("Kubemoot is already installed in context %s (its CRDs or the kubemoot-operator release exist). Nothing was changed.", contextName),
+		fmt.Sprintf("To remove an install kmctl made: kmctl uninstall --context %s. To go on into one it recorded: --rerun.", contextName))
+}
+
+// missingFeatures names what an existing cluster lacks.
+func missingFeatures(ctx context.Context, c Cluster, major, minor int) []string {
+	var missing []string
+	if major < minKubeMajor || (major == minKubeMajor && minor < minKubeMinor) {
+		missing = append(missing, fmt.Sprintf("Kubernetes %d.%d or later (the cluster runs %d.%d; CloudNativePG mounts pgvector as an image volume)", minKubeMajor, minKubeMinor, major, minor))
+	}
+	if ok, err := c.HasDefaultStorageClass(ctx); err != nil || !ok {
+		missing = append(missing, "a default StorageClass (NATS and the vector store keep data on PersistentVolumeClaims)")
+	}
+	for _, need := range []struct{ group, resource string }{
+		{"apiextensions.k8s.io", "customresourcedefinitions"}, {"", "namespaces"},
+		{"rbac.authorization.k8s.io", "clusterroles"}, {"rbac.authorization.k8s.io", "clusterrolebindings"},
+	} {
+		if ok, err := c.CanCreate(ctx, need.group, need.resource); err != nil || !ok {
+			missing = append(missing, fmt.Sprintf("permission to create %s (the install creates CRDs, namespaces and the operator's cluster roles)", need.resource))
+		}
+	}
+	return missing
+}
+
+// CheckFingerprint refuses unless the live cluster is the one the record was made against.
+func CheckFingerprint(ctx context.Context, rec *Record, c Cluster) error {
+	wantUID, wantServer := rec.Get(keyFingerprintUID), rec.Get(keyFingerprintSrv)
+	if wantUID == "" || wantServer == "" {
+		return stop(fmt.Sprintf("the record %s has no cluster fingerprint, so it cannot be tied to this cluster. Nothing was changed.", rec.Path), "Delete the record if it is stale.")
+	}
+	uid, server, err := c.Fingerprint(ctx)
+	if err != nil {
+		return stop("cannot read the live cluster's fingerprint (namespace kube-system). Nothing was changed.", "Check that the context answers: kubectl get namespace kube-system")
+	}
+	if uid != wantUID || server != wantServer {
+		return stop(fmt.Sprintf("this is not the cluster kmctl installed into. Recorded: uid %s, server %s. Live: uid %s, server %s. Nothing was changed.", wantUID, wantServer, uid, server),
+			"A context name now points at another cluster; check your kubeconfig.")
+	}
+	return nil
+}

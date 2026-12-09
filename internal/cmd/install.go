@@ -1,0 +1,147 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+
+	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmctl/internal/install"
+	"github.com/spf13/cobra"
+	"golang.org/x/term"
+	"k8s.io/client-go/tools/clientcmd"
+)
+
+// newInstallDeps builds what the install touches. A variable, so a test swaps in fakes.
+var newInstallDeps = func(f *client.Factory) *install.Deps {
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
+	if path := stringValue(f.ConfigFlags.KubeConfig); path != "" {
+		rules.ExplicitPath = path
+	}
+	return install.RealDeps(install.FileKube{Rules: rules})
+}
+
+// isTerminalWriter reports whether w is a terminal. A variable, so a test can stand in for a person.
+var isTerminalWriter = func(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	return ok && term.IsTerminal(int(f.Fd()))
+}
+
+func stringValue(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// newUI picks how the install talks: a screen-drawing TUI on a terminal, plain line prompts with --plain
+// or when stdin or stdout is not a terminal. Colour only on a terminal with NO_COLOR unset.
+func newUI(cmd *cobra.Command, plain bool, command string) *install.UI {
+	in, out := cmd.InOrStdin(), cmd.OutOrStdout()
+	tty := isTerminalReader(in) && isTerminalWriter(out)
+	return &install.UI{
+		In: in, Out: out, Plain: plain || !tty,
+		Styled:  tty && os.Getenv("NO_COLOR") == "",
+		Environ: os.Environ(), Command: command,
+	}
+}
+
+// installError maps the install's own sentinels onto the command's.
+func installError(err error) error {
+	if errors.Is(err, install.ErrCancelled) {
+		return errCancelled
+	}
+	return err
+}
+
+func newInstallCommand(f *client.Factory) *cobra.Command {
+	var o install.Options
+	var plain bool
+	cmd := &cobra.Command{
+		Use:   "install",
+		Short: "Install Kubemoot: the operator, NATS, a model server and a starter crew",
+		Long: `Install Kubemoot on this machine, from the published charts, and end with a crew you can ask.
+
+It asks where to install (a new kind cluster, the default, or one of your kubectl contexts) and
+which model server the crew uses: an Ollama or OpenAI-compatible server it finds on this machine
+(registered through the host gateway), or a small CPU model it runs in the cluster (slow).
+
+Before it changes anything it checks free memory (the machine's for a new kind cluster, the
+cluster's allocatable memory for a context) and stops kindly when it is too little. It refuses a
+context that is unreachable, already has Kubemoot, or lacks what the install needs.
+
+Every question can be answered by a flag, so a fully flagged run asks nothing. On a terminal the
+questions are arrow-key menus and the slow steps show a spinner. With --plain, or with no
+terminal, the same questions are plain line-by-line prompts read from stdin; a question it cannot
+ask stops the install and names its flag.
+
+What it creates is recorded under your config directory (kubemoot/quickstart, the record the shell
+quickstart also writes), and kmctl uninstall removes exactly that. Your current kubectl context is
+not changed.
+
+Needs kubectl and helm, and docker and kind for a new kind cluster.`,
+		Example: `  kmctl install                                     # ask, then install
+  kmctl install --plain                             # plain prompts, no screen drawing
+  kmctl install --new-kind --model-server host --yes   # nothing to ask (CI)
+  kmctl install --context my-cluster --model-server cpu --yes`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			o.Context = stringValue(f.ConfigFlags.Context)
+			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, "kmctl install"), O: o}
+			return installError(in.Run(signalContext(cmd)))
+		},
+	}
+	fl := cmd.Flags()
+	fl.BoolVar(&o.NewKind, "new-kind", false, "Make a new kind cluster (the default when the kubeconfig has no contexts)")
+	fl.StringVar(&o.KindName, "kind-name", install.DefaultKindName, "Name of the new kind cluster")
+	fl.StringVar(&o.ModelServer, "model-server", "", "Where the models come from: host (a server found on this machine) or cpu (a small model in the cluster)")
+	fl.StringVar(&o.ModelEndpoint, "model-endpoint", "", "Address of the host model server as this machine reaches it (default: look at localhost:11434 and localhost:8000)")
+	fl.BoolVar(&o.Rerun, "rerun", false, "Go on into an install kmctl recorded")
+	fl.BoolVar(&plain, "plain", false, "Plain line-by-line prompts from stdin; no screen drawing")
+	fl.StringVar(&o.Chart, "chart", "", "Operator chart: a path or OCI reference (default: the published chart)")
+	fl.StringVar(&o.ChartVersion, "chart-version", "", "Operator chart version (default: the newest final release)")
+	addYesFlag(cmd, &o.Yes)
+	return cmd
+}
+
+func newUninstallCommand(f *client.Factory) *cobra.Command {
+	var o install.UninstallOptions
+	var plain bool
+	cmd := &cobra.Command{
+		Use:   "uninstall",
+		Short: "Remove what kmctl install created, and nothing else",
+		Long: `Remove exactly what kmctl install recorded: the starter crew and its Moot, the Helm releases,
+the CPU Ollama, the NATS trust Secret, the Kubemoot and CloudNativePG CRDs, the namespaces the
+install made, and last the kind cluster, only when the install created it. A cluster the install
+created is deleted whole.
+
+It never deletes a cluster or context the install did not create, and it stops at a Moot it did not
+create (--include-others removes those too). It acts only on a cluster whose fingerprint matches
+the record. It shows the plan and asks before deleting; --plan shows it and stops.`,
+		Example: `  kmctl uninstall --plan                  # what would be removed
+  kmctl uninstall --context kind-kubemoot # remove that install
+  kmctl uninstall --yes`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			o.Context = stringValue(f.ConfigFlags.Context)
+			u := &install.Uninstaller{D: newInstallDeps(f), UI: newUI(cmd, plain, "kmctl uninstall"), O: o}
+			return installError(u.Run(signalContext(cmd)))
+		},
+	}
+	fl := cmd.Flags()
+	fl.BoolVar(&o.PlanOnly, "plan", false, "Print what would be removed and stop")
+	fl.BoolVar(&o.KeepCluster, "keep-cluster", false, "Remove the contents of a kind cluster kmctl made, but keep the cluster")
+	fl.BoolVar(&o.IncludeOthers, "include-others", false, "Also delete Moots the install did not create")
+	fl.BoolVar(&plain, "plain", false, "Plain line-by-line prompts from stdin; no screen drawing")
+	addYesFlag(cmd, &o.Yes)
+	return cmd
+}
+
+// signalContext is the command's context, which the root cancels on interrupt.
+func signalContext(cmd *cobra.Command) context.Context {
+	if ctx := cmd.Context(); ctx != nil {
+		return ctx
+	}
+	return context.Background()
+}

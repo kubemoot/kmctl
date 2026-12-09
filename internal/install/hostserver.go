@@ -1,0 +1,194 @@
+package install
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// The addresses the install looks at on this machine when no endpoint is given: Ollama's default
+// port, and the default port of vLLM and other OpenAI-compatible servers.
+var defaultProbes = []string{"http://localhost:11434", "http://localhost:8000"}
+
+// Engine kinds of a host model server.
+const (
+	EngineOllama = "ollama"
+	EngineOpenAI = "openai"
+)
+
+// HostServer is a model server found on this machine.
+type HostServer struct {
+	Engine string // EngineOllama or EngineOpenAI
+	Label  string // what to call it to a person: "Ollama", "vLLM", "an OpenAI-compatible server"
+	URL    string // base URL as this machine reaches it, without /v1
+	Models []string
+}
+
+// Describe is one line a person reads.
+func (h HostServer) Describe() string {
+	return fmt.Sprintf("%s at %s with %d model(s)", h.Label, h.URL, len(h.Models))
+}
+
+// DetectHostServers looks for model servers on this machine: at override when it is given, else at
+// the default Ollama and OpenAI-compatible addresses. A server that does not answer is not an error.
+func (d *Deps) DetectHostServers(ctx context.Context, override string) []HostServer {
+	probes := defaultProbes
+	if override != "" {
+		probes = []string{strings.TrimRight(override, "/")}
+	}
+	var found []HostServer
+	for _, base := range probes {
+		if srv, ok := d.probe(ctx, base); ok {
+			found = append(found, srv)
+		}
+	}
+	return found
+}
+
+// probe asks one address what it is: Ollama answers /api/tags, an OpenAI-compatible server /v1/models.
+func (d *Deps) probe(ctx context.Context, base string) (HostServer, bool) {
+	if body, ok := d.fetch(ctx, base+"/api/tags"); ok {
+		var tags struct {
+			Models []struct {
+				Name string `json:"name"`
+			} `json:"models"`
+		}
+		if json.Unmarshal(body, &tags) == nil && tags.Models != nil {
+			srv := HostServer{Engine: EngineOllama, Label: "Ollama", URL: base}
+			for _, m := range tags.Models {
+				srv.Models = append(srv.Models, m.Name)
+			}
+			return srv, true
+		}
+	}
+	if body, ok := d.fetch(ctx, base+"/v1/models"); ok {
+		var list struct {
+			Data []struct {
+				ID      string `json:"id"`
+				OwnedBy string `json:"owned_by"`
+			} `json:"data"`
+		}
+		if json.Unmarshal(body, &list) == nil && list.Data != nil {
+			srv := HostServer{Engine: EngineOpenAI, Label: "an OpenAI-compatible server", URL: base}
+			for _, m := range list.Data {
+				srv.Models = append(srv.Models, m.ID)
+				if strings.EqualFold(m.OwnedBy, "vllm") {
+					srv.Label = "vLLM"
+				}
+			}
+			return srv, true
+		}
+	}
+	return HostServer{}, false
+}
+
+// fetch GETs a URL and returns its body when the answer is 200.
+func (d *Deps) fetch(ctx context.Context, target string) ([]byte, bool) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, false
+	}
+	resp, err := d.HTTP.Do(req)
+	if err != nil {
+		return nil, false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, false
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return body, err == nil
+}
+
+// DockerDesktopHost is the name Docker Desktop (and OrbStack, Colima) give a container for the
+// machine it runs on.
+const DockerDesktopHost = "host.docker.internal"
+
+// HostGateway is the address a kind node uses to reach this machine. Docker Desktop (macOS, Windows
+// with WSL integration) names it host.docker.internal. A Linux engine has no such name: the node
+// reaches the host at the gateway of the docker network kind uses, which exists once kind has
+// made its cluster, so this runs after the cluster is up.
+func (d *Deps) HostGateway(ctx context.Context) string {
+	if d.GOOS != "linux" {
+		return DockerDesktopHost
+	}
+	if os, err := d.Run.Run(ctx, "", "docker", "info", "--format", "{{.OperatingSystem}}"); err == nil && strings.Contains(os, "Docker Desktop") {
+		return DockerDesktopHost
+	}
+	out, err := d.Run.Run(ctx, "", "docker", "network", "inspect", "kind", "--format", "{{range .IPAM.Config}}{{.Gateway}} {{end}}")
+	if err != nil {
+		return DockerDesktopHost
+	}
+	for _, f := range strings.Fields(out) {
+		if ip := net.ParseIP(f); ip != nil && ip.To4() != nil {
+			return f
+		}
+	}
+	return DockerDesktopHost
+}
+
+// ClusterURL is the address the cluster reaches a host server at: a loopback name becomes the host
+// gateway, any other host (a server on the LAN) is kept.
+func ClusterURL(hostURL, gateway string) (string, error) {
+	u, err := url.Parse(hostURL)
+	if err != nil || u.Host == "" {
+		return "", fmt.Errorf("%q is not a URL", hostURL)
+	}
+	switch u.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
+		if port := u.Port(); port != "" {
+			u.Host = net.JoinHostPort(gateway, port)
+		} else {
+			u.Host = gateway
+		}
+	}
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+// hostModelServer is the chart's modelServers entry that registers a host server: its engine type, its
+// address as the cluster reaches it, and one catalog model per model it serves. memoryMiB is the host
+// RAM the fit gate may spend, since a host server's budget cannot be discovered from inside the cluster.
+func hostModelServer(srv HostServer, clusterURL string, memoryMiB int64) map[string]any {
+	entry := map[string]any{}
+	if memoryMiB > 0 {
+		entry["memoryMiB"] = memoryMiB
+	}
+	models := make([]map[string]any, 0, len(srv.Models))
+	for _, m := range srv.Models {
+		models = append(models, map[string]any{"model": m})
+	}
+	entry["models"] = models
+	if srv.Engine == EngineOllama {
+		entry["name"] = "ollama-host"
+		entry["type"] = "ollama"
+		entry["endpoint"] = clusterURL
+		return entry
+	}
+	servers := make([]map[string]any, 0, len(srv.Models))
+	for _, m := range srv.Models {
+		servers = append(servers, map[string]any{"model": m, "endpoint": clusterURL})
+	}
+	entry["name"] = "vllm-host"
+	entry["type"] = "vllm"
+	entry["servers"] = servers
+	return entry
+}
+
+// cpuModelServer is the entry for the CPU Ollama the install runs in the cluster.
+func cpuModelServer() map[string]any {
+	return map[string]any{
+		"name": "ollama-local", "type": "ollama", "endpoint": "http://ollama.ollama:11434",
+		// A CPU Ollama has no VRAM to discover: declare the host RAM the fit gate may spend on
+		// models (the Deployment's memory limit in ollama.yaml).
+		"memoryMiB": 6144,
+		"models":    []map[string]any{{"model": CPUModel}},
+	}
+}
+
+// CPUModel is the small model the CPU server downloads.
+const CPUModel = "qwen2.5:1.5b"

@@ -69,6 +69,53 @@ A verified `checksums.txt` vouches for every archive in it. The release also car
 build provenance (`kmctl_<version>.intoto.jsonl`); verify it with
 `gh attestation verify <archive> --repo kubemoot/kmctl`.
 
+## Installing Kubemoot with kmctl
+
+`kmctl install` brings up Kubemoot on one machine from the published charts: the operator, NATS, a
+model server and a starter crew (`hello`, in the namespace `hello`). It needs `kubectl` and `helm`, and
+`docker` and `kind` for a new kind cluster (Linux, macOS, or Windows with WSL).
+
+```sh
+kmctl install                      # ask where, and which model server, then install
+kmctl install --plain              # the same questions as plain line-by-line prompts from stdin
+kmctl install --new-kind --model-server host --yes      # asks nothing (CI)
+kmctl install --context my-cluster --model-server cpu --yes
+kmctl uninstall --plan             # what an uninstall would remove
+kmctl uninstall                    # remove exactly what the install recorded
+```
+
+**Questions and flags.** Where to install (a new kind cluster, the default, or one of your kubectl
+contexts, filterable with `/`), which model server, and one confirmation. Each has a flag, and a question
+a flag answers is not asked: `--context NAME` or `--new-kind` (`--kind-name`), `--model-server host|cpu`
+(`--model-endpoint URL` says where this machine reaches a host server), `--yes` (the confirmation),
+`--rerun` (go on into an install kmctl recorded), `--chart` and `--chart-version` (default: the newest
+final release of the published chart). On a terminal the questions are arrow-key menus and slow steps show
+a spinner. With `--plain`, or when stdin or stdout is not a terminal, they are plain prompts read from
+stdin, colour appears only on a terminal with `NO_COLOR` unset, and a question that cannot be asked stops
+the install and names its flag.
+
+**Memory.** Before anything changes it reads the free memory (`MemAvailable` on Linux and WSL, `vm_stat`
+on macOS, plus the container engine's limit; for an existing context, the cluster's allocatable memory)
+and stops with how much is free, how much is needed and what to do. It needs 3 GiB with a model server on
+the machine and 9 GiB with the CPU model (3 GiB base, 6 GiB for the model). With less than 9 GiB and no host
+server it points to installing Ollama on the host.
+
+**Host model servers.** It looks for Ollama (`localhost:11434`, `/api/tags`) and an OpenAI-compatible server
+such as vLLM (`localhost:8000`, `/v1/models`), names what it found and its models, and registers it as the
+crew's ModelServer (`ollama-host`, or `vllm-host`) reached through `host.docker.internal` (Docker Desktop,
+macOS, WSL with Docker Desktop) or the gateway of the `kind` docker network (Linux). The server must listen
+on an address the cluster can reach (for Ollama, `OLLAMA_HOST=0.0.0.0`); a vLLM server runs with
+`--enable-sleep-mode` and `VLLM_SERVER_DEV_MODE=1`. With none found it offers the small CPU model and says
+answers will be slow. It never installs Ollama.
+
+**Refusals and the record.** It refuses an unreachable context, a context that already has Kubemoot (unless
+`--rerun` into an install it recorded, in the same cluster), and a cluster that lacks Kubernetes 1.35, a default
+StorageClass or the permissions it needs. What it creates is recorded under
+`~/.config/kubemoot/quickstart/<context>.state` (the record the shell quickstart also writes), before the
+first change. `kmctl uninstall` reads only that record, acts only on the cluster whose fingerprint matches,
+stops at Moots it did not create (`--include-others`), and deletes a kind cluster only when the install made
+it (`--keep-cluster` empties it instead). Your current kubectl context is not changed.
+
 ## First use
 
 Point your kubeconfig at a cluster that runs Kubemoot, then:

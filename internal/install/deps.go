@@ -1,0 +1,60 @@
+package install
+
+import (
+	"net/http"
+	"os"
+	"os/exec"
+	"runtime"
+	"time"
+)
+
+// Deps is everything the install touches outside its own logic. Real returns the real ones; tests
+// fill in fakes.
+type Deps struct {
+	Run      Runner
+	Kube     Kube
+	GOOS     string
+	ReadFile func(string) ([]byte, error)
+	Have     func(tool string) bool
+	HTTP     *http.Client
+	Sleep    func(time.Duration)
+	Now      func() time.Time
+	// StateDir is where the record of each install lives.
+	StateDir string
+	// TempDir makes a private directory for the pinned kubeconfig and downloads; the caller removes it.
+	TempDir func() (string, error)
+}
+
+// RealDeps wires the real machine. kube is the kubeconfig source (the --kubeconfig flag).
+func RealDeps(kube Kube) *Deps {
+	return &Deps{
+		Run:      &ExecRunner{},
+		Kube:     kube,
+		GOOS:     runtime.GOOS,
+		ReadFile: os.ReadFile,
+		Have:     func(tool string) bool { _, err := exec.LookPath(tool); return err == nil },
+		HTTP:     &http.Client{Timeout: 3 * time.Second},
+		Sleep:    time.Sleep,
+		Now:      time.Now,
+		StateDir: DefaultStateDir(os.Getenv, os.UserHomeDir),
+		TempDir:  func() (string, error) { return os.MkdirTemp("", "kmctl-install-") },
+	}
+}
+
+// DefaultStateDir is the directory the shell quickstart also records into, so the two read each
+// other's records: KUBEMOOT_QUICKSTART_STATE_DIR, else $XDG_CONFIG_HOME or ~/.config, then
+// kubemoot/quickstart.
+func DefaultStateDir(getenv func(string) string, home func() (string, error)) string {
+	if dir := getenv("KUBEMOOT_QUICKSTART_STATE_DIR"); dir != "" {
+		return dir
+	}
+	base := getenv("XDG_CONFIG_HOME")
+	if base == "" {
+		h, err := home()
+		if err != nil {
+			return ""
+		}
+		base = h + "/.config"
+	}
+	return base + "/kubemoot/quickstart"
+}

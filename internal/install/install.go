@@ -1,0 +1,393 @@
+package install
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kubemoot/kmctl/internal/clierr"
+	"sigs.k8s.io/yaml"
+)
+
+//go:embed assets
+var assets embed.FS
+
+// Where the pieces come from. The operator chart is the published one, at the newest final release
+// unless --chart-version says otherwise; no Kubemoot version is typed here. The two add-ons are
+// pinned (OpenSSF: dependencies pinned): CloudNativePG's chart as the quickstart pins it, and
+// NATS, whichever chart the NATS repository publishes last.
+const (
+	// DefaultChart is the published operator chart.
+	DefaultChart = "oci://ghcr.io/kubemoot/charts/kubemoot-operator"
+	// CNPGChartVersion is the CloudNativePG chart (its operator is 1.30.x), as quickstart.sh pins it.
+	CNPGChartVersion = "0.29.2"
+	cnpgRepo         = "https://cloudnative-pg.github.io/charts"
+	natsRepo         = "https://nats-io.github.io/k8s/helm/charts/"
+	natsValuesMarker = "# ---- nats-values ----"
+	createdByLabel   = "kubemoot.ai/created-by=quickstart"
+	readyTimeout     = 15 * time.Minute
+	pollEvery        = 5 * time.Second
+)
+
+// Installer installs Kubemoot: the operator, NATS, a model server and the starter crew.
+type Installer struct {
+	D  *Deps
+	UI *UI
+	O  Options
+}
+
+// Run is the whole install, in the order the shell quickstart does it: look, check memory, ask,
+// then change.
+func (in *Installer) Run(ctx context.Context) error {
+	if !kindRe.MatchString(in.O.KindName) {
+		return stop(fmt.Sprintf("--kind-name %q is not a valid kind cluster name. Nothing was changed.", in.O.KindName), "Use lowercase letters, digits, - and . (it must start and end with a letter or digit).")
+	}
+	if err := in.needTools(); err != nil {
+		return err
+	}
+	target, err := in.chooseTarget()
+	if err != nil {
+		return err
+	}
+	cluster, reading, err := in.check(ctx, target)
+	if err != nil {
+		return err
+	}
+	in.UI.Printf("Memory: %s free (%s needed with a model server on this machine, %s with the CPU model).\n",
+		gib(reading.FreeMiB), gib(MemoryNeedMiB(false)), gib(MemoryNeedMiB(true)))
+	model, err := in.chooseModelServer(in.detect(ctx), reading)
+	if err != nil {
+		return err
+	}
+	if err := in.confirm(target, model); err != nil {
+		return err
+	}
+	tmp, err := in.D.TempDir()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	r := &run{in: in, tmp: tmp, target: target, model: model, cluster: cluster, memoryMiB: reading.FreeMiB}
+	return r.execute(ctx)
+}
+
+// needTools stops, before anything changes, when a tool the install shells out to is missing.
+func (in *Installer) needTools() error {
+	need := []string{"kubectl", "helm"}
+	if in.O.Context == "" {
+		need = append(need, "docker")
+	}
+	for _, t := range need {
+		if !in.D.Have(t) {
+			return stop("Missing tool: "+t+". Nothing was changed.", "Install "+t+" and run kmctl install again ("+toolURL(t)+").")
+		}
+	}
+	return nil
+}
+
+func toolURL(tool string) string {
+	return map[string]string{
+		"kubectl": "https://kubernetes.io/docs/tasks/tools/",
+		"helm":    "https://helm.sh/docs/intro/install/",
+		"docker":  "https://docs.docker.com/get-docker/",
+		"kind":    "https://kind.sigs.k8s.io/docs/user/quick-start/#installation",
+	}[tool]
+}
+
+// check is the memory check and the refusals, all read-only. A new kind cluster is checked against the
+// machine's free memory; an existing context against the cluster's allocatable memory and what it offers.
+func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReading, error) {
+	if !t.New {
+		return in.D.Preflight(ctx, t.Context, in.mayRerun(ctx, t.Context))
+	}
+	reading, err := in.D.CheckHostMemory(ctx, BaseMemoryMiB)
+	if err != nil {
+		return nil, reading, err
+	}
+	if !in.D.Have("kind") {
+		return nil, reading, stop("A new kind cluster needs kind, which is not installed. Nothing was changed.",
+			"Install kind ("+toolURL("kind")+"), or choose an existing context with --context.")
+	}
+	if in.D.kindClusterExists(ctx, t.KindName) {
+		return nil, reading, stop(fmt.Sprintf("A kind cluster named %s already exists. Nothing was changed.", t.KindName),
+			fmt.Sprintf("To use it, choose its context (kind-%s); for another cluster pass --kind-name.", t.KindName))
+	}
+	return nil, reading, nil
+}
+
+// mayRerun allows a rerun only into an install kmctl recorded, and only into the same cluster.
+// kindClusterExists asks kind whether it lists a cluster of that name.
+func (d *Deps) kindClusterExists(ctx context.Context, name string) bool {
+	out, _ := d.Run.Run(ctx, "", "kind", "get", "clusters")
+	return slices.Contains(strings.Fields(out), name)
+}
+
+func (in *Installer) mayRerun(ctx context.Context, contextName string) func(Cluster) error {
+	return func(c Cluster) error {
+		rec, err := LoadRecord(RecordPath(in.D.StateDir, contextName))
+		if err != nil {
+			return err
+		}
+		if !in.O.Rerun || !rec.Exists() {
+			return errors.New("no rerun asked, or no record")
+		}
+		return CheckFingerprint(ctx, rec, c)
+	}
+}
+
+// run is one install in progress.
+type run struct {
+	in        *Installer
+	tmp       string
+	target    Target
+	model     ModelChoice
+	cluster   Cluster
+	memoryMiB int64
+	rec       *Record
+	kubectl   Runner // pinned to the target's kubeconfig
+	chart     string
+	version   string
+	msName    string // the model server's name
+}
+
+func (r *run) execute(ctx context.Context) error {
+	steps := []struct {
+		label string
+		fn    func(context.Context) error
+	}{
+		{"Preparing the cluster", r.prepare},
+		{"NATS JetStream, with the operator's trust", r.nats},
+		{"The add-ons: " + r.addonsLabel(), r.addons},
+		{"Kubemoot operator and the model server", r.operator},
+		{"Waiting for the vector store, the model server and the first model", r.waitOperator},
+		{"The hello Moot and its crew", r.crew},
+	}
+	for _, s := range steps {
+		if err := r.in.UI.Step(ctx, s.label, s.fn); err != nil {
+			return fmt.Errorf("%s: %w", s.label, err)
+		}
+	}
+	r.summary()
+	return nil
+}
+
+func (r *run) addonsLabel() string {
+	if r.model.Host != nil {
+		return "CloudNativePG for the vector store"
+	}
+	return "a CPU Ollama and CloudNativePG for the vector store"
+}
+
+// prepare records the install before the first change, makes the kind cluster when asked, and pins
+// every later command to a private kubeconfig, so the user's own current context never changes.
+func (r *run) prepare(ctx context.Context) error {
+	d := r.in.D
+	rec, err := LoadRecord(RecordPath(d.StateDir, r.target.Context))
+	if err != nil {
+		return err
+	}
+	r.rec = rec
+	if err := r.recordTarget(); err != nil {
+		return err
+	}
+	if r.target.New {
+		if err := r.createKind(ctx); err != nil {
+			return err
+		}
+	}
+	path, err := d.Kube.Pin(r.target.Context, r.tmp)
+	if err != nil {
+		return err
+	}
+	r.kubectl = d.Run.WithKubeconfig(path)
+	if r.cluster, err = d.Kube.Cluster("", path); err != nil {
+		return err
+	}
+	if err := r.recordFingerprint(ctx); err != nil {
+		return err
+	}
+	if err := r.recordWhatItCreates(ctx); err != nil {
+		return err
+	}
+	return r.resolveChart(ctx)
+}
+
+// createKind makes the cluster. kind makes its context the current one in the user's kubeconfig, so the
+// current context is put back afterwards: the install never changes it.
+func (r *run) createKind(ctx context.Context) error {
+	d := r.in.D
+	_, previous, _ := d.ContextNames()
+	if _, err := d.Run.Run(ctx, "", "kind", "create", "cluster", "--name", r.target.KindName, "--wait", "5m"); err != nil {
+		return err
+	}
+	if previous == "" {
+		return nil
+	}
+	_, err := d.Run.Run(ctx, "", "kubectl", "config", "use-context", previous)
+	return err
+}
+
+func (r *run) recordTarget() error {
+	if r.target.New {
+		// the name first: a record that says "created" always names the cluster
+		if err := r.rec.SetOnce(keyKindName, r.target.KindName); err != nil {
+			return err
+		}
+	}
+	if err := r.rec.SetOnce(keyContext, r.target.Context); err != nil {
+		return err
+	}
+	return r.rec.SetOnce(keyClusterCreated, strconv.FormatBool(r.target.New))
+}
+
+func (r *run) recordFingerprint(ctx context.Context) error {
+	uid, server, err := r.cluster.Fingerprint(ctx)
+	if err != nil {
+		return clierr.New("cannot read the cluster's fingerprint (namespace kube-system)", "Check the cluster answers.", err)
+	}
+	if err := r.rec.SetOnce(keyFingerprintUID, uid); err != nil {
+		return err
+	}
+	return r.rec.SetOnce(keyFingerprintSrv, server)
+}
+
+// recordWhatItCreates writes, before the first object exists, what this install will create: only the
+// namespaces and releases that are not there already, so the uninstall never removes a user's own.
+func (r *run) recordWhatItCreates(ctx context.Context) error {
+	if err := r.recordMissing(ctx); err != nil {
+		return err
+	}
+	fixed := [][2]string{{keyMoot, crewName}, {keyCRDGroup, crdGroup}, {keySecret, trustSecret}}
+	if r.model.Host == nil {
+		fixed = append(fixed, [2]string{keyManifest, ollamaManifest})
+	}
+	for _, kv := range fixed {
+		if err := r.rec.Add(kv[0], kv[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// recordMissing records the namespaces and Helm releases that do not exist yet.
+func (r *run) recordMissing(ctx context.Context) error {
+	namespaces := []string{operatorNS, natsNS, cnpgNS, crewNamespace}
+	if r.model.Host == nil {
+		namespaces = append(namespaces, ollamaNS)
+	}
+	for _, ns := range namespaces {
+		if _, err := r.kubectl.Run(ctx, "", "kubectl", "get", "namespace", ns); err != nil {
+			if err := r.rec.Add(keyNamespace, ns); err != nil {
+				return err
+			}
+		}
+	}
+	for _, rel := range []struct{ name, ns string }{{"nats", natsNS}, {"cnpg", cnpgNS}, {"kubemoot-operator", operatorNS}} {
+		if _, err := r.kubectl.Run(ctx, "", "helm", "status", rel.name, "-n", rel.ns); err != nil {
+			if err := r.rec.Add(keyRelease, rel.name+"/"+rel.ns); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// resolveChart picks the operator chart and the one version every later command uses: --chart-version,
+// else the newest final release the registry publishes.
+func (r *run) resolveChart(ctx context.Context) error {
+	r.chart = r.in.O.Chart
+	if r.chart == "" {
+		r.chart = DefaultChart
+	}
+	r.version = r.in.O.ChartVersion
+	if info, err := os.Stat(r.chart); err == nil && info.IsDir() {
+		// A checkout carries the dashboard as a local subchart that must be built into charts/.
+		return r.helm(ctx, "dependency", "build", r.chart)
+	}
+	if r.version != "" || !strings.HasPrefix(r.chart, "oci://") {
+		return nil
+	}
+	out, err := r.kubectl.Run(ctx, "", "helm", "show", "chart", r.chart)
+	if err != nil {
+		return fmt.Errorf("cannot read the published chart %s: %w", r.chart, err)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if v, ok := strings.CutPrefix(line, "version:"); ok {
+			r.version = strings.TrimSpace(v)
+			r.in.UI.Printf("operator chart %s version %s (the newest final release)\n", r.chart, r.version)
+			return nil
+		}
+	}
+	return fmt.Errorf("no version in the chart %s", r.chart)
+}
+
+// mark labels objects the install created, so an uninstall with no record can still tell them from a
+// namesake of the user's.
+func (r *run) mark(ctx context.Context, args ...string) error {
+	_, err := r.kubectl.Run(ctx, "", "kubectl", append(append([]string{"label"}, args...), createdByLabel, "--overwrite")...)
+	return err
+}
+
+func (r *run) markNamespaces(ctx context.Context) error {
+	for _, ns := range r.rec.All(keyNamespace) {
+		if _, err := r.kubectl.Run(ctx, "", "kubectl", "get", "namespace", ns); err == nil {
+			if err := r.mark(ctx, "namespace", ns); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (r *run) markRelease(ctx context.Context, name, ns string) error {
+	return r.mark(ctx, "secrets", "-n", ns, "-l", "owner=helm,name="+name)
+}
+
+// asset reads one embedded manifest.
+func asset(name string) string {
+	data, err := assets.ReadFile("assets/" + name)
+	if err != nil {
+		panic(err) // the file list is fixed at build time and covered by a test
+	}
+	return string(data)
+}
+
+func (r *run) writeTmp(name, content string) (string, error) {
+	path := filepath.Join(r.tmp, name)
+	return path, os.WriteFile(path, []byte(content), 0o600)
+}
+
+func (r *run) helm(ctx context.Context, args ...string) error {
+	_, err := r.kubectl.Run(ctx, "", "helm", args...)
+	return err
+}
+
+func (r *run) apply(ctx context.Context, manifest string, extra ...string) error {
+	_, err := r.kubectl.Run(ctx, manifest, "kubectl", append([]string{"apply", "-f", "-"}, extra...)...)
+	return err
+}
+
+// retry runs fn up to three times, the way the shell fetch does: GitHub, which serves the NATS chart,
+// now and then refuses a download with a transient error.
+func (r *run) retry(fn func() error) error {
+	var err error
+	for attempt := 1; attempt <= 3; attempt++ {
+		if err = fn(); err == nil {
+			return nil
+		}
+		r.in.D.Sleep(time.Duration(attempt) * 10 * time.Second)
+	}
+	return err
+}
+
+func asYAML(v any) (string, error) {
+	data, err := yaml.Marshal(v)
+	return string(data), err
+}
