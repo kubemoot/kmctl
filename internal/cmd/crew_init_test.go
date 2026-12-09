@@ -442,7 +442,7 @@ func TestCrewInit_DefaultsToOneCoordinator(t *testing.T) {
 	if !strings.Contains(out, "(one coordinator)") {
 		t.Errorf("summary: %q", out)
 	}
-	for _, want := range []string{"kmctl apply -f " + dir + "/demo", "kmctl agent add NAME --crew " + dir + "/demo"} {
+	for _, want := range []string{"kmctl apply -f " + dir + "/demo", "kmctl agent add NAME --crew " + dir + "/demo", "kmctl crew wait demo", "apply -f " + dir + "/demo again"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("the next step lacks %q: %q", want, errOut)
 		}
