@@ -2,10 +2,12 @@ package install
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -15,11 +17,14 @@ import (
 
 // UninstallOptions are the answers given up front to kmctl uninstall.
 type UninstallOptions struct {
-	Context       string // --context: the install to remove (needed when several are recorded)
-	PlanOnly      bool   // --plan: print what would be removed and stop
-	Yes           bool   // --yes: do not ask before running the plan
-	KeepCluster   bool   // --keep-cluster: empty a kind cluster kmctl made but keep the cluster
-	IncludeOthers bool   // --include-others: also delete Moots the install did not create
+	Context       string        // --context: the install to remove (needed when several are recorded)
+	PlanOnly      bool          // --plan: print what would be removed and stop
+	Yes           bool          // --yes: do not ask before running the plan
+	KeepCluster   bool          // --keep-cluster: empty a kind cluster kmctl made but keep the cluster
+	IncludeOthers bool          // --include-others: also delete Moots the install did not create
+	Timeout       time.Duration // --timeout: the safety net for each deletion
+
+	discovered bool // there is no record: the plan is built from labelled objects
 }
 
 // Action is one line of the uninstall plan.
@@ -94,9 +99,6 @@ func (r *Record) clusterScopedActions() []Action {
 	for _, g := range r.All(keyCRDGroup) {
 		out = append(out, Action{"delete-crds", []string{g}})
 	}
-	if r.Has(keyRelease, "cnpg/"+cnpgNS) {
-		out = append(out, Action{"delete-crds", []string{cnpgCRDGroup}})
-	}
 	return out
 }
 
@@ -143,8 +145,11 @@ func (u *Uninstaller) recordFor(contextName string) (*Record, error) {
 		return nil, err
 	}
 	if !rec.Exists() {
-		return nil, stop(fmt.Sprintf("no record of a kmctl install into context %s in %s. Nothing was changed.", contextName, u.D.StateDir),
-			"Only an install kmctl (or the shell quickstart) recorded can be removed this way.")
+		// No record: the plan is built from the objects that carry the install's label, and every deletion
+		// is asked about, --yes or not.
+		u.O.discovered = true
+		mem := &Record{}
+		return mem, errors.Join(mem.Add(keyContext, contextName), mem.Add(keyClusterCreated, "false"))
 	}
 	if rec.Get(keyContext) != contextName {
 		return nil, stop(fmt.Sprintf("the record %s is for context %s, not %s. Nothing was changed.", rec.Path, rec.Get(keyContext), contextName), "Name the recorded context.")
@@ -171,7 +176,7 @@ func (u *Uninstaller) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := u.showAndConfirm(rec, plan); err != nil || u.O.PlanOnly {
+	if err := u.showAndConfirm(rec, plan); err != nil || u.O.PlanOnly || u.nothingFound(rec, plan) {
 		return err
 	}
 	for _, a := range plan {
@@ -184,6 +189,15 @@ func (u *Uninstaller) Run(ctx context.Context) error {
 	return nil
 }
 
+// nothingFound is true for a run with no record that found no labelled object: there is nothing to delete.
+func (u *Uninstaller) nothingFound(rec *Record, plan []Action) bool {
+	if !u.O.discovered || len(plan) != 1 {
+		return false
+	}
+	u.UI.Printf("Nothing in context %s carries %s; nothing to delete.\n", rec.Get(keyContext), createdByLabel)
+	return true
+}
+
 // showAndConfirm prints the plan and, unless it is only a plan, asks before anything is deleted.
 func (u *Uninstaller) showAndConfirm(rec *Record, plan []Action) error {
 	contextName := rec.Get(keyContext)
@@ -191,7 +205,7 @@ func (u *Uninstaller) showAndConfirm(rec *Record, plan []Action) error {
 	for _, a := range plan {
 		u.UI.Printf("  %s\n", a)
 	}
-	if u.O.PlanOnly {
+	if u.O.PlanOnly || (u.O.discovered && len(plan) == 1) {
 		return nil
 	}
 	if plan[0].Verb == "delete-kind-cluster" {
@@ -208,6 +222,9 @@ func (u *Uninstaller) selectCluster(ctx context.Context, rec *Record, contextNam
 	if err != nil {
 		return nil, nil, clierr.New("cannot read your kubeconfig", "Check KUBECONFIG.", err)
 	}
+	if !hasContext(names, contextName) && u.O.discovered {
+		return nil, nil, RefuseUnknownContext(contextName)
+	}
 	if !hasContext(names, contextName) {
 		return u.goneCluster(ctx, rec, contextName)
 	}
@@ -219,11 +236,15 @@ func (u *Uninstaller) selectCluster(ctx context.Context, rec *Record, contextNam
 	if err != nil {
 		return nil, nil, unreachable(contextName, err)
 	}
+	runner := u.D.Run.WithKubeconfig(path)
+	if u.O.discovered {
+		return runner, nil, discoverRecord(ctx, runner, rec)
+	}
 	if err := CheckFingerprint(ctx, rec, cluster); err != nil {
 		return nil, nil, err
 	}
 	others, err := u.otherMoots(ctx, cluster, rec)
-	return u.D.Run.WithKubeconfig(path), others, err
+	return runner, others, err
 }
 
 func (u *Uninstaller) goneCluster(ctx context.Context, rec *Record, contextName string) (Runner, []string, error) {
@@ -262,7 +283,7 @@ func (u *Uninstaller) otherMoots(ctx context.Context, c Cluster, rec *Record) ([
 }
 
 func (u *Uninstaller) confirm(contextName string) error {
-	ok, err := u.UI.Confirm("proceed", "--yes", "Delete all of the above from context "+contextName+"?", func() bool { return u.O.Yes && !u.gone }, false)
+	ok, err := u.UI.Confirm("proceed", "--yes", "Delete all of the above from context "+contextName+"?", func() bool { return u.O.Yes && !u.gone && !u.O.discovered }, false)
 	if err != nil {
 		return err
 	}
@@ -281,36 +302,57 @@ func (u *Uninstaller) apply(ctx context.Context, r Runner, rec *Record, a Action
 	if !ok {
 		return fmt.Errorf("unknown action %s", a.Verb)
 	}
-	return do(ctx, r, a.Args)
+	if a.Verb == "delete-kind-cluster" {
+		r = u.D.Run // kind removes the cluster's context from the user's own kubeconfig, not the private copy
+	}
+	return do(ctx, r, a.Args, u.O.timeoutArg())
 }
 
-// actions is what each verb of the plan does. Each acts only on the names its plan line carries.
-var actions = map[string]func(context.Context, Runner, []string) error{
-	"delete-crew": func(ctx context.Context, r Runner, a []string) error { return deleteCrew(ctx, r, a[0]) },
-	"delete-moot": func(ctx context.Context, r Runner, a []string) error {
-		if !hasCRD(ctx, r, "moots."+crdGroup) {
+// DefaultUninstallTimeout is the safety net for each deletion when --timeout and UNINSTALL_TIMEOUT are not
+// set, the shell uninstall's default.
+const DefaultUninstallTimeout = 600 * time.Second
+
+// timeoutArg is the timeout in the form kubectl and helm take.
+func (o UninstallOptions) timeoutArg() string {
+	t := o.Timeout
+	if t <= 0 {
+		t = DefaultUninstallTimeout
+	}
+	return fmt.Sprintf("%ds", int(t.Seconds()))
+}
+
+// actions is what each verb of the plan does; the last argument is the deletion timeout. Each acts only on
+// the names its plan line carries.
+var actions = map[string]func(ctx context.Context, r Runner, args []string, wait string) error{
+	"delete-crew": func(ctx context.Context, r Runner, a []string, wait string) error {
+		return deleteCrew(ctx, r, a[0], wait)
+	},
+	"delete-moot": func(ctx context.Context, r Runner, a []string, wait string) error {
+		if !crdExists(ctx, r, "moots."+crdGroup) {
 			return nil
 		}
-		return kubectl(ctx, r, "delete", "moot", a[0], "--ignore-not-found", "--wait", waitArg())
+		return kubectl(ctx, r, "delete", "moot", a[0], "--ignore-not-found", "--wait", "--timeout="+wait)
 	},
-	"uninstall-release": func(ctx context.Context, r Runner, a []string) error {
-		if _, err := r.Run(ctx, "", "helm", "status", a[0], "-n", a[1]); err != nil {
+	"uninstall-release": func(ctx context.Context, r Runner, a []string, wait string) error {
+		if !releaseExists(ctx, r, a[0], a[1]) {
 			return nil // already gone
 		}
-		_, err := r.Run(ctx, "", "helm", "uninstall", a[0], "-n", a[1], "--wait", "--timeout", deleteTimeout)
+		_, err := r.Run(ctx, "", "helm", "uninstall", a[0], "-n", a[1], "--wait", "--timeout", wait)
 		return err
 	},
-	"delete-manifest": func(ctx context.Context, r Runner, _ []string) error {
-		return kubectl(ctx, r, "delete", "deployment,service", "ollama", "-n", ollamaNS, "--ignore-not-found", "--wait", waitArg())
+	"delete-manifest": func(ctx context.Context, r Runner, _ []string, wait string) error {
+		return kubectl(ctx, r, "delete", "deployment,service", "ollama", "-n", ollamaNS, "--ignore-not-found", "--wait", "--timeout="+wait)
 	},
-	"delete-secret": func(ctx context.Context, r Runner, a []string) error {
+	"delete-secret": func(ctx context.Context, r Runner, a []string, _ string) error {
 		return kubectl(ctx, r, "delete", "secret", a[1], "-n", a[0], "--ignore-not-found")
 	},
-	"delete-crds": func(ctx context.Context, r Runner, a []string) error { return deleteCRDs(ctx, r, a[0]) },
-	"delete-namespace": func(ctx context.Context, r Runner, a []string) error {
-		return kubectl(ctx, r, "delete", "namespace", a[0], "--ignore-not-found", "--wait", waitArg())
+	"delete-crds": func(ctx context.Context, r Runner, a []string, wait string) error {
+		return deleteCRDs(ctx, r, a[0], wait)
 	},
-	"delete-kind-cluster": func(ctx context.Context, r Runner, a []string) error {
+	"delete-namespace": func(ctx context.Context, r Runner, a []string, wait string) error {
+		return kubectl(ctx, r, "delete", "namespace", a[0], "--ignore-not-found", "--wait", "--timeout="+wait)
+	},
+	"delete-kind-cluster": func(ctx context.Context, r Runner, a []string, _ string) error {
 		_, err := r.Run(ctx, "", "kind", "delete", "cluster", "--name", a[0])
 		return err
 	},
@@ -321,31 +363,17 @@ func kubectl(ctx context.Context, r Runner, args ...string) error {
 	return err
 }
 
-func waitArg() string { return "--timeout=" + deleteTimeout }
-
-// deleteTimeout is the safety net for each deletion; the deletes wait on the objects going away.
-const deleteTimeout = "600s"
-
-func hasCRD(ctx context.Context, r Runner, name string) bool {
-	_, err := r.Run(ctx, "", "kubectl", "get", "crd", name)
-	return err == nil
-}
-
 // deleteCrew removes the crew's objects while the operator is still there to tidy up after them.
-func deleteCrew(ctx context.Context, r Runner, ns string) error {
-	if !hasCRD(ctx, r, "crews."+crdGroup) {
+func deleteCrew(ctx context.Context, r Runner, ns, wait string) error {
+	if !crdExists(ctx, r, "crews."+crdGroup) || !namespaceExists(ctx, r, ns) {
 		return nil
 	}
-	if _, err := r.Run(ctx, "", "kubectl", "get", "namespace", ns); err != nil {
-		return nil
-	}
-	_, err := r.Run(ctx, "", "kubectl", "delete", "crews."+crdGroup+",agents."+crdGroup+",promptmodules."+crdGroup,
-		"--all", "-n", ns, "--ignore-not-found", "--wait", waitArg())
-	return err
+	return kubectl(ctx, r, "delete", "crews."+crdGroup+",agents."+crdGroup+",promptmodules."+crdGroup,
+		"--all", "-n", ns, "--ignore-not-found", "--wait", "--timeout="+wait)
 }
 
 // deleteCRDs removes every CRD of one group the record names (kubemoot.ai, cnpg.io).
-func deleteCRDs(ctx context.Context, r Runner, group string) error {
+func deleteCRDs(ctx context.Context, r Runner, group, wait string) error {
 	out, err := r.Run(ctx, "", "kubectl", "get", "crd", "-o", "name")
 	if err != nil {
 		return err
@@ -359,6 +387,61 @@ func deleteCRDs(ctx context.Context, r Runner, group string) error {
 	if len(names) == 0 {
 		return nil
 	}
-	_, err = r.Run(ctx, "", "kubectl", append([]string{"delete"}, append(names, "--ignore-not-found", "--wait", waitArg())...)...)
-	return err
+	return kubectl(ctx, r, append([]string{"delete"}, append(names, "--ignore-not-found", "--wait", "--timeout="+wait)...)...)
+}
+
+// marked lists the names of the objects of kind (with extra kubectl args) that carry the install's label.
+func marked(ctx context.Context, r Runner, kind string, extra ...string) []string {
+	out, err := r.Run(ctx, "", "kubectl", append(append([]string{"get", kind}, extra...), "-l", createdByLabel, "-o", "name")...)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, n := range strings.Fields(out) {
+		names = append(names, n[strings.LastIndex(n, "/")+1:])
+	}
+	return names
+}
+
+// discoverRecord builds, with no record, a record in memory from the objects that carry the install's
+// label (kubemoot.ai/created-by=quickstart). An unlabelled namesake is not in it, and neither is a CRD or
+// the cluster: with no record, those are never removed.
+func discoverRecord(ctx context.Context, r Runner, rec *Record) error {
+	nss := marked(ctx, r, "namespace")
+	for _, ns := range []string{operatorNS, natsNS, ollamaNS, cnpgNS, crewNamespace} {
+		if slices.Contains(nss, ns) {
+			if err := rec.Add(keyNamespace, ns); err != nil {
+				return err
+			}
+		}
+	}
+	for _, rel := range []string{"kubemoot-operator/" + operatorNS, "nats/" + natsNS, "cnpg/" + cnpgNS} {
+		name, ns, _ := strings.Cut(rel, "/")
+		sel := "owner=helm,name=" + name + "," + createdByLabel
+		out, _ := r.Run(ctx, "", "kubectl", "get", "secrets", "-n", ns, "-l", sel, "-o", "name")
+		if strings.TrimSpace(out) != "" {
+			if err := rec.Add(keyRelease, rel); err != nil {
+				return err
+			}
+		}
+	}
+	return discoverRest(ctx, r, rec)
+}
+
+// discoverRest adds the Moot, the Ollama manifest and the trust Secret when they are labelled.
+func discoverRest(ctx context.Context, r Runner, rec *Record) error {
+	if slices.Contains(marked(ctx, r, "moots"), crewName) {
+		if err := rec.Add(keyMoot, crewName); err != nil {
+			return err
+		}
+	}
+	if rec.Has(keyNamespace, ollamaNS) {
+		if err := rec.Add(keyManifest, ollamaManifest); err != nil {
+			return err
+		}
+	}
+	if rec.Has(keyNamespace, operatorNS) && slices.Contains(marked(ctx, r, "secrets", "-n", operatorNS), "kubemoot-nats-trust") {
+		return rec.Add(keySecret, trustSecret)
+	}
+	return nil
 }

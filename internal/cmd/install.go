@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strconv"
+	"time"
 
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/install"
@@ -99,6 +101,7 @@ Needs kubectl and helm, and docker and kind for a new kind cluster.`,
 	fl.StringVar(&o.ModelEndpoint, "model-endpoint", "", "Address of the host model server as this machine reaches it (default: look at localhost:11434 and localhost:8000)")
 	fl.BoolVar(&o.Rerun, "rerun", false, "Go on into an install kmctl recorded")
 	fl.BoolVar(&plain, "plain", false, "Plain line-by-line prompts from stdin; no screen drawing")
+	fl.BoolVar(&o.NoAsk, "no-ask", false, "Do not ask the crew a question at the end")
 	fl.StringVar(&o.Chart, "chart", "", "Operator chart: a path or OCI reference (default: the published chart)")
 	fl.StringVar(&o.ChartVersion, "chart-version", "", "Operator chart version (default: the newest final release)")
 	addYesFlag(cmd, &o.Yes)
@@ -132,6 +135,7 @@ the record. It shows the plan and asks before deleting; --plan shows it and stop
 	fl := cmd.Flags()
 	fl.BoolVar(&o.PlanOnly, "plan", false, "Print what would be removed and stop")
 	fl.BoolVar(&o.KeepCluster, "keep-cluster", false, "Remove the contents of a kind cluster kmctl made, but keep the cluster")
+	fl.DurationVar(&o.Timeout, "timeout", defaultUninstallTimeout(os.Getenv), "Safety net for each deletion (default: UNINSTALL_TIMEOUT seconds, else 600)")
 	fl.BoolVar(&o.IncludeOthers, "include-others", false, "Also delete Moots the install did not create")
 	fl.BoolVar(&plain, "plain", false, "Plain line-by-line prompts from stdin; no screen drawing")
 	addYesFlag(cmd, &o.Yes)
@@ -144,4 +148,12 @@ func signalContext(cmd *cobra.Command) context.Context {
 		return ctx
 	}
 	return context.Background()
+}
+
+// defaultUninstallTimeout is UNINSTALL_TIMEOUT (seconds, as the shell uninstall reads it), else 10 minutes.
+func defaultUninstallTimeout(getenv func(string) string) time.Duration {
+	if secs, err := strconv.Atoi(getenv("UNINSTALL_TIMEOUT")); err == nil && secs > 0 {
+		return time.Duration(secs) * time.Second
+	}
+	return install.DefaultUninstallTimeout
 }

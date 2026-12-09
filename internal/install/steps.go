@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/kubemoot/kmctl/internal/clierr"
+
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -23,24 +25,9 @@ var (
 // trust the operator before it starts, so "bus-init" (run from the operator's own image) makes the
 // trust first: the seeds go into a Secret for the operator, the public half into the NATS chart's values.
 func (r *run) nats(ctx context.Context) error {
-	ns, err := r.kubectl.Run(ctx, "", "kubectl", "create", "namespace", operatorNS, "--dry-run=client", "-o", "yaml")
+	values, err := r.natsTrust(ctx)
 	if err != nil {
 		return err
-	}
-	if err := r.apply(ctx, ns); err != nil {
-		return err
-	}
-	_, getErr := r.kubectl.Run(ctx, "", "kubectl", "get", "secret", "kubemoot-nats-trust", "-n", operatorNS)
-	existing := getErr == nil
-	out, err := r.busInit(ctx, existing)
-	if err != nil {
-		return err
-	}
-	secret, values, _ := strings.Cut(out, natsValuesMarker)
-	if !existing {
-		if err := r.apply(ctx, secret); err != nil {
-			return err
-		}
 	}
 	trust, err := r.writeTmp("trust-values.yaml", values)
 	if err != nil {
@@ -61,6 +48,32 @@ func (r *run) nats(ctx context.Context) error {
 		return err
 	}
 	return r.markRelease(ctx, "nats", natsNS)
+}
+
+// natsTrust makes the operator's trust (the Secret, unless one is there) and returns the NATS chart values
+// that carry its public half.
+func (r *run) natsTrust(ctx context.Context) (string, error) {
+	ns, err := r.kubectl.Run(ctx, "", "kubectl", "create", "namespace", operatorNS, "--dry-run=client", "-o", "yaml")
+	if err != nil {
+		return "", err
+	}
+	if err := r.apply(ctx, ns); err != nil {
+		return "", err
+	}
+	existing := secretExists(ctx, r.kubectl, operatorNS, "kubemoot-nats-trust")
+	out, err := r.busInit(ctx, existing)
+	if err != nil {
+		return "", clierr.New("the operator image could not make the NATS trust (bus-init failed)",
+			"Chart "+r.version+" may predate bus-init, which kmctl install needs; try --chart-version with a newer release.", err)
+	}
+	secret, values, _ := strings.Cut(out, natsValuesMarker)
+	if existing {
+		return values, nil
+	}
+	if err := r.apply(ctx, secret); err != nil {
+		return "", err
+	}
+	return values, r.mark(ctx, "secret", "kubemoot-nats-trust", "-n", operatorNS)
 }
 
 // operatorValues is the values file the install gives the operator chart, and where it is.
@@ -326,6 +339,9 @@ func (r *run) summary() {
 	model := "a CPU model (small, so answers will be slow)"
 	if h := r.model.Host; h != nil {
 		model = fmt.Sprintf("%s on this machine (%d model(s))", h.Label, len(h.Models))
+	}
+	if r.answer != "" {
+		r.in.UI.Box("The crew answered", firstQuestion, "", r.answer)
 	}
 	r.in.UI.Box("Kubemoot is installed",
 		"Context:      "+r.target.Context,

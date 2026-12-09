@@ -324,7 +324,7 @@ func (o depsOpts) delegate(c call) reply {
 		return reply{}
 	}
 	out, err := o.respond(c)
-	return reply{out: out, err: err, ok: true}
+	return reply{out: out, err: err, ok: out != "" || err != nil}
 }
 
 func (o depsOpts) vmStat(c call) reply {
@@ -377,12 +377,28 @@ func (o depsOpts) kubectlRule(c call) reply {
 	switch {
 	case c.Name != "kubectl" || len(c.Args) == 0:
 		return reply{}
+	case slices.Contains(c.Args, "--raw"):
+		return o.rawRule(c)
 	case c.Args[0] == "run":
 		return say("kind: Secret\n" + natsValuesMarker + "\nconfig: {}\n")
 	case len(c.Args) > 1 && c.Args[0] == "get" && c.Args[1] != "crd":
+		if r := o.delegate(c); r.ok {
+			return r
+		}
 		return fail("NotFound")
 	}
 	return reply{}
+}
+
+// rawRule answers the crew's door: a conversation id, then a discussion stream that ends in a synthesis.
+func (o depsOpts) rawRule(c call) reply {
+	if r := o.delegate(c); r.ok {
+		return r
+	}
+	if c.Args[0] == "create" {
+		return say(`{"conversationId":"c1"}`)
+	}
+	return say("data: {\"type\":\"phase\",\"agent\":\"a\"}\n\ndata: {\"type\":\"synthesis\",\"content\":\"Paris.\"}\n")
 }
 
 type roundTrip func(*http.Request) (*http.Response, error)

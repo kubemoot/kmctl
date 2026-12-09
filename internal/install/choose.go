@@ -19,6 +19,7 @@ type Options struct {
 	ModelEndpoint string // --model-endpoint: where this machine reaches the host model server
 	Rerun         bool   // --rerun: go on into an install kmctl recorded
 	Yes           bool   // --yes: do not ask for confirmation
+	NoAsk         bool   // --no-ask: do not ask the crew a question at the end
 	Chart         string // --chart: a chart path or OCI reference
 	ChartVersion  string // --chart-version
 }

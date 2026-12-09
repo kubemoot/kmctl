@@ -130,7 +130,7 @@ func TestPlanForACreatedKindClusterDeletesItWhole(t *testing.T) {
 }
 
 func TestPlanStopsAtMootsItDidNotCreate(t *testing.T) {
-	rec := recordWith(t, "context=prod", "cluster_created=false", "moot=hello", "crd_group=kubemoot.ai", "release=cnpg/cnpg-system")
+	rec := recordWith(t, "context=prod", "cluster_created=false", "moot=hello", "crd_group=kubemoot.ai", "crd_group=cnpg.io", "release=cnpg/cnpg-system")
 	if _, err := rec.Plan(UninstallOptions{}, []string{"team-a"}); err == nil || !strings.Contains(err.Error(), "team-a") {
 		t.Fatalf("err = %v", err)
 	}
@@ -139,6 +139,6 @@ func TestPlanStopsAtMootsItDidNotCreate(t *testing.T) {
 		t.Errorf("--include-others: %v %q", err, planText(plan))
 	}
 	if !strings.Contains(planText(plan), "delete-crds cnpg.io") {
-		t.Error("the cnpg release was recorded, so its CRDs are removed with it")
+		t.Error("the cnpg.io CRDs were recorded as this install's, so they are removed")
 	}
 }

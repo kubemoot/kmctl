@@ -77,3 +77,26 @@ func tail(s string, limit int) string {
 	}
 	return s
 }
+
+// exists runs a read command and says whether it succeeded: the one existence probe the install and
+// the uninstall share.
+func exists(ctx context.Context, r Runner, name string, args ...string) bool {
+	_, err := r.Run(ctx, "", name, args...)
+	return err == nil
+}
+
+func namespaceExists(ctx context.Context, r Runner, ns string) bool {
+	return exists(ctx, r, "kubectl", "get", "namespace", ns)
+}
+
+func releaseExists(ctx context.Context, r Runner, name, ns string) bool {
+	return exists(ctx, r, "helm", "status", name, "-n", ns)
+}
+
+func crdExists(ctx context.Context, r Runner, name string) bool {
+	return exists(ctx, r, "kubectl", "get", "crd", name)
+}
+
+func secretExists(ctx context.Context, r Runner, ns, name string) bool {
+	return exists(ctx, r, "kubectl", "get", "secret", name, "-n", ns)
+}

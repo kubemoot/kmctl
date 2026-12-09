@@ -128,7 +128,7 @@ func uninstallNoRecord(t *testing.T) {
 	err := rig.uninstall("", UninstallOptions{Yes: true})
 	ce, ok := clierr.As(err)
 	expect(t, ok && strings.Contains(ce.Message, "no record"), "err = %#v", err)
-	expect(t, rig.uninstall("", UninstallOptions{Yes: true, Context: "prod"}) != nil, "uninstall with no record for the named context")
+	expect(t, rig.uninstall("", UninstallOptions{Yes: true, Context: "prod"}) == nil, "no record and nothing labelled is nothing to delete")
 }
 
 func uninstallTwoRecords(t *testing.T) {
@@ -191,4 +191,18 @@ func uninstallGoneWithKind(t *testing.T) {
 	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) != nil, "--yes answered for a context that is gone")
 	expect(t, rig.uninstall("y\n", UninstallOptions{Yes: true}) == nil, "uninstall failed")
 	expect(t, rig.runner.has("kind delete cluster --name kubemoot"), "%v", rig.runner.ran())
+}
+
+// kind removes the cluster's context from the user's own kubeconfig, so it runs unpinned.
+func TestUninstallRunsKindDeleteAgainstTheUsersKubeconfig(t *testing.T) {
+	rig := newRig(t, "x", depsOpts{contexts: []string{"kind-kubemoot"}})
+	writeRecord(t, rig, "kind-kubemoot", "context=kind-kubemoot", "cluster_created=true", "kind_name=kubemoot", "fingerprint_uid="+testUID, "fingerprint_server="+testServer)
+	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) == nil, "uninstall failed")
+	for _, c := range *rig.runner.calls {
+		if c.Name == "kind" && c.Args[0] == "delete" {
+			expect(t, c.Kubeconfig == "", "kind delete used the private kubeconfig %q", c.Kubeconfig)
+			return
+		}
+	}
+	t.Error("kind delete did not run")
 }
