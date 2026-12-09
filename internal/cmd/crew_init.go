@@ -30,7 +30,8 @@ func newCrewInitCommand(f *client.Factory) *cobra.Command {
 		Long: `Init scaffolds a new crew (the helm-create analog; it writes files here and changes nothing in a
 cluster): one coordinator and nothing else. Until you add agents the crew answers each question
 from its coordinator, which means from the model's own knowledge; it has no tools and cannot read
-your cluster. Add agents one at a time with "kmctl agent add", each with a purpose in your own words.
+your cluster. Add agents one at a time with "kmctl agent add", each with a purpose in your own words; it writes
+files only, so apply the crew again to deploy them.
 
 The coordinator, a Crew and a CrewSchedulingPolicy, and the coordinator's ADL prompt modules are
 written. The crew ships no models and names no model server. Agents declare capabilities,
@@ -139,7 +140,7 @@ func (in initInputs) options(name string, f *client.Factory, membersGiven bool) 
 }
 
 // coordinatorIntro is what interactive init says about the crew it is about to scaffold.
-const coordinatorIntro = "A new crew is one coordinator. It answers from its own knowledge until you add agents with kmctl agent add."
+const coordinatorIntro = "A new crew is one coordinator. It answers from its own knowledge until you add agents with kmctl agent add and apply the crew again."
 
 // validateInit rejects a bad name before anything is asked or written: a usage error.
 func validateInit(opts scaffold.Options) error {
@@ -218,7 +219,7 @@ func nextStep(opts scaffold.Options) string {
 		return fmt.Sprintf("%s && helm upgrade --install %s %s --namespace %s", moot, opts.Name, dir, ns)
 	}
 	if opts.ArchetypeName() == scaffold.ArchetypeCoordinator {
-		return fmt.Sprintf("%s && kmctl apply -f %s; then add agents with: kmctl agent add NAME --crew %s --role tooler --purpose \"...\"", moot, dir, dir)
+		return fmt.Sprintf("%s && kmctl apply -f %[2]s && kmctl crew wait %[3]s -n %[4]s\nTo give it agents: kmctl agent add NAME --crew %[2]s --role tooler --purpose \"...\" (it writes files only), then kmctl apply -f %[2]s again", moot, dir, opts.Name, ns)
 	}
 	return fmt.Sprintf("%s && kubectl apply -f %s/access && kmctl apply -f %s", moot, dir, dir)
 }
