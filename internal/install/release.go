@@ -62,6 +62,22 @@ type Releases struct {
 	AllowHosts []string
 }
 
+// checkRedirect is the redirect policy of the release client: every hop is held to the same host rule as the
+// first URL (https, GitHub only), at most ten of them, so a redirect cannot lead the download elsewhere.
+func checkRedirect(extra []string) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("too many redirects")
+		}
+		return checkHost(req.URL.String(), extra)
+	}
+}
+
+// NewReleases is the real release client.
+func NewReleases() *Releases {
+	return &Releases{HTTP: &http.Client{CheckRedirect: checkRedirect(nil)}}
+}
+
 // checkHost refuses a download from anywhere but GitHub: the release asset URLs come from an API answer,
 // and a hostile answer must not send the install elsewhere.
 func checkHost(raw string, extra []string) error {
@@ -198,6 +214,8 @@ func (c *Releases) Download(ctx context.Context, url string, timeout time.Durati
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return nil, fmt.Errorf("the download of %s did not finish in %s; raise --download-timeout", path.Base(url), timeout)
+	case err != nil && strings.Contains(err.Error(), "refusing to download"):
+		return nil, err
 	case err != nil:
 		return nil, offline(err)
 	case status != http.StatusOK:

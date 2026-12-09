@@ -3,6 +3,9 @@ package install
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -251,8 +254,8 @@ func TestKindCreateWaitIsTheReadinessTimeout(t *testing.T) {
 }
 
 func TestSetValuesAreRedactedInMessages(t *testing.T) {
-	got := redactSets("helm upgrade x --set a.token=hunter2 --set=b=2 --values f --set-string c=3")
-	expectAbsent(t, got, "hunter2", "b=2", "c=3")
+	got := redactSets("helm upgrade x --set a.token=hunter2 --set=b=2 --values f --set-string c=3 --set-json d={\"k\":1} --set-literal e=sec")
+	expectAbsent(t, got, "hunter2", "b=2", "c=3", "{\"k\":1}", "e=sec")
 	expectContains(t, got, "--set a.token=<redacted>", "--values f")
 }
 
@@ -316,4 +319,20 @@ func TestPlanNeverDeletesACRDGroupTheRecordDoesNotName(t *testing.T) {
 	expect(t, err == nil, "plan: %v", err)
 	expectAbsent(t, planText(plan), "delete-crds")
 	expectContains(t, planText(plan), "uninstall-release cnpg cnpg-system")
+}
+
+// A redirect is held to the same host rule as the first URL.
+func TestRedirectToADisallowedHostIsRefused(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://evil.example.com/payload", http.StatusFound)
+	}))
+	defer srv.Close()
+	client := srv.Client()
+	client.CheckRedirect = checkRedirect([]string{"127.0.0.1"})
+	c := &Releases{HTTP: client, AllowHosts: []string{"127.0.0.1"}}
+	_, err := c.Download(context.Background(), srv.URL+"/asset", time.Minute)
+	expect(t, err != nil && strings.Contains(err.Error(), "refusing to download from evil.example.com"), "err = %v", err)
+	expect(t, checkRedirect(nil)(&http.Request{URL: &url.URL{Scheme: "http", Host: "github.com"}}, nil) != nil, "http hop allowed")
+	expect(t, checkRedirect(nil)(&http.Request{URL: &url.URL{Scheme: "https", Host: "github.com"}}, make([]*http.Request, 10)) != nil, "11th hop allowed")
+	expect(t, checkRedirect(nil)(&http.Request{URL: &url.URL{Scheme: "https", Host: "objects.githubusercontent.com"}}, nil) == nil, "github hop refused")
 }

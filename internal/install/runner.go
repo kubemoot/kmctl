@@ -102,7 +102,7 @@ func secretExists(ctx context.Context, r Runner, ns, name string) bool {
 	return exists(ctx, r, "kubectl", "get", "secret", name, "-n", ns)
 }
 
-var setRe = regexp.MustCompile(`(--set(?:-string|-file)?[= ])([^\s=]+)=\S*`)
+var setRe = regexp.MustCompile(`(--set(?:-string|-file|-json|-literal)?[= ])([^\s=]+)=\S*`)
 
 // redactSets hides the value of every --set pair in a command line a message may show: a value can be a
 // password or a token.

@@ -37,7 +37,7 @@ func RealDeps(kube Kube) *Deps {
 		ReadFile: os.ReadFile,
 		Have:     func(tool string) bool { _, err := exec.LookPath(tool); return err == nil },
 		HTTP:     &http.Client{Timeout: 3 * time.Second},
-		Releases: &Releases{HTTP: &http.Client{}},
+		Releases: NewReleases(),
 		Verifier: &SigstoreVerifier{},
 		Sleep:    time.Sleep,
 		Now:      time.Now,
