@@ -11,10 +11,11 @@ import (
 )
 
 // The identity Kubemoot's release files are signed with: the Publish Release workflow of
-// kubemoot/kubemoot, on any ref, as GitHub's OIDC issuer certifies it. Nothing else verifies.
+// kubemoot/kubemoot on refs/heads/main (the only ref it runs on), as GitHub's OIDC issuer certifies it.
+// The match is exact: a tag or a feature branch does not verify.
 const (
 	signerIssuer   = "https://token.actions.githubusercontent.com"
-	signerIdentity = `^https://github\.com/kubemoot/kubemoot/\.github/workflows/publish-release\.yaml@refs/.*$`
+	signerIdentity = "https://github.com/kubemoot/kubemoot/.github/workflows/publish-release.yaml@refs/heads/main"
 )
 
 // Verifier checks a Sigstore bundle against the file it signed.
@@ -62,7 +63,7 @@ func verifyEntity(tm root.TrustedMaterial, entity verify.SignedEntity, artifact 
 	if err != nil {
 		return err
 	}
-	id, err := verify.NewShortCertificateIdentity(signerIssuer, "", "", signerIdentity)
+	id, err := verify.NewShortCertificateIdentity(signerIssuer, "", signerIdentity, "")
 	if err != nil {
 		return err
 	}

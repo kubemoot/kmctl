@@ -180,7 +180,7 @@ func (u *Uninstaller) Run(ctx context.Context) error {
 		return err
 	}
 	for _, a := range plan {
-		u.UI.Printf("-> %s\n", a)
+		u.UI.Printf("-> %s\n", redactSets(a.String()))
 		if err := u.apply(ctx, runner, rec, a); err != nil {
 			return fmt.Errorf("%s: %w%s", a, err, u.timeoutHint(err))
 		}

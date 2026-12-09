@@ -234,6 +234,8 @@ type depsOpts struct {
 	cluster  *KubeCluster
 	have     map[string]bool
 	github   *fakeGitHub
+	// releases are Helm releases that exist before the install.
+	releases []string
 	verifier Verifier
 	// helmInstalled makes `helm status` find a release.
 	helmInstalled bool
@@ -276,7 +278,7 @@ func newTestDeps(t *testing.T, o depsOpts) *testDeps {
 		Run: runner, Kube: kube, GOOS: o.goos, ReadFile: o.readFile,
 		Have:     func(tool string) bool { return have[tool] },
 		HTTP:     o.httpClient(),
-		Releases: &Releases{HTTP: gh.client()},
+		Releases: &Releases{HTTP: gh.client(), AllowHosts: []string{"dl.test"}},
 		Verifier: verifier,
 		Sleep:    func(time.Duration) {},
 		Now:      func() time.Time { now = now.Add(time.Second); return now },
@@ -377,12 +379,22 @@ func (o depsOpts) helmRule(c call) reply {
 		return say("apiVersion: v2\nname: kubemoot-operator\nversion: 9.8.7\n")
 	case len(c.Args) > 0 && c.Args[0] == "template":
 		return say("kind: Deployment\n        image: \"ghcr.io/kubemoot/operator:9.8.7\"\n")
-	case slices.Contains(c.Args, "status") && o.helmInstalled:
-		return say("deployed")
 	case slices.Contains(c.Args, "status"):
-		return fail("release: not found")
+		return o.helmStatus(c)
 	}
 	return reply{}
+}
+
+// helmStatus finds the releases that exist before the install (or all of them with helmInstalled).
+func (o depsOpts) helmStatus(c call) reply {
+	name := ""
+	if i := slices.Index(c.Args, "status"); i+1 < len(c.Args) {
+		name = c.Args[i+1]
+	}
+	if o.helmInstalled || slices.Contains(o.releases, name) {
+		return say("deployed")
+	}
+	return fail("release: not found")
 }
 
 func (o depsOpts) kubectlRule(c call) reply {

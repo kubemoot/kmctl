@@ -214,3 +214,106 @@ func TestWaitThatSeesItsObjectButNeverReadySaysNotReady(t *testing.T) {
 	err := r.waitFor(context.Background(), wait{what: "The thing", look: "kubectl describe thing", ready: func(context.Context) (bool, error) { return false, nil }})
 	expectContains(t, err.Error(), "The thing did not become ready within 5m0s", "--readiness-timeout")
 }
+
+// A release that was there before the install is the user's: it is not recorded, not labelled, and so a
+// label-mode uninstall never finds it.
+func TestPreexistingNATSReleaseIsNeitherRecordedNorLabelled(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{releases: []string{"nats"}})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true})
+	expect(t, err == nil, "install: %v", err)
+	rec := rig.record(t, "prod")
+	expect(t, !rec.Has("release", "nats/nats") && rec.Has("release", "cnpg/cnpg-system"), "record: %v", rec.lines)
+	expect(t, !rig.runner.has("label secrets -n nats"), "labelled the user's nats release: %v", rig.runner.ran())
+	expect(t, rig.runner.has("label secrets -n cnpg-system"), "the release the install made must be labelled")
+	plan, _ := rec.Plan(UninstallOptions{}, nil)
+	expectAbsent(t, planText(plan), "uninstall-release nats nats")
+}
+
+// A Moot named hello that exists before the install is not the install's: not recorded, not labelled.
+func TestPreexistingMootIsNeitherRecordedNorLabelled(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{respond: func(c call) (string, error) {
+		if c.String() == "kubectl get moot hello" {
+			return "moot.kubemoot.ai/hello", nil
+		}
+		return "", nil
+	}})
+	_ = rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true})
+	rec := rig.record(t, "prod")
+	expect(t, !rec.Has("moot", crewName), "record: %v", rec.lines)
+	expect(t, !rig.runner.has("label moot hello"), "labelled the user's Moot")
+}
+
+func TestKindCreateWaitIsTheReadinessTimeout(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{})
+	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, NoAsk: true, ReadinessTimeout: 9 * time.Minute})
+	expect(t, err == nil, "install: %v", err)
+	expect(t, rig.runner.has("kind create cluster", "--wait 540s"), "ran %v", rig.runner.ran())
+}
+
+func TestSetValuesAreRedactedInMessages(t *testing.T) {
+	got := redactSets("helm upgrade x --set a.token=hunter2 --set=b=2 --values f --set-string c=3")
+	expectAbsent(t, got, "hunter2", "b=2", "c=3")
+	expectContains(t, got, "--set a.token=<redacted>", "--values f")
+}
+
+func TestUnpackRefusesWhatLeavesTheDirectory(t *testing.T) {
+	cases := map[string]struct {
+		entries []tarEntry
+		ok      bool
+	}{
+		"a plain file":          {[]tarEntry{{name: "a/b.yaml", body: "x"}}, true},
+		"dot dot":               {[]tarEntry{{name: "../x", body: "x"}}, false},
+		"nested dot dot":        {[]tarEntry{{name: "a/../../x", body: "x"}}, false},
+		"an absolute path":      {[]tarEntry{{name: "/etc/x", body: "x"}}, false},
+		"a symlink is skipped":  {[]tarEntry{{name: "link", link: "/etc/passwd"}, {name: "ok.yaml", body: "x"}}, true},
+		"too much in one entry": {[]tarEntry{{name: "big", body: strings.Repeat("x", maxEntry+1)}}, false},
+		"too much in all":       {manyEntries(), false},
+	}
+	for name, c := range cases {
+		dir := t.TempDir()
+		err := unpack(tarOf(t, c.entries), dir)
+		expect(t, (err == nil) == c.ok, "%s: err = %v", name, err)
+		if name == "a symlink is skipped" {
+			_, statErr := os.Lstat(filepath.Join(dir, "link"))
+			expect(t, statErr != nil, "the symlink was created")
+		}
+		if !c.ok {
+			entries, _ := os.ReadDir(filepath.Dir(dir))
+			_ = entries
+			_, statErr := os.Stat(filepath.Join(dir, "..", "x"))
+			expect(t, statErr != nil, "%s: wrote outside the directory", name)
+		}
+	}
+}
+
+func manyEntries() []tarEntry {
+	var out []tarEntry
+	for i := 0; i < 6; i++ { // each under the entry cap, together over the total
+		out = append(out, tarEntry{name: "f" + string(rune('a'+i)), body: strings.Repeat("x", maxEntry)})
+	}
+	return out
+}
+
+func TestDownloadsComeFromGitHubOnly(t *testing.T) {
+	for url, ok := range map[string]bool{
+		"https://github.com/kubemoot/kubemoot/releases/download/x/y": true,
+		"https://objects.githubusercontent.com/x":                    true,
+		"https://evil.example.com/x":                                 false,
+		"https://github.com.evil.example/x":                          false,
+		"http://github.com/x":                                        false,
+	} {
+		expect(t, (checkHost(url, nil) == nil) == ok, "%s: %v", url, checkHost(url, nil))
+	}
+}
+
+// A CRD group the record does not name existed before the install: the plan never removes it.
+func TestPlanNeverDeletesACRDGroupTheRecordDoesNotName(t *testing.T) {
+	rig := newRig(t, "x", depsOpts{})
+	path := writeRecord(t, rig, "prod", "context=prod", "cluster_created=false", "release=cnpg/cnpg-system", "namespace=cnpg-system")
+	rec, err := LoadRecord(path)
+	expect(t, err == nil, "load: %v", err)
+	plan, err := rec.Plan(UninstallOptions{}, nil)
+	expect(t, err == nil, "plan: %v", err)
+	expectAbsent(t, planText(plan), "delete-crds")
+	expectContains(t, planText(plan), "uninstall-release cnpg cnpg-system")
+}

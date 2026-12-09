@@ -99,9 +99,9 @@ lists the last few finals with the newest preselected, and `--plain` or `--yes` 
 without asking. `--chart-version` is the old name and still works. A release that does not publish
 `installer-manifests.tar.gz` is refused with the oldest version that does. kmctl downloads the manifests and
 `checksums.txt`, checks the SHA-256, and verifies the Sigstore signature of `checksums.txt` itself (sigstore-go,
-no cosign needed): the signer must be the Publish Release workflow of kubemoot/kubemoot, certified by GitHub's
+no cosign needed): the signer must be the Publish Release workflow of kubemoot/kubemoot on refs/heads/main (an exact match: a tag or branch ref is refused), certified by GitHub's
 OIDC issuer. Any failure refuses. By hand: `cosign verify-blob --bundle checksums.txt.sigstore.json
---certificate-identity-regexp '^https://github\.com/kubemoot/kubemoot/\.github/workflows/publish-release\.yaml@refs/.*$'
+--certificate-identity https://github.com/kubemoot/kubemoot/.github/workflows/publish-release.yaml@refs/heads/main
 --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt`.
 
 **Opt-ins (zero trust by default).** Release candidates are not on the public sources, so
