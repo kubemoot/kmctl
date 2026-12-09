@@ -23,6 +23,8 @@ var CrewDetailPaths = []string{
 	"status.retention.error",
 }
 
+func init() { CrewDetailPaths = append(CrewDetailPaths, ContextPaths...) }
+
 // RenderCrewDetails writes what a Crew reports beyond its row: why it cannot answer
 // (the CapacityAvailable condition with the scheduler's message) and its last
 // retention cleanup. A section the Crew does not report, as from a Kubemoot that
@@ -36,6 +38,9 @@ func RenderCrewDetails(w io.Writer, obj map[string]any) error {
 		}
 	}
 	renderRetention(out, obj)
+	if err := RenderContext(w, obj); err != nil {
+		return err
+	}
 	return out.Err()
 }
 

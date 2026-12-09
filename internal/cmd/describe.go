@@ -141,6 +141,7 @@ func describeObject(w io.Writer, r describeReport) error {
 	p.header(r)
 	p.spec(r.obj)
 	p.status(r.obj)
+	p.context(r.obj)
 	p.conditions(r.obj)
 	p.agents(r.agents)
 	p.mootCrews(r.obj)
@@ -199,13 +200,22 @@ func (p *describePrinter) status(o *unstructured.Unstructured) {
 	}
 	plain := map[string]any{}
 	for k, v := range status {
-		if k != "conditions" && k != "crews" {
+		if k != "conditions" && k != "crews" && k != "agents" && k != "context" {
 			plain[k] = v
 		}
 	}
 	if len(plain) > 0 {
 		p.printf("Status:\n%s", indented(plain))
 	}
+}
+
+// context prints what each agent's context costs, as the Crew status reports it.
+func (p *describePrinter) context(o *unstructured.Unstructured) {
+	var b strings.Builder
+	if err := resource.RenderContext(&b, o.Object); err != nil {
+		return
+	}
+	p.printf("%s", strings.TrimPrefix(b.String(), "\n"))
 }
 
 func (p *describePrinter) conditions(o *unstructured.Unstructured) {

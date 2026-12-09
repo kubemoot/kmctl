@@ -1,0 +1,5 @@
+
+Context:   1.0k chars in total
+  coordinator: prompt 900 chars, tools 100 chars (2 tools)
+    model qwen: last 3100 tokens, average 2950 tokens, 12 samples
+  worker: no report

@@ -94,6 +94,7 @@ var (
 			{headerCapacity, fieldStatusConditions},
 			{"COORDINATOR", "status.coordinatorRef"},
 			{"AGENTS", "status.agentCount"},
+			{headerContext, "status.context"},
 			{headerMoot, fieldStatusConditions},
 			{"AGE", fieldMetadataCreationTimestamp},
 		},
@@ -303,6 +304,8 @@ func computedCell(obj map[string]any, c Column, mootOf map[string]string) (strin
 		return capacityCell(obj, func(cond *crewstate.Condition) string { return cond.Reason }), true
 	case c.Header == headerMoot:
 		return mootCell(obj, mootOf), true
+	case c.Header == headerContext:
+		return contextCell(obj), true
 	case c.Header == headerCategory:
 		return categoryCell(obj), true
 	case c.Header == headerReady && c.Path == fieldStatusConditions:
