@@ -27,9 +27,9 @@ func agentCtx(name string, prompt, tools, n int64) map[string]any {
 func contextCrews() []map[string]any {
 	return []map[string]any{
 		{"agents": []any{agentCtx("coordinator", 4000, 8400, 14), agentCtx("worker", 2000, 0, 0)},
-			"context": map[string]any{"promptChars": int64(6000), "toolChars": int64(8400)}},
+			"agentCount": int64(3), "context": map[string]any{"promptChars": int64(6000), "toolChars": int64(8400), "reportingAgents": int64(2)}},
 		{"agents": []any{agentCtx("coordinator", 900, 100, 2), map[string]any{"name": "worker"}},
-			"context": map[string]any{"promptChars": int64(900), "toolChars": int64(100)}},
+			"context": map[string]any{"promptChars": int64(900), "toolChars": int64(100), "reportingAgents": int64(1)}},
 		{"agents": []any{map[string]any{"name": "coordinator"}}},
 		{},
 	}

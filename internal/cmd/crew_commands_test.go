@@ -270,7 +270,7 @@ func seedCrewContext(s *fakeAPIServer, ns string) {
 	s.addLabeled("crews", ns, "demo", "demo", map[string]any{
 		"status": map[string]any{
 			"phase": "Ready", "ready": true, "agentCount": 2,
-			"context": map[string]any{"promptChars": int64(4000), "toolChars": int64(8400)},
+			"context": map[string]any{"promptChars": int64(4000), "toolChars": int64(8400), "reportingAgents": int64(1)},
 			"agents": []any{
 				map[string]any{"name": "coordinator", "context": map[string]any{
 					"promptChars": int64(4000), "toolChars": int64(8400), "tools": int64(14),
@@ -290,7 +290,7 @@ func TestCrewDescribe_ShowsContextCostPerAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertContains(t, "describe", out,
-		"Context:   12.4k chars in total",
+		"Context:   12.4k chars in total (1 of 2 agents reported)",
 		"coordinator: prompt 4.0k chars, tools 8.4k chars (14 tools)",
 		"model qwen: last 3100 tokens, average 2950 tokens, 12 samples",
 		"worker: no report")
