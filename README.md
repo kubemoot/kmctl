@@ -18,7 +18,18 @@ Install the latest release. Each [release](https://github.com/kubemoot/kmctl/rel
 holds a static binary per platform (`linux` and `darwin` on `amd64` and `arm64`, as
 `.tar.gz`; `windows` as `.zip`), `checksums.txt`, and its signature.
 
-### Linux and macOS
+### One line (Linux, macOS, and Windows through WSL)
+
+```bash
+curl -fsSL https://kubemoot.org/get-kmctl | sh -
+```
+
+The script picks your OS and CPU, checks the archive against `checksums.txt` (and the
+Sigstore signature when `cosign` is installed), installs to `$HOME/.kmctl/bin/kmctl` without
+sudo, and starts `kmctl install` when a terminal is attached. Arguments after `sh -s --` go to
+`kmctl install`. `KMCTL_VERSION`, `TARGET_OS` and `TARGET_ARCH` override the defaults.
+
+### Linux and macOS by hand
 
 ```bash
 V=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/kubemoot/kmctl/releases/latest | sed 's|.*/v||')
