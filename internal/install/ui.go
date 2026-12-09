@@ -3,14 +3,14 @@ package install
 import (
 	"bufio"
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"sync"
+	"time"
 
 	"charm.land/huh/v2"
-	"charm.land/huh/v2/spinner"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/kubemoot/kmctl/internal/clierr"
@@ -29,7 +29,12 @@ type UI struct {
 	// Command is what to say can be run in a terminal ("kmctl install").
 	Command string
 
+	// Now is the clock the elapsed times read (time.Now when nil).
+	Now func() time.Time
+
 	lines *lineReader
+	mu    sync.Mutex
+	cur   *stepState
 }
 
 // ErrCancelled is returned when the person ends a question without answering it.
@@ -102,15 +107,6 @@ func (u *UI) writer() io.Writer {
 // Printf writes a line of progress or result to the output.
 func (u *UI) Printf(format string, args ...any) {
 	_, _ = fmt.Fprintf(u.Out, format, args...)
-}
-
-// Step runs one slow step with its label: a spinner on a terminal, a heading otherwise.
-func (u *UI) Step(ctx context.Context, label string, run func(context.Context) error) error {
-	if u.Plain {
-		u.Printf("\n== %s ==\n", label)
-		return run(ctx)
-	}
-	return spinner.New().Title(label).WithOutput(u.writer()).Context(ctx).ActionWithErr(run).Run()
 }
 
 // Box prints a titled box: rounded and coloured on a terminal, plain ASCII otherwise.

@@ -7,14 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 )
 
 // The first question the installed crew is asked, and how long the install waits for the answer. The
 // timeout is a safety net: the stream ends on the crew's synthesis, not on the clock.
 const (
 	firstQuestion = "What is the capital of France? Answer in one sentence."
-	askTimeout    = 15 * time.Minute
 )
 
 // ask puts one question to the installed crew through the namespace's door (the API server's service
@@ -41,11 +39,11 @@ func (r *run) ask(ctx context.Context) error {
 	if err := json.Unmarshal([]byte(started), &conversation); err != nil || conversation.ID == "" {
 		return fmt.Errorf("the door's answer has no conversation id: %q", strings.TrimSpace(started))
 	}
-	streamCtx, cancel := context.WithTimeout(ctx, askTimeout)
+	streamCtx, cancel := context.WithTimeout(ctx, r.in.O.askTimeout())
 	defer cancel()
 	stream, err := r.kubectl.Run(streamCtx, "", "kubectl", "get", "--raw", proxy+"/"+conversation.ID+"/stream")
 	if err != nil {
-		return fmt.Errorf("could not read the discussion stream (gateway unreachable or the %s timeout hit): %w", askTimeout, err)
+		return fmt.Errorf("could not read the crew's answer (the gateway was unreachable, or it took longer than %s; raise --ask-timeout): %w", r.in.O.askTimeout(), err)
 	}
 	r.answer, err = synthesis(stream)
 	return err

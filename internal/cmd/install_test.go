@@ -52,7 +52,7 @@ func TestUninstallCommandWithNoRecord(t *testing.T) {
 func TestInstallFlagsAndHelp(t *testing.T) {
 	root := NewRootCommand()
 	for name, flags := range map[string][]string{
-		"install":   {"new-kind", "kind-name", "model-server", "model-endpoint", "rerun", "plain", "yes", "chart", "chart-version", "no-ask"},
+		"install":   {"new-kind", "kind-name", "model-server", "model-endpoint", "rerun", "plain", "yes", "chart", "version", "chart-version", "no-ask", "dry-run", "set", "values", "manifests", "source", "insecure-registry", "allow-unsigned", "readiness-timeout", "download-timeout", "ask-timeout"},
 		"uninstall": {"plan", "keep-cluster", "include-others", "plain", "yes", "timeout"},
 	} {
 		c, _, err := root.Find([]string{name})
@@ -103,5 +103,51 @@ func TestDefaultUninstallTimeoutReadsTheShellsVariable(t *testing.T) {
 		if got := defaultUninstallTimeout(env(in)); got != want {
 			t.Errorf("UNINSTALL_TIMEOUT=%q: %v, want %v", in, got, want)
 		}
+	}
+}
+
+func TestInstallVersionFlagsAndAliases(t *testing.T) {
+	c, _, _ := NewRootCommand().Find([]string{"install"})
+	fl := c.Flags()
+	if f := fl.Lookup("chart-version"); f == nil || !f.Hidden {
+		t.Error("--chart-version stays as a hidden alias of --version")
+	}
+	if f := fl.ShorthandLookup("y"); f == nil || f.Name != "yes" {
+		t.Error("-y is the short form of --yes")
+	}
+	if f := fl.ShorthandLookup("f"); f == nil || f.Name != "values" {
+		t.Error("-f is the short form of --values")
+	}
+}
+
+func TestInstallTimeoutsAndOptInsDefaults(t *testing.T) {
+	c, _, _ := NewRootCommand().Find([]string{"install"})
+	fl := c.Flags()
+	for name, want := range map[string]string{"readiness-timeout": "5m0s", "download-timeout": "30m0s", "ask-timeout": "15m0s"} {
+		if got := fl.Lookup(name).DefValue; got != want {
+			t.Errorf("--%s default %s, want %s", name, got, want)
+		}
+	}
+	for _, name := range []string{"source", "insecure-registry", "allow-unsigned", "manifests", "dry-run"} {
+		if d := fl.Lookup(name).DefValue; d != "" && d != "false" {
+			t.Errorf("--%s must default off, is %q", name, d)
+		}
+	}
+}
+
+func TestInstallRepeatableFlagsAndTheAlias(t *testing.T) {
+	c, _, _ := NewRootCommand().Find([]string{"install"})
+	fl := c.Flags()
+	if err := fl.Parse([]string{"--chart-version", "0.98.0", "--set", "a=1", "--set", "b=2", "-f", "x.yaml", "-f", "y.yaml"}); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := fl.GetString("version"); v != "0.98.0" {
+		t.Errorf("the alias did not set --version: %q", v)
+	}
+	if sets, _ := fl.GetStringArray("set"); len(sets) != 2 {
+		t.Errorf("--set repeats: %v", sets)
+	}
+	if files, _ := fl.GetStringArray("values"); len(files) != 2 || files[1] != "y.yaml" {
+		t.Errorf("-f repeats in order: %v", files)
 	}
 }

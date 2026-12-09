@@ -13,7 +13,7 @@ func TestInstallAsksTheCrewAndShowsTheAnswer(t *testing.T) {
 	expect(t, err == nil, "install: %v", err)
 	expect(t, rig.runner.has("create --raw /api/v1/namespaces/hello/services/moot-door:80/proxy/api/v1/discussions/hello"), "the question was not put: %v", rig.runner.ran())
 	expect(t, rig.runner.has("get --raw", "/c1/stream"), "the stream was not read")
-	expectContains(t, rig.out.String(), "== Asking the crew:", "The crew answered", "Paris.", "Kubemoot is installed")
+	expectContains(t, rig.out.String(), "Asking the crew a question", "The crew answered", "Paris.", "Kubemoot is installed")
 	for _, c := range *rig.runner.calls {
 		if strings.Contains(c.String(), "create --raw") {
 			expectContains(t, c.Stdin, firstQuestion)

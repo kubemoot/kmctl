@@ -88,11 +88,43 @@ kmctl uninstall                    # remove exactly what the install recorded
 contexts, filterable with `/`), which model server, and one confirmation. Each has a flag, and a question
 a flag answers is not asked: `--context NAME` or `--new-kind` (`--kind-name`), `--model-server host|cpu`
 (`--model-endpoint URL` says where this machine reaches a host server), `--yes` (the confirmation),
-`--no-ask` (skip the question put to the crew at the end), `--rerun` (go on into an install kmctl recorded), `--chart` and `--chart-version` (default: the newest
-final release of the published chart). On a terminal the questions are arrow-key menus and slow steps show
-a spinner. With `--plain`, or when stdin or stdout is not a terminal, they are plain prompts read from
+`--no-ask` (skip the question put to the crew at the end), `--rerun` (go on into an install kmctl recorded), `--chart`, and `--version` (below). On a terminal the questions are arrow-key menus and slow steps show
+a spinner and, where progress can be measured, a bar. With `--plain`, or when stdin or stdout is not a terminal, they are plain prompts read from
 stdin, colour appears only on a terminal with `NO_COLOR` unset, and a question that cannot be asked stops
 the install and names its flag.
+
+**Version and manifests.** `--version X.Y.Z` picks the Kubemoot release: its chart and the installer
+manifests of the same GitHub release, installed together. The default is the newest final release; the form
+lists the last few finals with the newest preselected, and `--plain` or `--yes` take the flag or the default
+without asking. `--chart-version` is the old name and still works. A release that does not publish
+`installer-manifests.tar.gz` is refused with the oldest version that does. kmctl downloads the manifests and
+`checksums.txt`, checks the SHA-256, and verifies the Sigstore signature of `checksums.txt` itself (sigstore-go,
+no cosign needed): the signer must be the Publish Release workflow of kubemoot/kubemoot, certified by GitHub's
+OIDC issuer. Any failure refuses. By hand: `cosign verify-blob --bundle checksums.txt.sigstore.json
+--certificate-identity-regexp '^https://github\.com/kubemoot/kubemoot/\.github/workflows/publish-release\.yaml@refs/.*$'
+--certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt`.
+
+**Opt-ins (zero trust by default).** Release candidates are not on the public sources, so
+`--version 0.98.0-rc.5` is refused unless `--source oci://HOST/PROJECT` names the registry that holds
+`charts/kubemoot-operator` and the images (kmctl sets `global.imageRegistry`), and `--manifests DIR` supplies
+the manifests (the `quickstart` directory of a checkout at the candidate's commit; no candidate manifests are
+published). `--manifests DIR` also serves air-gapped installs; it skips the checksum and says so. A Harbor
+registry is reachable only from inside the cluster, so candidate installs run there (an ARC runner or another
+in-cluster job). `--insecure-registry` allows plain HTTP (`--source oci+http://...`) or an unverified
+certificate; `--allow-unsigned` skips the signature check. None is on by default or inferred from the version.
+Each prints one WARNING line naming what was not verified, is recorded in the install record (`optin=`), and
+is listed by `--dry-run`.
+
+**Dry run, values, timeouts.** `--dry-run` runs every check and prints the plan (cluster, model server,
+version, what would be created, the opt-ins) and changes nothing. `--set key=value` and `-f/--values FILE`
+(both repeatable, overlaid left to right, after kmctl's own values) go to the Kubemoot operator chart. Every
+wait ends on the state it waits for; the timeouts are safety nets, each a flag: `--readiness-timeout` (each
+wait, default 5m), `--download-timeout` (the manifests and the model download, 30m), `--ask-timeout` (the first
+question, 15m) and, for uninstall, `--timeout`. A timeout says in plain words what did not become ready, names
+the flag, gives the `kubectl describe` line to look closer, and leaves the cluster as it is for you to inspect
+(`kmctl uninstall` removes it). Output shows `Step N of M` for each step; with `--plain` or in a CI log it
+prints a start line, a done line with the elapsed time, and an ASCII bar line at most every 10 percent or 15
+seconds, no escape codes.
 
 **Memory.** Before anything changes it reads the free memory (`MemAvailable` on Linux and WSL, `vm_stat`
 on macOS, plus the container engine's limit; for an existing context, the cluster's allocatable memory)

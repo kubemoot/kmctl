@@ -188,7 +188,7 @@ func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
 		crdObjs = append(crdObjs, &apiextv1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: name}})
 	}
 	kinds := map[schema.GroupVersionResource]string{
-		gvrCNPGCluster: "ClusterList", gvrModelServer: "ModelServerList", gvrModel: "ModelList", gvrMoot: "MootList", gvrCrew: "CrewList",
+		gvrCNPGCluster: "ClusterList", gvrModelServer: "ModelServerList", gvrModel: "ModelList", gvrMoot: "MootList", gvrCrew: "CrewList", gvrPod: "PodList",
 	}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, o.objects...)
 	return &KubeCluster{Core: core, Ext: apiextfake.NewClientset(crdObjs...), Dyn: dyn, Server: testServer}
@@ -233,6 +233,8 @@ type depsOpts struct {
 	contexts []string
 	cluster  *KubeCluster
 	have     map[string]bool
+	github   *fakeGitHub
+	verifier Verifier
 	// helmInstalled makes `helm status` find a release.
 	helmInstalled bool
 }
@@ -261,11 +263,21 @@ func newTestDeps(t *testing.T, o depsOpts) *testDeps {
 	for k, v := range o.have {
 		have[k] = v
 	}
+	gh := o.github
+	if gh == nil {
+		gh = defaultGitHub(t)
+	}
+	verifier := o.verifier
+	if verifier == nil {
+		verifier = &fakeVerifier{}
+	}
 	now := time.Unix(1_800_000_000, 0)
 	d := &Deps{
 		Run: runner, Kube: kube, GOOS: o.goos, ReadFile: o.readFile,
 		Have:     func(tool string) bool { return have[tool] },
 		HTTP:     o.httpClient(),
+		Releases: &Releases{HTTP: gh.client()},
+		Verifier: verifier,
 		Sleep:    func(time.Duration) {},
 		Now:      func() time.Time { now = now.Add(time.Second); return now },
 		StateDir: t.TempDir(),

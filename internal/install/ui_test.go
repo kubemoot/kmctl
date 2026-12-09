@@ -147,13 +147,13 @@ func TestPlainOutputHasNoEscapeCodes(t *testing.T) {
 	if err := ui.Ask([]Question{q}); err != nil {
 		t.Fatal(err)
 	}
-	if err := ui.Step(context.Background(), "NATS", func(context.Context) error { return nil }); err != nil {
+	if err := ui.Step(context.Background(), 2, 7, "NATS", func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if strings.ContainsRune(out.String(), 0x1b) {
 		t.Errorf("escape code in piped output: %q", out.String())
 	}
-	if choice != prefixCtx+"prod" || !strings.Contains(out.String(), "== NATS ==") {
+	if choice != prefixCtx+"prod" || !strings.Contains(out.String(), "Step 2 of 7: NATS") {
 		t.Errorf("choice %q, output %q", choice, out.String())
 	}
 }
@@ -170,7 +170,7 @@ func TestNoColorIsRespected(t *testing.T) {
 func TestStepFailureIsReturned(t *testing.T) {
 	ui := &UI{Out: io.Discard, Plain: true}
 	boom := errors.New("boom")
-	if err := ui.Step(context.Background(), "x", func(context.Context) error { return boom }); !errors.Is(err, boom) {
+	if err := ui.Step(context.Background(), 1, 1, "x", func(context.Context) error { return boom }); !errors.Is(err, boom) {
 		t.Errorf("err = %v", err)
 	}
 }

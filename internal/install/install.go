@@ -2,7 +2,6 @@ package install
 
 import (
 	"context"
-	"embed"
 	"errors"
 	"fmt"
 	"os"
@@ -15,9 +14,6 @@ import (
 	"github.com/kubemoot/kmctl/internal/clierr"
 	"sigs.k8s.io/yaml"
 )
-
-//go:embed assets
-var assets embed.FS
 
 // Where the pieces come from. The operator chart is the published one, at the newest final release
 // unless --chart-version says otherwise; no Kubemoot version is typed here. The two add-ons are
@@ -32,8 +28,6 @@ const (
 	natsRepo         = "https://nats-io.github.io/k8s/helm/charts/"
 	natsValuesMarker = "# ---- nats-values ----"
 	createdByLabel   = "kubemoot.ai/created-by=quickstart"
-	readyTimeout     = 15 * time.Minute
-	pollEvery        = 5 * time.Second
 )
 
 // Installer installs Kubemoot: the operator, NATS, a model server and the starter crew.
@@ -66,15 +60,23 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := in.confirm(target, model); err != nil {
-		return err
-	}
 	tmp, err := in.D.TempDir()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	r := &run{in: in, tmp: tmp, target: target, model: model, cluster: cluster, memoryMiB: reading.FreeMiB}
+	res, manifests, err := in.release(ctx, tmp)
+	if err != nil {
+		return err
+	}
+	if in.O.DryRun {
+		in.dryRun(target, model, res)
+		return nil
+	}
+	if err := in.confirm(target, model); err != nil {
+		return err
+	}
+	r := &run{in: in, tmp: tmp, target: target, model: model, cluster: cluster, memoryMiB: reading.FreeMiB, res: res, manifests: manifests}
 	return r.execute(ctx)
 }
 
@@ -154,8 +156,10 @@ type run struct {
 	kubectl   Runner // pinned to the target's kubeconfig
 	chart     string
 	version   string
-	msName    string // the model server's name
-	answer    string // the crew's answer to the first question
+	res       Resolved
+	manifests map[string]string // the installer manifests by path
+	msName    string            // the model server's name
+	answer    string            // the crew's answer to the first question
 }
 
 func (r *run) execute(ctx context.Context) error {
@@ -164,21 +168,24 @@ func (r *run) execute(ctx context.Context) error {
 		fn    func(context.Context) error
 	}{
 		{"Preparing the cluster", r.prepare},
-		{"NATS JetStream, with the operator's trust", r.nats},
-		{"The add-ons: " + r.addonsLabel(), r.addons},
-		{"Kubemoot operator and the model server", r.operator},
-		{"Waiting for the vector store, the model server and the first model", r.waitOperator},
-		{"The hello Moot and its crew", r.crew},
+		{"Setting up the message bus", r.nats},
+		{r.addonsLabel(), r.addons},
+		{"Installing Kubemoot", r.operator},
+		{"Starting the document store and the model server, and downloading the model", r.waitOperator},
+		{"Creating your first crew", r.crew},
 	}
-	for _, s := range steps {
-		if err := r.in.UI.Step(ctx, s.label, s.fn); err != nil {
+	total := len(steps)
+	if !r.in.O.NoAsk {
+		total++
+	}
+	for n, s := range steps {
+		if err := r.in.UI.Step(ctx, n+1, total, s.label, s.fn); err != nil {
 			return fmt.Errorf("%s: %w", s.label, err)
 		}
 	}
 	var askErr error
 	if !r.in.O.NoAsk {
-		label := "Asking the crew: " + firstQuestion + " (a CPU model can take a minute or two)"
-		askErr = r.in.UI.Step(ctx, label, r.ask)
+		askErr = r.in.UI.Step(ctx, total, total, "Asking the crew a question (a small CPU model can take a minute or two)", r.ask)
 	}
 	r.summary()
 	if askErr != nil {
@@ -189,9 +196,9 @@ func (r *run) execute(ctx context.Context) error {
 
 func (r *run) addonsLabel() string {
 	if r.model.Host != nil {
-		return "CloudNativePG for the vector store"
+		return "Installing the document store"
 	}
-	return "a CPU Ollama and CloudNativePG for the vector store"
+	return "Installing the document store and a small model server"
 }
 
 // prepare records the install before the first change, makes the kind cluster when asked, and pins
@@ -225,7 +232,25 @@ func (r *run) prepare(ctx context.Context) error {
 	if err := r.recordWhatItCreates(ctx); err != nil {
 		return err
 	}
+	if err := r.recordRelease(); err != nil {
+		return err
+	}
 	return r.resolveChart(ctx)
+}
+
+// recordRelease records the Kubemoot version and each opt-in in effect, so the record says what was not verified.
+func (r *run) recordRelease() error {
+	if r.res.Version != "" {
+		if err := r.rec.SetOnce(keyVersion, r.res.Version); err != nil {
+			return err
+		}
+	}
+	for _, name := range r.in.O.OptIns() {
+		if err := r.rec.Add(keyOptIn, name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // createKind makes the cluster. kind makes its context the current one in the user's kubeconfig, so the
@@ -332,11 +357,8 @@ func (r *run) recordMissing(ctx context.Context) error {
 // resolveChart picks the operator chart and the one version every later command uses: --chart-version,
 // else the newest final release the registry publishes.
 func (r *run) resolveChart(ctx context.Context) error {
-	r.chart = r.in.O.Chart
-	if r.chart == "" {
-		r.chart = DefaultChart
-	}
-	r.version = r.in.O.ChartVersion
+	r.chart = r.res.Chart
+	r.version = r.res.Version
 	if info, err := os.Stat(r.chart); err == nil && info.IsDir() {
 		// A checkout carries the dashboard as a local subchart that must be built into charts/.
 		return r.helm(ctx, "dependency", "build", r.chart)
@@ -351,7 +373,7 @@ func (r *run) resolveChart(ctx context.Context) error {
 	for _, line := range strings.Split(out, "\n") {
 		if v, ok := strings.CutPrefix(line, "version:"); ok {
 			r.version = strings.TrimSpace(v)
-			r.in.UI.Printf("operator chart %s version %s (the newest final release)\n", r.chart, r.version)
+			r.in.UI.Printf("operator chart %s version %s\n", r.chart, r.version)
 			return nil
 		}
 	}
@@ -380,14 +402,8 @@ func (r *run) markRelease(ctx context.Context, name, ns string) error {
 	return r.mark(ctx, "secrets", "-n", ns, "-l", "owner=helm,name="+name)
 }
 
-// asset reads one embedded manifest.
-func asset(name string) string {
-	data, err := assets.ReadFile("assets/" + name)
-	if err != nil {
-		panic(err) // the file list is fixed at build time and covered by a test
-	}
-	return string(data)
-}
+// manifest is one installer manifest, read when the release was resolved.
+func (r *run) manifest(name string) string { return r.manifests[name] }
 
 func (r *run) writeTmp(name, content string) (string, error) {
 	path := filepath.Join(r.tmp, name)

@@ -15,6 +15,7 @@ import (
 
 var (
 	gvrCNPGCluster = schema.GroupVersionResource{Group: "postgresql.cnpg.io", Version: "v1", Resource: "clusters"}
+	gvrPod         = schema.GroupVersionResource{Version: "v1", Resource: "pods"}
 	gvrModelServer = schema.GroupVersionResource{Group: crdGroup, Version: "v1alpha1", Resource: "modelservers"}
 	gvrModel       = schema.GroupVersionResource{Group: crdGroup, Version: "v1alpha1", Resource: "models"}
 	gvrMoot        = schema.GroupVersionResource{Group: crdGroup, Version: "v1alpha1", Resource: "moots"}
@@ -33,13 +34,13 @@ func (r *run) nats(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	base, err := r.writeTmp("nats-values.yaml", asset("nats-values.yaml"))
+	base, err := r.writeTmp("nats-values.yaml", r.manifest("nats-values.yaml"))
 	if err != nil {
 		return err
 	}
 	err = r.retry(func() error {
 		return r.helm(ctx, "upgrade", "--install", "nats", "nats", "--repo", natsRepo, "--namespace", natsNS, "--create-namespace",
-			"--values", base, "--values", trust, "--wait", "--timeout", "10m")
+			"--values", base, "--values", trust, "--wait", "--timeout", r.timeoutSeconds())
 	})
 	if err != nil {
 		return err
@@ -64,7 +65,7 @@ func (r *run) natsTrust(ctx context.Context) (string, error) {
 	out, err := r.busInit(ctx, existing)
 	if err != nil {
 		return "", clierr.New("the operator image could not make the NATS trust (bus-init failed)",
-			"Chart "+r.version+" may predate bus-init, which kmctl install needs; try --chart-version with a newer release.", err)
+			"Kubemoot "+r.version+" may predate bus-init, which kmctl install needs; try --version with a newer release.", err)
 	}
 	secret, values, _ := strings.Cut(out, natsValuesMarker)
 	if existing {
@@ -78,15 +79,35 @@ func (r *run) natsTrust(ctx context.Context) (string, error) {
 
 // operatorValues is the values file the install gives the operator chart, and where it is.
 func (r *run) operatorValues() (string, error) {
-	return r.writeTmp("operator-values.yaml", asset("operator-values.yaml"))
+	return r.writeTmp("operator-values.yaml", r.manifest("operator-values.yaml"))
 }
 
 // chartArgs are the version arguments every command on the chart takes.
 func (r *run) chartArgs() []string {
-	if r.version == "" {
-		return nil
+	var args []string
+	if r.version != "" {
+		args = append(args, "--version", r.version)
 	}
-	return []string{"--version", r.version}
+	if r.in.O.InsecureRegistry {
+		args = append(args, "--plain-http", "--insecure-skip-tls-verify")
+	}
+	return args
+}
+
+// operatorArgs are the values the Kubemoot operator chart gets after the install's own: the registry of
+// --source, then the user's -f files and --set pairs, overlaid left to right.
+func (r *run) operatorArgs() []string {
+	var args []string
+	if src := r.in.O.Source; src != "" {
+		args = append(args, "--set", "global.imageRegistry="+strings.TrimPrefix(strings.TrimPrefix(src, "oci+http://"), "oci://"))
+	}
+	for _, f := range r.in.O.ValuesFiles {
+		args = append(args, "--values", f)
+	}
+	for _, kv := range r.in.O.Sets {
+		args = append(args, "--set", kv)
+	}
+	return args
 }
 
 // busInit runs the operator's bus-init in the cluster and returns its output: a Secret manifest, then
@@ -98,7 +119,7 @@ func (r *run) busInit(ctx context.Context, existing bool) (string, error) {
 		return "", err
 	}
 	render := append([]string{"template", "kubemoot-operator", r.chart, "--namespace", operatorNS, "--values", values,
-		"--show-only", "templates/deployment.yaml"}, r.chartArgs()...)
+		"--show-only", "templates/deployment.yaml"}, append(r.operatorArgs(), r.chartArgs()...)...)
 	out, err := r.kubectl.Run(ctx, "", "helm", render...)
 	if err != nil {
 		return "", err
@@ -142,16 +163,16 @@ func firstImage(rendered string) string {
 func (r *run) addons(ctx context.Context) error {
 	cpu := r.model.Host == nil
 	if cpu {
-		if err := r.apply(ctx, asset("ollama.yaml")); err != nil {
+		if err := r.apply(ctx, r.manifest("ollama.yaml")); err != nil {
 			return err
 		}
 	}
 	if err := r.helm(ctx, "upgrade", "--install", "cnpg", "cloudnative-pg", "--repo", cnpgRepo, "--version", CNPGChartVersion,
-		"--namespace", cnpgNS, "--create-namespace", "--wait", "--timeout", "10m"); err != nil {
+		"--namespace", cnpgNS, "--create-namespace", "--wait", "--timeout", r.timeoutSeconds()); err != nil {
 		return err
 	}
 	if cpu {
-		if _, err := r.kubectl.Run(ctx, "", "kubectl", "rollout", "status", "deployment/ollama", "-n", ollamaNS, "--timeout="+timeoutSeconds()); err != nil {
+		if _, err := r.kubectl.Run(ctx, "", "kubectl", "rollout", "status", "deployment/ollama", "-n", ollamaNS, "--timeout="+r.timeoutSeconds()); err != nil {
 			return err
 		}
 	}
@@ -161,7 +182,8 @@ func (r *run) addons(ctx context.Context) error {
 	return r.markRelease(ctx, "cnpg", cnpgNS)
 }
 
-func timeoutSeconds() string { return fmt.Sprintf("%ds", int(readyTimeout.Seconds())) }
+// timeoutSeconds is the readiness timeout in the form kubectl and helm take.
+func (r *run) timeoutSeconds() string { return fmt.Sprintf("%ds", int(r.in.O.readiness().Seconds())) }
 
 // modelServerValues is the chart values that register the model server: the CPU Ollama the install
 // runs, or the host server it found, reached through the host gateway.
@@ -205,52 +227,42 @@ func (r *run) operator(ctx context.Context) error {
 		return err
 	}
 	install := append([]string{"upgrade", "--install", "kubemoot-operator", r.chart, "--namespace", operatorNS, "--create-namespace",
-		"--values", values, "--values", servers, "--wait", "--timeout", "10m"}, r.chartArgs()...)
+		"--values", values, "--values", servers, "--wait", "--timeout", r.timeoutSeconds()}, append(r.operatorArgs(), r.chartArgs()...)...)
 	if err := r.helm(ctx, install...); err != nil {
 		return err
 	}
 	return r.markRelease(ctx, "kubemoot-operator", operatorNS)
 }
 
-// waitFor polls a state until it holds. The deadline is a safety net for a run that is never going to
-// finish; the normal path ends on the state.
-func (r *run) waitFor(ctx context.Context, label, hint string, ready func(context.Context) (bool, error)) error {
-	deadline := r.in.D.Now().Add(readyTimeout)
-	for {
-		ok, err := ready(ctx)
-		if err == nil && ok {
-			return nil
-		}
-		if r.in.D.Now().After(deadline) {
-			return fmt.Errorf("%s not ready after %s. %s", label, readyTimeout, hint)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-		r.in.D.Sleep(pollEvery)
-	}
-}
-
-// waitOperator waits for the vector store, the model server and the first catalog model.
+// waitOperator waits for the document store, the model server and the first model.
 func (r *run) waitOperator(ctx context.Context) error {
-	if err := r.waitFor(ctx, "the vector store (CloudNativePG Cluster kubemoot-vectors)", "Look at: kubectl get cluster -n kubemoot",
-		func(ctx context.Context) (bool, error) {
+	pods := func(ctx context.Context) (Measure, bool) { return r.podsReady(ctx, operatorNS) }
+	if err := r.waitFor(ctx, wait{
+		what: "The document store", look: "kubectl describe cluster.postgresql.cnpg.io kubemoot-vectors -n " + operatorNS,
+		ready: func(ctx context.Context) (bool, error) {
 			return r.conditionTrue(ctx, gvrCNPGCluster, operatorNS, "kubemoot-vectors")
-		}); err != nil {
-		return err
-	}
-	hint := "Look at: kubectl get modelserver -n kubemoot"
-	if r.model.Host != nil {
-		hint += ". The server must listen on an address the cluster can reach (for Ollama: OLLAMA_HOST=0.0.0.0)."
-	}
-	if err := r.waitFor(ctx, "ModelServer "+r.msName, hint, func(ctx context.Context) (bool, error) {
-		return r.statusReady(ctx, gvrModelServer, operatorNS, r.msName)
+		},
+		measure: pods,
 	}); err != nil {
 		return err
 	}
-	return r.waitFor(ctx, "the catalog model", "Look at: kubectl get models -n kubemoot", r.anyModelReady)
+	look := "kubectl describe modelserver " + r.msName + " -n " + operatorNS
+	if r.model.Host != nil {
+		look += " (the server must listen on an address the cluster can reach; for Ollama set OLLAMA_HOST=0.0.0.0)"
+	}
+	if err := r.waitFor(ctx, wait{
+		what: "The model server", look: look, measure: pods,
+		ready: func(ctx context.Context) (bool, error) {
+			return r.statusReady(ctx, gvrModelServer, operatorNS, r.msName)
+		},
+	}); err != nil {
+		return err
+	}
+	return r.waitFor(ctx, wait{
+		what: "The model download", look: "kubectl get models -n " + operatorNS,
+		timeout: r.in.O.download(), flag: "--download-timeout",
+		ready: r.anyModelReady, measure: r.modelPull,
+	})
 }
 
 func (r *run) conditionTrue(ctx context.Context, gvr schema.GroupVersionResource, ns, name string) (bool, error) {
@@ -294,20 +306,20 @@ func (r *run) anyModelReady(ctx context.Context) (bool, error) {
 
 // crew makes the hello Moot (cluster scoped; it makes and owns its namespace) and the crew in it.
 func (r *run) crew(ctx context.Context) error {
-	if err := r.apply(ctx, asset("crew/moot.yaml")); err != nil {
+	if err := r.apply(ctx, r.manifest("crew/moot.yaml")); err != nil {
 		return err
 	}
 	if err := r.mark(ctx, "moot", crewName); err != nil {
 		return err
 	}
-	err := r.waitFor(ctx, "namespace "+crewNamespace+" of Moot "+crewName, "Look at: kubectl get moot "+crewName, func(ctx context.Context) (bool, error) {
+	err := r.waitFor(ctx, wait{what: "The crew's workspace", look: "kubectl describe moot " + crewName, ready: func(ctx context.Context) (bool, error) {
 		obj, err := r.cluster.Get(ctx, gvrMoot, "", crewName)
 		if err != nil {
 			return false, err
 		}
 		ns, _, _ := unstructured.NestedString(obj.Object, "status", "namespace")
 		return ns == crewNamespace, nil
-	})
+	}})
 	if err != nil {
 		return err
 	}
@@ -316,7 +328,7 @@ func (r *run) crew(ctx context.Context) error {
 	}
 	var docs []string
 	for _, f := range []string{"promptmodules.yaml", "agents.yaml", "crew.yaml"} {
-		docs = append(docs, asset(filepath.ToSlash(filepath.Join("crew", f))))
+		docs = append(docs, r.manifest(filepath.ToSlash(filepath.Join("crew", f))))
 	}
 	if err := r.apply(ctx, strings.Join(docs, "\n---\n"), "-n", crewNamespace); err != nil {
 		return err
@@ -324,13 +336,13 @@ func (r *run) crew(ctx context.Context) error {
 	if err := r.mark(ctx, "crew", crewName, "-n", crewNamespace); err != nil {
 		return err
 	}
-	err = r.waitFor(ctx, "Crew "+crewName, "Look at: kubectl get crew -n "+crewNamespace, func(ctx context.Context) (bool, error) {
-		return r.statusReady(ctx, gvrCrew, crewNamespace, crewName)
-	})
+	err = r.waitFor(ctx, wait{what: "The crew", look: "kubectl describe crew " + crewName + " -n " + crewNamespace,
+		measure: func(ctx context.Context) (Measure, bool) { return r.podsReady(ctx, crewNamespace) },
+		ready:   func(ctx context.Context) (bool, error) { return r.statusReady(ctx, gvrCrew, crewNamespace, crewName) }})
 	if err != nil {
 		return err
 	}
-	_, err = r.kubectl.Run(ctx, "", "kubectl", "rollout", "status", "deployment", "-n", crewNamespace, "-l", "kubemoot.ai/crew="+crewName, "--timeout="+timeoutSeconds())
+	_, err = r.kubectl.Run(ctx, "", "kubectl", "rollout", "status", "deployment", "-n", crewNamespace, "-l", "kubemoot.ai/crew="+crewName, "--timeout="+r.timeoutSeconds())
 	return err
 }
 
