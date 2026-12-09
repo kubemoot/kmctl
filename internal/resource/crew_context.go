@@ -18,6 +18,8 @@ const (
 var ContextPaths = []string{
 	"status.context.promptChars",
 	"status.context.toolChars",
+	"status.context.reportingAgents",
+	"status.agentCount",
 	"status.agents.name",
 	"status.agents.context.promptChars",
 	"status.agents.context.toolChars",
@@ -67,7 +69,7 @@ func RenderContext(w io.Writer, obj map[string]any) error {
 	if total := contextCell(obj); total == noContext {
 		out.Printf("\nContext:   no agent has reported\n")
 	} else {
-		out.Printf("\nContext:   %s in total\n", total)
+		out.Printf("\nContext:   %s in total%s\n", total, reportingNote(obj, len(agents)))
 	}
 	for _, a := range agents {
 		m, _ := a.(map[string]any)
@@ -96,4 +98,22 @@ func renderAgentContext(out *output.Writer, agent map[string]any) {
 func intOr0(m map[string]any, key string) int64 {
 	n, _ := int64Field(m, key)
 	return n
+}
+
+// reportingNote is " (N of M agents reported)" from status.context.reportingAgents and
+// the crew's agent count, or nothing when the Crew does not state how many reported.
+func reportingNote(obj map[string]any, listed int) string {
+	ctx, _, _ := unstructured.NestedMap(obj, "status", "context")
+	n, ok := int64Field(ctx, "reportingAgents")
+	if !ok {
+		return ""
+	}
+	total, _, _ := unstructured.NestedFieldNoCopy(obj, "status", "agentCount")
+	m := int64(listed)
+	if tm := map[string]any{"v": total}; total != nil {
+		if v, ok := int64Field(tm, "v"); ok {
+			m = v
+		}
+	}
+	return fmt.Sprintf(" (%d of %d agents reported)", n, m)
 }
