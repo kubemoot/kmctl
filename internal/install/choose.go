@@ -97,8 +97,8 @@ func (o Options) validateModel() error {
 
 // Answers of the two question phases.
 const (
-	choiceKind = "kind"
-	choiceCPU  = "cpu"
+	choiceKind = litKind
+	choiceCPU  = litCPU
 	prefixCtx  = "ctx:"
 	prefixHost = "host:"
 )
@@ -253,9 +253,9 @@ func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (M
 	if len(found) == 0 {
 		return in.askNoServer()
 	}
-	pick := in.recall("model-server", defaultPick(found))
+	pick := in.recall(litModelServer, defaultPick(found))
 	q := Question{
-		ID: "model-server", Hint: "--model-server host|cpu", Note: modelServerNote,
+		ID: litModelServer, Hint: "--model-server host|cpu", Note: modelServerNote,
 		Default:  cmp.Or(optionIndex(modelOptions(found, cpuFits), pick), 1),
 		Answered: func() bool { return false },
 		Field:    func() huh.Field { return modelSelect(found, cpuFits, &pick) },
@@ -263,7 +263,7 @@ func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (M
 	if err := in.UI.Ask([]Question{q}); err != nil {
 		return ModelChoice{}, err
 	}
-	in.remember("model-server", pick)
+	in.remember(litModelServer, pick)
 	return in.modelFor(pick, found), nil
 }
 
@@ -289,7 +289,7 @@ func (in *Installer) serverWithoutAsking(found []HostServer, cpuFits bool) (choi
 func (in *Installer) noteUnusedAccelerator(found []HostServer) {
 	switch {
 	case in.acc.Kind == accel.None:
-	case in.O.ModelServer == "cpu":
+	case in.O.ModelServer == litCPU:
 		in.UI.Printf("Not using the accelerator: --model-server cpu runs the model on the CPU.\n")
 	case len(found) == 0:
 		in.UI.Printf("No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found.\n")
@@ -305,14 +305,14 @@ func defaultPick(found []HostServer) string {
 }
 
 // cpuOnlyOption is true when the CPU model is the only way forward: asked for, or no host server found.
-func cpuOnlyOption(flag string, found []HostServer) bool { return flag == "cpu" || len(found) == 0 }
+func cpuOnlyOption(flag string, found []HostServer) bool { return flag == litCPU || len(found) == 0 }
 
 // modelFromFlag is the choice --model-server gives, when it gives one.
 func (in *Installer) modelFromFlag(found []HostServer) (choice ModelChoice, decided bool, err error) {
 	switch in.O.ModelServer {
 	case "":
 		return ModelChoice{}, false, nil
-	case "cpu":
+	case litCPU:
 		return ModelChoice{}, true, nil
 	case "host":
 		if len(found) == 0 {
@@ -358,13 +358,13 @@ func (in *Installer) askNoServer() (ModelChoice, error) {
 	if in.acc.Kind == accel.None {
 		return in.askCPUOnly()
 	}
-	pick := in.recall("no-server", "ollama")
+	pick := in.recall("no-server", litOllama)
 	q := Question{
-		ID: "model-server", Hint: "--model-server cpu (or --yes)", Default: 1 + btoi(pick == choiceCPU),
+		ID: litModelServer, Hint: "--model-server cpu (or --yes)", Default: 1 + btoi(pick == choiceCPU),
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
 			return huh.NewSelect[string]().Title("What should the crew's models run on?").Options(
-				huh.NewOption("Install Ollama from https://ollama.com/download, then run kmctl install again (nothing is changed now)", "ollama"),
+				huh.NewOption("Install Ollama from https://ollama.com/download, then run kmctl install again (nothing is changed now)", litOllama),
 				huh.NewOption("Run a small model on the CPU in the cluster (slow: the accelerator is not used)", choiceCPU),
 			).Value(&pick)
 		},
@@ -373,7 +373,7 @@ func (in *Installer) askNoServer() (ModelChoice, error) {
 		return ModelChoice{}, err
 	}
 	in.remember("no-server", pick)
-	if pick == "ollama" {
+	if pick == litOllama {
 		return ModelChoice{}, stop("Nothing was changed. Install Ollama, then run kmctl install again.",
 			"Download Ollama from https://ollama.com/download, start it, and run kmctl install again: it finds Ollama and uses your accelerator.")
 	}
@@ -384,7 +384,7 @@ func (in *Installer) askNoServer() (ModelChoice, error) {
 func (in *Installer) askCPUOnly() (ModelChoice, error) {
 	use := true
 	q := Question{
-		ID: "model-server", Hint: "--model-server cpu (or --yes)",
+		ID: litModelServer, Hint: "--model-server cpu (or --yes)",
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
 			return huh.NewConfirm().
@@ -437,7 +437,7 @@ func (in *Installer) confirm(t Target, m ModelChoice) error {
 
 // detect looks for a host server, and says what it found.
 func (in *Installer) detect(ctx context.Context) []HostServer {
-	if in.O.ModelServer == "cpu" {
+	if in.O.ModelServer == litCPU {
 		return nil // the CPU model was asked for: no server to look for
 	}
 	found := in.D.DetectHostServers(ctx, in.O.ModelEndpoint)

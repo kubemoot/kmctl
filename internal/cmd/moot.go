@@ -56,7 +56,7 @@ have a namespace you may view.`,
 func newMootListCommand(f *client.Factory) *cobra.Command {
 	var outFmt string
 	cmd := &cobra.Command{
-		Use:     "list",
+		Use:     litList,
 		Aliases: []string{"ls"},
 		Short:   "List the Moots whose namespace you may view",
 		Long: `List Moots through the operator's reports API, as you: only the Moots whose namespace you may
@@ -89,7 +89,7 @@ cluster's own list of Moots is read, which takes the right to list moots.`,
 // mootList is the list as it is printed for -o yaml and json.
 func mootList(moots []unstructured.Unstructured) *unstructured.UnstructuredList {
 	return &unstructured.UnstructuredList{
-		Object: map[string]any{"apiVersion": client.KubemootGroup + "/v1alpha1", "kind": "MootList"},
+		Object: map[string]any{litAPIVersion: client.KubemootGroup + "/v1alpha1", litKind: "MootList"},
 		Items:  moots,
 	}
 }
@@ -146,12 +146,12 @@ func validateMoot(name, pattern string) error {
 // secure default (identity required, no person memory, its own bus account and store).
 func mootManifest(name, pattern string) *unstructured.Unstructured {
 	obj := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": client.KubemootGroup + "/v1alpha1",
-		"kind":       "Moot",
-		"metadata":   map[string]any{"name": name},
+		litAPIVersion: client.KubemootGroup + "/v1alpha1",
+		litKind:       "Moot",
+		litMetadata:   map[string]any{"name": name},
 	}}
 	if pattern != "" {
-		_ = unstructured.SetNestedField(obj.Object, pattern, "spec", "namespacePattern")
+		_ = unstructured.SetNestedField(obj.Object, pattern, litSpec, "namespacePattern")
 	}
 	return obj
 }
@@ -328,7 +328,7 @@ func completeMootNames(f *client.Factory) func(*cobra.Command, []string, string)
 
 // mootCrews are the names of the crews the Moot reports in its status.
 func mootCrews(moot *unstructured.Unstructured) []string {
-	crews, _, _ := unstructured.NestedSlice(moot.Object, "status", "crews")
+	crews, _, _ := unstructured.NestedSlice(moot.Object, "status", litCrews)
 	var names []string
 	for _, c := range crews {
 		if m, ok := c.(map[string]any); ok {

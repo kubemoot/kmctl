@@ -136,8 +136,8 @@ var readAction = gatewayAction{verb: "read", perm: "get", role: "kubemoot-conver
 // controlAction is the action of a stop, pause, resume or delete.
 func controlAction(verb string) gatewayAction {
 	perm := "update"
-	if verb == "delete" {
-		perm = "delete"
+	if verb == litDelete {
+		perm = litDelete
 	}
 	return gatewayAction{verb: verb, perm: perm, role: "kubemoot-conversation-controller"}
 }

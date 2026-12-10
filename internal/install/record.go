@@ -33,7 +33,7 @@ const (
 	// The model server and models the model file made, the file itself, and the models an earlier file held
 	// that this install replaced.
 	keyModelServer   = "modelserver"
-	keyModel         = "model"
+	keyModel         = litModel
 	keyModelFile     = "model_file"
 	keyModelReplaced = "model_replaced"
 	// The copy of a model, with its context window set, that this install created in Ollama, and the
@@ -48,7 +48,7 @@ const (
 	crewNamespace  = "hello"
 	operatorNS     = "kubemoot"
 	natsNS         = "nats"
-	ollamaNS       = "ollama"
+	ollamaNS       = litOllama
 	cnpgNS         = "cnpg-system"
 	trustSecret    = "kubemoot/kubemoot-nats-trust"
 	ollamaManifest = "ollama.yaml"
@@ -76,7 +76,7 @@ func matches(re *regexp.Regexp) func(string) bool { return re.MatchString }
 // allowedValues says, per key, which values the record may hold.
 var allowedValues = map[string]func(string) bool{
 	keyContext:        matches(contextRe),
-	keyClusterCreated: oneOf("true", "false"),
+	keyClusterCreated: oneOf(litTrue, "false"),
 	keyKindName:       matches(kindRe),
 	keyNamespace:      oneOf(operatorNS, natsNS, ollamaNS, cnpgNS, crewNamespace),
 	keyMoot:           oneOf(crewName),
@@ -150,7 +150,7 @@ func validLine(line string) error {
 // checkKind rejects a record whose kind cluster does not agree with its context.
 func (r *Record) checkKind() error {
 	kind := r.Get(keyKindName)
-	if kind == "" && r.Get(keyClusterCreated) == "true" {
+	if kind == "" && r.Get(keyClusterCreated) == litTrue {
 		return fmt.Errorf("%w: %s (it says a kind cluster was created but names none)", ErrRecordUntrusted, r.Path)
 	}
 	if kind != "" && r.Get(keyContext) != "kind-"+kind {

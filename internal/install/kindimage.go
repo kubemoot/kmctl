@@ -15,7 +15,7 @@ var kindVersionRe = regexp.MustCompile(`kind v?(\d+\.\d+)\.\d+`)
 // KindNodeImage names the image a new kind cluster boots from: kind's default for the installed kind
 // release when kmctl knows it, else a plain statement that kind picks its default.
 func (d *Deps) KindNodeImage(ctx context.Context) string {
-	out, err := d.Run.Run(ctx, "", "kind", "version")
+	out, err := d.Run.Run(ctx, "", litKind, "version")
 	if err == nil {
 		if m := kindVersionRe.FindStringSubmatch(out); m != nil {
 			if image, ok := kindNodeImages[m[1]]; ok {

@@ -14,12 +14,28 @@ linters:
     - misspell
     - unconvert
     - unparam
+    - goconst
+    - gocognit
   settings:
     gocyclo:
       # Report (block) functions whose cyclomatic complexity exceeds 10.
       min-complexity: 10
     dupl:
       threshold: 100
+    goconst:
+      # Match SonarQube go:S1192 (duplicated string literals): 3 or more occurrences.
+      min-len: 3
+      min-occurrences: 3
+    gocognit:
+      # Match SonarQube go:S3776 (cognitive complexity): more than 15 is reported.
+      min-complexity: 15
+  exclusions:
+    rules:
+      # SonarQube's go:S1192 does not count test files, and a test reads best with its expected
+      # text inline.
+      - linters:
+          - goconst
+        path: _test\.go$
 
 formatters:
   enable:

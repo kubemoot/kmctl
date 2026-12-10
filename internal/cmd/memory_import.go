@@ -50,9 +50,9 @@ type importReport struct {
 // are reached.
 func (r reportRoutes) memoryImport(namespace, crew string) []string {
 	if r.aggregated {
-		return []string{"namespaces", namespace, "crews", crew, "memory-import"}
+		return []string{litNamespaces, namespace, litCrews, crew, litMemoryImport}
 	}
-	return []string{"memory-import", namespace, crew}
+	return []string{litMemoryImport, namespace, crew}
 }
 
 func newMemoryImportCommand(f *client.Factory) *cobra.Command {

@@ -18,7 +18,7 @@ const modelServerNoun = "model server"
 // and their calibration, and `footprint` lists the Model objects and their state.
 func newModelCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "model",
+		Use:     litModel,
 		Short:   "Read the cluster's model catalog and its model servers",
 		Aliases: []string{"models"},
 		Args:    cobra.NoArgs,
@@ -49,7 +49,7 @@ func newModelServerCommand(f *client.Factory) *cobra.Command {
 func newCatalogListCommand(f *client.Factory) *cobra.Command {
 	var outFmt string
 	cmd := &cobra.Command{
-		Use:     "list",
+		Use:     litList,
 		Aliases: []string{"ls"},
 		Short:   "List the cluster's model catalog: the models each model server offers",
 		Long: `List shows the cluster's model catalog, one row per model per model server: its

@@ -48,7 +48,7 @@ func RenderCalibration(w io.Writer, obj map[string]any) error {
 	if out.Err() != nil {
 		return out.Err()
 	}
-	return writeTable(w, []string{"MODEL", "FITS", "LOAD", "GENERATE", "PROMPT", "PARALLEL", "MEMORY", "REASON"}, rows)
+	return writeTable(w, []string{litMODEL, "FITS", "LOAD", "GENERATE", "PROMPT", "PARALLEL", "MEMORY", "REASON"}, rows)
 }
 
 // calibrationSummary is the phase with its message, engine version, and completion

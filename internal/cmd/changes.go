@@ -29,7 +29,7 @@ func printObjects(w io.Writer, outFmt string, objs []unstructured.Unstructured) 
 		objs = []unstructured.Unstructured{}
 	}
 	return output.Print(w, format, &unstructured.UnstructuredList{
-		Object: map[string]any{"apiVersion": "v1", "kind": "List"},
+		Object: map[string]any{litAPIVersion: "v1", litKind: "List"},
 		Items:  objs,
 	})
 }

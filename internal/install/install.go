@@ -134,10 +134,10 @@ func (in *Installer) needTools(newKind bool) error {
 
 func toolURL(tool string) string {
 	return map[string]string{
-		"kubectl": "https://kubernetes.io/docs/tasks/tools/",
-		"helm":    "https://helm.sh/docs/intro/install/",
-		"docker":  "https://docs.docker.com/get-docker/",
-		"kind":    "https://kind.sigs.k8s.io/docs/user/quick-start/#installation",
+		litKubectl: "https://kubernetes.io/docs/tasks/tools/",
+		litHelm:    "https://helm.sh/docs/intro/install/",
+		litDocker:  "https://docs.docker.com/get-docker/",
+		litKind:    "https://kind.sigs.k8s.io/docs/user/quick-start/#installation",
 	}[tool]
 }
 
@@ -147,7 +147,7 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if !t.New {
 		return in.D.Preflight(ctx, t.Context, in.mayRerun(ctx, t.Context))
 	}
-	if in.toolMissing("docker") {
+	if in.toolMissing(litDocker) {
 		reading, _ := in.D.HostMemory(ctx) // a dry run goes on: the plan lists the missing tools
 		return nil, reading, nil
 	}
@@ -158,7 +158,7 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if err != nil {
 		return nil, reading, err
 	}
-	if in.toolMissing("kind") {
+	if in.toolMissing(litKind) {
 		return nil, reading, nil
 	}
 	if _, refuse := in.D.kindArch(ctx); refuse {
@@ -184,7 +184,7 @@ func (in *Installer) toolMissing(name string) bool {
 // mayRerun allows a rerun only into an install kmctl recorded, and only into the same cluster.
 // needDockerRunning refuses a new kind cluster when Docker does not answer, before anything changes.
 func (d *Deps) needDockerRunning(ctx context.Context) error {
-	if _, err := d.Run.Run(ctx, "", "docker", "info", "--format", "{{.ServerVersion}}"); err != nil {
+	if _, err := d.Run.Run(ctx, "", litDocker, "info", "--format", "{{.ServerVersion}}"); err != nil {
 		return clierr.New("A new kind cluster needs Docker, and Docker is not running. Nothing was changed.",
 			"Start Docker (Docker Desktop, or the Docker engine in WSL), or choose an existing context with --context.", err)
 	}
@@ -193,7 +193,7 @@ func (d *Deps) needDockerRunning(ctx context.Context) error {
 
 // kindClusterExists asks kind whether it lists a cluster of that name.
 func (d *Deps) kindClusterExists(ctx context.Context, name string) bool {
-	out, _ := d.Run.Run(ctx, "", "kind", "get", "clusters")
+	out, _ := d.Run.Run(ctx, "", litKind, "get", "clusters")
 	return slices.Contains(strings.Fields(out), name)
 }
 
@@ -333,13 +333,13 @@ func (r *run) recordRelease() error {
 func (r *run) createKind(ctx context.Context) error {
 	d := r.in.D
 	_, previous, _ := d.ContextNames()
-	if _, err := d.Run.Run(ctx, "", "kind", "create", "cluster", "--name", r.target.KindName, "--wait", r.timeoutSeconds()); err != nil {
+	if _, err := d.Run.Run(ctx, "", litKind, "create", litCluster, "--name", r.target.KindName, "--wait", r.timeoutSeconds()); err != nil {
 		return err
 	}
 	if previous == "" {
 		return nil
 	}
-	_, err := d.Run.Run(ctx, "", "kubectl", "config", "use-context", previous)
+	_, err := d.Run.Run(ctx, "", litKubectl, "config", "use-context", previous)
 	return err
 }
 
@@ -412,7 +412,7 @@ func (r *run) mootIsOurs(ctx context.Context) bool {
 	if r.rec.Has(keyMoot, crewName) {
 		return true
 	}
-	return !exists(ctx, r.kubectl, "kubectl", "get", "moot", crewName)
+	return !exists(ctx, r.kubectl, litKubectl, "get", "moot", crewName)
 }
 
 // recordClusterScoped records the cluster-scoped objects this install will create, and only those: a CRD
@@ -449,7 +449,7 @@ func (r *run) recordMissing(ctx context.Context) error {
 			}
 		}
 	}
-	for _, rel := range []struct{ name, ns string }{{"nats", natsNS}, {"cnpg", cnpgNS}, {"kubemoot-operator", operatorNS}} {
+	for _, rel := range []struct{ name, ns string }{{"nats", natsNS}, {"cnpg", cnpgNS}, {litKubemootOperator, operatorNS}} {
 		if !releaseExists(ctx, r.kubectl, rel.name, rel.ns) {
 			if err := r.rec.Add(keyRelease, rel.name+"/"+rel.ns); err != nil {
 				return err
@@ -471,7 +471,7 @@ func (r *run) resolveChart(ctx context.Context) error {
 	if r.version != "" || !strings.HasPrefix(r.chart, "oci://") {
 		return nil
 	}
-	out, err := r.kubectl.Run(ctx, "", "helm", "show", "chart", r.chart)
+	out, err := r.kubectl.Run(ctx, "", litHelm, "show", "chart", r.chart)
 	if err != nil {
 		return fmt.Errorf("cannot read the published chart %s: %w", r.chart, err)
 	}
@@ -488,7 +488,7 @@ func (r *run) resolveChart(ctx context.Context) error {
 // mark labels objects the install created, so an uninstall with no record can still tell them from a
 // namesake of the user's.
 func (r *run) mark(ctx context.Context, args ...string) error {
-	_, err := r.kubectl.Run(ctx, "", "kubectl", append(append([]string{"label"}, args...), createdByLabel, "--overwrite")...)
+	_, err := r.kubectl.Run(ctx, "", litKubectl, append(append([]string{"label"}, args...), createdByLabel, "--overwrite")...)
 	return err
 }
 
@@ -521,12 +521,12 @@ func (r *run) writeTmp(name, content string) (string, error) {
 }
 
 func (r *run) helm(ctx context.Context, args ...string) error {
-	_, err := r.kubectl.Run(ctx, "", "helm", args...)
+	_, err := r.kubectl.Run(ctx, "", litHelm, args...)
 	return err
 }
 
 func (r *run) apply(ctx context.Context, manifest string, extra ...string) error {
-	_, err := r.kubectl.Run(ctx, manifest, "kubectl", append([]string{"apply", "-f", "-"}, extra...)...)
+	_, err := r.kubectl.Run(ctx, manifest, litKubectl, append([]string{"apply", "-f", "-"}, extra...)...)
 	return err
 }
 

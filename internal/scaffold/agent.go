@@ -19,7 +19,7 @@ import (
 // The discussion roles an added agent can play, as Kubemoot defines them (spec.discussRole). The
 // coordinator is never added this way: a crew has exactly one, and crew init writes it.
 const (
-	RoleTooler     = "tooler"
+	RoleTooler     = litTooler
 	RoleAnalyst    = "analyst"
 	RoleResearcher = "researcher"
 )

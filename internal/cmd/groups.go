@@ -12,7 +12,7 @@ import (
 const groupAnnotation = "kmctl.kubemoot.org/group"
 
 // isGroup reports whether cmd only groups subcommands.
-func isGroup(cmd *cobra.Command) bool { return cmd.Annotations[groupAnnotation] == "true" }
+func isGroup(cmd *cobra.Command) bool { return cmd.Annotations[groupAnnotation] == litTrue }
 
 // markGroups turns every command that only groups subcommands into one that
 // rejects an unknown subcommand: a mistyped "kmctl crew lst" is an error with a
@@ -28,7 +28,7 @@ func markGroups(c *cobra.Command) {
 	if c.Annotations == nil {
 		c.Annotations = map[string]string{}
 	}
-	c.Annotations[groupAnnotation] = "true"
+	c.Annotations[groupAnnotation] = litTrue
 	c.Args = cobra.ArbitraryArgs
 	c.SuggestionsMinimumDistance = 2
 	c.RunE = func(cmd *cobra.Command, args []string) error {

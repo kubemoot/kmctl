@@ -131,8 +131,8 @@ func (s *Server) discovery(w http.ResponseWriter, _ *http.Request) {
 	}
 	doc := map[string]any{
 		"issuer": s.URL, "authorization_endpoint": firstNonEmpty(s.AuthEndpoint, s.URL+"/auth"), "token_endpoint": s.URL + "/token",
-		"jwks_uri": firstNonEmpty(s.JWKSURI, s.URL+"/keys"), "id_token_signing_alg_values_supported": []string{"RS256"},
-		"response_types_supported": []string{"code"}, "subject_types_supported": []string{"public"},
+		"jwks_uri": firstNonEmpty(s.JWKSURI, s.URL+"/keys"), "id_token_signing_alg_values_supported": []string{litRS256},
+		"response_types_supported": []string{litCode}, "subject_types_supported": []string{"public"},
 	}
 	if !s.NoDevice {
 		doc["device_authorization_endpoint"] = s.URL + "/device/code"
@@ -142,7 +142,7 @@ func (s *Server) discovery(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) keys(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{"keys": []map[string]string{{
-		"kty": "RSA", "alg": "RS256", "use": "sig", "kid": "k1",
+		"kty": "RSA", "alg": litRS256, "use": "sig", "kid": "k1",
 		"n": b64(s.key.N.Bytes()), "e": b64(big.NewInt(int64(s.key.E)).Bytes()),
 	}}})
 }
@@ -169,13 +169,13 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	if s.WrongState {
 		state = "not-the-state-kmctl-sent"
 	}
-	redirectWith(w, r, redirect, url.Values{"code": {code}, "state": {state}})
+	redirectWith(w, r, redirect, url.Values{litCode: {code}, "state": {state}})
 }
 
 // checkAuthRequest is the issuer's check of an authorization request: its client, PKCE, state,
 // and a redirect to the loopback callback.
 func (s *Server) checkAuthRequest(q url.Values) (*url.URL, bool) {
-	if q.Get("client_id") != s.ClientID || q.Get("response_type") != "code" ||
+	if q.Get("client_id") != s.ClientID || q.Get("response_type") != litCode ||
 		q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") == "" {
 		return nil, false
 	}
@@ -235,8 +235,8 @@ func (s *Server) basicClient(r *http.Request) bool {
 
 func (s *Server) codeGrant(w http.ResponseWriter, form url.Values) {
 	s.mu.Lock()
-	a, ok := s.codes[form.Get("code")]
-	delete(s.codes, form.Get("code")) // a code works once
+	a, ok := s.codes[form.Get(litCode)]
+	delete(s.codes, form.Get(litCode)) // a code works once
 	s.mu.Unlock()
 	sum := sha256.Sum256([]byte(form.Get("code_verifier")))
 	if !ok || b64(sum[:]) != a.challenge || form.Get("redirect_uri") != a.redirect {
@@ -265,7 +265,7 @@ func (s *Server) refreshGrant(w http.ResponseWriter, form url.Values) {
 		s.mu.Lock()
 		s.refresh[rt] = a
 		s.mu.Unlock()
-		writeJSON(w, map[string]any{"access_token": randomID(), "token_type": "bearer", "expires_in": 3600, "refresh_token": rt})
+		writeJSON(w, map[string]any{"access_token": randomID(), "token_type": "bearer", litExpiresIn: 3600, "refresh_token": rt})
 		return
 	}
 	s.issue(w, a)
@@ -277,7 +277,7 @@ func (s *Server) issue(w http.ResponseWriter, a authz) {
 		ttl = time.Hour
 	}
 	resp := map[string]any{
-		"access_token": randomID(), "token_type": "bearer", "expires_in": int(ttl.Seconds()),
+		"access_token": randomID(), "token_type": "bearer", litExpiresIn: int(ttl.Seconds()),
 		"id_token": s.Sign(a.audience, a.nonce, ttl),
 	}
 	if !s.NoRefreshToken {
@@ -317,12 +317,12 @@ func (s *Server) deviceCode(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{
 		"device_code": "dev", "user_code": firstNonEmpty(s.DeviceUserCode, "ABCD-EFGH"), "verification_uri": firstNonEmpty(s.DeviceURI, s.URL+"/device"),
-		"expires_in": 60, "interval": 1,
+		litExpiresIn: 60, "interval": 1,
 	})
 }
 
 func sign(key *rsa.PrivateKey, claims map[string]any) string {
-	header, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "kid": "k1"})
+	header, _ := json.Marshal(map[string]string{"alg": litRS256, "typ": "JWT", "kid": "k1"})
 	body, _ := json.Marshal(claims)
 	signing := b64(header) + "." + b64(body)
 	sum := sha256.Sum256([]byte(signing))
