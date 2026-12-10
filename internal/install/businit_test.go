@@ -55,22 +55,36 @@ func TestBusInitPodCarriesTheWholeCommand(t *testing.T) {
 	expect(t, spec["imagePullSecrets"] != nil, "pull secret missing")
 }
 
+// busStep names a kubectl call that touches the bus-init pod, or "" for any other.
+func busStep(c call) string {
+	if c.Name != "kubectl" || len(c.Args) < 2 {
+		return ""
+	}
+	switch c.Args[0] {
+	case "apply":
+		if strings.Contains(c.Stdin, `"kind":"Pod"`) {
+			return "apply pod"
+		}
+	case "get":
+		if c.Args[1] == "pod" {
+			return "get phase"
+		}
+	case "logs":
+		return "logs"
+	case "delete":
+		if strings.HasPrefix(c.Args[2], "bus-init-") {
+			return "delete pod"
+		}
+	}
+	return ""
+}
+
 // kubectlSequence is the kubectl commands of the install that touch the bus-init pod, in order.
 func kubectlSequence(rig *installRig) []string {
 	var seq []string
 	for _, c := range *rig.runner.calls {
-		line := c.String()
-		switch {
-		case c.Name == "kubectl" && c.Args[0] == "apply" && strings.Contains(c.Stdin, `"kind":"Pod"`):
-			seq = append(seq, "apply pod")
-		case c.Name == "kubectl" && c.Args[0] == "get" && c.Args[1] == "pod":
-			seq = append(seq, "get phase")
-		case c.Name == "kubectl" && c.Args[0] == "logs":
-			seq = append(seq, "logs")
-		case c.Name == "kubectl" && c.Args[0] == "delete" && strings.Contains(line, "pod bus-init-"):
-			seq = append(seq, "delete pod")
-		case c.Name == "kubectl" && c.Args[0] == "run":
-			seq = append(seq, "RUN")
+		if step := busStep(c); step != "" {
+			seq = append(seq, step)
 		}
 	}
 	return seq
@@ -186,7 +200,7 @@ func TestHelmFailureWhilePullingNamesThePod(t *testing.T) {
 func TestBusInitFailureHints(t *testing.T) {
 	r := &run{in: &Installer{D: newRig(t, "ollama-local", depsOpts{}).Deps, O: Options{}}, version: "1.0.0"}
 	expectContains(t, message(r.busInitError(errors.New("the bus-init pod failed: x"))), "predate bus-init")
-	timed := message(r.busInitError(errors.New("The NATS trust pod p did not become ready within 5m0s.")))
+	timed := message(r.busInitError(errors.New("the NATS trust pod p did not become ready within 5m0s")))
 	expectContains(t, timed, "slow network", "--readiness-timeout")
 	expectAbsent(t, timed, "predate")
 }

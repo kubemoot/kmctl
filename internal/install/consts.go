@@ -79,3 +79,10 @@ const (
 	kindNetwork = "kind" // the Docker network kind puts its nodes on
 	flagValues  = "--values"
 )
+
+// Manifest field names.
+const (
+	fieldAPIVersion = "apiVersion"
+	fieldMetadata   = "metadata"
+	fieldNamespace  = "namespace"
+)

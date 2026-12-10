@@ -448,19 +448,30 @@ func (o depsOpts) helmStatus(c call) reply {
 	return fail("release: not found")
 }
 
+// isBusCall is a read of the bus-init pod: its logs, or its phase.
+func isBusCall(c call) bool {
+	return c.Args[0] == "logs" || (c.Args[0] == "get" && len(c.Args) > 1 && c.Args[1] == "pod" && slices.Contains(c.Args, "-o"))
+}
+
+// busRule answers the bus-init pod: its phase, and what it printed.
+func (o depsOpts) busRule(c call) reply {
+	switch {
+	case c.Args[0] != "logs":
+		return say(cmp.Or(o.busPhase, podSucceeded))
+	case o.busLogsSet:
+		return say(o.busLogs)
+	}
+	return say("kind: Secret\n" + natsValuesMarker + "\nconfig: {}\n")
+}
+
 func (o depsOpts) kubectlRule(c call) reply {
 	switch {
 	case c.Name != "kubectl" || len(c.Args) == 0:
 		return reply{}
 	case slices.Contains(c.Args, "--raw"):
 		return o.rawRule(c)
-	case c.Args[0] == "logs":
-		if o.busLogsSet {
-			return say(o.busLogs)
-		}
-		return say("kind: Secret\n" + natsValuesMarker + "\nconfig: {}\n")
-	case c.Args[0] == "get" && len(c.Args) > 1 && c.Args[1] == "pod" && slices.Contains(c.Args, "-o"):
-		return say(cmp.Or(o.busPhase, podSucceeded))
+	case isBusCall(c):
+		return o.busRule(c)
 	case len(c.Args) > 1 && c.Args[0] == "get" && c.Args[1] != "crd":
 		if r := o.delegate(c); r.ok {
 			return r
