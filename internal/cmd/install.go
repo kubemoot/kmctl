@@ -112,7 +112,8 @@ Needs kubectl and helm, and docker and kind for a new kind cluster.`,
   kmctl install --new-kind --model-server host --yes   # nothing to ask (CI)
   kmctl install --context my-cluster --model-server cpu --yes
   kmctl install --model qwen3:14b                   # use this model instead of the suggestion
-  kmctl install --accelerator-memory 12             # suggest a model for 12 GB (0 means CPU only)`,
+  kmctl install --accelerator-memory 12             # suggest a model for 12 GB (0 means CPU only)
+  kmctl install --version 0.98.0-rc.67 --source oci+http://registry.example.com/kubemoot --insecure-registry --registry-auth ~/.config/kubemoot/pull.json --manifests ./quickstart   # an unpublished candidate from a private registry`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			o.Context = stringValue(f.ConfigFlags.Context)
@@ -143,6 +144,7 @@ Needs kubectl and helm, and docker and kind for a new kind cluster.`,
 	fl.StringVar(&o.Manifests, "manifests", "", "Use the installer manifests in this directory instead of the download, without checking them (air-gapped installs, unreleased manifests)")
 	fl.StringVar(&o.Source, "source", "", "OPT-IN: take the charts and images from oci://HOST/PROJECT instead of the public release (a release candidate lives there)")
 	fl.BoolVar(&o.InsecureRegistry, "insecure-registry", false, "OPT-IN: allow plain HTTP (oci+http://) or an unverified TLS certificate for --source")
+	fl.StringVar(&o.RegistryAuth, "registry-auth", "", "A Docker config.json with the credentials of the --source registry (valid only with --source); kmctl never prints it")
 	fl.BoolVar(&o.AllowUnsigned, "allow-unsigned", false, "OPT-IN: do not verify the Sigstore signature of the downloaded manifests")
 	fl.DurationVar(&o.ReadinessTimeout, "readiness-timeout", install.DefaultReadinessTimeout, "How long each wait for something to become ready may take before the install stops")
 	fl.DurationVar(&o.DownloadTimeout, "download-timeout", install.DefaultDownloadTimeout, "How long the manifests and the model download may take")

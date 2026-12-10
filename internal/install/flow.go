@@ -95,7 +95,7 @@ func (in *Installer) stepProceed(ctx context.Context, f *flow) error {
 	}
 	in.summarize(ctx, f.target, f.model, f.res, f.reading)
 	if in.O.DryRun {
-		in.dryRun(f.model, route)
+		in.dryRun(f.target, f.model, route)
 		f.dryRun = true
 		return nil
 	}
