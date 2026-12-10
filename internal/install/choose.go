@@ -409,7 +409,7 @@ func (in *Installer) confirm(t Target, m ModelChoice) error {
 	}
 	what := "a CPU model"
 	if m.Host != nil {
-		what = m.Host.Label + " on this machine"
+		what = m.Host.Name() + " on this machine"
 	}
 	ok, err := in.UI.Confirm("proceed", "--yes", "Install Kubemoot into "+where+", with "+what+"?", func() bool { return in.O.Yes }, true)
 	if err != nil {

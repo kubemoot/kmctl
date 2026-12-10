@@ -391,17 +391,17 @@ func TestRecordAcceptsOnlyTheModelNamesTheInstallMakes(t *testing.T) {
 
 func TestTypedModelNameIsAskedAndTrimmed(t *testing.T) {
 	rig := newRig(t, "ollama-host", depsOpts{})
-	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "  mistral:7b \n")}
+	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "  mistral:7b \n"), models: KnownModels()}
 	name, err := in.askTypedName()
 	expect(t, err == nil && name == "mistral:7b", "name %q err %v", name, err)
-	empty := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "")}
+	empty := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), models: KnownModels()}
 	_, err = empty.askTypedName()
 	expect(t, err != nil, "no answer must not pick a model")
 }
 
 func TestPickFromChoiceRefusesAnUnknownChoice(t *testing.T) {
 	rig := newRig(t, "ollama-host", depsOpts{})
-	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "")}
+	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), models: KnownModels()}
 	h := &HostServer{Engine: EngineOllama, URL: "http://localhost:11434"}
 	for _, bad := range []string{"", "known:99", "known:-1", "known:x", "server", "nonsense"} {
 		_, err := in.pickFromChoice(h, bad, accelFor(8))

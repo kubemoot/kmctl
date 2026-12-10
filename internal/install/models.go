@@ -1,16 +1,12 @@
 package install
 
 import (
-	_ "embed"
 	"fmt"
 	"slices"
 	"strings"
 
 	"sigs.k8s.io/yaml"
 )
-
-//go:embed models.yaml
-var modelsYAML []byte
 
 // KnownModel is one entry of the list of models known to fit an accelerator size. The list is a
 // suggestion, never a limit.
@@ -20,8 +16,8 @@ type KnownModel struct {
 	HuggingFace   string  `json:"huggingFace,omitempty"`
 	ContextLength int     `json:"contextLength"`
 	SizeGB        float64 `json:"sizeGB"`
-	// Measured is true once a Kubemoot crew has been measured on the model.
-	Measured bool `json:"measured"`
+	// Tested is true once a Kubemoot crew has been tested on the model.
+	Tested bool `json:"tested"`
 }
 
 // CPUOnly is true for the entry that needs no accelerator.
@@ -39,29 +35,38 @@ func (m KnownModel) FitNote(fitGiB int) string {
 	return fmt.Sprintf("needs %d GB, your accelerator has %d GB", m.MinGiB, fitGiB)
 }
 
-// KnownModels is the embedded list, the largest first and the CPU entry last.
-func KnownModels() []KnownModel {
-	models, err := parseKnownModels(modelsYAML)
-	if err != nil {
-		panic(err) // the embedded file is checked by a test
-	}
-	return models
-}
+// modelsFile is the list of suggested models in the manifests directory: it comes with the Kubemoot release.
+const modelsFile = "models.yaml"
 
+// parseKnownModels reads the list strictly: an unknown key, a wrong type or an incomplete entry is an error
+// that names the file.
 func parseKnownModels(data []byte) ([]KnownModel, error) {
 	var doc struct {
 		Models []KnownModel `json:"models"`
 	}
 	if err := yaml.UnmarshalStrict(data, &doc); err != nil {
-		return nil, fmt.Errorf("the model list: %w", err)
+		return nil, fmt.Errorf("%s: %w", modelsFile, err)
+	}
+	if len(doc.Models) == 0 {
+		return nil, fmt.Errorf("%s: the list holds no models", modelsFile)
 	}
 	for _, m := range doc.Models {
 		if m.Ollama == "" || m.MinGiB < 0 || m.ContextLength <= 0 || m.SizeGB <= 0 {
-			return nil, fmt.Errorf("the model list: entry %+v is incomplete", m)
+			return nil, fmt.Errorf("%s: entry %+v is incomplete", modelsFile, m)
 		}
 	}
 	slices.SortStableFunc(doc.Models, func(a, b KnownModel) int { return b.MinGiB - a.MinGiB })
 	return doc.Models, nil
+}
+
+// loadKnownModels reads the list from the verified manifests, or refuses naming the file.
+func loadKnownModels(files map[string]string) ([]KnownModel, error) {
+	models, err := parseKnownModels([]byte(files[modelsFile]))
+	if err != nil {
+		return nil, stop("The model list in the Kubemoot manifests is not valid ("+err.Error()+"). Nothing was changed.",
+			"Use another --version, or fix the --manifests directory.")
+	}
+	return models, nil
 }
 
 // findKnown is the entry for an Ollama tag or a Hugging Face repository.
@@ -96,7 +101,7 @@ func (e MenuEntry) Label(recommended bool) string {
 		notes = append(notes, "small")
 	}
 	notes = append(notes, e.download())
-	if e.Model.Measured {
+	if e.Model.Tested {
 		notes = append(notes, "tested with Kubemoot")
 	} else {
 		notes = append(notes, "not yet tested with Kubemoot")
