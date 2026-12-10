@@ -115,8 +115,10 @@ install goes on; `--accelerator-memory GiB` sets the memory by hand, and `0` mea
 With a host Ollama it then asks "Which model should the crew use?" from a short list: the largest model
 that fits first and marked recommended, then the others that fit, then those that need more memory
 ("needs 24 GB, will not fit"), and last "Other: type a model name". The list is a suggestion, not a limit:
-any name is accepted, and one outside the list is flagged as not checked for fit. With `--yes` or
-`--plain` the recommended model is taken, and `--model NAME` picks one. When Ollama lacks the model, the
+any name is accepted, and one outside the list is flagged as not checked for fit. `--plain` asks it as a
+plain line prompt; `--yes` takes the recommended model without asking, and `--model NAME` picks one. Models
+already on the server that are not in the list appear too, except embedding models (Ollama's `/api/show`
+capabilities must include `completion`), with those that can call tools first. When Ollama lacks the model, the
 install downloads it first (`/api/pull`, with progress, bounded by `--download-timeout`) and stops before
 touching the cluster if the download fails. With an NVIDIA GPU and no model server on the machine, the
 install says so and offers to stop so you can install Ollama (https://ollama.com/download), or to run the
@@ -130,7 +132,7 @@ small CPU model in the cluster.
 | CPU only | `qwen2.5:1.5b` | |
 
 The list is `internal/install/models.yaml`; each entry also records the context length, the size of the
-download and whether a Kubemoot crew has been measured on the model.
+Ollama download (the vLLM AWQ repositories are about 6, 10 and 19 GB) and whether a Kubemoot crew has been measured on the model.
 
 **The model file.** The model server and the model are written to `<config>/kubemoot/model.yaml` (under
 `$XDG_CONFIG_HOME`, else `~/.config`) and applied from it. The file starts with a comment that says what to

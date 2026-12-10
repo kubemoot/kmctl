@@ -14,7 +14,8 @@ import (
 // ollamaFake is an Ollama on localhost:11434: it lists tags and answers a pull with a stream.
 type ollamaFake struct {
 	tags     []string
-	pullBody string // the stream a pull answers with; empty is a full success
+	caps     map[string][]string // /api/show capabilities by tag; a tag missing from it is not described
+	pullBody string              // the stream a pull answers with; empty is a full success
 	pullCode int
 	pulls    []string // the bodies of the pulls it saw
 }
@@ -24,6 +25,30 @@ const pullOK = `{"status":"pulling manifest"}
 {"status":"pulling abc","digest":"abc","total":1000,"completed":1000}
 {"status":"success"}
 `
+
+// pull records a pull and answers it with the stream (or the error code) the test set.
+func (o *ollamaFake) pull(r *http.Request) (int, string) {
+	body, _ := io.ReadAll(r.Body)
+	o.pulls = append(o.pulls, string(body))
+	switch {
+	case o.pullCode != 0:
+		return o.pullCode, "pull refused"
+	case o.pullBody == "":
+		return 200, pullOK
+	}
+	return 200, o.pullBody
+}
+
+// show answers /api/show with the capabilities of the tag asked about.
+func (o *ollamaFake) show(r *http.Request) (int, string) {
+	body, _ := io.ReadAll(r.Body)
+	for tag, caps := range o.caps {
+		if strings.Contains(string(body), `"`+tag+`"`) {
+			return 200, `{"capabilities":["` + strings.Join(caps, `","`) + `"]}`
+		}
+	}
+	return 404, ""
+}
 
 func (o *ollamaFake) RoundTrip(r *http.Request) (*http.Response, error) {
 	resp := func(code int, body string) (*http.Response, error) {
@@ -36,16 +61,10 @@ func (o *ollamaFake) RoundTrip(r *http.Request) (*http.Response, error) {
 			items = append(items, `{"name":"`+t+`"}`)
 		}
 		return resp(200, `{"models":[`+strings.Join(items, ",")+`]}`)
+	case r.URL.Host == "localhost:11434" && r.URL.Path == "/api/show" && r.Method == http.MethodPost:
+		return resp(o.show(r))
 	case r.URL.Host == "localhost:11434" && r.URL.Path == "/api/pull" && r.Method == http.MethodPost:
-		body, _ := io.ReadAll(r.Body)
-		o.pulls = append(o.pulls, string(body))
-		if o.pullCode != 0 {
-			return resp(o.pullCode, "pull refused")
-		}
-		if o.pullBody == "" {
-			return resp(200, pullOK)
-		}
-		return resp(200, o.pullBody)
+		return resp(o.pull(r))
 	}
 	return resp(404, "")
 }
@@ -79,8 +98,8 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	expect(t, len(o.pulls) == 1 && strings.Contains(o.pulls[0], `"qwen3:8b"`) && strings.Contains(o.pulls[0], `"stream":true`), "pulls: %v", o.pulls)
 	text := rig.out.String()
 	expectContains(t, text, "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB.", "Which model should the crew use?",
-		"> qwen3:8b (not yet checked with a Kubemoot crew) (download about 5.2 GB) (recommended)",
-		"qwen3:14b (needs 12 GB, will not fit)", "Other: type a model name",
+		"> qwen3:8b  recommended, about 5.2 GB download, not yet checked with a crew",
+		"qwen3:14b  needs 12 GB, will not fit", "Other: type a model name",
 		"This is a suggestion. You can change the model later in "+rig.ModelFilePath(),
 		"Downloading the model qwen3:8b to Ollama on this machine (download about 5.2 GB)", "What the install will do",
 		"Memory:        3.0 GiB needed, 16.0 GiB free", "Observability (Grafana, Prometheus, Tempo) is not installed; see https://kubemoot.org/",
@@ -100,7 +119,7 @@ func TestInstallTwoGPUsSuggestsForTheLargest(t *testing.T) {
 	o := &ollamaFake{tags: []string{"qwen3:32b"}}
 	rig := modelRig(t, o, smiTwoGPUs)
 	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
-	expectContains(t, rig.out.String(), "Found 2 accelerators", "> qwen3:32b", "already on your server, no download")
+	expectContains(t, rig.out.String(), "Found 2 accelerators", "> qwen3:32b", "already on your server")
 	expect(t, len(o.pulls) == 0, "the model is on the server: no pull, got %v", o.pulls)
 	expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:32b"), "file:\n%s", rig.modelFile(t))
 }
@@ -133,7 +152,7 @@ func TestInstallFourGiBFitsOnlyTheCPUModel(t *testing.T) {
 	o := &ollamaFake{}
 	rig := modelRig(t, o, "GPU, 4096\n")
 	expect(t, rig.install("", hostYes) == nil, "install failed")
-	expectContains(t, rig.out.String(), "> qwen2.5:1.5b (small, runs on the CPU)", "qwen3:8b (needs 6 GB, will not fit)")
+	expectContains(t, rig.out.String(), "> qwen2.5:1.5b  recommended, small", "qwen3:8b  needs 6 GB, will not fit")
 	expect(t, len(o.pulls) == 1 && strings.Contains(o.pulls[0], "qwen2.5:1.5b"), "pulls %v", o.pulls)
 }
 
@@ -142,7 +161,7 @@ func TestInstallNoAcceleratorAndFailingToolAreCPUOnly(t *testing.T) {
 	for name, smi := range map[string]string{"none": "", "garbage": "Failed to initialize NVML\n"} {
 		rig := modelRig(t, o, smi)
 		expect(t, rig.install("", hostYes) == nil, "%s: install failed\n%s", name, rig.out)
-		expectContains(t, rig.out.String(), "No accelerator found", "> mine:1b (already on your server, no download) (recommended)")
+		expectContains(t, rig.out.String(), "No accelerator found", "> mine:1b  recommended, already on your server, not checked with a Kubemoot crew")
 	}
 }
 
@@ -364,9 +383,9 @@ func TestRecommendedPrefersAModelAlreadyOnTheServerOverTheCPUModel(t *testing.T)
 }
 
 func TestMenuOptionsEndWithOther(t *testing.T) {
-	opts := menuOptions(Menu(KnownModels(), 12, nil), []string{"mine:1b"}, pickKnown+"0")
+	opts := menuOptions(&HostServer{}, Menu(KnownModels(), 12, nil), []string{"mine:1b"}, pickKnown+"0")
 	expect(t, opts[len(opts)-1].Value == pickOther && strings.HasPrefix(opts[len(opts)-1].Key, "Other: type a model name"), "last option %+v", opts[len(opts)-1])
-	expect(t, strings.Contains(opts[0].Key, "(recommended)") && strings.Contains(opts[len(opts)-2].Key, "mine:1b"), "options %+v", opts)
+	expect(t, strings.Contains(opts[0].Key, "recommended") && strings.Contains(opts[len(opts)-2].Key, "mine:1b"), "options %+v", opts)
 }
 
 func TestModelFileHeaderForEachServer(t *testing.T) {
@@ -388,3 +407,39 @@ func TestExistingModelsReadsOnlyModels(t *testing.T) {
 }
 
 func accelFor(gib float64) accel.Result { return accel.Override(gib) }
+
+func TestPlainStillAsksTheModelQuestion(t *testing.T) {
+	o := &ollamaFake{tags: []string{"qwen3:8b", "qwen3:14b"}}
+	rig := modelRig(t, o, "GPU, 12288\n")
+	// --plain is not --yes: the question is asked as a line prompt; answer 2 takes the second entry
+	err := rig.install("2\ny\n", Options{NewKind: true, ModelServer: "host"})
+	expect(t, err == nil, "install: %v\n%s", err, rig.out)
+	expectContains(t, rig.out.String(), "Which model should the crew use?", "Enter a number between", "1. qwen3:14b  recommended")
+	expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:8b\n"), "answer 2 picked the second entry:\n%s", rig.modelFile(t))
+	// no answer on stdin names the flag
+	bare := modelRig(t, o, "GPU, 12288\n")
+	err = bare.install("", Options{NewKind: true, ModelServer: "host"})
+	ce, ok := clierr.As(err)
+	expect(t, ok && strings.Contains(ce.Hint, "--model NAME"), "err = %v", err)
+}
+
+func TestMenuNeverOffersEmbeddingModelsAndPrefersTools(t *testing.T) {
+	o := &ollamaFake{
+		tags: []string{"nomic-embed-text:latest", "plain:1b", "tooly:3b"},
+		caps: map[string][]string{"nomic-embed-text:latest": {"embedding"}, "plain:1b": {"completion"}, "tooly:3b": {"completion", "tools"}},
+	}
+	rig := modelRig(t, o, "")
+	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
+	text := rig.out.String()
+	expectAbsent(t, text, "> nomic-embed-text", "    nomic-embed-text")
+	expectContains(t, text, "> tooly:3b  recommended, already on your server, not checked with a Kubemoot crew",
+		"plain:1b  already on your server, not checked with a Kubemoot crew, cannot call tools")
+	expect(t, strings.Index(text, "tooly:3b  ") < strings.Index(text, "plain:1b  "), "tools first:\n%s", text)
+	expectAbsent(t, text, "runs on the CPU")
+}
+
+func TestCapsReadFromShowAndUnknownIsOffered(t *testing.T) {
+	h := HostServer{Caps: map[string]ModelCaps{"e": {}, "c": {Completion: true}}}
+	expect(t, !h.Chat("e") && h.Chat("c") && h.Chat("unread"), "chat")
+	expect(t, !h.CanCallTools("c") && h.CanCallTools("unread"), "tools")
+}

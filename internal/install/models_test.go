@@ -81,14 +81,15 @@ func TestMenuLabels(t *testing.T) {
 	entries := Menu(KnownModels(), 12, []string{"qwen3:8b"})
 	var labels []string
 	for _, e := range entries {
-		labels = append(labels, e.Label())
+		labels = append(labels, e.Label(e.Recommended))
 	}
 	text := strings.Join(labels, "\n")
 	expectContains(t, text,
-		"qwen3:14b (checked with a Kubemoot crew) (download about 9.3 GB)",
-		"qwen3:8b (not yet checked with a Kubemoot crew) (already on your server, no download)",
-		"qwen3:32b (needs 24 GB, will not fit)",
-		"qwen2.5:1.5b (small, runs on the CPU) (download about 1 GB)")
+		"qwen3:14b  recommended, about 9.3 GB download, checked with a crew",
+		"qwen3:8b  already on your server, not yet checked with a crew",
+		"qwen3:32b  needs 24 GB, will not fit",
+		"qwen2.5:1.5b  small, about 1 GB download, not yet checked with a crew")
+	expectAbsent(t, text, "runs on the CPU", "(")
 	expect(t, strings.Index(text, "qwen3:32b") > strings.Index(text, "qwen2.5:1.5b"), "too-large entries come last:\n%s", text)
 }
 

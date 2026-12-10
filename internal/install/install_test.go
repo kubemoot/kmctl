@@ -224,8 +224,8 @@ func plainEnterTakesKind(t *testing.T) {
 
 func plainThreeQuestions(t *testing.T) {
 	rig := newRig(t, "ollama-host", ollamaHost)
-	// where: the third entry (staging), model server: the host Ollama (1), proceed: yes
-	err := rig.install("3\n1\ny\n", Options{})
+	// where: the third entry (staging), model server: the host Ollama (1), model: the default (Enter), proceed: yes
+	err := rig.install("3\n1\n\ny\n", Options{})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
 	expect(t, rig.record(t, "staging").Get("context") == "staging" && strings.Contains(rig.modelFile(t), "ollama-host"),
 		"answers not bound: %v", rig.runner.ran())
@@ -388,7 +388,7 @@ func TestInstallMemoryNeedFollowsTheModelChoice(t *testing.T) {
 	})
 	t.Run("a host server fits in 5 GiB and is the only offer", func(t *testing.T) {
 		rig := newRig(t, "ollama-host", depsOpts{meminfo: five, http: ollamaHost.http})
-		if err := rig.install("y\n", Options{NewKind: true}); err != nil {
+		if err := rig.install("\ny\n", Options{NewKind: true}); err != nil {
 			t.Fatalf("%v\n%s", err, rig.out)
 		}
 		if strings.Contains(rig.out.String(), "CPU in the cluster (answers") {

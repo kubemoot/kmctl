@@ -5,7 +5,8 @@
 # ollama:        the Ollama tag
 # huggingFace:   the Hugging Face repository a vLLM server loads the model from
 # contextLength: the context window to declare
-# sizeGB:        about how much the weights download (GB)
+# sizeGB:        about how much the weights download (GB), for the Ollama tag (Q4_K_M); the vLLM AWQ
+#                repositories are about 6, 10 and 19 GB for the 8B, 14B and 32B models
 # measured:      true once a Kubemoot crew has been measured on the model
 models:
   - minGiB: 6

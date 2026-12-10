@@ -73,27 +73,32 @@ type MenuEntry struct {
 	OnServer    bool // the host server already has it: no download
 }
 
-// Label is what the person reads for the entry.
-func (e MenuEntry) Label() string {
-	text := e.Model.Ollama
-	switch {
-	case !e.Fits:
-		return fmt.Sprintf("%s (needs %d GB, will not fit)", text, e.Model.MinGiB)
-	case e.Model.CPUOnly():
-		text += " (small, runs on the CPU)"
-	case e.Model.Measured:
-		text += " (checked with a Kubemoot crew)"
-	default:
-		text += " (not yet checked with a Kubemoot crew)"
+// Label is what the person reads for the entry: the tag, then what to know about it, comma separated.
+func (e MenuEntry) Label(recommended bool) string {
+	if !e.Fits {
+		return fmt.Sprintf("%s  needs %d GB, will not fit", e.Model.Ollama, e.Model.MinGiB)
 	}
-	return text + " " + e.download()
+	var notes []string
+	if recommended {
+		notes = append(notes, "recommended")
+	}
+	if e.Model.CPUOnly() {
+		notes = append(notes, "small")
+	}
+	notes = append(notes, e.download())
+	if e.Model.Measured {
+		notes = append(notes, "checked with a crew")
+	} else {
+		notes = append(notes, "not yet checked with a crew")
+	}
+	return e.Model.Ollama + "  " + strings.Join(notes, ", ")
 }
 
 func (e MenuEntry) download() string {
 	if e.OnServer {
-		return "(already on your server, no download)"
+		return "already on your server"
 	}
-	return fmt.Sprintf("(download about %s GB)", trimFloat(e.Model.SizeGB))
+	return fmt.Sprintf("about %s GB download", trimFloat(e.Model.SizeGB))
 }
 
 func trimFloat(f float64) string {

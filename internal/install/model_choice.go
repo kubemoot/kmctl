@@ -3,6 +3,7 @@ package install
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/huh/v2"
@@ -106,8 +107,8 @@ func (in *Installer) ollamaPick(h *HostServer, acc accel.Result) (ModelPick, err
 		return in.resolveName(h, name, acc, true), nil
 	}
 	rec := recommended(entries, extras)
-	if in.O.Yes || in.UI.Plain {
-		in.printMenu(entries, extras, rec)
+	if in.O.Yes {
+		in.printMenu(h, entries, extras, rec)
 		return in.pickFromChoice(h, rec, acc)
 	}
 	choice := rec
@@ -116,7 +117,7 @@ func (in *Installer) ollamaPick(h *HostServer, acc accel.Result) (ModelPick, err
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
 			return huh.NewSelect[string]().Title("Which model should the crew use?").Description(in.modelFileHint()).
-				Options(menuOptions(entries, extras, rec)...).Value(&choice)
+				Options(menuOptions(h, entries, extras, rec)...).Value(&choice)
 		},
 	}
 	if err := in.UI.Ask([]Question{q}); err != nil {
@@ -160,11 +161,20 @@ func (in *Installer) menu(h *HostServer, acc accel.Result) ([]MenuEntry, []strin
 	entries := Menu(known, acc.FitGiB(), h.Models)
 	var extras []string
 	for _, tag := range h.Models {
-		if !slicesContainsTag(known, tag) {
+		if h.Chat(tag) && !slicesContainsTag(known, tag) {
 			extras = append(extras, tag)
 		}
 	}
+	// models that can call tools first: a crew's agents use tools
+	slices.SortStableFunc(extras, func(a, b string) int { return toolRank(h, a) - toolRank(h, b) })
 	return entries, extras
+}
+
+func toolRank(h *HostServer, tag string) int {
+	if h.CanCallTools(tag) {
+		return 0
+	}
+	return 1
 }
 
 func slicesContainsTag(known []KnownModel, tag string) bool {
@@ -192,29 +202,33 @@ func recommended(entries []MenuEntry, extras []string) string {
 	return pickOther
 }
 
-func menuOptions(entries []MenuEntry, extras []string, rec string) []huh.Option[string] {
+func menuOptions(h *HostServer, entries []MenuEntry, extras []string, rec string) []huh.Option[string] {
 	var opts []huh.Option[string]
 	for i, e := range entries {
-		label := e.Label()
-		if pickKnown+fmt.Sprint(i) == rec {
-			label += " (recommended)"
-		}
-		opts = append(opts, huh.NewOption(label, pickKnown+fmt.Sprint(i)))
+		opts = append(opts, huh.NewOption(e.Label(pickKnown+fmt.Sprint(i) == rec), pickKnown+fmt.Sprint(i)))
 	}
 	for _, tag := range extras {
-		label := tag + " (already on your server, no download)"
-		if pickServer+tag == rec {
-			label += " (recommended)"
-		}
-		opts = append(opts, huh.NewOption(label, pickServer+tag))
+		opts = append(opts, huh.NewOption(serverLabel(h, tag, pickServer+tag == rec), pickServer+tag))
 	}
 	return append(opts, huh.NewOption("Other: type a model name", pickOther))
 }
 
+// serverLabel is the line for a model the server has that the list does not know.
+func serverLabel(h *HostServer, tag string, recommended bool) string {
+	notes := []string{"already on your server", "not checked with a Kubemoot crew"}
+	if recommended {
+		notes = append([]string{"recommended"}, notes...)
+	}
+	if !h.CanCallTools(tag) {
+		notes = append(notes, "cannot call tools")
+	}
+	return tag + "  " + strings.Join(notes, ", ")
+}
+
 // printMenu shows the choices when nobody is asked (--yes or --plain), so the log says what was picked.
-func (in *Installer) printMenu(entries []MenuEntry, extras []string, rec string) {
+func (in *Installer) printMenu(h *HostServer, entries []MenuEntry, extras []string, rec string) {
 	in.UI.Printf("Which model should the crew use?\n")
-	for _, o := range menuOptions(entries, extras, rec) {
+	for _, o := range menuOptions(h, entries, extras, rec) {
 		mark := "  "
 		if o.Value == rec {
 			mark = "> "
