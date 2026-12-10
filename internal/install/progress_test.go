@@ -121,6 +121,6 @@ func TestVersionChoiceFormKeyPresses(t *testing.T) {
 func TestPlainDoesNotPromptForAVersion(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), O: Options{}}
-	rel, err := in.pickRelease(context.Background())
+	rel, _, err := in.pickRelease(context.Background())
 	expect(t, err == nil && rel.Version == "0.99.0", "release %+v err %v", rel, err)
 }

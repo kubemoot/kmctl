@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmctl/internal/version"
 )
 
 // A Kubemoot release on GitHub carries, besides its chart, the installer manifests this install applies,
@@ -336,17 +337,41 @@ func unpackFile(r io.Reader, name, dir string) error {
 var installerFiles = []string{"nats-values.yaml", "operator-values.yaml", "ollama.yaml",
 	"crew/moot.yaml", "crew/promptmodules.yaml", "crew/agents.yaml", "crew/crew.yaml"}
 
-// CheckManifestsDir says what is missing from a manifests directory.
-func CheckManifestsDir(dir string) error {
+// missingManifests lists the installer files a manifests directory lacks.
+func missingManifests(dir string) []string {
 	var missing []string
 	for _, f := range installerFiles {
 		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(f))); err != nil || info.IsDir() {
 			missing = append(missing, f)
 		}
 	}
-	if len(missing) > 0 {
+	return missing
+}
+
+// CheckManifestsDir says what is missing from a manifests directory.
+func CheckManifestsDir(dir string) error {
+	if missing := missingManifests(dir); len(missing) > 0 {
 		return stop(fmt.Sprintf("The manifests directory %s lacks %s. Nothing was changed.", dir, strings.Join(missing, ", ")),
 			"Point --manifests at the quickstart directory of a Kubemoot checkout.")
 	}
 	return nil
+}
+
+var pathVersionRe = regexp.MustCompile(`\d+\.\d+\.\d+(?:-rc\.\d+)?`)
+
+// manifestsMismatch is the refusal for a manifests directory of another Kubemoot release than the one
+// this kmctl installs: it names the version asked for, the version found (read from the directory's
+// path, when it carries one) and how to get matching manifests.
+func (o Options) manifestsMismatch(missing []string) error {
+	want := "a current release"
+	if o.Version != "" {
+		want = "release " + o.Version
+	}
+	found := "not stated by the directory's name"
+	if all := pathVersionRe.FindAllString(o.Manifests, -1); len(all) > 0 {
+		found = all[len(all)-1]
+	}
+	return stop(fmt.Sprintf("The manifests in %s are not the ones this kmctl (%s) installs: it expects the manifests of %s of Kubemoot, and this directory (version %s) lacks %s. Nothing was changed.",
+		o.Manifests, version.Version, want, found, strings.Join(missing, ", ")),
+		"Leave out --manifests to download the matching ones, or check out that release's tag of the Kubemoot repository and point --manifests at its quickstart directory.")
 }

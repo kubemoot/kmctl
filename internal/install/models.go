@@ -30,6 +30,15 @@ func (m KnownModel) CPUOnly() bool { return m.MinGiB == 0 }
 // Fits says whether an accelerator of fitGiB runs the model.
 func (m KnownModel) Fits(fitGiB int) bool { return fitGiB >= m.MinGiB }
 
+// FitNote says why the model does not fit an accelerator of fitGiB, in the words the menu and the question
+// after the pick share: "needs 24 GB, your accelerator has 8 GB".
+func (m KnownModel) FitNote(fitGiB int) string {
+	if fitGiB <= 0 {
+		return fmt.Sprintf("needs %d GB, you have no accelerator", m.MinGiB)
+	}
+	return fmt.Sprintf("needs %d GB, your accelerator has %d GB", m.MinGiB, fitGiB)
+}
+
 // KnownModels is the embedded list, the largest first and the CPU entry last.
 func KnownModels() []KnownModel {
 	models, err := parseKnownModels(modelsYAML)
@@ -69,6 +78,7 @@ func findKnown(models []KnownModel, name string) (KnownModel, bool) {
 type MenuEntry struct {
 	Model       KnownModel
 	Fits        bool
+	FitGiB      int // the accelerator memory the entry was matched to
 	Recommended bool
 	OnServer    bool // the host server already has it: no download
 }
@@ -76,7 +86,7 @@ type MenuEntry struct {
 // Label is what the person reads for the entry: the tag, then what to know about it, comma separated.
 func (e MenuEntry) Label(recommended bool) string {
 	if !e.Fits {
-		return fmt.Sprintf("%s  needs %d GB, will not fit", e.Model.Ollama, e.Model.MinGiB)
+		return e.Model.Ollama + "  " + e.Model.FitNote(e.FitGiB)
 	}
 	var notes []string
 	if recommended {
@@ -87,9 +97,9 @@ func (e MenuEntry) Label(recommended bool) string {
 	}
 	notes = append(notes, e.download())
 	if e.Model.Measured {
-		notes = append(notes, "checked with a crew")
+		notes = append(notes, "tested with Kubemoot")
 	} else {
-		notes = append(notes, "not yet checked with a crew")
+		notes = append(notes, "not yet tested with Kubemoot")
 	}
 	return e.Model.Ollama + "  " + strings.Join(notes, ", ")
 }
@@ -106,12 +116,12 @@ func trimFloat(f float64) string {
 }
 
 // Menu orders the known models for an accelerator of fitGiB: the largest that fits first and marked
-// recommended, then the others that fit, then the ones too large. onServer holds the tags the host server
+// recommended, then the others that fit, then the ones too large, the smallest of those first. onServer holds the tags the host server
 // already has.
 func Menu(models []KnownModel, fitGiB int, onServer []string) []MenuEntry {
 	var fit, tooBig []MenuEntry
 	for _, m := range models {
-		e := MenuEntry{Model: m, Fits: m.Fits(fitGiB), OnServer: hasTag(onServer, m.Ollama)}
+		e := MenuEntry{Model: m, Fits: m.Fits(fitGiB), FitGiB: fitGiB, OnServer: hasTag(onServer, m.Ollama)}
 		if e.Fits {
 			fit = append(fit, e)
 		} else {
@@ -121,6 +131,8 @@ func Menu(models []KnownModel, fitGiB int, onServer []string) []MenuEntry {
 	if len(fit) > 0 {
 		fit[0].Recommended = true
 	}
+	// the ones that will not fit come last, the smallest first: the nearest to fitting leads
+	slices.SortStableFunc(tooBig, func(a, b MenuEntry) int { return a.Model.MinGiB - b.Model.MinGiB })
 	return append(fit, tooBig...)
 }
 

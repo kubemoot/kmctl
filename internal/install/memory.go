@@ -31,9 +31,18 @@ func MemoryNeedMiB(cpuModel bool) int64 {
 
 // MemoryReading is how much memory is free and where the number came from.
 type MemoryReading struct {
+	// FreeMiB is the memory the install can use: for a new kind cluster the smaller of the machine's free
+	// memory and what Docker may use, for an existing context the nodes' allocatable memory.
 	FreeMiB int64
 	Source  string // "linux", "wsl", "macos", "docker" or "cluster"
+	// HostMiB and DockerMiB are the two figures a new kind cluster is held to (DockerMiB is 0 when docker
+	// does not say); Nodes is the number of nodes behind an existing context's figure.
+	HostMiB, DockerMiB int64
+	Nodes              int
 }
+
+// DockerLimits is true when Docker may use less memory than the machine has free: Docker limits a kind node.
+func (m MemoryReading) DockerLimits() bool { return m.DockerMiB > 0 && m.DockerMiB < m.HostMiB }
 
 // ErrMemoryUnknown means the free memory cannot be read on this system.
 var ErrMemoryUnknown = errors.New("cannot read the free memory on this system")
@@ -193,11 +202,16 @@ func (d *Deps) CheckHostMemory(ctx context.Context, need int64) (MemoryReading, 
 	if err != nil {
 		return reading, err
 	}
+	reading.HostMiB = reading.FreeMiB
 	if reading.FreeMiB < need {
 		return reading, shortfall(reading, need)
 	}
-	if engine, ok := d.DockerMemory(ctx); ok && engine < need {
-		return reading, shortfall(MemoryReading{FreeMiB: engine, Source: "docker"}, need)
+	if engine, ok := d.DockerMemory(ctx); ok {
+		if engine < need {
+			return reading, shortfall(MemoryReading{FreeMiB: engine, Source: "docker"}, need)
+		}
+		reading.DockerMiB = engine
+		reading.FreeMiB = min(reading.HostMiB, engine)
 	}
 	return reading, nil
 }
@@ -213,7 +227,7 @@ func CheckClusterMemory(ctx context.Context, c Cluster, need int64) (MemoryReadi
 	for _, n := range nodes {
 		total += n.AllocatableMemoryMiB
 	}
-	reading := MemoryReading{FreeMiB: total, Source: "cluster"}
+	reading := MemoryReading{FreeMiB: total, Source: "cluster", Nodes: len(nodes)}
 	if total < need {
 		return reading, shortfall(reading, need)
 	}

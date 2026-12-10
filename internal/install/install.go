@@ -44,8 +44,8 @@ type Installer struct {
 // Run is the whole install, in the order the shell quickstart does it: look, check memory, ask,
 // then change.
 func (in *Installer) Run(ctx context.Context) error {
-	if !kindRe.MatchString(in.O.KindName) {
-		return stop(fmt.Sprintf("--kind-name %q is not a valid kind cluster name. Nothing was changed.", in.O.KindName), "Use lowercase letters, digits, - and . (it must start and end with a letter or digit).")
+	if err := in.checkFlags(); err != nil {
+		return err
 	}
 	if err := in.needTools(); err != nil {
 		return err
@@ -71,7 +71,7 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	in.summarize(target, model, res, reading)
+	in.summarize(ctx, target, model, res, reading)
 	if in.O.DryRun {
 		in.dryRun(target, model, res)
 		return nil
@@ -81,6 +81,14 @@ func (in *Installer) Run(ctx context.Context) error {
 	}
 	r := &run{in: in, tmp: tmp, target: target, model: model, cluster: cluster, memoryMiB: reading.FreeMiB, res: res, manifests: manifests}
 	return r.execute(ctx)
+}
+
+// checkFlags refuses a flag that is wrong, before anything is read or changed.
+func (in *Installer) checkFlags() error {
+	if !kindRe.MatchString(in.O.KindName) {
+		return stop(fmt.Sprintf("--kind-name %q is not a valid kind cluster name. Nothing was changed.", in.O.KindName), "Use lowercase letters, digits, - and . (it must start and end with a letter or digit).")
+	}
+	return in.O.validate()
 }
 
 // banner is the first line: what is installed, and by which kmctl.

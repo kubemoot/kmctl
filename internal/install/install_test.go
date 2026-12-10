@@ -210,7 +210,7 @@ func TestInstallPlainPromptsFromStdin(t *testing.T) {
 func plainChoosesContext(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	// 1 is the new kind cluster, 2 the first context
-	err := rig.install("2\n", Options{ModelServer: "cpu", Yes: true})
+	err := rig.install("2\ny\n", Options{ModelServer: "cpu"})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
 	expectContains(t, rig.out.String(), "1. A new kind cluster named kubemoot", "2. Install into the existing context prod")
 	expect(t, rig.record(t, "prod").Get("context") == "prod" && !rig.runner.has("kind create"), "did not install into prod: %v", rig.runner.ran())
@@ -218,7 +218,7 @@ func plainChoosesContext(t *testing.T) {
 
 func plainEnterTakesKind(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
-	expect(t, rig.install("\n", Options{ModelServer: "cpu", Yes: true}) == nil, "install failed")
+	expect(t, rig.install("\ny\n", Options{ModelServer: "cpu"}) == nil, "install failed")
 	expect(t, rig.runner.has("kind create cluster --name kubemoot"), "kind not created: %v", rig.runner.ran())
 }
 
@@ -276,7 +276,7 @@ func TestInstallOffersTheCPUModelWhenNoServerIsFound(t *testing.T) {
 // the flag that answers it.
 func TestInstallNamesTheFlagForAQuestionItCannotAsk(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
-	err := rig.install("", Options{ModelServer: "cpu", Yes: true})
+	err := rig.install("", Options{ModelServer: "cpu"})
 	ce, ok := clierr.As(err)
 	if !ok || !strings.Contains(ce.Hint, "--context NAME") || !strings.Contains(ce.Hint, "--new-kind") {
 		t.Fatalf("err = %#v", err)

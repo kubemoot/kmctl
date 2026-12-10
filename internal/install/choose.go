@@ -3,6 +3,8 @@ package install
 import (
 	"context"
 	"fmt"
+	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -43,10 +45,51 @@ type Options struct {
 	AskTimeout       time.Duration
 	// Model is the model the crew uses (--model); empty means ask, or take the recommended one.
 	Model string
+	// ModelSet is true when --model was given, even empty: an empty name is a mistake, not "unset".
+	ModelSet bool
 	// AcceleratorMemory is the accelerator memory in GiB to use instead of detecting it (--accelerator-memory);
 	// 0 means CPU only. It counts only when AcceleratorMemorySet.
 	AcceleratorMemory    float64
 	AcceleratorMemorySet bool
+}
+
+// modelNameRe is Ollama's model name syntax: path-like parts of letters, digits, dot, dash and underscore,
+// and an optional :tag. It has no spaces.
+var modelNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*){0,3}(:[A-Za-z0-9_][A-Za-z0-9._-]*)?$`)
+
+// maxModelName is the longest model name Ollama takes.
+const maxModelName = 255
+
+// validModelName says whether name is a model name Ollama would take.
+func validModelName(name string) bool {
+	return len(name) <= maxModelName && modelNameRe.MatchString(name)
+}
+
+// validate refuses a flag that is wrong on its own or that contradicts another, before anything is read.
+func (o Options) validate() error {
+	if err := o.validateModel(); err != nil {
+		return err
+	}
+	switch {
+	case o.AcceleratorMemorySet && (o.AcceleratorMemory < 0 || math.IsNaN(o.AcceleratorMemory)):
+		return stop(fmt.Sprintf("--accelerator-memory %v is not a memory size. Nothing was changed.", o.AcceleratorMemory), "Give the accelerator memory in GiB, such as 12, or 0 for CPU only.")
+	case o.Version != "" && o.Manifests != "" && o.Source == "":
+		return stop("--version and --manifests exclude each other: the version names a release to download, the manifests directory replaces the download. Nothing was changed.",
+			"Use --version to install a release, or --manifests DIR to install from a directory (a release candidate takes both with --source).")
+	}
+	return nil
+}
+
+// validateModel refuses an empty --model, which is a mistake and not "unset", and a name Ollama would not take.
+func (o Options) validateModel() error {
+	switch {
+	case o.ModelSet && strings.TrimSpace(o.Model) == "":
+		return stop("--model was given with no model name. Nothing was changed.", "Give a model name such as qwen3:8b, or leave out --model to choose from a list.")
+	case o.Model != "" && !validModelName(o.Model):
+		return stop(fmt.Sprintf("--model %q is not a model name: a name is letters, digits, . _ - and / with an optional :tag, and has no spaces. Nothing was changed.", o.Model),
+			"Use a name such as qwen3:8b (see ollama list).")
+	}
+	return nil
 }
 
 // Answers of the two question phases.
@@ -68,12 +111,16 @@ func (in *Installer) chooseTarget(ctx context.Context) (Target, error) {
 	if err != nil {
 		return Target{}, err
 	}
+	how := in.targetHow(names, known)
+	if !known && in.O.Yes {
+		known = true // --yes takes the suggestion: no menu
+	}
 	var notes map[string]string
 	if !known && len(names) > 0 {
 		notes = in.checkContexts(ctx, names)
 	}
 	q := Question{
-		ID: "where", Hint: "--context NAME (an existing context) or --new-kind",
+		ID: "where", Hint: "--context NAME (an existing context) or --new-kind", Default: 1,
 		Answered: func() bool { return known },
 		Field: func() huh.Field {
 			return targetSelect(in.O.KindName, names, current, notes, !in.UI.Plain, &choice)
@@ -82,10 +129,36 @@ func (in *Installer) chooseTarget(ctx context.Context) (Target, error) {
 	if err := in.UI.Ask([]Question{q}); err != nil {
 		return Target{}, err
 	}
+	t := Target{New: true, KindName: in.O.KindName, Context: "kind-" + in.O.KindName}
 	if ctxName, ok := strings.CutPrefix(choice, prefixCtx); ok {
-		return Target{Context: ctxName}, nil
+		t = Target{Context: ctxName}
 	}
-	return Target{New: true, KindName: in.O.KindName, Context: "kind-" + in.O.KindName}, nil
+	if how != "" {
+		in.UI.Decided("Where", t.Where(), how)
+	}
+	return t, nil
+}
+
+// Where says in words where the install goes.
+func (t Target) Where() string {
+	if t.New {
+		return "a new kind cluster named " + t.KindName + " (context " + t.Context + ")"
+	}
+	return "the existing context " + t.Context
+}
+
+// targetHow says how the target was decided when nobody was asked, for the line that names the decision;
+// it is empty when the person answered the menu (or the kubeconfig has no contexts, which says so itself).
+func (in *Installer) targetHow(names []string, known bool) string {
+	switch {
+	case in.O.Context != "":
+		return "set by --context"
+	case in.O.NewKind:
+		return "set by --new-kind"
+	case !known && in.O.Yes && len(names) > 0:
+		return "suggested; set with --context or --new-kind"
+	}
+	return ""
 }
 
 // targetFromFlags is the answer the flags give (known), or the default the question starts on.
@@ -152,25 +225,23 @@ type ModelChoice struct {
 	Pick ModelPick   // the model, chosen once the server is
 }
 
-// chooseModelServer decides the model server from --model-server, the --yes default, or by asking.
+// chooseModelServer decides the model server from --model-server, the --yes default, or by asking. A
+// decision nobody was asked about is printed as one line.
 func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (ModelChoice, error) {
 	cpuFits := mem.FreeMiB >= MemoryNeedMiB(true)
 	in.noteUnusedAccelerator(found)
 	if !cpuFits && cpuOnlyOption(in.O.ModelServer, found) {
 		return ModelChoice{}, noRoomForCPU(mem)
 	}
-	if choice, decided, err := in.modelFromFlag(found); decided || err != nil {
+	if choice, decided, err := in.serverWithoutAsking(found, cpuFits); decided || err != nil {
 		return choice, err
-	}
-	if in.O.Yes || (!cpuFits && len(found) == 1) {
-		return in.modelFor(defaultPick(found), found), nil
 	}
 	if len(found) == 0 {
 		return in.askNoServer()
 	}
 	pick := defaultPick(found)
 	q := Question{
-		ID: "model-server", Hint: "--model-server host|cpu",
+		ID: "model-server", Hint: "--model-server host|cpu", Default: 1,
 		Answered: func() bool { return false },
 		Field:    func() huh.Field { return modelSelect(found, cpuFits, &pick) },
 	}
@@ -180,9 +251,31 @@ func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (M
 	return in.modelFor(pick, found), nil
 }
 
-// noteUnusedAccelerator says so when an accelerator was found and no model server is there to use it.
+// serverWithoutAsking is the choice --model-server or --yes (or no room for the CPU model) gives, printed
+// as one decision line; decided is false when the person has to be asked.
+func (in *Installer) serverWithoutAsking(found []HostServer, cpuFits bool) (choice ModelChoice, decided bool, err error) {
+	if choice, decided, err = in.modelFromFlag(found); decided || err != nil {
+		if decided {
+			in.UI.Decided("Model server", serverLine(choice), "set by --model-server")
+		}
+		return choice, decided, err
+	}
+	if in.O.Yes || (!cpuFits && len(found) == 1) {
+		choice = in.modelFor(defaultPick(found), found)
+		in.UI.Decided("Model server", serverLine(choice), "suggested; set with --model-server")
+		return choice, true, nil
+	}
+	return ModelChoice{}, false, nil
+}
+
+// noteUnusedAccelerator says so when an accelerator was found and the model will not use it: no model
+// server is there, or --model-server cpu asked for the CPU.
 func (in *Installer) noteUnusedAccelerator(found []HostServer) {
-	if len(found) == 0 && in.acc.Kind != accel.None {
+	switch {
+	case in.acc.Kind == accel.None:
+	case in.O.ModelServer == "cpu":
+		in.UI.Printf("Not using the accelerator: --model-server cpu runs the model on the CPU.\n")
+	case len(found) == 0:
 		in.UI.Printf("No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found.\n")
 	}
 }
@@ -240,7 +333,7 @@ func (in *Installer) askNoServer() (ModelChoice, error) {
 	}
 	pick := "ollama"
 	q := Question{
-		ID: "model-server", Hint: "--model-server cpu (or --yes)",
+		ID: "model-server", Hint: "--model-server cpu (or --yes)", Default: 1,
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
 			return huh.NewSelect[string]().Title("What should the crew's models run on?").Options(
@@ -292,6 +385,10 @@ func (in *Installer) modelFor(pick string, found []HostServer) ModelChoice {
 
 // confirm asks once, before anything changes, unless --yes.
 func (in *Installer) confirm(t Target, m ModelChoice) error {
+	if in.O.Yes {
+		in.UI.Decided("Proceed", "yes", "set by --yes")
+		return nil
+	}
 	where := "the existing context " + t.Context
 	if t.New {
 		where = "a new kind cluster named " + t.KindName
@@ -312,6 +409,9 @@ func (in *Installer) confirm(t Target, m ModelChoice) error {
 
 // detect looks for a host server, and says what it found.
 func (in *Installer) detect(ctx context.Context) []HostServer {
+	if in.O.ModelServer == "cpu" {
+		return nil // the CPU model was asked for: no server to look for
+	}
 	found := in.D.DetectHostServers(ctx, in.O.ModelEndpoint)
 	if len(found) == 0 {
 		return nil

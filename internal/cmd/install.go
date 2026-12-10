@@ -51,8 +51,11 @@ func newUI(cmd *cobra.Command, plain bool, command string) *install.UI {
 
 // installError maps the install's own sentinels onto the command's.
 func installError(err error) error {
-	if errors.Is(err, install.ErrCancelled) {
-		return errCancelled
+	switch {
+	case errors.Is(err, install.ErrInterrupted):
+		return exitError{code: exitInterrupted, err: errors.Join(errCancelled, errNothingChanged)}
+	case errors.Is(err, install.ErrCancelled):
+		return errors.Join(errCancelled, errNothingChanged)
 	}
 	return err
 }
@@ -80,7 +83,9 @@ Before it changes anything it checks free memory (the machine's for a new kind c
 cluster's allocatable memory for a context) and stops kindly when it is too little. It refuses a
 context that is unreachable, already has Kubemoot, or lacks what the install needs.
 
-Every question can be answered by a flag, so a fully flagged run asks nothing. On a terminal the
+Every question can be answered by a flag, so a fully flagged run asks nothing; --yes takes the
+suggestion of every question left, and prints one line for each decision, naming the flag that sets
+it. Ctrl-C at a question stops with nothing changed and exits 130. On a terminal the
 questions are arrow-key menus and the slow steps show a spinner. With --plain, or with no
 terminal, the same questions are plain line-by-line prompts read from stdin; a question it cannot
 ask stops the install and names its flag.
@@ -100,6 +105,7 @@ Needs kubectl and helm, and docker and kind for a new kind cluster.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			o.Context = stringValue(f.ConfigFlags.Context)
 			o.AcceleratorMemorySet = cmd.Flags().Changed("accelerator-memory")
+			o.ModelSet = cmd.Flags().Changed("model")
 			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, "kmctl install"), O: o}
 			return installError(in.Run(signalContext(cmd)))
 		},

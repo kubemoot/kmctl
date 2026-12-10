@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -182,5 +183,29 @@ func TestInstallHelpDescribesTheModelChoice(t *testing.T) {
 		if !strings.Contains(c.Long, want) {
 			t.Errorf("the help lacks %q", want)
 		}
+	}
+}
+
+// Ctrl-C at a question exits 130 and says nothing was changed; declining the confirmation exits 0.
+func TestInstallInterruptExitsOneThirty(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err      error
+		wantCode int
+	}{
+		"ctrl-c":  {install.ErrInterrupted, 130},
+		"decline": {install.ErrCancelled, 0},
+	} {
+		root := &cobra.Command{Use: "x", SilenceUsage: true, SilenceErrors: true,
+			RunE: func(*cobra.Command, []string) error { return installError(tc.err) }}
+		var stderr bytes.Buffer
+		root.SetErr(&stderr)
+		root.SetArgs(nil)
+		code := report(root, client.NewFactory(), &stderr, false, func(string) string { return "" })
+		if code != tc.wantCode || stderr.String() != "Cancelled. Nothing was changed.\n" {
+			t.Errorf("%s: exit %d, stderr %q", name, code, stderr.String())
+		}
+	}
+	if code := exitCode(installError(errors.New("boom"))); code != 1 {
+		t.Errorf("another error exits 1, got %d", code)
 	}
 }

@@ -118,8 +118,8 @@ func (in *Installer) resolve(ctx context.Context, tmp string) (Resolved, error) 
 	}
 	res := Resolved{Version: o.Version, Chart: o.chartRef()}
 	if o.Manifests != "" {
-		if err := CheckManifestsDir(o.Manifests); err != nil {
-			return res, err
+		if missing := missingManifests(o.Manifests); len(missing) > 0 {
+			return res, o.manifestsMismatch(missing)
 		}
 		res.ManifestsDir = o.Manifests
 		in.UI.Printf("%s\n", in.banner(res))
@@ -129,42 +129,48 @@ func (in *Installer) resolve(ctx context.Context, tmp string) (Resolved, error) 
 		return res, stop("The manifests of release candidate "+o.Version+" are not published. Nothing was changed.",
 			"Pass --manifests DIR: the quickstart directory of a Kubemoot checkout at the candidate's commit.")
 	}
-	rel, err := in.pickRelease(ctx)
+	rel, how, err := in.pickRelease(ctx)
 	if err != nil {
 		return res, err
 	}
 	res.Version = rel.Version
 	res.ManifestsDir = filepath.Join(tmp, "manifests")
-	in.UI.Printf("%s\nDownloading and verifying its installer manifests\n", in.banner(res))
+	in.UI.Printf("%s\n", in.banner(res))
+	if how != "" {
+		in.UI.Decided("Kubemoot version", rel.Version, how)
+	}
+	in.UI.Printf("Downloading and verifying its installer manifests\n")
 	err = FetchManifests(ctx, in.D.Releases, in.D.Verifier, rel, res.ManifestsDir, o.download(), o.AllowUnsigned)
 	return res, err
 }
 
-// pickRelease is the release --version names, the form's choice, or the newest final.
-func (in *Installer) pickRelease(ctx context.Context) (Release, error) {
+// pickRelease is the release --version names, the form's choice, or the newest final. how says how it was
+// decided when nobody was asked, for the line that names the decision.
+func (in *Installer) pickRelease(ctx context.Context) (rel Release, how string, err error) {
 	if in.O.Version != "" {
-		return in.D.Releases.Find(ctx, in.O.Version)
+		rel, err = in.D.Releases.Find(ctx, in.O.Version)
+		return rel, "set by --version", err
 	}
 	all, err := in.D.Releases.List(ctx)
 	if err != nil {
-		return Release{}, err
+		return Release{}, "", err
 	}
 	if len(all) == 0 {
-		return Release{}, stop("No Kubemoot release publishes installer manifests yet. Nothing was changed.", "Pass --manifests DIR with --version, or wait for the next release.")
+		return Release{}, "", stop("No Kubemoot release publishes installer manifests yet. Nothing was changed.", "Pass --manifests DIR, or wait for the next release.")
 	}
 	choice := all[0].Version
 	if in.UI.Plain || in.O.Yes {
-		return all[0], nil
+		return all[0], "the newest release; set with --version", nil
 	}
 	if err := in.UI.Ask([]Question{versionQuestion(all, &choice)}); err != nil {
-		return Release{}, err
+		return Release{}, "", err
 	}
 	for _, r := range all {
 		if r.Version == choice {
-			return r, nil
+			return r, "", nil
 		}
 	}
-	return all[0], nil
+	return all[0], "", nil
 }
 
 // recentVersions is how many releases the version choice lists.
@@ -183,7 +189,7 @@ func versionQuestion(all []Release, choice *string) Question {
 		opts = append(opts, huh.NewOption(label, r.Version))
 	}
 	return Question{
-		ID: "version", Hint: "--version X.Y.Z",
+		ID: "version", Hint: "--version X.Y.Z", Default: 1,
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
 			return huh.NewSelect[string]().Title("Which Kubemoot version?").Options(opts...).Value(choice)
@@ -212,12 +218,26 @@ func (in *Installer) release(ctx context.Context, tmp string) (Resolved, map[str
 	return res, files, nil
 }
 
+// optInText says the opt-ins in effect in words, or "" when there are none.
+func (o Options) optInText() string {
+	var parts []string
+	for _, name := range o.OptIns() {
+		switch name {
+		case optSource:
+			parts = append(parts, "you passed --source: the charts and images are not the public release")
+		case optManifestsDir:
+			parts = append(parts, "you passed --manifests: unsigned manifests, not checked against a release")
+		case optUnsigned:
+			parts = append(parts, "you passed --allow-unsigned: the manifests' signature was not verified")
+		case optInsecure:
+			parts = append(parts, "you passed --insecure-registry: the registry is plain HTTP or not verified")
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
 // dryRun prints what the install would do, after every check, and stops.
 func (in *Installer) dryRun(t Target, m ModelChoice, res Resolved) {
-	where := "the existing context " + t.Context
-	if t.New {
-		where = "a new kind cluster named " + t.KindName + " (context " + t.Context + ")"
-	}
 	what := "a small CPU model run in the cluster"
 	if m.Host != nil {
 		what = m.Host.Label + " on this machine"
@@ -229,17 +249,20 @@ func (in *Installer) dryRun(t Target, m ModelChoice, res Resolved) {
 	case in.O.AllowUnsigned:
 		checked = "downloaded, checksum verified, signature not verified"
 	}
-	in.UI.Box("Dry run: nothing was changed",
-		"Cluster:      "+where,
-		"Model server: "+what,
-		"Kubemoot:     "+orNone(res.Version)+" (chart "+res.Chart+")",
-		"Manifests:    "+checked,
+	lines := []string{
+		"Cluster:      " + t.Where(),
+		"Model server: " + what,
+		"Kubemoot:     " + strings.TrimPrefix(in.kubemootText(res), "Kubemoot ") + " (chart " + res.Chart + ")",
+		"Manifests:    " + checked,
 		"",
 		"It would create: the namespaces kubemoot, nats, cnpg-system and hello, the releases nats,",
-		"cnpg and kubemoot-operator, the hello Moot and its crew, and a record under "+in.D.StateDir+".",
-		"It would "+in.modelDryRun(m)+".",
-		"",
-		"Opt-ins:      "+orNone(strings.Join(in.O.OptIns(), ", ")))
+		"cnpg and kubemoot-operator, the hello Moot and its crew, and a record under " + in.D.StateDir + ".",
+		"It would " + in.modelDryRun(m) + ".",
+	}
+	if words := in.O.optInText(); words != "" {
+		lines = append(lines, "", "Not verified: "+words)
+	}
+	in.UI.Box("Dry run: nothing was changed", lines...)
 }
 
 // modelDryRun says what the install would do with the model: download it, and write the model file.
