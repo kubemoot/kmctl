@@ -148,7 +148,7 @@ func (in *Installer) cpuPick() (ModelPick, error) {
 		return ModelPick{}, stop(fmt.Sprintf("--model %s needs a model server on this machine: the small model server in the cluster runs only %s. Nothing was changed.", name, CPUModel),
 			"Install Ollama (https://ollama.com/download) and run kmctl install again, or leave out --model.")
 	}
-	known, _ := findKnown(KnownModels(), CPUModel)
+	known, _ := findKnown(in.models, CPUModel)
 	return ModelPick{Names: []string{CPUModel}, Known: &known}, nil
 }
 
@@ -287,7 +287,7 @@ func (in *Installer) askTypedName() (string, error) {
 // menu is the known models in order for the accelerator, and the models the host server has that the list
 // does not know.
 func (in *Installer) menu(h *HostServer, acc accel.Result) ([]MenuEntry, []string) {
-	known := KnownModels()
+	known := in.models
 	entries := Menu(known, acc.FitGiB(), h.Models)
 	var extras []string
 	for _, tag := range h.Models {
@@ -375,7 +375,7 @@ func (in *Installer) pickFromChoice(h *HostServer, choice string, acc accel.Resu
 func (in *Installer) resolveName(h *HostServer, name string, announce bool) ModelPick {
 	name = strings.TrimSpace(name)
 	pick := ModelPick{Names: []string{name}}
-	if known, ok := findKnown(KnownModels(), name); ok {
+	if known, ok := findKnown(in.models, name); ok {
 		pick.Names[0] = known.Ollama
 		pick.Known = &known
 	} else {

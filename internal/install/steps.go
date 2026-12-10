@@ -342,7 +342,7 @@ func (r *run) markOurMoot(ctx context.Context, args ...string) error {
 func (r *run) summary() {
 	model := "a CPU model (small, so answers will be slow)"
 	if h := r.model.Host; h != nil {
-		model = fmt.Sprintf("%s on this machine (%d model(s))", h.Label, len(h.Models))
+		model = fmt.Sprintf("%s on this machine (%d model(s))", h.Name(), len(h.Models))
 	}
 	if r.answer != "" {
 		r.in.UI.Box("The crew answered", firstQuestion, "", r.answer)

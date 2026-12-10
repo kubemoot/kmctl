@@ -120,7 +120,7 @@ func TestVersionChoiceFormKeyPresses(t *testing.T) {
 // With --plain, or --yes, the version is the flag or the default and nothing is asked.
 func TestPlainDoesNotPromptForAVersion(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
-	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), O: Options{}}
+	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), O: Options{}, models: KnownModels()}
 	rel, _, err := in.pickRelease(context.Background())
 	expect(t, err == nil && rel.Version == "0.99.0", "release %+v err %v", rel, err)
 }

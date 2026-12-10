@@ -378,7 +378,7 @@ func unpackFile(r io.Reader, name, dir string) error {
 
 // installerFiles are what the install reads from the manifests directory.
 var installerFiles = []string{"nats-values.yaml", "operator-values.yaml", "ollama.yaml",
-	"crew/moot.yaml", "crew/promptmodules.yaml", "crew/agents.yaml", "crew/crew.yaml"}
+	"models.yaml", "crew/moot.yaml", "crew/promptmodules.yaml", "crew/agents.yaml", "crew/crew.yaml"}
 
 // missingManifests lists the installer files a manifests directory lacks.
 func missingManifests(dir string) []string {

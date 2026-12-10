@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -27,8 +28,10 @@ const (
 type HostServer struct {
 	Engine string // EngineOllama or EngineOpenAI
 	Label  string // what to call it to a person: "Ollama", "vLLM", "an OpenAI-compatible server"
-	URL    string // base URL as this machine reaches it, without /v1
-	Models []string
+	// Version is the server's own version ("0.9.1"), read from Ollama's /api/version; empty when unread.
+	Version string
+	URL     string // base URL as this machine reaches it, without /v1
+	Models  []string
 	// Caps holds what Ollama's /api/show says each model can do; a model it could not read is absent.
 	Caps map[string]ModelCaps
 }
@@ -53,7 +56,15 @@ func (h HostServer) CanCallTools(model string) bool {
 
 // Where names the server and where it runs, with no model count: "Ollama on this machine (http://localhost:11434)".
 func (h HostServer) Where() string {
-	return fmt.Sprintf("%s on this machine (%s)", h.Label, h.URL)
+	return fmt.Sprintf("%s on this machine (%s)", h.Name(), h.URL)
+}
+
+// Name is the label with the version when it is known: "Ollama 0.9.1".
+func (h HostServer) Name() string {
+	if h.Version == "" {
+		return h.Label
+	}
+	return h.Label + " " + h.Version
 }
 
 // cpuServerLine names the in-cluster CPU model server in the same form as HostServer.Where.
@@ -70,7 +81,7 @@ func upperFirst(s string) string {
 
 // Describe is one line a person reads.
 func (h HostServer) Describe() string {
-	return fmt.Sprintf("%s at %s with %d model(s)", h.Label, h.URL, len(h.Models))
+	return fmt.Sprintf("%s at %s with %d model(s)", h.Name(), h.URL, len(h.Models))
 }
 
 // DetectHostServers looks for model servers on this machine: at override when it is given, else at
@@ -124,7 +135,7 @@ func (d *Deps) probeOllama(ctx context.Context, base string) (HostServer, bool) 
 			} `json:"models"`
 		}
 		if json.Unmarshal(body, &tags) == nil && tags.Models != nil {
-			srv := HostServer{Engine: EngineOllama, Label: "Ollama", URL: base}
+			srv := HostServer{Engine: EngineOllama, Label: "Ollama", URL: base, Version: d.ollamaVersion(ctx, base)}
 			srv.Caps = map[string]ModelCaps{}
 			for _, m := range tags.Models {
 				srv.Models = append(srv.Models, m.Name)
@@ -136,6 +147,25 @@ func (d *Deps) probeOllama(ctx context.Context, base string) (HostServer, bool) 
 		}
 	}
 	return HostServer{}, false
+}
+
+// versionRe is what a server version may look like; anything else is not taken as one.
+var versionRe = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,31}$`)
+
+// ollamaVersion is the version Ollama reports at /api/version ({"version":"0.9.1"}), or "" when it does not say
+// or says something that is not a version. It uses the same client and context as the rest of the detection.
+func (d *Deps) ollamaVersion(ctx context.Context, base string) string {
+	body, ok := d.fetch(ctx, base+"/api/version")
+	if !ok {
+		return ""
+	}
+	var v struct {
+		Version string `json:"version"`
+	}
+	if json.Unmarshal(body, &v) != nil || !versionRe.MatchString(v.Version) {
+		return ""
+	}
+	return v.Version
 }
 
 // showCaps asks Ollama what a model can do (POST /api/show, "capabilities"). ok is false when it does not say.

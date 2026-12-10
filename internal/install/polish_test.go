@@ -127,7 +127,7 @@ func TestTooBigWordingIsTheSameInMenuAndQuestion(t *testing.T) {
 		}
 	}
 	rig := modelRig(t, &ollamaFake{}, smi5070)
-	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "n\n"), O: Options{}}
+	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "n\n"), O: Options{}, models: KnownModels()}
 	acc := accel.Override(8)
 	pick := ModelPick{Names: []string{"qwen3:32b"}, Known: &k, Pull: true}
 	ok, err := in.acceptFit(pick, acc)

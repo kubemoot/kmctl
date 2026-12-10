@@ -38,7 +38,8 @@ type Installer struct {
 	UI *UI
 	O  Options
 
-	acc accel.Result // what Run found on this machine
+	acc    accel.Result // what Run found on this machine
+	models []KnownModel // the suggested models, read from the verified manifests
 }
 
 // Run is the whole install, in the order the shell quickstart does it: look, check memory, ask,
@@ -57,6 +58,9 @@ func (in *Installer) Run(ctx context.Context) error {
 	defer func() { _ = os.RemoveAll(tmp) }()
 	res, manifests, err := in.release(ctx, tmp)
 	if err != nil {
+		return err
+	}
+	if in.models, err = loadKnownModels(manifests); err != nil {
 		return err
 	}
 	target, err := in.chooseTarget(ctx)

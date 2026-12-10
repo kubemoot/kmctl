@@ -1,9 +1,23 @@
 package install
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
+
+// KnownModels is the list in the test manifests, the way the install reads it from a release.
+func KnownModels() []KnownModel {
+	data, err := os.ReadFile("testdata/manifests/models.yaml")
+	if err != nil {
+		panic(err)
+	}
+	models, err := parseKnownModels(data)
+	if err != nil {
+		panic(err)
+	}
+	return models
+}
 
 func TestKnownModelsAreTheAgreedList(t *testing.T) {
 	models := KnownModels()
@@ -11,9 +25,9 @@ func TestKnownModelsAreTheAgreedList(t *testing.T) {
 		t.Fatalf("the list holds %d entries, want exactly the 4 agreed: %+v", len(models), models)
 	}
 	want := []struct {
-		min      int
-		tag, hf  string
-		measured bool
+		min     int
+		tag, hf string
+		tested  bool
 	}{
 		{24, "qwen3:32b", "Qwen/Qwen3-32B-AWQ", true},
 		{12, "qwen3:14b", "Qwen/Qwen3-14B-AWQ", true},
@@ -22,7 +36,7 @@ func TestKnownModelsAreTheAgreedList(t *testing.T) {
 	}
 	for i, w := range want {
 		m := models[i]
-		expect(t, m.MinGiB == w.min && m.Ollama == w.tag && m.HuggingFace == w.hf && m.Measured == w.measured, "entry %d: %+v, want %+v", i, m, w)
+		expect(t, m.MinGiB == w.min && m.Ollama == w.tag && m.HuggingFace == w.hf && m.Tested == w.tested, "entry %d: %+v, want %+v", i, m, w)
 		expect(t, m.ContextLength > 0 && m.SizeGB > 0, "entry %d lacks a context length or a size: %+v", i, m)
 	}
 }
@@ -34,6 +48,9 @@ func TestParseKnownModelsRefusesBadLists(t *testing.T) {
 		"no context":    "models:\n  - minGiB: 6\n    ollama: a:1\n    sizeGB: 1\n",
 		"unknown field": "models:\n  - minGiB: 6\n    ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    bogus: 1\n",
 		"not yaml":      "models: [",
+		"bad value":     "models:\n  - minGiB: lots\n    ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n",
+		"old key":       "models:\n  - minGiB: 6\n    ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    measured: true\n",
+		"empty":         "models: []\n",
 	} {
 		if _, err := parseKnownModels([]byte(text)); err == nil {
 			t.Errorf("%s: accepted", name)
