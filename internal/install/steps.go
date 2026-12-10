@@ -348,19 +348,25 @@ func (r *run) summary() {
 		r.in.UI.Box("The crew answered", firstQuestion, "", r.answer)
 	}
 	ctxName := r.target.Context
-	r.in.UI.Box("Kubemoot is installed",
-		"kubectl context: "+ctxName+" (your current context is unchanged; use kmctl --context "+ctxName+" or kubectl --context "+ctxName+")",
-		"Model server: "+model,
-		"Model:        "+r.model.Pick.Primary(),
-		"Record:       "+r.rec.Path,
+	lines := []string{
+		"kubectl context: " + ctxName + " (your current context is unchanged; use kmctl --context " + ctxName + " or kubectl --context " + ctxName + ")",
+		"Model server: " + model,
+		"Model:        " + r.model.Pick.Primary(),
+		"Record:       " + r.rec.Path,
 		"",
 		"Next, ask the crew a question of your own:",
 		fmt.Sprintf("  kmctl --context %s conversation ask %s \"What is the capital of France?\" -n %s", ctxName, crewName, crewNamespace),
-		"Change the model, or add more model servers (Kubemoot picks one per call): edit "+r.in.D.ModelFilePath()+", then",
+		"Change the model, or add more model servers (Kubemoot picks one per call): edit " + r.in.D.ModelFilePath() + ", then",
 		fmt.Sprintf("  kubectl --context %s apply -f %s", ctxName, r.in.D.ModelFilePath()),
+	}
+	if h := r.model.Host; h != nil && h.Engine == EngineOllama {
+		lines = append(lines, "After the first answer, `ollama ps` shows whether the model runs fully on the GPU (\"100% GPU\") or partly on the CPU (slower).")
+	}
+	lines = append(lines,
 		"Open the dashboard:",
 		fmt.Sprintf("  kubectl --context %s port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80", ctxName),
 		"Remove it again (the model file stays):",
 		"  kmctl uninstall --context "+ctxName,
 	)
+	r.in.UI.Box("Kubemoot is installed", lines...)
 }

@@ -60,9 +60,6 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if in.models, err = loadKnownModels(manifests); err != nil {
-		return err
-	}
 	target, err := in.chooseTarget(ctx)
 	if err != nil {
 		return err

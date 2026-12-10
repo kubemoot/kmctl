@@ -214,6 +214,9 @@ func (in *Installer) release(ctx context.Context, tmp string) (Resolved, map[str
 		}
 		files[f] = string(data)
 	}
+	if in.models, err = loadKnownModels(files); err != nil {
+		return res, nil, err
+	}
 	for _, name := range in.O.OptIns() {
 		in.UI.Printf("%s\n", in.O.optWarning(name))
 	}

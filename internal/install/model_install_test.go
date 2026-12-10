@@ -110,7 +110,7 @@ func (o *ollamaFake) remove(r *http.Request) (int, string) {
 
 const (
 	smi5070    = "NVIDIA GeForce RTX 5070 Laptop GPU, 8151\n"
-	smiTwoGPUs = "NVIDIA GeForce GTX 1650, 4096\nNVIDIA GeForce RTX 3090, 24576\n"
+	smiTwoGPUs = "NVIDIA GeForce GTX 1650, 4096\nNVIDIA GeForce RTX 3090, 28672\n"
 )
 
 func modelRig(t *testing.T, o *ollamaFake, smi string) *installRig {
@@ -175,9 +175,9 @@ func TestInstallTierBoundaries(t *testing.T) {
 	for _, c := range []struct {
 		smi, want string
 	}{
-		{"GPU A, 6144\n", "qwen3:8b"}, {"GPU A, 6143\n", "qwen3:8b"}, {"GPU A, 5000\n", "qwen2.5:1.5b"},
-		{"GPU B, 12288\n", "qwen3:14b"}, {"GPU B, 12282\n", "qwen3:14b"}, {"GPU B, 11000\n", "qwen3:8b"},
-		{"GPU C, 24576\n", "qwen3:32b"}, {"GPU C, 24564\n", "qwen3:32b"},
+		{"GPU A, 8192\n", "qwen3:8b"}, {"GPU A, 8170\n", "qwen3:8b"}, {"GPU A, 7000\n", "qwen2.5:1.5b"},
+		{"GPU B, 15360\n", "qwen3:14b"}, {"GPU B, 15350\n", "qwen3:14b"}, {"GPU B, 14000\n", "qwen3:8b"},
+		{"GPU C, 28672\n", "qwen3:32b"}, {"GPU C, 28660\n", "qwen3:32b"},
 	} {
 		o := &ollamaFake{}
 		rig := modelRig(t, o, c.smi)
@@ -206,8 +206,8 @@ func TestInstallNoAcceleratorAndFailingToolAreCPUOnly(t *testing.T) {
 func TestInstallAcceleratorMemoryFlagOverridesDetection(t *testing.T) {
 	o := &ollamaFake{tags: []string{"qwen3:14b"}}
 	rig := modelRig(t, o, smi5070)
-	expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.AcceleratorMemory, o.AcceleratorMemorySet = 12, true })) == nil, "install failed")
-	expectContains(t, rig.out.String(), "Using 12 GB of accelerator memory", "Model: qwen3:14b (suggested")
+	expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.AcceleratorMemory, o.AcceleratorMemorySet = 15, true })) == nil, "install failed")
+	expectContains(t, rig.out.String(), "Using 15 GB of accelerator memory", "Model: qwen3:14b (suggested")
 	expectAbsent(t, rig.out.String(), "RTX 5070")
 
 	cpu := modelRig(t, &ollamaFake{tags: []string{"mine:1b"}}, smi5070)
@@ -221,7 +221,7 @@ func TestInstallModelFlag(t *testing.T) {
 		rig := modelRig(t, o, smi5070)
 		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "Qwen/Qwen3-14B-AWQ" })) == nil, "install failed")
 		expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:14b-kubemoot\n"), "the repository maps to its tag:\n%s", rig.modelFile(t))
-		expectContains(t, rig.out.String(), "Warning: qwen3:14b needs 12 GB, your accelerator has 8 GB, so it may not run. Using it, as you asked.")
+		expectContains(t, rig.out.String(), "Warning: qwen3:14b needs about 12.5 GB, your accelerator has 8 GB, so it may not run. Using it, as you asked.")
 	})
 	t.Run("an unknown name is accepted and flagged", func(t *testing.T) {
 		o := &ollamaFake{}
@@ -407,7 +407,7 @@ func TestPickFromChoiceRefusesAnUnknownChoice(t *testing.T) {
 		_, err := in.pickFromChoice(h, bad, accelFor(8))
 		expect(t, err != nil, "accepted %q", bad)
 	}
-	pick, err := in.pickFromChoice(h, "known:0", accelFor(24))
+	pick, err := in.pickFromChoice(h, "known:0", accelFor(28))
 	expect(t, err == nil && pick.Primary() == "qwen3:32b" && pick.Pull, "pick %+v err %v", pick, err)
 }
 
@@ -449,14 +449,14 @@ func accelFor(gib float64) accel.Result { return accel.Override(gib) }
 
 func TestPlainStillAsksTheModelQuestion(t *testing.T) {
 	o := &ollamaFake{tags: []string{"qwen3:8b", "qwen3:14b"}}
-	rig := modelRig(t, o, "GPU, 12288\n")
+	rig := modelRig(t, o, "GPU, 15360\n")
 	// --plain is not --yes: the question is asked as a line prompt; answer 2 takes the second entry
 	err := rig.install("2\ny\n", Options{NewKind: true, ModelServer: "host"})
 	expect(t, err == nil, "install: %v\n%s", err, rig.out)
 	expectContains(t, rig.out.String(), "Which model should the crew use?", "Enter a number between", "1. qwen3:14b  recommended")
 	expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:8b-kubemoot\n"), "answer 2 picked the second entry:\n%s", rig.modelFile(t))
 	// no answer on stdin names the flag
-	bare := modelRig(t, o, "GPU, 12288\n")
+	bare := modelRig(t, o, "GPU, 15360\n")
 	err = bare.install("", Options{NewKind: true, ModelServer: "host"})
 	ce, ok := clierr.As(err)
 	expect(t, ok && strings.Contains(ce.Hint, "--model NAME"), "err = %v", err)
@@ -511,7 +511,7 @@ func TestContextCopyWindowByMemoryTier(t *testing.T) {
 	expect(t, contextForMemory(0) == 8192, "no accelerator")
 	expect(t, contextForMemory(4) == 16384 && contextForMemory(6) == 16384 && contextForMemory(11) == 16384, "under 12")
 	expect(t, contextForMemory(12) == 32768 && contextForMemory(24) == 32768, "12 and up")
-	for smi, want := range map[string]string{"GPU, 8192\n": "16384", "GPU, 12288\n": "32768", "GPU, 24576\n": "32768", "": "8192"} {
+	for smi, want := range map[string]string{"GPU, 8192\n": "16384", "GPU, 15360\n": "32768", "GPU, 24576\n": "32768", "": "8192"} {
 		o := &ollamaFake{tags: []string{"mine:1b"}}
 		rig := modelRig(t, o, smi)
 		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "mine:1b" })) == nil, "%q: install failed", smi)

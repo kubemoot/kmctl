@@ -119,8 +119,8 @@ func TestEmptyModelFlagStopsTheInstall(t *testing.T) {
 func TestTooBigWordingIsTheSameInMenuAndQuestion(t *testing.T) {
 	k, _ := findKnown(KnownModels(), "qwen3:32b")
 	note := k.FitNote(8)
-	expect(t, note == "needs 24 GB, your accelerator has 8 GB", "note %q", note)
-	expect(t, k.FitNote(0) == "needs 24 GB, you have no accelerator", "no accelerator: %q", k.FitNote(0))
+	expect(t, note == "needs about 24.8 GB, your accelerator has 8 GB", "note %q", note)
+	expect(t, k.FitNote(0) == "needs about 22.6 GB, you have no accelerator", "no accelerator: %q", k.FitNote(0))
 	for _, e := range Menu(KnownModels(), 8, nil) {
 		if !e.Fits {
 			expectContains(t, e.Label(false), e.Model.Ollama+"  "+e.Model.FitNote(8))
@@ -132,7 +132,7 @@ func TestTooBigWordingIsTheSameInMenuAndQuestion(t *testing.T) {
 	pick := ModelPick{Names: []string{"qwen3:32b"}, Known: &k, Pull: true}
 	ok, err := in.acceptFit(pick, acc)
 	expect(t, err == nil && !ok, "n declines: %v %v", ok, err)
-	expectContains(t, rig.out.String(), "qwen3:32b needs 24 GB, your accelerator has 8 GB. Download anyway? [y/N]")
+	expectContains(t, rig.out.String(), "qwen3:32b needs about 24.8 GB, your accelerator has 8 GB. Download anyway? [y/N]")
 	in.UI = plainUI(rig.testDeps, "\n")
 	ok, _ = in.acceptFit(pick, acc)
 	expect(t, !ok, "Enter is No")
@@ -154,7 +154,7 @@ func TestPickingATooBigModelFromTheMenuAsksAgain(t *testing.T) {
 	err := rig.install("4\nn\n1\ny\n", Options{NewKind: true, ModelServer: "host"})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
 	out := rig.out.String()
-	expectContains(t, out, "qwen3:32b needs 24 GB, your accelerator has 8 GB. Download anyway?")
+	expectContains(t, out, "qwen3:32b needs about 24.8 GB, your accelerator has 8 GB. Download anyway?")
 	expect(t, strings.Count(out, "Which model should the crew use?") == 2, "the menu comes back after No:\n%s", out)
 	expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:8b-kubemoot\n"), "file:\n%s", rig.modelFile(t))
 }

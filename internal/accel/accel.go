@@ -38,6 +38,8 @@ const detectTimeout = 5 * time.Second
 type Device struct {
 	Name      string
 	MemoryGiB float64 // usable by a model
+	// FreeGiB is the memory free now; 0 when the reading does not say (Apple, or an older nvidia-smi).
+	FreeGiB float64
 }
 
 // FitGiB is the memory as the model list compares it: rounded to the nearest whole GiB, because a card
@@ -85,11 +87,11 @@ func (r Result) Describe() string {
 			best.Name, gibText(best.MemoryGiB/AppleUsableShare), int(AppleUsableShare*100), gibText(best.MemoryGiB))
 	}
 	if len(r.Devices) == 1 {
-		return fmt.Sprintf("Found %s with %s.", article(best.Name), gibText(best.MemoryGiB))
+		return fmt.Sprintf("Found %s with %s.", article(best.Name), memoryText(best))
 	}
 	parts := make([]string, 0, len(r.Devices))
 	for _, d := range r.Devices {
-		parts = append(parts, fmt.Sprintf("%s with %s", d.Name, gibText(d.MemoryGiB)))
+		parts = append(parts, fmt.Sprintf("%s with %s", d.Name, memoryText(d)))
 	}
 	return fmt.Sprintf("Found %d accelerators: %s. The suggestion uses the one with the most memory (%s).",
 		len(r.Devices), strings.Join(parts, "; "), gibText(best.MemoryGiB))
@@ -104,6 +106,14 @@ func article(name string) string {
 		return "an " + name
 	}
 	return "a " + name
+}
+
+// memoryText is the total memory, with what is free now when the reading says: "8 GB (7.4 GB free)".
+func memoryText(d Device) string {
+	if d.FreeGiB <= 0 {
+		return gibText(d.MemoryGiB)
+	}
+	return fmt.Sprintf("%s (%.1f GB free)", gibText(d.MemoryGiB), d.FreeGiB)
 }
 
 func gibText(gib float64) string { return fmt.Sprintf("%d GB", int(math.Round(gib))) }
@@ -139,7 +149,7 @@ func nvidiaCommands(goos string) []string {
 func detectNVIDIA(ctx context.Context, run Runner, bin string) (Result, bool) {
 	cctx, cancel := context.WithTimeout(ctx, detectTimeout)
 	defer cancel()
-	out, err := run.Run(cctx, bin, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits")
+	out, err := run.Run(cctx, bin, "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits")
 	if err != nil {
 		return Result{}, false
 	}
@@ -150,25 +160,50 @@ func detectNVIDIA(ctx context.Context, run Runner, bin string) (Result, bool) {
 	return Result{Kind: NVIDIA, Devices: devices}, true
 }
 
-// ParseNVIDIA reads the csv nvidia-smi prints, "NAME, MiB" a line, and returns the devices with the most
-// memory first. A line it cannot read is skipped; garbage gives no devices.
+// ParseNVIDIA reads the csv nvidia-smi prints, "NAME, MiB total, MiB free" a line (the free column may be
+// absent), and returns the devices with the most memory first. A line it cannot read is skipped; garbage
+// gives no devices.
 func ParseNVIDIA(out string) []Device {
 	var devices []Device
 	for _, line := range strings.Split(out, "\n") {
-		name, mem, ok := strings.Cut(strings.TrimSpace(line), ",")
-		if !ok {
-			continue
+		if d, ok := parseNVIDIALine(line); ok {
+			devices = append(devices, d)
 		}
-		mib, err := strconv.ParseFloat(strings.TrimSpace(mem), 64)
-		name = strings.TrimSpace(name)
-		if err != nil || mib <= 0 || name == "" {
-			continue
-		}
-		devices = append(devices, Device{Name: name, MemoryGiB: mib / 1024})
 	}
 	sortLargestFirst(devices)
 	return devices
 }
+
+func parseNVIDIALine(line string) (Device, bool) {
+	parts := strings.Split(strings.TrimSpace(line), ",")
+	last := len(parts) - 1
+	if last < 1 {
+		return Device{}, false
+	}
+	// "name, total, free" when the last two columns both read as numbers, else "name, total"
+	name, total, free := parts[:last], 0.0, 0.0
+	if t, err := parseMiB(parts[last]); err == nil {
+		total = t
+	}
+	if last >= 2 {
+		t, errT := parseMiB(parts[last-1])
+		f, errF := parseMiB(parts[last])
+		if errT == nil && errF == nil {
+			name, total, free = parts[:last-1], t, f
+		}
+	}
+	n := strings.TrimSpace(strings.Join(name, ","))
+	if total <= 0 || n == "" {
+		return Device{}, false
+	}
+	d := Device{Name: n, MemoryGiB: total / 1024}
+	if free > 0 && free <= total {
+		d.FreeGiB = free / 1024
+	}
+	return d, true
+}
+
+func parseMiB(s string) (float64, error) { return strconv.ParseFloat(strings.TrimSpace(s), 64) }
 
 func sortLargestFirst(devices []Device) {
 	for i := 1; i < len(devices); i++ {

@@ -288,7 +288,7 @@ func (in *Installer) askTypedName() (string, error) {
 // does not know.
 func (in *Installer) menu(h *HostServer, acc accel.Result) ([]MenuEntry, []string) {
 	known := in.models
-	entries := Menu(known, acc.FitGiB(), h.Models)
+	entries := MenuFor(known, budgetOf(acc), h.Models)
 	var extras []string
 	for _, tag := range h.Models {
 		if h.Chat(tag) && !strings.HasSuffix(tag, copySuffix) && !slicesContainsTag(known, tag) {
@@ -314,6 +314,15 @@ func slicesContainsTag(known []KnownModel, tag string) bool {
 		}
 	}
 	return false
+}
+
+// budgetOf is the accelerator memory the menu is matched to: the best device's total and free memory.
+func budgetOf(acc accel.Result) Budget {
+	b := Budget{TotalGiB: acc.FitGiB()}
+	if d, ok := acc.Best(); ok {
+		b.FreeGiB = d.FreeGiB
+	}
+	return b
 }
 
 // recommended is the choice that starts selected: the largest model that fits. When only the CPU model
