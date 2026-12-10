@@ -111,8 +111,8 @@ func busInitPod(image, pod string, existing, pullSecret bool) (string, error) {
 		spec["volumes"] = []any{map[string]any{fieldName: "trust", "secret": map[string]any{"secretName": "kubemoot-nats-trust"}}}
 		container["volumeMounts"] = []any{map[string]any{fieldName: "trust", "mountPath": "/trust"}}
 	}
-	data, err := json.Marshal(map[string]any{"apiVersion": "v1", "kind": "Pod",
-		"metadata": map[string]any{fieldName: pod, "namespace": operatorNS}, "spec": spec})
+	data, err := json.Marshal(map[string]any{fieldAPIVersion: "v1", "kind": "Pod",
+		fieldMetadata: map[string]any{fieldName: pod, fieldNamespace: operatorNS}, "spec": spec})
 	return string(data), err
 }
 

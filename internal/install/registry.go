@@ -126,9 +126,9 @@ func (r *run) registrySecret() (string, error) {
 		return "", err
 	}
 	return asYAML(map[string]any{
-		"apiVersion": "v1", "kind": "Secret", secretTypeField: dockerConfigSecretType,
-		"metadata": map[string]any{fieldName: registrySecretName, "namespace": operatorNS},
-		"data":     map[string]any{dockerConfigSecretKey: base64.StdEncoding.EncodeToString(cfg)},
+		fieldAPIVersion: "v1", "kind": "Secret", secretTypeField: dockerConfigSecretType,
+		fieldMetadata: map[string]any{fieldName: registrySecretName, fieldNamespace: operatorNS},
+		"data":        map[string]any{dockerConfigSecretKey: base64.StdEncoding.EncodeToString(cfg)},
 	})
 }
 
