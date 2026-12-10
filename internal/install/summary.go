@@ -19,7 +19,7 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 		row("Model server", serverLine(m)),
 		row("Model", modelLine(m)),
 		row("Memory", memoryLine(m, mem)),
-		row("Model file", in.D.ModelFilePath()+modelFileNote(in.D.ModelFilePath())),
+		row("Model file", in.D.ModelFilePath()+modelFileNote(in.D.ModelFilePath())+". "+moreServersNote),
 		row("Installs", in.kubemootText(res)+", NATS (the message bus the agents talk over, always installed) and the starter crew "+crewName+
 			" with its Moot (where the crew's agents discuss your question)"),
 		row("Left out", "Observability (Grafana, Prometheus, Tempo) is not installed; see "+ObservabilityDocs+" to add it."),
@@ -45,9 +45,9 @@ func acceleratorLine(in *Installer) string {
 
 func serverLine(m ModelChoice) string {
 	if m.Host != nil {
-		return m.Host.Describe()
+		return m.Host.Where()
 	}
-	return "a small model on the CPU in the cluster (answers will be slow)"
+	return cpuServerLine
 }
 
 func modelLine(m ModelChoice) string {

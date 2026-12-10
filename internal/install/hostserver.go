@@ -51,6 +51,23 @@ func (h HostServer) CanCallTools(model string) bool {
 	return !ok || c.Tools
 }
 
+// Where names the server and where it runs, with no model count: "Ollama on this machine (http://localhost:11434)".
+func (h HostServer) Where() string {
+	return fmt.Sprintf("%s on this machine (%s)", h.Label, h.URL)
+}
+
+// cpuServerLine names the in-cluster CPU model server in the same form as HostServer.Where.
+const cpuServerLine = "a small model on the CPU in the cluster (answers will be slow)"
+
+// upperFirst capitalizes a leading article ("a small model", "an OpenAI-compatible server") for a menu
+// label, and leaves a name such as vLLM as it is.
+func upperFirst(s string) string {
+	if strings.HasPrefix(s, "a ") || strings.HasPrefix(s, "an ") {
+		return strings.ToUpper(s[:1]) + s[1:]
+	}
+	return s
+}
+
 // Describe is one line a person reads.
 func (h HostServer) Describe() string {
 	return fmt.Sprintf("%s at %s with %d model(s)", h.Label, h.URL, len(h.Models))

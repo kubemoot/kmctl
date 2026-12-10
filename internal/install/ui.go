@@ -60,6 +60,9 @@ type Question struct {
 	Field    func() huh.Field
 	// Default is the 1-based number a bare Enter chooses in a numbered plain prompt; 0 means none to show.
 	Default int
+	// Note is the line or lines under the title. The plain prompt, which draws no descriptions, prints it
+	// before the question.
+	Note string
 }
 
 // Ask shows one form with every question that no flag answered. With nothing to ask it shows nothing.
@@ -85,6 +88,9 @@ func (u *UI) Ask(questions []Question) error {
 	}
 	u.lines.empty = false
 	for i, g := range groups {
+		if pending[i].Note != "" {
+			u.Printf("%s\n", pending[i].Note)
+		}
 		out := &defaultWriter{w: u.writer(), def: pending[i].Default}
 		form := huh.NewForm(g).WithAccessible(true).WithInput(u.lines).WithOutput(out)
 		if err := u.finish(form.Run()); err != nil {

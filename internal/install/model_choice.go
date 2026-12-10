@@ -99,9 +99,12 @@ const (
 	pickServer = "server:"
 )
 
+// moreServersNote is said wherever the model file is named.
+const moreServersNote = "More model servers can be added there, and Kubemoot picks one per call."
+
 // modelFileHint is the line under the model menu.
 func (in *Installer) modelFileHint() string {
-	return "This is a suggestion. You can change the model later in " + in.D.ModelFilePath() + "."
+	return "This is a suggestion. You can change the model later in " + in.D.ModelFilePath() + ". " + moreServersNote
 }
 
 // chooseModelName picks the model for the chosen server: the CPU model for the in-cluster server, one of

@@ -237,6 +237,10 @@ type depsOpts struct {
 	// releases are Helm releases that exist before the install.
 	releases []string
 	verifier Verifier
+	// dockerDown makes `docker info` fail: Docker is not running.
+	dockerDown bool
+	// chartVersion is the chart version `helm status -o json` reports for an installed release ("" reports none).
+	chartVersion string
 	// helmInstalled makes `helm status` find a release.
 	helmInstalled bool
 	// accel maps an nvidia-smi or sysctl command name to what it prints; a name missing from it is not found.
@@ -386,6 +390,12 @@ func (o depsOpts) dockerRule(c call) reply {
 	if r := o.delegate(c); r.ok {
 		return r
 	}
+	if o.dockerDown {
+		return fail("Cannot connect to the Docker daemon")
+	}
+	if len(c.Args) > 0 && c.Args[0] == "info" {
+		return say("") // Docker answers
+	}
 	return fail("no docker")
 }
 
@@ -410,6 +420,9 @@ func (o depsOpts) helmStatus(c call) reply {
 		name = c.Args[i+1]
 	}
 	if o.helmInstalled || slices.Contains(o.releases, name) {
+		if o.chartVersion != "" && slices.Contains(c.Args, "json") {
+			return say(`{"name":"kubemoot-operator","chart":{"metadata":{"version":"` + o.chartVersion + `"}}}`)
+		}
 		return say("deployed")
 	}
 	return fail("release: not found")

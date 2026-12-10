@@ -144,6 +144,9 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if !t.New {
 		return in.D.Preflight(ctx, t.Context, in.mayRerun(ctx, t.Context))
 	}
+	if err := in.D.needDockerRunning(ctx); err != nil {
+		return nil, MemoryReading{}, err
+	}
 	reading, err := in.D.CheckHostMemory(ctx, BaseMemoryMiB)
 	if err != nil {
 		return nil, reading, err
@@ -160,6 +163,15 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 }
 
 // mayRerun allows a rerun only into an install kmctl recorded, and only into the same cluster.
+// needDockerRunning refuses a new kind cluster when Docker does not answer, before anything changes.
+func (d *Deps) needDockerRunning(ctx context.Context) error {
+	if _, err := d.Run.Run(ctx, "", "docker", "info", "--format", "{{.ServerVersion}}"); err != nil {
+		return clierr.New("A new kind cluster needs Docker, and Docker is not running. Nothing was changed.",
+			"Start Docker (Docker Desktop, or the Docker engine in WSL), or choose an existing context with --context.", err)
+	}
+	return nil
+}
+
 // kindClusterExists asks kind whether it lists a cluster of that name.
 func (d *Deps) kindClusterExists(ctx context.Context, name string) bool {
 	out, _ := d.Run.Run(ctx, "", "kind", "get", "clusters")

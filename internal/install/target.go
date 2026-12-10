@@ -2,11 +2,14 @@ package install
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/kubemoot/kmctl/internal/clierr"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 // The Kubernetes version the install needs: CloudNativePG mounts pgvector as an image volume.
@@ -31,6 +34,14 @@ var (
 	errAlreadyInstalled = errors.New("kubemoot is already installed")
 	errMissingFeatures  = errors.New("the cluster lacks what the install needs")
 )
+
+// installedError is errAlreadyInstalled with the version that was read from the cluster ("" when none could be).
+type installedError struct{ version string }
+
+func (e *installedError) Error() string { return errAlreadyInstalled.Error() }
+
+// Is makes errors.Is(err, errAlreadyInstalled) true for it.
+func (e *installedError) Is(target error) bool { return target == errAlreadyInstalled }
 
 // stop is a refusal: nothing was changed, and the hint says what to do.
 func stop(message, hint string) error { return clierr.New(message, hint, nil) }
@@ -80,7 +91,19 @@ func (d *Deps) Preflight(ctx context.Context, contextName string, mayRerun func(
 
 func unreachable(contextName string, cause error) error {
 	return clierr.New(fmt.Sprintf("context %s is unreachable: no answer from its API server", contextName),
-		fmt.Sprintf("Check it with: kubectl --context %s version", contextName), fmt.Errorf("%w: %w", errUnreachable, cause))
+		unreachableHint(contextName), fmt.Errorf("%w: %w", errUnreachable, cause))
+}
+
+// unreachableHint says what to do about a context that does not answer: a Docker-backed one usually needs
+// Docker started.
+func unreachableHint(contextName string) string {
+	switch {
+	case contextName == "docker-desktop":
+		return "Start Docker Desktop and turn on its Kubernetes (Settings, Kubernetes)."
+	case strings.HasPrefix(contextName, "kind-"):
+		return "Start Docker (Docker Desktop, or the Docker engine in WSL)."
+	}
+	return fmt.Sprintf("Check it with: kubectl --context %s version", contextName)
 }
 
 // refuseInstalled stops when Kubemoot is already in the cluster, unless this install recorded it and
@@ -102,7 +125,56 @@ func (d *Deps) refuseInstalled(ctx context.Context, cluster Cluster, contextName
 		}
 	}
 	return clierr.New(fmt.Sprintf("Kubemoot is already installed in context %s (its CRDs or the kubemoot-operator release exist). Nothing was changed.", contextName),
-		fmt.Sprintf("To remove an install kmctl made: kmctl uninstall --context %s. To go on into one it recorded: --rerun.", contextName), errAlreadyInstalled)
+		fmt.Sprintf("To remove an install kmctl made: kmctl uninstall --context %s. To go on into one it recorded: --rerun.", contextName),
+		&installedError{version: d.installedVersion(ctx, cluster, contextName)})
+}
+
+// gvrDeployment is how the operator Deployment is read when no Helm release names the version.
+var gvrDeployment = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
+
+// operatorName is the Helm release and the Deployment of the operator.
+const operatorName = "kubemoot-operator"
+
+// installedVersion is the Kubemoot version in the cluster, read only: the kubemoot-operator release's chart
+// version, else the operator Deployment's image tag. It is "" when neither can be read.
+func (d *Deps) installedVersion(ctx context.Context, cluster Cluster, contextName string) string {
+	if out, err := d.Run.Run(ctx, "", "helm", "--kube-context", contextName, "status", operatorName, "-n", operatorNS, "-o", "json"); err == nil {
+		var rel struct {
+			Chart struct {
+				Metadata struct {
+					Version string `json:"version"`
+				} `json:"metadata"`
+			} `json:"chart"`
+		}
+		if json.Unmarshal([]byte(out), &rel) == nil && strings.TrimSpace(rel.Chart.Metadata.Version) != "" {
+			return strings.TrimSpace(rel.Chart.Metadata.Version)
+		}
+	}
+	dep, err := cluster.Get(ctx, gvrDeployment, operatorNS, operatorName)
+	if err != nil {
+		return ""
+	}
+	containers, _, _ := unstructured.NestedSlice(dep.Object, "spec", "template", "spec", "containers")
+	if len(containers) == 0 {
+		return ""
+	}
+	first, _ := containers[0].(map[string]any)
+	image, _ := first["image"].(string)
+	return imageTag(image)
+}
+
+// imageTag is the tag of an image reference ("" for none or "latest"), ignoring a registry port and a digest.
+func imageTag(image string) string {
+	image, _, _ = strings.Cut(image, "@")
+	slash := strings.LastIndex(image, "/")
+	colon := strings.LastIndex(image, ":")
+	if colon <= slash {
+		return ""
+	}
+	if tag := image[colon+1:]; tag != "latest" {
+		return tag
+	}
+	return ""
 }
 
 // missingFeatures names what an existing cluster lacks.
