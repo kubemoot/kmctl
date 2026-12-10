@@ -36,20 +36,44 @@ func (m KnownModel) Estimate(numCtx int) float64 {
 // gbPerGiB converts the accelerator's binary memory to the decimal GB the model sizes and estimates use.
 const gbPerGiB = 1.073741824
 
-// Fits says whether an accelerator of fitGiB runs the model at the context window the install would give
-// it. The CPU model fits any machine.
-func (m KnownModel) Fits(fitGiB int) bool {
-	return m.CPUOnly() || m.Estimate(contextForMemory(fitGiB)) <= float64(fitGiB)*gbPerGiB
+// The context windows the install gives a model, the largest first, and the one with no accelerator.
+const (
+	contextFull = 32768
+	contextHalf = 16384
+)
+
+// ContextFor is the context window the install gives the model on an accelerator of fitGiB: 32768 when its
+// estimate there fits the accelerator, else 16384 when that fits, else 0 (it does not fit). With no accelerator
+// the window is 8192. The CPU model fits any machine, at the largest window that fits, else 8192.
+func (m KnownModel) ContextFor(fitGiB int) int {
+	if fitGiB <= 0 {
+		if m.CPUOnly() {
+			return contextNoAccelerator
+		}
+		return 0
+	}
+	for _, n := range []int{contextFull, contextHalf} {
+		if m.Estimate(n) <= float64(fitGiB)*gbPerGiB {
+			return n
+		}
+	}
+	if m.CPUOnly() {
+		return contextNoAccelerator
+	}
+	return 0
 }
 
+// Fits says whether an accelerator of fitGiB runs the model at a 16k context or more.
+func (m KnownModel) Fits(fitGiB int) bool { return m.ContextFor(fitGiB) > 0 }
+
 // FitNote says why the model does not fit an accelerator of fitGiB, in the words the menu and the question
-// after the pick share: "needs about 24.5 GB, your accelerator has 8 GB".
+// after the pick share: "needs about 12.5 GB at a 16k context, your accelerator has 8 GB".
 func (m KnownModel) FitNote(fitGiB int) string {
-	need := trimFloat(m.Estimate(contextForMemory(fitGiB)))
+	need := trimFloat(m.Estimate(contextHalf))
 	if fitGiB <= 0 {
-		return fmt.Sprintf("needs about %s GB, you have no accelerator", need)
+		return fmt.Sprintf("needs about %s GB at a 16k context, you have no accelerator", need)
 	}
-	return fmt.Sprintf("needs about %s GB, your accelerator has %d GB", need, fitGiB)
+	return fmt.Sprintf("needs about %s GB at a 16k context, your accelerator has %d GB", need, fitGiB)
 }
 
 // modelsFile is the list of suggested models in the manifests directory: it comes with the Kubemoot release.
@@ -117,7 +141,7 @@ func (e MenuEntry) Label(recommended bool) string {
 	if !e.Fits {
 		return e.Model.Ollama + "  " + e.Model.FitNote(e.FitGiB)
 	}
-	numCtx := contextForMemory(e.FitGiB)
+	numCtx := e.Model.ContextFor(e.FitGiB)
 	var notes []string
 	if recommended {
 		notes = append(notes, "recommended")

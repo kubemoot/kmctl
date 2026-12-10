@@ -176,8 +176,8 @@ func TestInstallTierBoundaries(t *testing.T) {
 		smi, want string
 	}{
 		{"GPU A, 8192\n", "qwen3:8b"}, {"GPU A, 8170\n", "qwen3:8b"}, {"GPU A, 7000\n", "qwen2.5:1.5b"},
-		{"GPU B, 15360\n", "qwen3:14b"}, {"GPU B, 15350\n", "qwen3:14b"}, {"GPU B, 14000\n", "qwen3:8b"},
-		{"GPU C, 28672\n", "qwen3:32b"}, {"GPU C, 28660\n", "qwen3:32b"},
+		{"GPU B, 12288\n", "qwen3:14b"}, {"GPU B, 12282\n", "qwen3:14b"}, {"GPU B, 11000\n", "qwen3:8b"},
+		{"GPU C, 24576\n", "qwen3:32b"}, {"GPU C, 24564\n", "qwen3:32b"},
 	} {
 		o := &ollamaFake{}
 		rig := modelRig(t, o, c.smi)
@@ -221,7 +221,7 @@ func TestInstallModelFlag(t *testing.T) {
 		rig := modelRig(t, o, smi5070)
 		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "Qwen/Qwen3-14B-AWQ" })) == nil, "install failed")
 		expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:14b-kubemoot\n"), "the repository maps to its tag:\n%s", rig.modelFile(t))
-		expectContains(t, rig.out.String(), "Warning: qwen3:14b needs about 12.5 GB, your accelerator has 8 GB, so it may not run. Using it, as you asked.")
+		expectContains(t, rig.out.String(), "Warning: qwen3:14b needs about 12.5 GB at a 16k context, your accelerator has 8 GB, so it may not run. Using it, as you asked.")
 	})
 	t.Run("an unknown name is accepted and flagged", func(t *testing.T) {
 		o := &ollamaFake{}
@@ -590,4 +590,18 @@ func TestUninstallOfAKindClusterAlsoDeletesTheCopy(t *testing.T) {
 		"fingerprint_uid="+testUID, "fingerprint_server="+testServer, "model_copy=qwen3:8b-kubemoot", "model_copy_host=http://localhost:11434")
 	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) == nil, "uninstall failed\n%s", rig.out)
 	expect(t, len(o.deletes) == 1, "deletes: %v", o.deletes)
+}
+
+// The copy's num_ctx and the Model's contextLength follow the model's own window, not the memory tier.
+func TestInstallUsesThePerModelContext(t *testing.T) {
+	for _, c := range []struct{ smi, model, ctx string }{
+		{"GPU, 12288\n", "qwen3:14b", "16384"}, {"GPU, 16384\n", "qwen3:14b", "32768"},
+		{"GPU, 24576\n", "qwen3:32b", "16384"}, {"GPU, 8192\n", "qwen3:8b", "16384"},
+	} {
+		o := &ollamaFake{}
+		rig := modelRig(t, o, c.smi)
+		expect(t, rig.install("", hostYes) == nil, "%q: install failed\n%s", c.smi, rig.out)
+		expect(t, len(o.creates) == 1 && strings.Contains(o.creates[0], `"from":"`+c.model+`"`) && strings.Contains(o.creates[0], `"num_ctx":`+c.ctx), "%q: creates %v", c.smi, o.creates)
+		expectContains(t, rig.modelFile(t), "contextLength: "+c.ctx, "a copy of the Ollama model "+c.model+" with its context window set to "+c.ctx+" tokens")
+	}
 }
