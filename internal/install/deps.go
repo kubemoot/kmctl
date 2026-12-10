@@ -4,8 +4,11 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/kubemoot/kmctl/internal/accel"
 )
 
 // Deps is everything the install touches outside its own logic. Real returns the real ones; tests
@@ -26,23 +29,35 @@ type Deps struct {
 	StateDir string
 	// TempDir makes a private directory for the pinned kubeconfig and downloads; the caller removes it.
 	TempDir func() (string, error)
+	// Accel runs the commands that find the accelerator (nvidia-smi, sysctl).
+	Accel accel.Runner
+	// ConfigDir is kmctl's directory under the user's config directory: it holds the model file.
+	ConfigDir string
 }
+
+// ModelFileName is the file the install writes the model server and model into.
+const ModelFileName = "model.yaml"
+
+// ModelFilePath is where the install writes the model server and model it applies.
+func (d *Deps) ModelFilePath() string { return filepath.Join(d.ConfigDir, ModelFileName) }
 
 // RealDeps wires the real machine. kube is the kubeconfig source (the --kubeconfig flag).
 func RealDeps(kube Kube) *Deps {
 	return &Deps{
-		Run:      &ExecRunner{},
-		Kube:     kube,
-		GOOS:     runtime.GOOS,
-		ReadFile: os.ReadFile,
-		Have:     func(tool string) bool { _, err := exec.LookPath(tool); return err == nil },
-		HTTP:     &http.Client{Timeout: 3 * time.Second},
-		Releases: NewReleases(),
-		Verifier: &SigstoreVerifier{},
-		Sleep:    time.Sleep,
-		Now:      time.Now,
-		StateDir: DefaultStateDir(os.Getenv, os.UserHomeDir),
-		TempDir:  func() (string, error) { return os.MkdirTemp("", "kmctl-install-") },
+		Run:       &ExecRunner{},
+		Kube:      kube,
+		GOOS:      runtime.GOOS,
+		ReadFile:  os.ReadFile,
+		Have:      func(tool string) bool { _, err := exec.LookPath(tool); return err == nil },
+		HTTP:      &http.Client{Timeout: 3 * time.Second},
+		Releases:  NewReleases(),
+		Verifier:  &SigstoreVerifier{},
+		Sleep:     time.Sleep,
+		Now:       time.Now,
+		StateDir:  DefaultStateDir(os.Getenv, os.UserHomeDir),
+		TempDir:   func() (string, error) { return os.MkdirTemp("", "kmctl-install-") },
+		Accel:     accel.ExecRunner{},
+		ConfigDir: filepath.Dir(DefaultStateDir(os.Getenv, os.UserHomeDir)),
 	}
 }
 

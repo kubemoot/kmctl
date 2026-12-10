@@ -151,3 +151,36 @@ func TestInstallRepeatableFlagsAndTheAlias(t *testing.T) {
 		t.Errorf("-f repeats in order: %v", files)
 	}
 }
+
+func TestInstallModelAndAcceleratorFlags(t *testing.T) {
+	root := NewRootCommand()
+	c, _, err := root.Find([]string{"install"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"model", "accelerator-memory"} {
+		if c.Flags().Lookup(f) == nil {
+			t.Errorf("install has no --%s", f)
+		}
+	}
+	if err := c.ParseFlags([]string{"--accelerator-memory", "0"}); err != nil || !c.Flags().Changed("accelerator-memory") {
+		t.Errorf("--accelerator-memory 0 must count as given: %v", err)
+	}
+	u, _, _ := root.Find([]string{"uninstall"})
+	if !strings.Contains(u.Long, "model file") {
+		t.Errorf("the uninstall help must say the model file stays:\n%s", u.Long)
+	}
+}
+
+func TestInstallHelpDescribesTheModelChoice(t *testing.T) {
+	root := NewRootCommand()
+	c, _, _ := root.Find([]string{"install"})
+	if strings.Contains(c.Long, "shell quickstart") || strings.Contains(c.Long, "kubemoot/quickstart, the record") {
+		t.Errorf("the help still names the shell quickstart record:\n%s", c.Long)
+	}
+	for _, want := range []string{"model.yaml", "accelerator", "kubectl apply -f"} {
+		if !strings.Contains(c.Long, want) {
+			t.Errorf("the help lacks %q", want)
+		}
+	}
+}

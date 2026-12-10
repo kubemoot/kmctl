@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"charm.land/huh/v2"
+	"github.com/kubemoot/kmctl/internal/accel"
 	"github.com/kubemoot/kmctl/internal/clierr"
 )
 
@@ -40,6 +41,12 @@ type Options struct {
 	ReadinessTimeout time.Duration
 	DownloadTimeout  time.Duration
 	AskTimeout       time.Duration
+	// Model is the model the crew uses (--model); empty means ask, or take the recommended one.
+	Model string
+	// AcceleratorMemory is the accelerator memory in GiB to use instead of detecting it (--accelerator-memory);
+	// 0 means CPU only. It counts only when AcceleratorMemorySet.
+	AcceleratorMemory    float64
+	AcceleratorMemorySet bool
 }
 
 // Answers of the two question phases.
@@ -134,11 +141,13 @@ func targetOptions(kindName string, names []string, current string) []huh.Option
 // install runs in the cluster.
 type ModelChoice struct {
 	Host *HostServer // nil for the CPU model
+	Pick ModelPick   // the model, chosen once the server is
 }
 
 // chooseModelServer decides the model server from --model-server, the --yes default, or by asking.
 func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (ModelChoice, error) {
 	cpuFits := mem.FreeMiB >= MemoryNeedMiB(true)
+	in.noteUnusedAccelerator(found)
 	if !cpuFits && cpuOnlyOption(in.O.ModelServer, found) {
 		return ModelChoice{}, noRoomForCPU(mem)
 	}
@@ -149,7 +158,7 @@ func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (M
 		return in.modelFor(defaultPick(found), found), nil
 	}
 	if len(found) == 0 {
-		return in.askCPUOnly()
+		return in.askNoServer()
 	}
 	pick := defaultPick(found)
 	q := Question{
@@ -161,6 +170,13 @@ func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (M
 		return ModelChoice{}, err
 	}
 	return in.modelFor(pick, found), nil
+}
+
+// noteUnusedAccelerator says so when an accelerator was found and no model server is there to use it.
+func (in *Installer) noteUnusedAccelerator(found []HostServer) {
+	if len(found) == 0 && in.acc.Kind != accel.None {
+		in.UI.Printf("No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found.\n")
+	}
 }
 
 // defaultPick is the first host server found, else the CPU model.
@@ -206,6 +222,33 @@ func modelOptions(found []HostServer, cpuFits bool) []huh.Option[string] {
 		return opts
 	}
 	return append(opts, huh.NewOption("Run a small model on the CPU in the cluster (answers will be slow)", choiceCPU))
+}
+
+// askNoServer is the question when no server was found. With an accelerator on the machine the choice is to
+// install Ollama first or to run the CPU model; with none it is the CPU model alone.
+func (in *Installer) askNoServer() (ModelChoice, error) {
+	if in.acc.Kind == accel.None {
+		return in.askCPUOnly()
+	}
+	pick := "ollama"
+	q := Question{
+		ID: "model-server", Hint: "--model-server cpu (or --yes)",
+		Answered: func() bool { return false },
+		Field: func() huh.Field {
+			return huh.NewSelect[string]().Title("What should the crew's models run on?").Options(
+				huh.NewOption("Install Ollama from https://ollama.com/download, then run kmctl install again (nothing is changed now)", "ollama"),
+				huh.NewOption("Run a small model on the CPU in the cluster (slow: the accelerator is not used)", choiceCPU),
+			).Value(&pick)
+		},
+	}
+	if err := in.UI.Ask([]Question{q}); err != nil {
+		return ModelChoice{}, err
+	}
+	if pick == "ollama" {
+		return ModelChoice{}, stop("Nothing was changed. Install Ollama, then run kmctl install again.",
+			"Download Ollama from https://ollama.com/download, start it, and run kmctl install again: it finds Ollama and uses your accelerator.")
+	}
+	return ModelChoice{}, nil
 }
 
 // askCPUOnly is the question when no server was found: the CPU model, with a warning.
@@ -268,8 +311,14 @@ func (in *Installer) detect(ctx context.Context) []HostServer {
 	var usable []HostServer
 	lines := make([]string, 0, len(found))
 	for _, h := range found {
+		if len(h.Models) == 0 && h.Engine == EngineOllama {
+			// a fresh Ollama is fine: the install downloads the model that is chosen
+			usable = append(usable, h)
+			lines = append(lines, h.Describe(), "  no models yet: the install downloads the one you choose")
+			continue
+		}
 		if len(h.Models) == 0 {
-			in.UI.Printf("Found %s, but it serves no models: pull one first (for Ollama: ollama pull qwen2.5:1.5b).\n", h.Describe())
+			in.UI.Printf("Found %s, but it serves no models: start it with one first.\n", h.Describe())
 			continue
 		}
 		usable = append(usable, h)

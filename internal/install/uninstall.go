@@ -46,7 +46,7 @@ func (r *Record) Plan(o UninstallOptions, otherMoots []string) ([]Action, error)
 		return nil, stop("the record says kmctl created a kind cluster but names none. Nothing was changed.", "Delete the record "+r.Path+" if it is stale.")
 	}
 	if r.Get(keyClusterCreated) == "true" && !o.KeepCluster {
-		return []Action{{"delete-kind-cluster", []string{r.Get(keyKindName)}}, {Verb: "forget-record"}}, nil
+		return append(append([]Action{{"delete-kind-cluster", []string{r.Get(keyKindName)}}}, r.keepFileActions()...), Action{Verb: "forget-record"}), nil
 	}
 	if len(otherMoots) > 0 && !o.IncludeOthers {
 		return nil, stop("Moots the install did not create exist: "+strings.Join(otherMoots, ", ")+". Deleting the CRDs would delete them. Nothing was changed.",
@@ -59,12 +59,34 @@ func (r *Record) Plan(o UninstallOptions, otherMoots []string) ([]Action, error)
 	for _, m := range r.All(keyMoot) {
 		plan = append(plan, Action{"delete-crew", []string{m}}, Action{"delete-moot", []string{m}})
 	}
+	plan = append(plan, r.modelActions()...)
 	plan = append(plan, r.releaseActions()...)
 	plan = append(plan, r.clusterScopedActions()...)
 	for _, ns := range r.All(keyNamespace) {
 		plan = append(plan, Action{"delete-namespace", []string{ns}})
 	}
-	return append(plan, Action{Verb: "forget-record"}), nil
+	return append(append(plan, r.keepFileActions()...), Action{Verb: "forget-record"}), nil
+}
+
+// modelActions remove what the model file made: its Models, then its ModelServer.
+func (r *Record) modelActions() []Action {
+	var out []Action
+	for _, m := range r.All(keyModel) {
+		out = append(out, Action{"delete-model", []string{m}})
+	}
+	for _, s := range r.All(keyModelServer) {
+		out = append(out, Action{"delete-modelserver", []string{s}})
+	}
+	return out
+}
+
+// keepFileActions list the model file: it stays, and the output says so.
+func (r *Record) keepFileActions() []Action {
+	var out []Action
+	for _, f := range r.All(keyModelFile) {
+		out = append(out, Action{"keep-file", []string{f}})
+	}
+	return out
 }
 
 func (r *Record) releaseActions() []Action {
@@ -306,6 +328,10 @@ func (u *Uninstaller) apply(ctx context.Context, r Runner, rec *Record, a Action
 	if a.Verb == "forget-record" {
 		return rec.Forget()
 	}
+	if a.Verb == "keep-file" {
+		u.UI.Printf("   %s stays: it is yours, delete it when you no longer need it\n", a.Args[0])
+		return nil
+	}
 	do, ok := actions[a.Verb]
 	if !ok {
 		return fmt.Errorf("unknown action %s", a.Verb)
@@ -348,6 +374,12 @@ var actions = map[string]func(ctx context.Context, r Runner, args []string, wait
 		_, err := r.Run(ctx, "", "helm", "uninstall", a[0], "-n", a[1], "--wait", "--timeout", wait)
 		return err
 	},
+	"delete-model": func(ctx context.Context, r Runner, a []string, wait string) error {
+		return deleteModelObject(ctx, r, "model", a[0], wait)
+	},
+	"delete-modelserver": func(ctx context.Context, r Runner, a []string, wait string) error {
+		return deleteModelObject(ctx, r, "modelserver", a[0], wait)
+	},
 	"delete-manifest": func(ctx context.Context, r Runner, _ []string, wait string) error {
 		return kubectl(ctx, r, "delete", "deployment,service", "ollama", "-n", ollamaNS, "--ignore-not-found", "--wait", "--timeout="+wait)
 	},
@@ -364,6 +396,14 @@ var actions = map[string]func(ctx context.Context, r Runner, args []string, wait
 		_, err := r.Run(ctx, "", "kind", "delete", "cluster", "--name", a[0])
 		return err
 	},
+}
+
+// deleteModelObject deletes one Model or ModelServer of the model file, when the CRDs still exist.
+func deleteModelObject(ctx context.Context, r Runner, kind, name, wait string) error {
+	if !crdExists(ctx, r, kind+"s."+crdGroup) {
+		return nil
+	}
+	return kubectl(ctx, r, "delete", kind, name, "-n", operatorNS, "--ignore-not-found", "--wait", "--timeout="+wait)
 }
 
 func kubectl(ctx context.Context, r Runner, args ...string) error {

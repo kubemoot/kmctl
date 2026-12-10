@@ -1,0 +1,390 @@
+package install
+
+import (
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/kubemoot/kmctl/internal/accel"
+	"github.com/kubemoot/kmctl/internal/clierr"
+)
+
+// ollamaFake is an Ollama on localhost:11434: it lists tags and answers a pull with a stream.
+type ollamaFake struct {
+	tags     []string
+	pullBody string // the stream a pull answers with; empty is a full success
+	pullCode int
+	pulls    []string // the bodies of the pulls it saw
+}
+
+const pullOK = `{"status":"pulling manifest"}
+{"status":"pulling abc","digest":"abc","total":1000,"completed":400}
+{"status":"pulling abc","digest":"abc","total":1000,"completed":1000}
+{"status":"success"}
+`
+
+func (o *ollamaFake) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp := func(code int, body string) (*http.Response, error) {
+		return &http.Response{StatusCode: code, Status: http.StatusText(code), Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+	}
+	switch {
+	case r.URL.Host == "localhost:11434" && r.URL.Path == "/api/tags":
+		items := make([]string, 0, len(o.tags))
+		for _, t := range o.tags {
+			items = append(items, `{"name":"`+t+`"}`)
+		}
+		return resp(200, `{"models":[`+strings.Join(items, ",")+`]}`)
+	case r.URL.Host == "localhost:11434" && r.URL.Path == "/api/pull" && r.Method == http.MethodPost:
+		body, _ := io.ReadAll(r.Body)
+		o.pulls = append(o.pulls, string(body))
+		if o.pullCode != 0 {
+			return resp(o.pullCode, "pull refused")
+		}
+		if o.pullBody == "" {
+			return resp(200, pullOK)
+		}
+		return resp(200, o.pullBody)
+	}
+	return resp(404, "")
+}
+
+const (
+	smi5070    = "NVIDIA GeForce RTX 5070 Laptop GPU, 8151\n"
+	smiTwoGPUs = "NVIDIA GeForce GTX 1650, 4096\nNVIDIA GeForce RTX 3090, 24576\n"
+)
+
+func modelRig(t *testing.T, o *ollamaFake, smi string) *installRig {
+	t.Helper()
+	d := depsOpts{http: o}
+	if smi != "" {
+		d.accel = map[string]string{"nvidia-smi": smi}
+	}
+	return newRig(t, "ollama-host", d)
+}
+
+var hostYes = Options{NewKind: true, ModelServer: "host", Yes: true}
+
+func withOpts(o Options, f func(*Options)) Options {
+	f(&o)
+	return o
+}
+
+func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
+	o := &ollamaFake{}
+	rig := modelRig(t, o, smi5070)
+	err := rig.install("", hostYes)
+	expect(t, err == nil, "install: %v\n%s", err, rig.out)
+	expect(t, len(o.pulls) == 1 && strings.Contains(o.pulls[0], `"qwen3:8b"`) && strings.Contains(o.pulls[0], `"stream":true`), "pulls: %v", o.pulls)
+	text := rig.out.String()
+	expectContains(t, text, "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB.", "Which model should the crew use?",
+		"> qwen3:8b (not yet checked with a Kubemoot crew) (download about 5.2 GB) (recommended)",
+		"qwen3:14b (needs 12 GB, will not fit)", "Other: type a model name",
+		"This is a suggestion. You can change the model later in "+rig.ModelFilePath(),
+		"Downloading the model qwen3:8b to Ollama on this machine (download about 5.2 GB)", "What the install will do",
+		"Memory:        3.0 GiB needed, 16.0 GiB free", "Observability (Grafana, Prometheus, Tempo) is not installed; see https://kubemoot.org/",
+		"NATS (the moot's message bus, always installed)")
+	file := rig.modelFile(t)
+	expectContains(t, file, "kubectl --context kind-kubemoot apply -f "+rig.ModelFilePath(), "ollama pull NEW_TAG",
+		"kind: ModelServer", "name: ollama-host", "kind: Model\n", "model: qwen3:8b", "serverRef: ollama-host", "contextLength: 32768", "namespace: kubemoot")
+	expect(t, rig.runner.has("kubectl", "apply", "-f", rig.ModelFilePath()), "the file was not applied: %v", rig.runner.ran())
+	pullAt := strings.Index(text, "Step 1 of 8: Downloading the model")
+	expect(t, pullAt >= 0 && rig.runner.firstIndex("kind create") >= 0, "the download is the first step:\n%s", text)
+	rec := rig.record(t, "kind-kubemoot")
+	expect(t, rec.Has(keyModelFile, rig.ModelFilePath()) && rec.Has(keyModelServer, "ollama-host") && rec.Has(keyModel, "ollama-host-qwen3-8b"), "record: %v", rec.lines)
+	expectContains(t, text, "Ask the crew again:", "conversation ask hello", "Change the model: edit "+rig.ModelFilePath(), "apply -f "+rig.ModelFilePath(), "kmctl uninstall --context kind-kubemoot")
+}
+
+func TestInstallTwoGPUsSuggestsForTheLargest(t *testing.T) {
+	o := &ollamaFake{tags: []string{"qwen3:32b"}}
+	rig := modelRig(t, o, smiTwoGPUs)
+	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
+	expectContains(t, rig.out.String(), "Found 2 accelerators", "> qwen3:32b", "already on your server, no download")
+	expect(t, len(o.pulls) == 0, "the model is on the server: no pull, got %v", o.pulls)
+	expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:32b"), "file:\n%s", rig.modelFile(t))
+}
+
+func TestInstallTagAlreadyPulledDoesNotPull(t *testing.T) {
+	o := &ollamaFake{tags: []string{"qwen3:8b"}}
+	rig := modelRig(t, o, smi5070)
+	expect(t, rig.install("", hostYes) == nil, "install failed")
+	expect(t, len(o.pulls) == 0, "pulled: %v", o.pulls)
+	expectAbsent(t, rig.out.String(), "Downloading the model", "of 8:")
+	expectContains(t, rig.out.String(), "Model:         qwen3:8b, no download")
+}
+
+func TestInstallTierBoundaries(t *testing.T) {
+	for _, c := range []struct {
+		smi, want string
+	}{
+		{"GPU A, 6144\n", "qwen3:8b"}, {"GPU A, 6143\n", "qwen3:8b"}, {"GPU A, 5000\n", "qwen2.5:1.5b"},
+		{"GPU B, 12288\n", "qwen3:14b"}, {"GPU B, 12282\n", "qwen3:14b"}, {"GPU B, 11000\n", "qwen3:8b"},
+		{"GPU C, 24576\n", "qwen3:32b"}, {"GPU C, 24564\n", "qwen3:32b"},
+	} {
+		o := &ollamaFake{}
+		rig := modelRig(t, o, c.smi)
+		expect(t, rig.install("", hostYes) == nil, "%q: install failed", c.smi)
+		expect(t, strings.Contains(rig.modelFile(t), "model: "+c.want+"\n"), "%q: want %s in\n%s", c.smi, c.want, rig.modelFile(t))
+	}
+}
+
+func TestInstallFourGiBFitsOnlyTheCPUModel(t *testing.T) {
+	o := &ollamaFake{}
+	rig := modelRig(t, o, "GPU, 4096\n")
+	expect(t, rig.install("", hostYes) == nil, "install failed")
+	expectContains(t, rig.out.String(), "> qwen2.5:1.5b (small, runs on the CPU)", "qwen3:8b (needs 6 GB, will not fit)")
+	expect(t, len(o.pulls) == 1 && strings.Contains(o.pulls[0], "qwen2.5:1.5b"), "pulls %v", o.pulls)
+}
+
+func TestInstallNoAcceleratorAndFailingToolAreCPUOnly(t *testing.T) {
+	o := &ollamaFake{tags: []string{"mine:1b"}}
+	for name, smi := range map[string]string{"none": "", "garbage": "Failed to initialize NVML\n"} {
+		rig := modelRig(t, o, smi)
+		expect(t, rig.install("", hostYes) == nil, "%s: install failed\n%s", name, rig.out)
+		expectContains(t, rig.out.String(), "No accelerator found", "> mine:1b (already on your server, no download) (recommended)")
+	}
+}
+
+func TestInstallAcceleratorMemoryFlagOverridesDetection(t *testing.T) {
+	o := &ollamaFake{tags: []string{"qwen3:14b"}}
+	rig := modelRig(t, o, smi5070)
+	expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.AcceleratorMemory, o.AcceleratorMemorySet = 12, true })) == nil, "install failed")
+	expectContains(t, rig.out.String(), "Using 12 GB of accelerator memory", "> qwen3:14b")
+	expectAbsent(t, rig.out.String(), "RTX 5070")
+
+	cpu := modelRig(t, &ollamaFake{tags: []string{"mine:1b"}}, smi5070)
+	expect(t, cpu.install("", withOpts(hostYes, func(o *Options) { o.AcceleratorMemorySet = true })) == nil, "install failed")
+	expectContains(t, cpu.out.String(), "Using CPU only, as --accelerator-memory 0 asks.", "> mine:1b")
+}
+
+func TestInstallModelFlag(t *testing.T) {
+	t.Run("a known name", func(t *testing.T) {
+		o := &ollamaFake{}
+		rig := modelRig(t, o, smi5070)
+		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "Qwen/Qwen3-14B-AWQ" })) == nil, "install failed")
+		expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:14b\n"), "the repository maps to its tag:\n%s", rig.modelFile(t))
+		expectContains(t, rig.out.String(), "Note: qwen3:14b needs 12 GB and the accelerator memory is 8 GB")
+	})
+	t.Run("an unknown name is accepted and flagged", func(t *testing.T) {
+		o := &ollamaFake{}
+		rig := modelRig(t, o, smi5070)
+		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "mistral:7b" })) == nil, "install failed")
+		expectContains(t, rig.out.String(), "mistral:7b is not in the list of models checked for fit, so kmctl has not checked that it fits your accelerator.",
+			"not in the list of models checked for fit")
+		expect(t, len(o.pulls) == 1 && strings.Contains(o.pulls[0], "mistral:7b"), "pulls %v", o.pulls)
+		expectAbsent(t, rig.modelFile(t), "contextLength:")
+	})
+}
+
+func TestInstallPullFailureStopsBeforeTheCluster(t *testing.T) {
+	for name, o := range map[string]*ollamaFake{
+		"error line":      {pullBody: pullOKHalf + `{"error":"pull model manifest: file does not exist"}` + "\n"},
+		"stream ends":     {pullBody: pullOKHalf},
+		"http error":      {pullCode: 500},
+		"refused pull ok": {pullBody: `{"error":"disk full"}` + "\n"},
+	} {
+		rig := modelRig(t, o, smi5070)
+		err := rig.install("", hostYes)
+		ce, ok := clierr.As(err)
+		expect(t, ok, "%s: want a kind error, got %v", name, err)
+		expectContains(t, ce.Message+" "+ce.Hint, "Nothing was changed in the cluster", "ollama pull qwen3:8b", "run kmctl install again")
+		expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm") && !rig.runner.has("kubectl apply"), "%s: the cluster was touched: %v", name, rig.runner.ran())
+		_, statErr := os.Stat(rig.ModelFilePath())
+		expect(t, statErr != nil, "%s: the model file was written", name)
+		rec := rig.record(t, "kind-kubemoot")
+		expect(t, !rec.Exists(), "%s: a record was made: %v", name, rec.lines)
+	}
+}
+
+const pullOKHalf = `{"status":"pulling manifest"}
+{"status":"pulling abc","digest":"abc","total":1000,"completed":400}
+`
+
+func TestPullProgressAddsTheLayers(t *testing.T) {
+	var got []Measure
+	err := readPullStream(strings.NewReader(`{"status":"pulling a","digest":"a","total":100,"completed":50}
+not json
+{"status":"pulling b","digest":"b","total":300,"completed":0}
+{"status":"pulling b","digest":"b","total":300,"completed":300}
+{"status":"success"}
+`), func(m Measure) { got = append(got, m) })
+	expect(t, err == nil, "stream: %v", err)
+	expect(t, len(got) == 3 && got[2].Done == 350 && got[2].Total == 400 && got[2].Bytes, "readings: %+v", got)
+}
+
+func TestDryRunWritesNoFileAndPullsNothing(t *testing.T) {
+	o := &ollamaFake{}
+	rig := modelRig(t, o, smi5070)
+	expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.DryRun = true })) == nil, "dry run failed")
+	expect(t, len(o.pulls) == 0, "a dry run pulled: %v", o.pulls)
+	_, statErr := os.Stat(rig.ModelFilePath())
+	expect(t, statErr != nil, "a dry run wrote the model file")
+	expectContains(t, rig.out.String(), "Dry run: nothing was changed", "download qwen3:8b to Ollama at http://localhost:11434 (download about 5.2 GB), then write the model file "+rig.ModelFilePath())
+	expect(t, !rig.runner.has("kind create", "helm upgrade", "kubectl apply"), "changed something: %v", rig.runner.ran())
+}
+
+func TestExistingModelFileIsShownThenReplacedAndRecorded(t *testing.T) {
+	o := &ollamaFake{tags: []string{"qwen3:8b"}}
+	rig := modelRig(t, o, smi5070)
+	old := "---\nkind: ModelServer\nmetadata:\n  name: ollama-host\n---\nkind: Model\nspec:\n  model: qwen3:14b\n  serverRef: ollama-host\n"
+	writeFile(t, rig.ModelFilePath(), old)
+	expect(t, rig.install("", hostYes) == nil, "install failed")
+	expectContains(t, rig.out.String(), "already exists and holds qwen3:14b; it will be replaced")
+	expectAbsent(t, rig.modelFile(t), "qwen3:14b")
+	rec := rig.record(t, "kind-kubemoot")
+	expect(t, rec.Has(keyModelReplaced, "qwen3:14b"), "the replaced model is recorded: %v", rec.lines)
+}
+
+func TestNvidiaWithoutAHostServerOffersOllamaOrTheCPUModel(t *testing.T) {
+	setup := func() *installRig {
+		return newRig(t, "ollama-local", depsOpts{accel: map[string]string{"nvidia-smi": smi5070}})
+	}
+	t.Run("install Ollama stops kindly", func(t *testing.T) {
+		rig := setup()
+		err := rig.install("1\n", Options{NewKind: true})
+		ce, ok := clierr.As(err)
+		expect(t, ok, "err = %v", err)
+		expectContains(t, ce.Message+ce.Hint, "Nothing was changed", "https://ollama.com/download", "run kmctl install again")
+		expectContains(t, rig.out.String(), "No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found.",
+			"Install Ollama from https://ollama.com/download, then run kmctl install again", "Run a small model on the CPU in the cluster (slow")
+		expectAbsent(t, rig.out.String(), "vLLM")
+		expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm upgrade"), "changed something: %v", rig.runner.ran())
+	})
+	t.Run("the CPU model installs", func(t *testing.T) {
+		rig := setup()
+		err := rig.install("2\ny\n", Options{NewKind: true})
+		expect(t, err == nil, "install: %v\n%s", err, rig.out)
+		expectContains(t, rig.modelFile(t), "name: ollama-local", "model: qwen2.5:1.5b")
+	})
+	t.Run("--yes takes the CPU model and says so", func(t *testing.T) {
+		rig := setup()
+		expect(t, rig.install("", Options{NewKind: true, Yes: true}) == nil, "install failed")
+		expectContains(t, rig.out.String(), "cannot use the accelerator it found")
+	})
+}
+
+func TestModelFlagNeedsAHostServerForTheCPUModel(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Model: "qwen3:8b"})
+	ce, ok := clierr.As(err)
+	expect(t, ok && strings.Contains(ce.Message, "--model qwen3:8b needs a model server on this machine"), "err = %v", err)
+	expect(t, !rig.runner.has("helm upgrade"), "changed something")
+	expect(t, rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Model: CPUModel}) == nil, "naming the CPU model itself is fine")
+}
+
+func TestModelFlagOnAnOpenAIServer(t *testing.T) {
+	rig := newRig(t, "vllm-host", depsOpts{http: hostRoutes(map[string]string{"/v1/models": vllmModels})})
+	err := rig.install("", Options{Context: "prod", ModelServer: "host", Yes: true, Model: "other/model"})
+	ce, ok := clierr.As(err)
+	expect(t, ok && strings.Contains(ce.Message, "is not served by"), "err = %v", err)
+	rig = newRig(t, "vllm-host", depsOpts{http: hostRoutes(map[string]string{"/v1/models": vllmModels})})
+	expect(t, rig.install("", Options{Context: "prod", ModelServer: "host", Yes: true, Model: "Qwen/Qwen2.5-7B-Instruct"}) == nil, "a served model is accepted")
+	expectContains(t, rig.modelFile(t), "kind: ModelServer", "type: vllm", "model: Qwen/Qwen2.5-7B-Instruct")
+}
+
+func TestRerunAfterASuccessfulInstallStillRefuses(t *testing.T) {
+	crds := newTestCluster(t, clusterOpts{crds: []string{"crews.kubemoot.ai"}, objects: readyObjects("ollama-host")})
+	rig := newRig(t, "ollama-host", depsOpts{cluster: crds, http: &ollamaFake{tags: []string{"qwen3:8b"}}, accel: map[string]string{"nvidia-smi": smi5070}})
+	rec := &Record{Path: RecordPath(rig.StateDir, "prod")}
+	for _, kv := range [][2]string{{"context", "prod"}, {"cluster_created", "false"}, {"fingerprint_uid", testUID}, {"fingerprint_server", testServer}} {
+		_ = rec.Add(kv[0], kv[1])
+	}
+	opts := Options{Context: "prod", ModelServer: "host", Yes: true}
+	expect(t, rig.install("", opts) != nil, "an install over a recorded install must refuse without --rerun")
+	_, statErr := os.Stat(rig.ModelFilePath())
+	expect(t, statErr != nil, "the refused install wrote the model file")
+	opts.Rerun = true
+	expect(t, rig.install("", opts) == nil, "--rerun goes on")
+	expect(t, rig.record(t, "prod").Has(keyModelFile, rig.ModelFilePath()), "the rerun records the model file")
+}
+
+func TestUninstallRemovesTheModelObjectsAndKeepsTheFile(t *testing.T) {
+	rig := newRig(t, "ollama-host", depsOpts{helmInstalled: true})
+	file := writeFile(t, rig.ModelFilePath(), "# mine\n")
+	writeRecord(t, rig, "prod", append(append([]string{}, existingInstall...),
+		"model_file="+file, "modelserver=ollama-host", "model=ollama-host-qwen3-8b", "model_replaced=qwen3:14b")...)
+	err := rig.uninstall("", UninstallOptions{Yes: true})
+	expect(t, err == nil, "%v\n%s", err, rig.out)
+	ran := strings.Join(rig.runner.ran(), "\n")
+	expectInOrder(t, ran, "delete moot hello", "delete model ollama-host-qwen3-8b -n kubemoot", "delete modelserver ollama-host -n kubemoot", "helm uninstall kubemoot-operator")
+	expectContains(t, rig.out.String(), "keep-file "+file, file+" stays")
+	_, statErr := os.Stat(file)
+	expect(t, statErr == nil, "the model file must stay")
+}
+
+func TestUninstallOfAKindClusterListsTheKeptFile(t *testing.T) {
+	rig := newRig(t, "ollama-host", depsOpts{contexts: []string{"kind-kubemoot"}})
+	file := rig.ModelFilePath()
+	writeRecord(t, rig, "kind-kubemoot", "kind_name=kubemoot", "context=kind-kubemoot", "cluster_created=true",
+		"fingerprint_uid="+testUID, "fingerprint_server="+testServer, "model_file="+file)
+	expect(t, rig.uninstall("", UninstallOptions{PlanOnly: true}) == nil, "plan failed")
+	expectInOrder(t, rig.out.String(), "delete-kind-cluster kubemoot", "keep-file "+file, "forget-record")
+}
+
+func TestRecordAcceptsOnlyTheModelNamesTheInstallMakes(t *testing.T) {
+	for _, bad := range []string{"modelserver=prod-db", "model=Not_A_Name", "model=-x", "model_file=/tmp/a\x01b", "model_replaced=$(rm)", "model_replaced= x"} {
+		expect(t, validLine(bad) != nil, "accepted %q", bad)
+	}
+	for _, good := range []string{"modelserver=vllm-host", "model=vllm-host-qwen-qwen2-5-7b", "model_file=/home/a b/.config/kubemoot/model.yaml", "model_replaced=Qwen/Qwen3-8B-AWQ"} {
+		expect(t, validLine(good) == nil, "refused %q", good)
+	}
+}
+
+func TestTypedModelNameIsAskedAndTrimmed(t *testing.T) {
+	rig := newRig(t, "ollama-host", depsOpts{})
+	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "  mistral:7b \n")}
+	name, err := in.askTypedName()
+	expect(t, err == nil && name == "mistral:7b", "name %q err %v", name, err)
+	empty := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "")}
+	_, err = empty.askTypedName()
+	expect(t, err != nil, "no answer must not pick a model")
+}
+
+func TestPickFromChoiceRefusesAnUnknownChoice(t *testing.T) {
+	rig := newRig(t, "ollama-host", depsOpts{})
+	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "")}
+	h := &HostServer{Engine: EngineOllama, URL: "http://localhost:11434"}
+	for _, bad := range []string{"", "known:99", "known:-1", "known:x", "server", "nonsense"} {
+		_, err := in.pickFromChoice(h, bad, accelFor(8))
+		expect(t, err != nil, "accepted %q", bad)
+	}
+	pick, err := in.pickFromChoice(h, "known:0", accelFor(24))
+	expect(t, err == nil && pick.Primary() == "qwen3:32b" && pick.Pull, "pick %+v err %v", pick, err)
+}
+
+func TestRecommendedPrefersAModelAlreadyOnTheServerOverTheCPUModel(t *testing.T) {
+	cpuOnly := Menu(KnownModels(), 0, nil)
+	expect(t, recommended(cpuOnly, nil) == pickKnown+"0", "no extras: the CPU entry, got %s", recommended(cpuOnly, nil))
+	expect(t, recommended(cpuOnly, []string{"mine:1b"}) == pickServer+"mine:1b", "with a model of its own")
+	onServer := Menu(KnownModels(), 0, []string{CPUModel})
+	expect(t, recommended(onServer, []string{"mine:1b"}) == pickKnown+"0", "the CPU model is already there: keep it")
+	big := Menu(KnownModels(), 24, nil)
+	expect(t, recommended(big, []string{"mine:1b"}) == pickKnown+"0", "a fitting known model wins")
+}
+
+func TestMenuOptionsEndWithOther(t *testing.T) {
+	opts := menuOptions(Menu(KnownModels(), 12, nil), []string{"mine:1b"}, pickKnown+"0")
+	expect(t, opts[len(opts)-1].Value == pickOther && strings.HasPrefix(opts[len(opts)-1].Key, "Other: type a model name"), "last option %+v", opts[len(opts)-1])
+	expect(t, strings.Contains(opts[0].Key, "(recommended)") && strings.Contains(opts[len(opts)-2].Key, "mine:1b"), "options %+v", opts)
+}
+
+func TestModelFileHeaderForEachServer(t *testing.T) {
+	host := modelFileHeader(ModelChoice{Host: &HostServer{Engine: EngineOllama}}, "ctx", "/p/model.yaml")
+	expectContains(t, host, "kubectl --context ctx apply -f /p/model.yaml", "ollama pull NEW_TAG")
+	cpu := modelFileHeader(ModelChoice{}, "ctx", "/p/model.yaml")
+	expectContains(t, cpu, "kubectl --context ctx apply -f /p/model.yaml", "downloads the model")
+	expectAbsent(t, cpu, "ollama pull")
+}
+
+func TestExistingModelsReadsOnlyModels(t *testing.T) {
+	dir := t.TempDir()
+	_, exists := existingModels(dir + "/none.yaml")
+	expect(t, !exists, "a missing file")
+	models, exists := existingModels(writeFile(t, dir+"/m.yaml", "# c\n---\nkind: ModelServer\nspec:\n  type: ollama\n---\nkind: Model\nspec:\n  model: a:1\n---\nkind: Model\nspec:\n  model: b:2\n"))
+	expect(t, exists && len(models) == 2 && models[0] == "a:1" && models[1] == "b:2", "models %v", models)
+	models, exists = existingModels(writeFile(t, dir+"/junk.yaml", "{{{ not yaml"))
+	expect(t, exists && len(models) == 0, "an unreadable file still exists: %v", models)
+}
+
+func accelFor(gib float64) accel.Result { return accel.Override(gib) }

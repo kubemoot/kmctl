@@ -65,9 +65,16 @@ func newInstallCommand(f *client.Factory) *cobra.Command {
 		Short: "Install Kubemoot: the operator, NATS, a model server and a starter crew",
 		Long: `Install Kubemoot on this machine, from the published charts, and end with a crew you can ask.
 
-It asks where to install (a new kind cluster, the default, or one of your kubectl contexts) and
+It asks where to install (a new kind cluster, the default, or one of your kubectl contexts), looks
+for an accelerator on this machine (an NVIDIA GPU, or the unified memory of Apple Silicon), and asks
 which model server the crew uses: an Ollama or OpenAI-compatible server it finds on this machine
-(registered through the host gateway), or a small CPU model it runs in the cluster (slow).
+(registered through the host gateway), or a small CPU model it runs in the cluster (slow). With
+Ollama it then asks which model the crew should use, suggesting the largest one that fits the
+accelerator's memory; any model name you type is accepted. Before anything changes it shows a summary
+of what it will do.
+
+The model server and the model are written to a file under your config directory (kubemoot/model.yaml)
+and applied from it. Edit the file and run kubectl apply -f on it to change the model later.
 
 Before it changes anything it checks free memory (the machine's for a new kind cluster, the
 cluster's allocatable memory for a context) and stops kindly when it is too little. It refuses a
@@ -78,18 +85,21 @@ questions are arrow-key menus and the slow steps show a spinner. With --plain, o
 terminal, the same questions are plain line-by-line prompts read from stdin; a question it cannot
 ask stops the install and names its flag.
 
-What it creates is recorded under your config directory (kubemoot/quickstart, the record the shell
-quickstart also writes), and kmctl uninstall removes exactly that. Your current kubectl context is
+What it creates is recorded under your config directory (kubemoot/quickstart), and kmctl uninstall
+removes exactly that; the model file stays. Your current kubectl context is
 not changed.
 
 Needs kubectl and helm, and docker and kind for a new kind cluster.`,
 		Example: `  kmctl install                                     # ask, then install
   kmctl install --plain                             # plain prompts, no screen drawing
   kmctl install --new-kind --model-server host --yes   # nothing to ask (CI)
-  kmctl install --context my-cluster --model-server cpu --yes`,
+  kmctl install --context my-cluster --model-server cpu --yes
+  kmctl install --model qwen3:14b                   # use this model instead of the suggestion
+  kmctl install --accelerator-memory 12             # suggest a model for 12 GB (0 means CPU only)`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			o.Context = stringValue(f.ConfigFlags.Context)
+			o.AcceleratorMemorySet = cmd.Flags().Changed("accelerator-memory")
 			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, "kmctl install"), O: o}
 			return installError(in.Run(signalContext(cmd)))
 		},
@@ -99,6 +109,8 @@ Needs kubectl and helm, and docker and kind for a new kind cluster.`,
 	fl.StringVar(&o.KindName, "kind-name", install.DefaultKindName, "Name of the new kind cluster")
 	fl.StringVar(&o.ModelServer, "model-server", "", "Where the models come from: host (a server found on this machine) or cpu (a small model in the cluster)")
 	fl.StringVar(&o.ModelEndpoint, "model-endpoint", "", "Address of the host model server as this machine reaches it (default: look at localhost:11434 and localhost:8000)")
+	fl.StringVar(&o.Model, "model", "", "The model the crew uses, such as qwen3:14b (default: the largest in the list that fits the accelerator; any name is accepted)")
+	fl.Float64Var(&o.AcceleratorMemory, "accelerator-memory", 0, "Accelerator memory in GiB to suggest a model for, instead of detecting it; 0 means CPU only")
 	fl.BoolVar(&o.Rerun, "rerun", false, "Go on into an install kmctl recorded")
 	fl.BoolVar(&plain, "plain", false, "Plain line-by-line prompts from stdin; no screen drawing")
 	fl.BoolVar(&o.NoAsk, "no-ask", false, "Do not ask the crew a question at the end")
@@ -127,7 +139,7 @@ func newUninstallCommand(f *client.Factory) *cobra.Command {
 		Use:   "uninstall",
 		Short: "Remove what kmctl install created, and nothing else",
 		Long: `Remove exactly what kmctl install recorded: the starter crew and its Moot, the Helm releases,
-the CPU Ollama, the NATS trust Secret, the Kubemoot and CloudNativePG CRDs, the namespaces the
+the model server and models the install registered (the model file itself stays), the CPU Ollama, the NATS trust Secret, the Kubemoot and CloudNativePG CRDs, the namespaces the
 install made, and last the kind cluster, only when the install created it. A cluster the install
 created is deleted whole.
 

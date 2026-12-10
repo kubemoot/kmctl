@@ -236,6 +236,16 @@ func (in *Installer) dryRun(t Target, m ModelChoice, res Resolved) {
 		"",
 		"It would create: the namespaces kubemoot, nats, cnpg-system and hello, the releases nats,",
 		"cnpg and kubemoot-operator, the hello Moot and its crew, and a record under "+in.D.StateDir+".",
+		"It would "+in.modelDryRun(m)+".",
 		"",
 		"Opt-ins:      "+orNone(strings.Join(in.O.OptIns(), ", ")))
+}
+
+// modelDryRun says what the install would do with the model: download it, and write the model file.
+func (in *Installer) modelDryRun(m ModelChoice) string {
+	text := "write the model file " + in.D.ModelFilePath()
+	if m.Pick.Pull && m.Host != nil {
+		text = fmt.Sprintf("download %s to Ollama at %s (%s), then %s", m.Pick.Primary(), m.Host.URL, m.Pick.DownloadText(), text)
+	}
+	return text
 }

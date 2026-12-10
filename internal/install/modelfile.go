@@ -1,0 +1,193 @@
+package install
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"sigs.k8s.io/yaml"
+)
+
+// The names of the model servers the install registers; the record accepts nothing else.
+const (
+	serverOllamaHost  = "ollama-host"
+	serverVLLMHost    = "vllm-host"
+	serverOllamaLocal = "ollama-local"
+)
+
+var nonName = regexp.MustCompile(`[^a-z0-9-]+`)
+
+// serverName is the name of the ModelServer the install registers for a choice.
+func serverName(m ModelChoice) string {
+	switch {
+	case m.Host == nil:
+		return serverOllamaLocal
+	case m.Host.Engine == EngineOllama:
+		return serverOllamaHost
+	}
+	return serverVLLMHost
+}
+
+// modelObjectName is the name of a Model: the server's, then the model's, as the chart names it.
+func modelObjectName(server, model string) string {
+	name := server + "-" + nonName.ReplaceAllString(strings.ToLower(model), "-")
+	if len(name) > 63 {
+		name = name[:63]
+	}
+	return strings.TrimRight(name, "-")
+}
+
+// modelObjectNames are the names of the Model objects the file holds for a pick.
+func modelObjectNames(m ModelChoice) []string {
+	names := make([]string, 0, len(m.Pick.Names))
+	for _, n := range m.Pick.Names {
+		names = append(names, modelObjectName(serverName(m), n))
+	}
+	return names
+}
+
+// modelServerObject is the ModelServer for a choice, from the entry that describes it. url is the address
+// the cluster reaches a host server at; memoryMiB is the host memory the fit gate may spend (0 leaves it out).
+func modelServerObject(m ModelChoice, url string, memoryMiB int64) map[string]any {
+	entry := cpuModelServer()
+	if h := m.Host; h != nil {
+		served := *h
+		served.Models = m.Pick.Names
+		entry = hostModelServer(served, url, memoryMiB)
+	}
+	spec := map[string]any{}
+	for _, key := range []string{"type", "endpoint", "servers"} {
+		if v, ok := entry[key]; ok {
+			spec[key] = v
+		}
+	}
+	if memory, ok := entry["memoryMiB"]; ok {
+		spec["scheduling"] = map[string]any{"memoryMiB": memory}
+	}
+	return object("ModelServer", serverName(m), spec)
+}
+
+// modelObjects are the Models for a pick: the chosen one first, with its context length.
+func modelObjects(m ModelChoice) []map[string]any {
+	objs := make([]map[string]any, 0, len(m.Pick.Names))
+	for _, n := range m.Pick.Names {
+		spec := map[string]any{"model": n, "serverRef": serverName(m)}
+		if cl := m.Pick.contextLength(n); cl > 0 {
+			spec["contextLength"] = cl
+		}
+		objs = append(objs, object("Model", modelObjectName(serverName(m), n), spec))
+	}
+	return objs
+}
+
+func object(kind, name string, spec map[string]any) map[string]any {
+	return map[string]any{
+		"apiVersion": crdGroup + "/v1alpha1", "kind": kind,
+		"metadata": map[string]any{"name": name, "namespace": operatorNS},
+		"spec":     spec,
+	}
+}
+
+// modelFileText is the whole file: a comment that says what to edit and how to apply it, the ModelServer
+// and the Models.
+func modelFileText(m ModelChoice, contextName, path, url string, memoryMiB int64) (string, error) {
+	var b strings.Builder
+	b.WriteString(modelFileHeader(m, contextName, path))
+	docs := append([]map[string]any{modelServerObject(m, url, memoryMiB)}, modelObjects(m)...)
+	for _, d := range docs {
+		text, err := asYAML(d)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("---\n" + text)
+	}
+	return b.String(), nil
+}
+
+func modelFileHeader(m ModelChoice, contextName, path string) string {
+	lines := []string{
+		"# The model server and the model the crew uses, written by kmctl install.",
+		"#",
+		"# To change the model, edit spec.model of the Model below (and spec.contextLength), then apply the file:",
+		"#",
+		"#   kubectl --context " + contextName + " apply -f " + path,
+		"#",
+	}
+	if m.Host != nil && m.Host.Engine == EngineOllama {
+		lines = append(lines, "# When the Ollama tag changes, pull the new tag first, on the machine that runs Ollama:",
+			"#", "#   ollama pull NEW_TAG", "#")
+	} else {
+		lines = append(lines, "# The model server in the cluster downloads the model when the Model changes.", "#")
+	}
+	lines = append(lines, "# kmctl uninstall removes these objects from the cluster and keeps this file.", "")
+	return strings.Join(lines, "\n") + "\n"
+}
+
+// existingModels reads the models an earlier file holds. exists is false when there is no file; a file
+// that cannot be read still exists, with no models listed.
+func existingModels(path string) (models []string, exists bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, !os.IsNotExist(err)
+	}
+	for _, doc := range strings.Split(string(data), "\n---") {
+		var obj struct {
+			Kind string `json:"kind"`
+			Spec struct {
+				Model string `json:"model"`
+			} `json:"spec"`
+		}
+		if yaml.Unmarshal([]byte(doc), &obj) == nil && obj.Kind == "Model" && obj.Spec.Model != "" {
+			models = append(models, obj.Spec.Model)
+		}
+	}
+	return models, true
+}
+
+// writeModelFile writes the file and returns its text.
+func (r *run) writeModelFile(ctx context.Context) (string, error) {
+	url, memoryMiB, err := r.hostAddress(ctx)
+	if err != nil {
+		return "", err
+	}
+	path := r.in.D.ModelFilePath()
+	text, err := modelFileText(r.model, r.target.Context, path, url, memoryMiB)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
+	return path, os.WriteFile(path, []byte(text), 0o600)
+}
+
+// hostAddress is the address the cluster reaches the host server at, and the host memory the fit gate may
+// spend; both are empty for the CPU server in the cluster.
+func (r *run) hostAddress(ctx context.Context) (string, int64, error) {
+	h := r.model.Host
+	if h == nil {
+		return "", 0, nil
+	}
+	url, err := ClusterURL(h.URL, r.in.D.HostGateway(ctx))
+	if err != nil {
+		return "", 0, err
+	}
+	var memory int64
+	if reading, err := r.in.D.HostMemory(ctx); err == nil {
+		memory = reading.FreeMiB
+	}
+	return url, memory, nil
+}
+
+// registerModel writes the model file and applies it: the ModelServer and the Models of the choice.
+func (r *run) registerModel(ctx context.Context) error {
+	path, err := r.writeModelFile(ctx)
+	if err != nil {
+		return err
+	}
+	r.msName = serverName(r.model)
+	_, err = r.kubectl.Run(ctx, "", "kubectl", "apply", "-f", path)
+	return err
+}
