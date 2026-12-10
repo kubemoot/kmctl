@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -123,4 +125,67 @@ func TestPlainDoesNotPromptForAVersion(t *testing.T) {
 	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), O: Options{}, models: KnownModels()}
 	rel, _, err := in.pickRelease(context.Background())
 	expect(t, err == nil && rel.Version == "0.99.0", "release %+v err %v", rel, err)
+}
+
+func fitState(total int, reading *Measure) *stepState {
+	return &stepState{n: 3, total: total, label: "Installing the document store and a small model server", reading: reading}
+}
+
+func TestFitFrameNeverExceedsTheWidth(t *testing.T) {
+	bar := progress.New(progress.WithWidth(barWidth*2), progress.WithoutPercentage())
+	readings := map[string]*Measure{
+		"none":  nil,
+		"bytes": {Done: 2_700_000_000, Total: 5_200_000_000, Bytes: true},
+		"count": {Done: 3, Total: 5, Noun: "pods ready"},
+	}
+	for _, width := range []int{40, 80, 120, 200} {
+		for name, m := range readings {
+			for _, total := range []int{0, 7} {
+				line := fitFrame(width, "⠋", fitState(total, m), 83*time.Second, bar)
+				expect(t, ansi.StringWidth(line) <= width-1, "width %d %s total %d: %d cells: %q", width, name, total, ansi.StringWidth(line), line)
+				expect(t, !strings.ContainsAny(line, "\r\n"), "width %d %s: a line break in %q", width, name, line)
+				checkKept(t, line, total, m)
+			}
+		}
+	}
+}
+
+func TestFitFrameDropsWordsFirstThenTheBar(t *testing.T) {
+	bar := progress.New(progress.WithWidth(barWidth*2), progress.WithoutPercentage())
+	m := &Measure{Done: 1_000_000, Total: 2_000_000, Bytes: true}
+	wide := fitFrame(200, "⠋", fitState(7, m), time.Second, bar)
+	expectContains(t, wide, "Installing the document store and a small model server", "MB/s")
+	mid := fitFrame(80, "⠋", fitState(7, m), time.Second, bar)
+	expectContains(t, mid, "…", "50%")
+	expect(t, strings.Contains(mid, "█") || strings.Contains(mid, "░") || strings.Contains(mid, "━") || strings.Contains(mid, "["), "no bar at 80: %q", mid)
+	narrow := fitFrame(40, "⠋", fitState(7, m), time.Second, bar)
+	expectContains(t, narrow, "50%", "Step 3")
+	expectAbsent(t, narrow, "█", "░")
+	tiny := fitFrame(12, "⠋", fitState(7, m), time.Second, bar)
+	expect(t, ansi.StringWidth(tiny) <= 11, "tiny: %q", tiny)
+}
+
+func TestFrameFollowsTheTerminalWidth(t *testing.T) {
+	u := &UI{width: 60}
+	bar := progress.New(progress.WithWidth(barWidth*2), progress.WithoutPercentage())
+	st := fitState(7, &Measure{Done: 1, Total: 2, Bytes: true})
+	st.start = u.now()
+	expect(t, ansi.StringWidth(u.frame(st, "⠋", bar)) <= 59, "60 columns")
+	u.width = 0 // no width known: 80
+	expect(t, ansi.StringWidth(u.frame(st, "⠋", bar)) <= fallbackWidth-1, "fallback")
+}
+
+// checkKept holds a fitted line to the parts that must stay: the elapsed time, the step counter and the percent.
+func checkKept(t *testing.T, line string, total int, m *Measure) {
+	t.Helper()
+	expectContains(t, line, "1:23")
+	if total > 0 {
+		expectContains(t, line, "Step 3 of 7")
+	}
+	if m != nil && m.Bytes {
+		expectContains(t, line, "51%")
+	}
+	if m != nil && !m.Bytes {
+		expectContains(t, line, "3 of 5")
+	}
 }
