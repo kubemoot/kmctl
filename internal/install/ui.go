@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/kubemoot/kmctl/internal/clierr"
+	"golang.org/x/term"
 )
 
 // UI is how the install talks to a person. On a terminal the questions are arrow-key menus and the
@@ -74,7 +76,7 @@ func (u *UI) Ask(questions []Question) error {
 		lines.empty = false
 		in = lines
 	}
-	form := huh.NewForm(groups...).WithAccessible(u.Plain).WithInput(in).WithOutput(u.writer())
+	form := huh.NewForm(groups...).WithAccessible(u.Plain).WithInput(in).WithOutput(u.formOutput())
 	err := form.Run()
 	switch {
 	case errors.Is(err, huh.ErrUserAborted):
@@ -98,6 +100,16 @@ func (u *UI) missingAnswers(pending []Question) error {
 		"Answer it with a flag:\n"+strings.Join(hints, "\n")+"\nor run "+cmp.Or(u.Command, "kmctl install")+" in a terminal.", nil)
 }
 
+// formOutput is where a form draws. The screen-drawing form must get the terminal itself: wrapped, it does
+// not see a terminal, never learns its size and draws nothing until a key arrives. Plain prompts go through
+// the colour-stripping writer.
+func (u *UI) formOutput() io.Writer {
+	if !u.Plain {
+		return u.Out
+	}
+	return u.writer()
+}
+
 // writer is the output with colour removed when the profile says the output cannot show it, so a pipe
 // never receives an escape code and NO_COLOR is respected.
 func (u *UI) writer() io.Writer {
@@ -119,8 +131,24 @@ func (u *UI) Box(title string, lines ...string) {
 	} else {
 		style = style.Border(lipgloss.ASCIIBorder())
 	}
+	if w := u.termWidth(); w > 0 {
+		style = style.Width(w) // the box wraps to the terminal instead of spilling over its edge
+	}
 	body := strings.Join(append([]string{heading, ""}, lines...), "\n")
 	_, _ = fmt.Fprintln(u.writer(), style.Render(body))
+}
+
+// termWidth is the width of the terminal the output is, or 0 when it is not one.
+func (u *UI) termWidth() int {
+	f, ok := u.Out.(*os.File)
+	if !ok {
+		return 0
+	}
+	w, _, err := term.GetSize(int(f.Fd()))
+	if err != nil {
+		return 0
+	}
+	return w
 }
 
 // lineReader hands out one line per Read. huh's plain prompts each wrap the input in a buffered

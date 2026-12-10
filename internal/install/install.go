@@ -13,6 +13,7 @@ import (
 
 	"github.com/kubemoot/kmctl/internal/accel"
 	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmctl/internal/version"
 	"sigs.k8s.io/yaml"
 )
 
@@ -49,6 +50,15 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err := in.needTools(); err != nil {
 		return err
 	}
+	tmp, err := in.D.TempDir()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	res, manifests, err := in.release(ctx, tmp)
+	if err != nil {
+		return err
+	}
 	target, err := in.chooseTarget(ctx)
 	if err != nil {
 		return err
@@ -57,18 +67,7 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	in.UI.Printf("Memory: %s free (%s needed with a model server on this machine, %s with the CPU model).\n",
-		gib(reading.FreeMiB), gib(MemoryNeedMiB(false)), gib(MemoryNeedMiB(true)))
 	model, err := in.chooseModel(ctx, reading)
-	if err != nil {
-		return err
-	}
-	tmp, err := in.D.TempDir()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-	res, manifests, err := in.release(ctx, tmp)
 	if err != nil {
 		return err
 	}
@@ -82,6 +81,18 @@ func (in *Installer) Run(ctx context.Context) error {
 	}
 	r := &run{in: in, tmp: tmp, target: target, model: model, cluster: cluster, memoryMiB: reading.FreeMiB, res: res, manifests: manifests}
 	return r.execute(ctx)
+}
+
+// banner is the first line: what is installed, and by which kmctl.
+func (in *Installer) banner(res Resolved) string {
+	what := "Kubemoot " + res.Version
+	switch {
+	case in.O.Manifests != "":
+		what = "Kubemoot from " + in.O.Manifests
+	case res.Version == "":
+		what = "Kubemoot"
+	}
+	return fmt.Sprintf("Installing %s with kmctl %s", what, version.Version)
 }
 
 // chooseModel finds the accelerator and the host model servers, then asks which model server the crew uses

@@ -122,6 +122,7 @@ func (in *Installer) resolve(ctx context.Context, tmp string) (Resolved, error) 
 			return res, err
 		}
 		res.ManifestsDir = o.Manifests
+		in.UI.Printf("%s\n", in.banner(res))
 		return res, nil
 	}
 	if rcRe.MatchString(o.Version) {
@@ -134,7 +135,7 @@ func (in *Installer) resolve(ctx context.Context, tmp string) (Resolved, error) 
 	}
 	res.Version = rel.Version
 	res.ManifestsDir = filepath.Join(tmp, "manifests")
-	in.UI.Printf("Kubemoot %s: downloading and verifying its installer manifests\n", rel.Version)
+	in.UI.Printf("%s\nDownloading and verifying its installer manifests\n", in.banner(res))
 	err = FetchManifests(ctx, in.D.Releases, in.D.Verifier, rel, res.ManifestsDir, o.download(), o.AllowUnsigned)
 	return res, err
 }
