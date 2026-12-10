@@ -74,6 +74,8 @@ func dryRows(manifests string) []dryRow {
 			opts: Options{Manifests: manifests}, want: []string{"Architecture:", "Rosetta in Docker Desktop"}},
 		{name: "plain/new kind on arm64 Linux is refused", stdin: "1\n1\n1\n", smi: smi5070, version: "0.9.1", contexts: matrixContexts, dockerArch: "aarch64",
 			opts: Options{Manifests: manifests}, wantErr: "images are built for amd64 only"},
+		{name: "plain/existing kind context reaches Ollama by the kind gateway", stdin: "2\n1\n1\n", smi: smi5070, version: "0.9.1", contexts: map[string]string{"kind-lab": "ok"},
+			opts: Options{Manifests: manifests, KindName: "other"}, want: []string{"The cluster would reach the model server at: http://172.18.0.1:11434 (a kind cluster"}},
 		{name: "plain/existing context+no server+CPU+manifests", stdin: "2\n2\n", smi: smi5070, noServer: true, contexts: matrixContexts,
 			opts: Options{Manifests: manifests},
 			want: []string{"Where: the existing context ok", "Model server: a small model on the CPU in the cluster (answers will be slow)", "downloaded by the model server in the cluster",
