@@ -172,10 +172,12 @@ func (r *run) hostAddress(ctx context.Context) (string, int64, error) {
 	if h == nil {
 		return "", 0, nil
 	}
-	url, err := ClusterURL(h.URL, r.in.D.HostGateway(ctx))
+	route, err := r.in.D.HostRoute(ctx, r.target, r.cluster, h.URL, true)
 	if err != nil {
 		return "", 0, err
 	}
+	url := route.URL
+	r.hostURL = url
 	var memory int64
 	if reading, err := r.in.D.HostMemory(ctx); err == nil {
 		memory = reading.FreeMiB

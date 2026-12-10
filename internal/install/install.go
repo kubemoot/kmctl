@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -38,8 +39,11 @@ type Installer struct {
 	UI *UI
 	O  Options
 
-	acc    accel.Result // what Run found on this machine
-	models []KnownModel // the suggested models, read from the verified manifests
+	archWarn string            // the architecture warning of the target, "" for none
+	missing  []MissingTool     // tools a dry run found missing
+	acc      accel.Result      // what Run found on this machine
+	last     map[string]string // the last answer of each question, preselected when the person goes back to it
+	models   []KnownModel      // the suggested models, read from the verified manifests
 }
 
 // Run is the whole install, in the order the shell quickstart does it: look, check memory, ask,
@@ -48,7 +52,7 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err := in.checkFlags(); err != nil {
 		return err
 	}
-	if err := in.needTools(); err != nil {
+	if err := in.needTools(in.O.NewKind); err != nil {
 		return err
 	}
 	tmp, err := in.D.TempDir()
@@ -60,28 +64,34 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	target, err := in.chooseTarget(ctx)
-	if err != nil {
+	f := &flow{res: res}
+	if err := in.runFlow(ctx, f); err != nil || f.dryRun {
 		return err
 	}
-	cluster, reading, err := in.check(ctx, target)
-	if err != nil {
-		return err
-	}
-	model, err := in.chooseModel(ctx, reading)
-	if err != nil {
-		return err
-	}
-	in.summarize(ctx, target, model, res, reading)
-	if in.O.DryRun {
-		in.dryRun(model)
-		return nil
-	}
-	if err := in.confirm(target, model); err != nil {
-		return err
-	}
+	target, model, cluster, reading := f.target, f.model, f.cluster, f.reading
 	r := &run{in: in, tmp: tmp, target: target, model: model, cluster: cluster, memoryMiB: reading.FreeMiB, res: res, manifests: manifests}
 	return r.execute(ctx)
+}
+
+// remember keeps the answer to a question, and recall gives it back when the question is asked again.
+func (in *Installer) remember(id, answer string) {
+	if in.last == nil {
+		in.last = map[string]string{}
+	}
+	in.last[id] = answer
+}
+
+func (in *Installer) recall(id, fallback string) string {
+	return cmp.Or(in.last[id], fallback)
+}
+
+// hostRoute chooses, before anything changes, the address the cluster reaches the host model server at; it refuses a
+// loopback server for a cluster that cannot reach it. It is the zero route for the CPU server.
+func (in *Installer) hostRoute(ctx context.Context, t Target, c Cluster, m ModelChoice) (HostRoute, error) {
+	if m.Host == nil {
+		return HostRoute{}, nil
+	}
+	return in.D.HostRoute(ctx, t, c, m.Host.URL, false)
 }
 
 // checkFlags refuses a flag that is wrong, before anything is read or changed.
@@ -106,30 +116,20 @@ func (in *Installer) banner(res Resolved) string {
 	return fmt.Sprintf("Installing %s with kmctl %s", what, version.Version)
 }
 
-// chooseModel finds the accelerator and the host model servers, then asks which model server the crew uses
-// and which model.
-func (in *Installer) chooseModel(ctx context.Context, reading MemoryReading) (ModelChoice, error) {
-	in.acc = in.detectAccelerator(ctx)
-	model, err := in.chooseModelServer(in.detect(ctx), reading)
-	if err != nil {
-		return model, err
+// needTools checks the tools the path needs, all at once. A real install refuses before it changes anything; a dry run
+// goes on and lists them in the plan. A new kind cluster adds docker and kind, which are checked again once the
+// target is known.
+func (in *Installer) needTools(newKind bool) error {
+	missing := in.D.missingTools(newKind)
+	if len(missing) == 0 {
+		in.missing = nil
+		return nil
 	}
-	model.Pick, err = in.chooseModelName(ctx, model, in.acc)
-	return model, err
-}
-
-// needTools stops, before anything changes, when a tool the install shells out to is missing.
-func (in *Installer) needTools() error {
-	need := []string{"kubectl", "helm"}
-	if in.O.Context == "" {
-		need = append(need, "docker")
+	if in.O.DryRun {
+		in.missing = missing
+		return nil
 	}
-	for _, t := range need {
-		if !in.D.Have(t) {
-			return stop("Missing tool: "+t+". Nothing was changed.", "Install "+t+" and run kmctl install again ("+toolURL(t)+").")
-		}
-	}
-	return nil
+	return in.D.refuseMissing(missing)
 }
 
 func toolURL(tool string) string {
@@ -147,6 +147,10 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if !t.New {
 		return in.D.Preflight(ctx, t.Context, in.mayRerun(ctx, t.Context))
 	}
+	if in.toolMissing("docker") {
+		reading, _ := in.D.HostMemory(ctx) // a dry run goes on: the plan lists the missing tools
+		return nil, reading, nil
+	}
 	if err := in.D.needDockerRunning(ctx); err != nil {
 		return nil, MemoryReading{}, err
 	}
@@ -154,15 +158,27 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if err != nil {
 		return nil, reading, err
 	}
-	if !in.D.Have("kind") {
-		return nil, reading, stop("A new kind cluster needs kind, which is not installed. Nothing was changed.",
-			"Install kind ("+toolURL("kind")+"), or choose an existing context with --context.")
+	if in.toolMissing("kind") {
+		return nil, reading, nil
+	}
+	if _, refuse := in.D.kindArch(ctx); refuse {
+		return nil, reading, refuseARM("the Docker engine here and a new kind cluster's nodes")
 	}
 	if in.D.kindClusterExists(ctx, t.KindName) {
 		return nil, reading, stop(fmt.Sprintf("A kind cluster named %s already exists. Nothing was changed.", t.KindName),
 			fmt.Sprintf("To use it, choose its context (kind-%s); for another cluster pass --kind-name.", t.KindName))
 	}
 	return nil, reading, nil
+}
+
+// toolMissing says whether a dry run found the tool missing.
+func (in *Installer) toolMissing(name string) bool {
+	for _, m := range in.missing {
+		if m.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // mayRerun allows a rerun only into an install kmctl recorded, and only into the same cluster.
@@ -209,6 +225,7 @@ type run struct {
 	res       Resolved
 	manifests map[string]string // the installer manifests by path
 	msName    string            // the model server's name
+	hostURL   string            // the address the cluster reaches the host model server at
 	answer    string            // the crew's answer to the first question
 }
 

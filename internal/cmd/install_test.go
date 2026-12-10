@@ -35,7 +35,7 @@ func runInstallCmd(t *testing.T, stdin string, args ...string) (string, error) {
 
 func TestInstallCommandStopsKindlyWithoutTools(t *testing.T) {
 	out, err := runInstallCmd(t, "", "install", "--new-kind", "--yes")
-	if err == nil || !strings.Contains(err.Error(), "Missing tool: kubectl") {
+	if err == nil || !strings.Contains(err.Error(), "Missing tools: kubectl, helm, docker, kind") {
 		t.Fatalf("err = %v", err)
 	}
 	if strings.ContainsRune(out, 0x1b) {
@@ -95,6 +95,23 @@ func TestNewUIPicksTheModeFromTheTerminal(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	if ui := newUI(cmd, false, "kmctl install"); ui.Styled {
 		t.Error("NO_COLOR must turn colour off")
+	}
+}
+
+func TestAConsoleWithoutVirtualTerminalGetsPlainPromptsAndSaysSo(t *testing.T) {
+	oldR, oldW, oldD := isTerminalReader, isTerminalWriter, terminalDraws
+	defer func() { isTerminalReader, isTerminalWriter, terminalDraws = oldR, oldW, oldD }()
+	isTerminalReader = func(io.Reader) bool { return true }
+	isTerminalWriter = func(io.Writer) bool { return true }
+	terminalDraws = func(io.Writer) bool { return false }
+	t.Setenv("NO_COLOR", "")
+	var out bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetOut(&out)
+	ui := newUI(cmd, false, "kmctl install")
+	if !ui.Plain || ui.Styled || !strings.Contains(out.String(), "using plain prompts, as --plain does") {
+		t.Errorf("plain %v styled %v note %q", ui.Plain, ui.Styled, out.String())
 	}
 }
 

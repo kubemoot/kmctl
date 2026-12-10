@@ -13,7 +13,7 @@ var contextCheckTimeout = 3 * time.Second
 
 // checkContext says what the install's own checks (Preflight, the same ones a pick runs) would say about a
 // context: "" when it is usable, else the words for the menu. A check that does not finish in time reads
-// "not reachable".
+// "did not answer in 3 s"; a refused or failed connection reads "not reachable".
 func (d *Deps) checkContext(ctx context.Context, name string) string {
 	cctx, cancel := context.WithTimeout(ctx, contextCheckTimeout)
 	defer cancel()
@@ -26,8 +26,17 @@ func (d *Deps) checkContext(ctx context.Context, name string) string {
 	case err := <-done:
 		return contextNote(err)
 	case <-cctx.Done():
-		return "not reachable"
+		return timedOutNote()
 	}
+}
+
+// timedOutNote is the note for a context that gave no answer within the check's budget: "did not answer in 3 s".
+func timedOutNote() string {
+	d := contextCheckTimeout
+	if d >= time.Second && d%time.Second == 0 {
+		return fmt.Sprintf("did not answer in %d s", int(d/time.Second))
+	}
+	return "did not answer in " + d.String()
 }
 
 // contextNote turns a refusal into the menu's words.
@@ -37,6 +46,10 @@ func contextNote(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	case errors.Is(err, context.DeadlineExceeded):
+		return timedOutNote()
+	case errors.Is(err, errArm64):
+		return noteARM64
 	case errors.Is(err, errUnreachable):
 		return "not reachable"
 	case errors.As(err, &installed) && installed.version != "":

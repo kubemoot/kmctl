@@ -85,9 +85,15 @@ func (d *Deps) Preflight(ctx context.Context, contextName string, mayRerun func(
 		return nil, none, clierr.New(fmt.Sprintf("context %s is missing what the install needs:\n  - %s", contextName, strings.Join(missing, "\n  - ")),
 			"Choose another context (--context), or let kmctl make a kind cluster (--new-kind).", errMissingFeatures)
 	}
+	if _, refuse := d.clusterArch(ctx, cluster, contextName); refuse {
+		return nil, none, refuseARM("this cluster's nodes")
+	}
 	reading, err := CheckClusterMemory(ctx, cluster, BaseMemoryMiB)
 	return cluster, reading, err
 }
+
+// errArm64 marks the refusal of a cluster whose nodes are arm64 only.
+var errArm64 = errors.New("arm64 nodes")
 
 func unreachable(contextName string, cause error) error {
 	return clierr.New(fmt.Sprintf("context %s is unreachable: no answer from its API server", contextName),

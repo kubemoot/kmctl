@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strconv"
@@ -31,6 +32,12 @@ var isTerminalWriter = func(w io.Writer) bool {
 	return ok && term.IsTerminal(int(f.Fd()))
 }
 
+// terminalDraws turns on the escape processing menus and colour need. A variable, so a test can stand in for a console.
+var terminalDraws = func(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	return !ok || enableVirtualTerminal(f)
+}
+
 func stringValue(p *string) string {
 	if p == nil {
 		return ""
@@ -43,6 +50,10 @@ func stringValue(p *string) string {
 func newUI(cmd *cobra.Command, plain bool, command string) *install.UI {
 	in, out := cmd.InOrStdin(), cmd.OutOrStdout()
 	tty := isTerminalReader(in) && isTerminalWriter(out)
+	if tty && !terminalDraws(out) {
+		_, _ = fmt.Fprintln(out, "This console cannot draw menus or colour (no virtual terminal support): using plain prompts, as --plain does. Windows Terminal or a current PowerShell window draws the menus.")
+		tty = false
+	}
 	return &install.UI{
 		In: in, Out: out, Plain: plain || !tty,
 		Styled:  tty && os.Getenv("NO_COLOR") == "",

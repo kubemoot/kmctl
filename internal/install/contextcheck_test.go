@@ -3,6 +3,7 @@ package install
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -55,11 +56,11 @@ func TestCheckContextLabels(t *testing.T) {
 	}
 }
 
-func TestCheckContextTimeoutReadsNotReachable(t *testing.T) {
+func TestCheckContextTimeoutSaysItDidNotAnswer(t *testing.T) {
 	rig := mixedRig(t)
 	start := time.Now()
 	got := rig.checkContext(context.Background(), "dead")
-	expect(t, got == "not reachable", "got %q", got)
+	expect(t, got == "did not answer in 300ms", "got %q", got)
 	expect(t, time.Since(start) < contextCheckTimeout+time.Second, "took %s", time.Since(start))
 }
 
@@ -78,7 +79,7 @@ func TestWhereMenuLabelsAndSortsContexts(t *testing.T) {
 	expectContains(t, out, "Checking your clusters", "2. Install into the existing context ok\n",
 		"Install into the existing context gone - not reachable", "Install into the existing context has (your current kubectl context) - already has Kubemoot",
 		"Install into the existing context noMem - too little memory (1.0 GiB free, 3.0 GiB needed)",
-		"Install into the existing context dead - not reachable")
+		"Install into the existing context dead - did not answer in 300ms")
 	expect(t, strings.Index(out, "context ok\n") < strings.Index(out, "context gone"), "usable first:\n%s", out)
 	expect(t, strings.Index(out, "A new kind cluster") < strings.Index(out, "context ok"), "kind first")
 }
@@ -116,4 +117,14 @@ func TestNoChecksWithAContextFlagOrNoContexts(t *testing.T) {
 	none.kube.names = nil
 	_ = none.install("", Options{ModelServer: "cpu", Yes: true})
 	expectAbsent(t, none.out.String(), "Checking your clusters")
+}
+
+func TestTimeoutWordingNamesTheBudget(t *testing.T) {
+	old := contextCheckTimeout
+	defer func() { contextCheckTimeout = old }()
+	contextCheckTimeout = 3 * time.Second
+	expect(t, timedOutNote() == "did not answer in 3 s", "note %q", timedOutNote())
+	// a refused connection and a deadline inside Preflight read differently
+	expect(t, contextNote(clierr.New("x", "", errUnreachable)) == "not reachable", "refused")
+	expect(t, contextNote(clierr.New("x", "", fmt.Errorf("%w: %w", errUnreachable, context.DeadlineExceeded))) == "did not answer in 3 s", "deadline")
 }

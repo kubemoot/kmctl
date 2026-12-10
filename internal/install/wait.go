@@ -44,11 +44,7 @@ func (r *run) waitFor(ctx context.Context, w wait) error {
 		if err == nil && ok {
 			return nil
 		}
-		if w.measure != nil {
-			if m, has := w.measure(ctx); has {
-				r.in.UI.Report(m)
-			}
-		}
+		r.reportProgress(ctx, w)
 		if r.in.D.Now().After(deadline) {
 			return r.timedOut(w, seen, err)
 		}
@@ -58,6 +54,16 @@ func (r *run) waitFor(ctx context.Context, w wait) error {
 		default:
 		}
 		r.in.D.Sleep(pollEvery)
+	}
+}
+
+// reportProgress shows the progress bar of a wait that measures one.
+func (r *run) reportProgress(ctx context.Context, w wait) {
+	if w.measure == nil {
+		return
+	}
+	if m, has := w.measure(ctx); has {
+		r.in.UI.Report(m)
 	}
 }
 

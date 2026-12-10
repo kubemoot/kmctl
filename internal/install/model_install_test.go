@@ -22,6 +22,7 @@ type ollamaFake struct {
 	createCode int               // a status for /api/create; 0 is success
 	creates    []string          // the bodies of the creates it saw
 	deletes    []string          // the bodies of the deletes it saw
+	version    string            // what /api/version answers with; empty is not found
 }
 
 const pullOK = `{"status":"pulling manifest"}
@@ -82,6 +83,7 @@ func (o *ollamaFake) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.URL.Host == "localhost:11434" {
 		routes := map[string]func(*http.Request) (int, string){
 			"GET /api/tags":      o.listTags,
+			"GET /api/version":   o.showVersion,
 			"POST /api/show":     o.show,
 			"POST /api/pull":     o.pull,
 			"POST /api/create":   o.create,
@@ -92,6 +94,16 @@ func (o *ollamaFake) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 	}
 	return &http.Response{StatusCode: code, Status: http.StatusText(code), Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+}
+
+func (o *ollamaFake) showVersion(*http.Request) (int, string) {
+	if o.version == "" {
+		return 404, ""
+	}
+	if o.version == "malformed" {
+		return 200, "<html>not json"
+	}
+	return 200, `{"version":"` + o.version + `"}`
 }
 
 func (o *ollamaFake) listTags(*http.Request) (int, string) {
@@ -138,7 +150,7 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	text := rig.out.String()
 	expectContains(t, text, "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB.", "Model: qwen3:8b (suggested; set with --model)",
 		"Downloading the model qwen3:8b to Ollama on this machine (download about 5.2 GB)", "What the install will do",
-		"Memory:        3.0 GiB needed; this machine has 16.0 GiB free", "Observability (Grafana, Prometheus, Tempo) is not installed; see", "https://kubemoot.org/docs/introduction/install/#add-observability",
+		"Memory:        needs 3.0 GiB; 16.0 GiB free", "Observability (Grafana, Prometheus, Tempo) is not installed; see", "https://kubemoot.org/docs/introduction/install/#add-observability",
 		"NATS (the message bus the agents talk over", "its Moot (where")
 	expectAbsent(t, text, "Which model should the crew use?", "Other: type a model name")
 	file := rig.modelFile(t)
@@ -168,7 +180,7 @@ func TestInstallTagAlreadyPulledDoesNotPull(t *testing.T) {
 	expect(t, len(o.pulls) == 0, "pulled: %v", o.pulls)
 	expectAbsent(t, rig.out.String(), "Downloading the model")
 	expectContains(t, rig.out.String(), "Step 1 of 8: Creating the model qwen3:8b-kubemoot in Ollama with a context window of 16384 tokens")
-	expectContains(t, rig.out.String(), "Model:         qwen3:8b, no download")
+	expectContains(t, rig.out.String(), "Model:         qwen3:8b, uses about 8.1 GB with a 16k context, no download")
 }
 
 func TestInstallTierBoundaries(t *testing.T) {
@@ -504,7 +516,7 @@ func TestContextCopyIsCreatedAfterThePullAndRegistered(t *testing.T) {
 	expectAbsent(t, file, "model: qwen3:8b\n")
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Has(keyModelCopy, "qwen3:8b-kubemoot") && rec.Has(keyModelCopyHost, "http://localhost:11434"), "record: %v", rec.lines)
-	expectContains(t, text, "the crew uses a copy named qwen3:8b-kubemoot with a context window of 16384 tokens")
+	expectContains(t, text, "the crew uses a copy named qwen3:8b-kubemoot")
 }
 
 func TestContextCopyWindowByMemoryTier(t *testing.T) {
@@ -604,4 +616,21 @@ func TestInstallUsesThePerModelContext(t *testing.T) {
 		expect(t, len(o.creates) == 1 && strings.Contains(o.creates[0], `"from":"`+c.model+`"`) && strings.Contains(o.creates[0], `"num_ctx":`+c.ctx), "%q: creates %v", c.smi, o.creates)
 		expectContains(t, rig.modelFile(t), "contextLength: "+c.ctx, "a copy of the Ollama model "+c.model+" with its context window set to "+c.ctx+" tokens")
 	}
+}
+
+// A copy that exists with another window is replaced, and the dry run and the summary say so.
+func TestExistingCopyWithAnotherWindowIsSaidToBeReplaced(t *testing.T) {
+	o := &ollamaFake{tags: []string{"qwen3:8b", "qwen3:8b-kubemoot"}, params: map[string]string{"qwen3:8b-kubemoot": "num_ctx 4096"}}
+	rig := modelRig(t, o, smi5070)
+	expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.DryRun = true })) == nil, "dry run failed\n%s", rig.out)
+	out := flatten(rig.out.String())
+	expectContains(t, out, "replace the model qwen3:8b-kubemoot from qwen3:8b with num_ctx 16384", "it replaces the existing copy, which has another window")
+	expectAbsent(t, out, "create the model qwen3:8b-kubemoot")
+	fresh := modelRig(t, &ollamaFake{tags: []string{"qwen3:8b"}}, smi5070)
+	expect(t, fresh.install("", withOpts(hostYes, func(o *Options) { o.DryRun = true })) == nil, "dry run failed")
+	expectContains(t, flatten(fresh.out.String()), "create the model qwen3:8b-kubemoot from qwen3:8b")
+	expectAbsent(t, fresh.out.String(), "replaces the existing copy")
+	second := modelRig(t, &ollamaFake{tags: []string{"qwen3:8b", "qwen3:8b-kubemoot"}, params: map[string]string{"qwen3:8b-kubemoot": "num_ctx 4096"}}, smi5070)
+	expect(t, second.install("", hostYes) == nil, "install failed")
+	expectContains(t, second.out.String(), "Replacing the model qwen3:8b-kubemoot in Ollama with a context window of 16384 tokens")
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -38,6 +39,10 @@ type UI struct {
 
 	// width, when set, is the terminal width to draw to (tests; otherwise it is read from the output).
 	width int
+
+	// AllowBack says the next question may go back to the one before: Esc in a menu, b at a plain prompt.
+	AllowBack bool
+	asks      int // forms shown so far
 
 	lines *lineReader
 	mu    sync.Mutex
@@ -67,40 +72,75 @@ type Question struct {
 
 // Ask shows one form with every question that no flag answered. With nothing to ask it shows nothing.
 func (u *UI) Ask(questions []Question) error {
-	var groups []*huh.Group
-	var pending []Question
-	for _, q := range questions {
-		if q.Answered() {
-			continue
-		}
-		pending = append(pending, q)
-		groups = append(groups, huh.NewGroup(q.Field()))
-	}
-	if len(groups) == 0 {
+	pending := unanswered(questions)
+	if len(pending) == 0 {
 		return nil
 	}
-	if !u.Plain {
-		return u.finish(huh.NewForm(groups...).WithInput(u.In).WithOutput(u.formOutput()).Run())
+	u.asks++
+	groups := make([]*huh.Group, len(pending))
+	for i, q := range pending {
+		groups[i] = huh.NewGroup(q.Field())
 	}
-	// One reader for the whole run: a second question must find the lines the first left unread.
+	if !u.Plain {
+		return u.askForm(groups)
+	}
+	return u.askPlain(groups, pending)
+}
+
+// unanswered are the questions no flag answered.
+func unanswered(questions []Question) []Question {
+	var out []Question
+	for _, q := range questions {
+		if !q.Answered() {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// askPlain asks the questions as numbered lines. A bare Enter takes the default; b goes back when it may.
+func (u *UI) askPlain(groups []*huh.Group, pending []Question) error { // One reader for the whole run: a second question must find the lines the first left unread.
 	if u.lines == nil {
 		u.lines = &lineReader{r: bufio.NewReader(u.In)}
 	}
-	u.lines.empty = false
+	u.lines.empty, u.lines.back, u.lines.allowBack = false, false, u.AllowBack
 	for i, g := range groups {
 		if pending[i].Note != "" {
 			u.Printf("%s\n", pending[i].Note)
+		}
+		if u.AllowBack {
+			u.Printf("Type %s to go back.\n", plainBack)
 		}
 		out := &defaultWriter{w: u.writer(), def: pending[i].Default}
 		form := huh.NewForm(g).WithAccessible(true).WithInput(u.lines).WithOutput(out)
 		if err := u.finish(form.Run()); err != nil {
 			return err
 		}
+		if u.lines.back {
+			return ErrBack
+		}
 		if u.lines.empty {
 			return u.missingAnswers(pending[i:])
 		}
 	}
 	return nil
+}
+
+// askForm shows the groups as one menu form. Esc goes back when the question may (and clears a filter first); the
+// form shows one line of keys of its own.
+func (u *UI) askForm(groups []*huh.Group) error {
+	back := false
+	form := huh.NewForm(groups...).WithInput(u.In).WithOutput(u.formOutput()).WithShowHelp(false)
+	form.WithProgramOptions(tea.WithFilter(backFilter(form.GetFocusedField, u.AllowBack, &back)))
+	form.WithViewHook(func(v tea.View) tea.View {
+		v.SetContent(v.Content + "\n" + helpLine(u.AllowBack))
+		return v
+	})
+	err := u.finish(form.Run())
+	if err == nil && back {
+		return ErrBack
+	}
+	return err
 }
 
 // finish maps the end of a form onto the install's errors: Ctrl-C is an interruption.
@@ -291,9 +331,11 @@ func (u *UI) termWidth() int {
 // line at a time keeps each answer for its own question. It also ends an unterminated last line, and
 // notes when a Read found no input left.
 type lineReader struct {
-	r     *bufio.Reader
-	empty bool
-	rest  string
+	r         *bufio.Reader
+	empty     bool
+	rest      string
+	allowBack bool // a line "b" means go back
+	back      bool // it was typed
 }
 
 func (l *lineReader) Read(p []byte) (int, error) {
@@ -305,6 +347,9 @@ func (l *lineReader) Read(p []byte) (int, error) {
 		}
 		if !strings.HasSuffix(line, "\n") {
 			line += "\n"
+		}
+		if l.allowBack && strings.TrimSpace(line) == plainBack {
+			l.back, line = true, "\n" // a bare Enter ends the prompt; the flow then goes back
 		}
 		l.rest = line
 	}

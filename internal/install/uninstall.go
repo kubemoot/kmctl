@@ -82,7 +82,6 @@ func (r *Record) modelActions() []Action {
 	return out
 }
 
-// keepFileActions list the model file: it stays, and the output says so.
 // copyActions delete the copy of a model, with its context window, that the install created in Ollama. Only
 // the copy: the model it was made from is never in the record, so it is never deleted.
 func (r *Record) copyActions() []Action {
@@ -93,6 +92,7 @@ func (r *Record) copyActions() []Action {
 	return out
 }
 
+// keepFileActions list the model file: it stays, and the output says so.
 func (r *Record) keepFileActions() []Action {
 	var out []Action
 	for _, f := range r.All(keyModelFile) {

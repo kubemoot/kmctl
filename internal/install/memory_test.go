@@ -46,7 +46,7 @@ func TestHostMemoryByPlatform(t *testing.T) {
 		{"linux", depsOpts{meminfo: meminfo16G}, "linux", 16384, false},
 		{"wsl", depsOpts{meminfo: "WSL\n" + meminfo16G}, "wsl", 16384, false},
 		{"macos", depsOpts{goos: "darwin", vmstat: vmstatText}, "macos", 4000, false},
-		{"native windows", depsOpts{goos: "windows"}, "", 0, true},
+		{"an unsupported platform", depsOpts{goos: "plan9"}, "", 0, true},
 	} {
 		d := newTestDeps(t, tc.o)
 		got, err := d.HostMemory(ctx)

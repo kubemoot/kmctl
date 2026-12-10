@@ -3,6 +3,7 @@ package install
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -36,24 +37,48 @@ type ModelPick struct {
 // copySuffix names the copy of a model that Kubemoot's context window is set on.
 const copySuffix = "-kubemoot"
 
-// The context window of a model that has no figures (a typed name), by accelerator memory: Kubemoot reaches Ollama through its
-// OpenAI-compatible API, which cannot set the window, so Ollama would serve its short default.
+// The context windows the install gives a model. Kubemoot reaches Ollama through its OpenAI-compatible API,
+// which cannot set the window, so Ollama would serve its short default: the install makes a copy with one set.
 const (
 	contextNoAccelerator = 8192
-	contextSmall         = 16384
-	contextLarge         = 32768
-	contextLargeFromGiB  = 12
+	contextHalf          = 16384
+	contextFull          = 32768
+	// contextFullFromGiB is the accelerator memory from which a model with no figures (a typed name) gets the full window.
+	contextFullFromGiB = 12
 )
 
-// contextForMemory is the context window for an accelerator of fitGiB; 0 is CPU only.
-func contextForMemory(fitGiB int) int {
-	switch {
-	case fitGiB <= 0:
+// contextWindow is the one rule for the window: none of the accelerator (fitGiB 0) gets 8192; otherwise the
+// full window when fits says it fits, else the half window when it does, else 0 (it does not fit). fits says,
+// for a window, whether the model runs at it: the figures decide for a listed model, the memory tier for a typed one.
+func contextWindow(fitGiB int, fits func(window int) bool) int {
+	if fitGiB <= 0 {
 		return contextNoAccelerator
-	case fitGiB < contextLargeFromGiB:
-		return contextSmall
 	}
-	return contextLarge
+	for _, w := range []int{contextFull, contextHalf} {
+		if fits(w) {
+			return w
+		}
+	}
+	return 0
+}
+
+// contextForMemory is the window for a model with no figures, by the accelerator's memory alone.
+func contextForMemory(fitGiB int) int {
+	return contextWindow(fitGiB, func(w int) bool { return w != contextFull || fitGiB >= contextFullFromGiB })
+}
+
+// copyVerb is "create", or "replace" when a copy of that name exists with another window; ing makes it "Creating"
+// or "Replacing".
+func (p ModelPick) copyVerb(ing bool) string {
+	switch {
+	case p.CopyExisted && ing:
+		return "Replacing"
+	case p.CopyExisted:
+		return "replace"
+	case ing:
+		return "Creating"
+	}
+	return "create"
 }
 
 // PullName is the model the install downloads: the base of the copy, or the model itself.
@@ -103,6 +128,11 @@ const (
 // moreServersNote is said wherever the model file is named.
 const moreServersNote = "More model servers can be added there, and Kubemoot picks one per call."
 
+// modelDescription is the text under the model question: the accelerator once, then the suggestion and the model file.
+func (in *Installer) modelDescription(acc accel.Result) string {
+	return acc.Line() + "\n" + in.modelFileHint()
+}
+
 // modelFileHint is the line under the model menu.
 func (in *Installer) modelFileHint() string {
 	return "This is a suggestion. You can change the model later in " + in.D.ModelFilePath() + ". " + moreServersNote
@@ -133,7 +163,7 @@ func (in *Installer) withContextCopy(ctx context.Context, h *HostServer, pick Mo
 	pick.Base, pick.Context = base, contextForMemory(acc.FitGiB())
 	if pick.Known != nil {
 		// the window this model fits; a listed model that does not fit gets 16k
-		pick.Context = cmp.Or(pick.Known.ContextFor(acc.FitGiB()), contextHalf)
+		pick.Context = cmp.Or(pick.Known.ContextFor(acc.FitGiB()), pick.Known.capWindow(contextHalf))
 	}
 	have, exists := in.D.ollamaNumCtx(ctx, h.URL, name)
 	pick.CopyExisted, pick.CopyCreate = exists, !exists || have != pick.Context
@@ -200,23 +230,30 @@ func (in *Installer) ollamaPick(h *HostServer, acc accel.Result) (ModelPick, err
 
 // askModel shows the model menu and turns the answer into a pick.
 func (in *Installer) askModel(h *HostServer, entries []MenuEntry, extras []string, rec string, acc accel.Result) (ModelPick, error) {
-	choice := rec
 	opts := menuOptions(h, entries, extras, rec)
+	choice := in.recall("model", rec)
+	if optionIndex(opts, choice) == 0 {
+		choice = rec // the server changed: its models are not the ones answered before
+	}
 	q := Question{
-		ID: "model", Hint: "--model NAME", Default: optionIndex(opts, rec),
+		ID: "model", Hint: "--model NAME", Default: optionIndex(opts, choice), Note: in.modelDescription(acc),
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
-			return huh.NewSelect[string]().Title("Which model should the crew use?").Description(in.modelFileHint()).
+			return huh.NewSelect[string]().Title("Which model should the crew use?").Description(in.modelDescription(acc)).
 				Options(opts...).Value(&choice)
 		},
 	}
 	if err := in.UI.Ask([]Question{q}); err != nil {
 		return ModelPick{}, err
 	}
+	in.remember("model", choice)
 	if choice != pickOther {
 		return in.pickFromChoice(h, choice, acc)
 	}
 	typed, err := in.askTypedName()
+	if errors.Is(err, ErrBack) {
+		return in.askModel(h, entries, extras, rec, acc) // back from the typed name is the menu again, on "Other"
+	}
 	if err != nil {
 		return ModelPick{}, err
 	}
@@ -252,6 +289,8 @@ func (in *Installer) noteTooBig(p ModelPick, acc accel.Result) {
 
 func (in *Installer) askTypedName() (string, error) {
 	var typed string
+	defer func(was bool) { in.UI.AllowBack = was }(in.UI.AllowBack)
+	in.UI.AllowBack = true // the model menu is always before it
 	q := Question{
 		ID: "model-name", Hint: "--model NAME",
 		Answered: func() bool { return false },

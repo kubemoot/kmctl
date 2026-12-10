@@ -156,6 +156,7 @@ type clusterOpts struct {
 	deny         string // a resource the caller may not create
 	crds         []string
 	objects      []runtime.Object
+	archs        []string // one node each, with this .status.nodeInfo.architecture (one amd64 node when empty)
 }
 
 func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
@@ -169,9 +170,15 @@ func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
 	if o.memGiB == 0 {
 		o.memGiB = 16
 	}
-	node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node1"}, Status: corev1.NodeStatus{
-		Allocatable: corev1.ResourceList{corev1.ResourceMemory: *resource.NewQuantity(o.memGiB<<30, resource.BinarySI)}}}
-	objs := []runtime.Object{node, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: testUID}}}
+	if len(o.archs) == 0 {
+		o.archs = []string{"amd64"}
+	}
+	objs := []runtime.Object{&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: testUID}}}
+	for i, arch := range o.archs {
+		objs = append(objs, &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("node%d", i+1), Labels: map[string]string{minikubeLabel: "test"}}, Status: corev1.NodeStatus{
+			NodeInfo:    corev1.NodeSystemInfo{Architecture: arch},
+			Allocatable: corev1.ResourceList{corev1.ResourceMemory: *resource.NewQuantity(o.memGiB<<30/int64(len(o.archs)), resource.BinarySI)}}})
+	}
 	if !o.noStorage {
 		objs = append(objs, &storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: "std",
 			Annotations: map[string]string{"storageclass.kubernetes.io/is-default-class": "true"}}})
@@ -225,15 +232,16 @@ type testDeps struct {
 }
 
 type depsOpts struct {
-	goos     string
-	meminfo  string
-	vmstat   string
-	respond  func(c call) (string, error)
-	http     http.RoundTripper
-	contexts []string
-	cluster  *KubeCluster
-	have     map[string]bool
-	github   *fakeGitHub
+	goos       string
+	meminfo    string
+	vmstat     string
+	dockerArch string // what docker info says the engine runs on
+	respond    func(c call) (string, error)
+	http       http.RoundTripper
+	contexts   []string
+	cluster    *KubeCluster
+	have       map[string]bool
+	github     *fakeGitHub
 	// releases are Helm releases that exist before the install.
 	releases []string
 	verifier Verifier
@@ -393,7 +401,15 @@ func (o depsOpts) dockerRule(c call) reply {
 	if o.dockerDown {
 		return fail("Cannot connect to the Docker daemon")
 	}
-	if len(c.Args) > 0 && c.Args[0] == "info" {
+	return o.dockerInfo(c)
+}
+
+// dockerInfo is what a running Docker answers: its architecture when asked, nothing for the other info queries.
+func (o depsOpts) dockerInfo(c call) reply {
+	switch {
+	case len(c.Args) > 2 && c.Args[0] == "info" && c.Args[2] == "{{.Architecture}}":
+		return say(o.dockerArch)
+	case len(c.Args) > 0 && c.Args[0] == "info":
 		return say("") // Docker answers
 	}
 	return fail("no docker")

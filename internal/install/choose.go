@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -121,8 +122,10 @@ func (in *Installer) chooseTarget(ctx context.Context) (Target, error) {
 	if !known && len(names) > 0 {
 		notes = in.checkContexts(ctx, names)
 	}
+	choice = in.recall("where", choice)
 	q := Question{
-		ID: "where", Hint: "--context NAME (an existing context) or --new-kind", Default: 1, Note: targetNote(current),
+		ID: "where", Hint: "--context NAME (an existing context) or --new-kind", Note: targetNote(current),
+		Default:  cmp.Or(optionIndex(targetOptions(in.O.KindName, names, current, notes), choice), 1),
 		Answered: func() bool { return known },
 		Field: func() huh.Field {
 			return targetSelect(in.O.KindName, names, current, notes, !in.UI.Plain, &choice)
@@ -131,6 +134,7 @@ func (in *Installer) chooseTarget(ctx context.Context) (Target, error) {
 	if err := in.UI.Ask([]Question{q}); err != nil {
 		return Target{}, err
 	}
+	in.remember("where", choice)
 	t := Target{New: true, KindName: in.O.KindName, Context: "kind-" + in.O.KindName}
 	if ctxName, ok := strings.CutPrefix(choice, prefixCtx); ok {
 		t = Target{Context: ctxName}
@@ -249,15 +253,17 @@ func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (M
 	if len(found) == 0 {
 		return in.askNoServer()
 	}
-	pick := defaultPick(found)
+	pick := in.recall("model-server", defaultPick(found))
 	q := Question{
-		ID: "model-server", Hint: "--model-server host|cpu", Default: 1, Note: modelServerNote,
+		ID: "model-server", Hint: "--model-server host|cpu", Note: modelServerNote,
+		Default:  cmp.Or(optionIndex(modelOptions(found, cpuFits), pick), 1),
 		Answered: func() bool { return false },
 		Field:    func() huh.Field { return modelSelect(found, cpuFits, &pick) },
 	}
 	if err := in.UI.Ask([]Question{q}); err != nil {
 		return ModelChoice{}, err
 	}
+	in.remember("model-server", pick)
 	return in.modelFor(pick, found), nil
 }
 
@@ -339,15 +345,22 @@ func modelOptions(found []HostServer, cpuFits bool) []huh.Option[string] {
 	return append(opts, huh.NewOption(upperFirst(cpuServerLine), choiceCPU))
 }
 
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // askNoServer is the question when no server was found. With an accelerator on the machine the choice is to
 // install Ollama first or to run the CPU model; with none it is the CPU model alone.
 func (in *Installer) askNoServer() (ModelChoice, error) {
 	if in.acc.Kind == accel.None {
 		return in.askCPUOnly()
 	}
-	pick := "ollama"
+	pick := in.recall("no-server", "ollama")
 	q := Question{
-		ID: "model-server", Hint: "--model-server cpu (or --yes)", Default: 1,
+		ID: "model-server", Hint: "--model-server cpu (or --yes)", Default: 1 + btoi(pick == choiceCPU),
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
 			return huh.NewSelect[string]().Title("What should the crew's models run on?").Options(
@@ -359,6 +372,7 @@ func (in *Installer) askNoServer() (ModelChoice, error) {
 	if err := in.UI.Ask([]Question{q}); err != nil {
 		return ModelChoice{}, err
 	}
+	in.remember("no-server", pick)
 	if pick == "ollama" {
 		return ModelChoice{}, stop("Nothing was changed. Install Ollama, then run kmctl install again.",
 			"Download Ollama from https://ollama.com/download, start it, and run kmctl install again: it finds Ollama and uses your accelerator.")

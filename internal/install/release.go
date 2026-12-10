@@ -181,7 +181,7 @@ func (c *Releases) FindCandidate(ctx context.Context, version string) (Release, 
 		if _, has := r.Assets[manifestsAsset]; has && g.Prerelease {
 			return r, nil
 		}
-		break
+		break // the first tag match is the candidate: a duplicate tag is not looked for
 	}
 	return Release{}, candidateNotFound(version)
 }

@@ -242,14 +242,21 @@ func (o Options) optInText() string {
 }
 
 // dryRun prints what the install would do, after every check, and stops.
-func (in *Installer) dryRun(m ModelChoice) {
+func (in *Installer) dryRun(m ModelChoice, route HostRoute) {
 	lines := []string{
 		"It would create: the namespaces kubemoot, nats, cnpg-system and hello, the releases nats,",
 		"cnpg and kubemoot-operator, the hello Moot and its crew, and a record under " + in.D.StateDir + ".",
 		"It would " + in.modelDryRun(m) + ".",
-		"",
-		"To install for real, run: " + cmp.Or(in.O.RealCommand, "kmctl install (with the same flags, without --dry-run)"),
 	}
+	if m.Host != nil {
+		lines = append(lines, "The cluster would reach the model server at: "+route.Line()+".")
+	}
+	end := "To install for real, run: "
+	if len(in.missing) > 0 {
+		end = "Install these, then run: "
+	}
+	lines = append(lines, "",
+		end+cmp.Or(in.O.RealCommand, "kmctl install (with the same flags, without --dry-run)"))
 	in.UI.Box("Dry run: nothing was changed", lines...)
 }
 
@@ -257,7 +264,7 @@ func (in *Installer) dryRun(m ModelChoice) {
 func (in *Installer) modelDryRun(m ModelChoice) string {
 	text := "write the model file " + in.D.ModelFilePath()
 	if p := m.Pick; p.CopyCreate {
-		text = fmt.Sprintf("create the model %s from %s with num_ctx %d, then %s", p.Primary(), p.Base, p.Context, text)
+		text = fmt.Sprintf("%s the model %s from %s with num_ctx %d, then %s", p.copyVerb(false), p.Primary(), p.Base, p.Context, text)
 	}
 	if m.Pick.Pull && m.Host != nil {
 		text = fmt.Sprintf("download %s to Ollama at %s (%s), then %s", m.Pick.PullName(), m.Host.URL, m.Pick.DownloadText(), text)
