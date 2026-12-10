@@ -73,7 +73,7 @@ func (in *Installer) Run(ctx context.Context) error {
 	}
 	in.summarize(ctx, target, model, res, reading)
 	if in.O.DryRun {
-		in.dryRun(target, model, res)
+		in.dryRun(model)
 		return nil
 	}
 	if err := in.confirm(target, model); err != nil {

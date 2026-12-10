@@ -138,8 +138,8 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	text := rig.out.String()
 	expectContains(t, text, "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB.", "Model: qwen3:8b (suggested; set with --model)",
 		"Downloading the model qwen3:8b to Ollama on this machine (download about 5.2 GB)", "What the install will do",
-		"Memory:        3.0 GiB needed; this machine has 16.0 GiB free", "Observability (Grafana, Prometheus, Tempo) is not installed; see https://kubemoot.org/",
-		"NATS (the message bus the agents talk over, always installed)", "its Moot (where the crew's agents discuss your question)")
+		"Memory:        3.0 GiB needed; this machine has 16.0 GiB free", "Observability (Grafana, Prometheus, Tempo) is not installed; see", "https://kubemoot.org/docs/introduction/install/#add-observability",
+		"NATS (the message bus the agents talk over", "its Moot (where")
 	expectAbsent(t, text, "Which model should the crew use?", "Other: type a model name")
 	file := rig.modelFile(t)
 	expectContains(t, file, "kubectl --context kind-kubemoot apply -f "+rig.ModelFilePath(), "ollama pull NEW_TAG",

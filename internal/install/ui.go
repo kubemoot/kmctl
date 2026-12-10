@@ -175,7 +175,7 @@ const continuationIndent = "  "
 const boxMaxWidth = 100
 
 // boxWidth is the one width every box of a run is drawn at: the terminal's, up to boxMaxWidth. Where the
-// output is not a terminal (a log) it is 0: each box is as wide as its text and nothing wraps.
+// output is not a terminal (a log) it is 0: each box is as wide as its text, which wraps at boxMaxWidth.
 func (u *UI) boxWidth() int {
 	return min(u.termWidth(), boxMaxWidth)
 }
@@ -200,7 +200,9 @@ func (u *UI) Box(title string, lines ...string) {
 			body = append(body, wrapHang(l, inner)...)
 		}
 	} else {
-		body = append(body, lines...)
+		for _, l := range lines {
+			body = append(body, wrapHang(l, boxMaxWidth-style.GetHorizontalFrameSize())...)
+		}
 	}
 	_, _ = fmt.Fprintln(u.writer(), style.Render(strings.Join(body, "\n")))
 }

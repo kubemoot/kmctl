@@ -43,6 +43,8 @@ type Options struct {
 	ReadinessTimeout time.Duration
 	DownloadTimeout  time.Duration
 	AskTimeout       time.Duration
+	// RealCommand is the command line without --dry-run, which a dry run prints as the way to run it for real.
+	RealCommand string
 	// Model is the model the crew uses (--model); empty means ask, or take the recommended one.
 	Model string
 	// ModelSet is true when --model was given, even empty: an empty name is a mistake, not "unset".
