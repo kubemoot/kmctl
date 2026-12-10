@@ -106,6 +106,15 @@ a spinner and, where progress can be measured, a bar. With `--plain`, or when st
 stdin, colour appears only on a terminal with `NO_COLOR` unset, and a question that cannot be asked stops
 the install and names its flag.
 
+**`--yes` and the flags print their decisions.** A question that `--yes` or a flag answers draws no menu; the install prints one
+line for it instead, naming the flag that sets it, for example `Model: qwen3:8b (suggested; set with --model)`. The summary names
+what will run (the Kubemoot version, or "from DIR" with `--manifests`; for a new kind cluster the node image) and which memory limits
+the install: the nodes' allocatable memory for a context, or for a new kind cluster the machine's free memory against what Docker may
+use. A bad flag stops before anything is read: a negative `--accelerator-memory`, and `--version` together with `--manifests` (a
+release candidate takes both with `--source`). Manifests of an older release (for example without `crew/moot.yaml`) are refused with
+the version found and how to get matching ones. Ctrl-C at a question prints "Cancelled. Nothing was changed." and exits 130. When it
+finishes, the install prints the kubectl context it used (your current context is unchanged) and the next command to run.
+
 **Checking your clusters.** When the "where" menu is shown, the install first checks every context at once (about 3
 seconds each, behind a spinner) with the same checks a pick would run, and labels the ones that cannot take
 the install: "not reachable", "already has Kubemoot", "too little memory (N GiB free, M needed)" or "missing
@@ -120,9 +129,11 @@ install goes on; `--accelerator-memory GiB` sets the memory by hand, and `0` mea
 
 With a host Ollama it then asks "Which model should the crew use?" from a short list: the largest model
 that fits first and marked recommended, then the others that fit, then those that need more memory
-("needs 24 GB, will not fit"), and last "Other: type a model name". The list is a suggestion, not a limit:
-any name is accepted, and one outside the list is flagged as not checked for fit. `--plain` asks it as a
-plain line prompt; `--yes` takes the recommended model without asking, and `--model NAME` picks one. Models
+("needs 24 GB, your accelerator has 8 GB", the smallest first), and last "Other: type a model name". The list is a suggestion, not a limit:
+any name is accepted, and one outside the list is flagged as not tested with Kubemoot. Picking one that will not fit asks "Download anyway?" (the
+default is No and the menu comes back); `--model NAME` with such a model is allowed and prints the same warning. A name is checked
+against Ollama's syntax (no spaces), and an empty `--model ""` is refused. `--plain` asks the question as a plain line prompt that shows the
+default (`Enter a number between 1 and 5 [1]:`); `--yes` takes the recommended model without drawing a menu. Models
 already on the server that are not in the list appear too, except embedding models (Ollama's `/api/show`
 capabilities must include `completion`), with those that can call tools first. When Ollama lacks the model, the
 install downloads it first (`/api/pull`, with progress, bounded by `--download-timeout`) and stops before

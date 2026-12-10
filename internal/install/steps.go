@@ -349,12 +349,12 @@ func (r *run) summary() {
 	}
 	ctxName := r.target.Context
 	r.in.UI.Box("Kubemoot is installed",
-		"Context:      "+ctxName,
+		"kubectl context: "+ctxName+" (your current context is unchanged; use kmctl --context "+ctxName+" or kubectl --context "+ctxName+")",
 		"Model server: "+model,
 		"Model:        "+r.model.Pick.Primary(),
 		"Record:       "+r.rec.Path,
 		"",
-		"Ask the crew again:",
+		"Next, ask the crew a question of your own:",
 		fmt.Sprintf("  kmctl --context %s conversation ask %s \"What is the capital of France?\" -n %s", ctxName, crewName, crewNamespace),
 		"Change the model: edit "+r.in.D.ModelFilePath()+", then",
 		fmt.Sprintf("  kubectl --context %s apply -f %s", ctxName, r.in.D.ModelFilePath()),

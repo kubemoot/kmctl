@@ -85,10 +85,10 @@ func TestMenuLabels(t *testing.T) {
 	}
 	text := strings.Join(labels, "\n")
 	expectContains(t, text,
-		"qwen3:14b  recommended, about 9.3 GB download, checked with a crew",
-		"qwen3:8b  already on your server, not yet checked with a crew",
-		"qwen3:32b  needs 24 GB, will not fit",
-		"qwen2.5:1.5b  small, about 1 GB download, not yet checked with a crew")
+		"qwen3:14b  recommended, about 9.3 GB download, tested with Kubemoot",
+		"qwen3:8b  already on your server, not yet tested with Kubemoot",
+		"qwen3:32b  needs 24 GB, your accelerator has 12 GB",
+		"qwen2.5:1.5b  small, about 1 GB download, not yet tested with Kubemoot")
 	expectAbsent(t, text, "runs on the CPU", "(")
 	expect(t, strings.Index(text, "qwen3:32b") > strings.Index(text, "qwen2.5:1.5b"), "too-large entries come last:\n%s", text)
 }

@@ -73,7 +73,7 @@ func TestWhereMenuLabelsAndSortsContexts(t *testing.T) {
 	rig := mixedRig(t)
 	rig.kube.current = "has"
 	// the checks run before the menu: usable first, then the labelled ones in kubeconfig order; plain shows the same labels
-	_ = rig.install("1\n", Options{ModelServer: "cpu", Yes: true})
+	_ = rig.install("1\ny\n", Options{ModelServer: "cpu"})
 	out := rig.out.String()
 	expectContains(t, out, "Checking your clusters", "2. Install into the existing context ok\n",
 		"Install into the existing context gone - not reachable", "Install into the existing context has (current) - already has Kubemoot",
@@ -92,7 +92,7 @@ func TestLabelledContextsAreStillRefusedOnPick(t *testing.T) {
 				pick = i + 2 // the kind entry is 1
 			}
 		}
-		err := rig.install(string(rune('0'+pick))+"\n", Options{ModelServer: "cpu", Yes: true})
+		err := rig.install(string(rune('0'+pick))+"\ny\n", Options{ModelServer: "cpu"})
 		ce, ok := clierr.As(err)
 		expect(t, ok && strings.Contains(ce.Message, want), "%s: err = %v", name, err)
 		expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm upgrade"), "%s: changed something", name)
@@ -102,7 +102,7 @@ func TestLabelledContextsAreStillRefusedOnPick(t *testing.T) {
 func TestEveryContextUnusableStillOffersKind(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{"a", "b"}})
 	rig.kube.clusters = map[string]Cluster{}
-	err := rig.install("1\n", Options{ModelServer: "cpu", Yes: true, NewKind: false})
+	err := rig.install("1\ny\n", Options{ModelServer: "cpu"})
 	out := rig.out.String()
 	expectContains(t, out, "1. A new kind cluster named kubemoot", "context a - not reachable", "context b - not reachable")
 	expect(t, err == nil && rig.runner.has("kind create cluster"), "kind must still install: %v\n%s", err, out)

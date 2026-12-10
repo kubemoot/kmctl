@@ -20,15 +20,20 @@ const verboseFlag = "verbose"
 // Exit codes: 0 success, 1 any other failure, 2 a mistake in the command line (an unknown command
 // or flag, the wrong number of arguments, an invalid name), 3 an answer that is a failure.
 const (
-	exitFailure   = 1
-	exitUsage     = 2
-	exitNoAnswer  = 3
-	cancelledText = "Cancelled."
+	exitFailure  = 1
+	exitUsage    = 2
+	exitNoAnswer = 3
+	// exitInterrupted is 128 plus SIGINT: the person pressed Ctrl-C at a question.
+	exitInterrupted = 130
+	cancelledText   = "Cancelled."
 )
 
 // errCancelled is a change the person declined at the confirmation: nothing was changed, and that
 // is the outcome they asked for, so it is not a failure.
 var errCancelled = errors.New("cancelled by the person at the confirmation")
+
+// errNothingChanged joins errCancelled when the command says nothing was changed.
+var errNothingChanged = errors.New("nothing was changed")
 
 // exitError gives a failure its own exit code.
 type exitError struct {
@@ -63,7 +68,15 @@ func report(root *cobra.Command, f *client.Factory, stderr io.Writer, styled boo
 		return 0
 	}
 	if errors.Is(err, errCancelled) {
-		_, _ = fmt.Fprintln(stderr, cancelledText)
+		text := cancelledText
+		if errors.Is(err, errNothingChanged) {
+			text += " Nothing was changed."
+		}
+		_, _ = fmt.Fprintln(stderr, text)
+		var x exitError
+		if errors.As(err, &x) {
+			return x.code
+		}
 		return 0
 	}
 	verbose, _ := root.PersistentFlags().GetBool(verboseFlag)

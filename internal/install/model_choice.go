@@ -165,37 +165,96 @@ func (in *Installer) servedPick(h *HostServer) (ModelPick, error) {
 		"Start the server with that model, or use one it serves.")
 }
 
-// ollamaPick is the model question for a host Ollama.
+// ollamaPick is the model question for a host Ollama. A model that will not fit the accelerator is allowed
+// when it was named by a flag (with a note), and needs a yes to "Download anyway?" when it was picked.
 func (in *Installer) ollamaPick(h *HostServer, acc accel.Result) (ModelPick, error) {
 	entries, extras := in.menu(h, acc)
 	if name := in.O.Model; name != "" {
-		return in.resolveName(h, name, acc, true), nil
+		pick := in.resolveName(h, name, true)
+		in.noteTooBig(pick, acc)
+		in.UI.Decided("Model", pick.Primary(), "set by --model")
+		return pick, nil
 	}
 	rec := recommended(entries, extras)
 	if in.O.Yes {
-		in.printMenu(h, entries, extras, rec)
-		return in.pickFromChoice(h, rec, acc)
+		pick, err := in.pickFromChoice(h, rec, acc)
+		if err == nil {
+			in.UI.Decided("Model", pick.Primary(), "suggested; set with --model")
+		}
+		return pick, err
 	}
+	for {
+		pick, err := in.askModel(h, entries, extras, rec, acc)
+		if err != nil {
+			return pick, err
+		}
+		if ok, err := in.acceptFit(pick, acc); err != nil || ok {
+			return pick, err
+		}
+	}
+}
+
+// askModel shows the model menu and turns the answer into a pick.
+func (in *Installer) askModel(h *HostServer, entries []MenuEntry, extras []string, rec string, acc accel.Result) (ModelPick, error) {
 	choice := rec
+	opts := menuOptions(h, entries, extras, rec)
 	q := Question{
-		ID: "model", Hint: "--model NAME",
+		ID: "model", Hint: "--model NAME", Default: optionIndex(opts, rec),
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
 			return huh.NewSelect[string]().Title("Which model should the crew use?").Description(in.modelFileHint()).
-				Options(menuOptions(h, entries, extras, rec)...).Value(&choice)
+				Options(opts...).Value(&choice)
 		},
 	}
 	if err := in.UI.Ask([]Question{q}); err != nil {
 		return ModelPick{}, err
 	}
-	if choice == pickOther {
-		typed, err := in.askTypedName()
-		if err != nil {
-			return ModelPick{}, err
-		}
-		return in.resolveName(h, typed, acc, true), nil
+	if choice != pickOther {
+		return in.pickFromChoice(h, choice, acc)
 	}
-	return in.pickFromChoice(h, choice, acc)
+	typed, err := in.askTypedName()
+	if err != nil {
+		return ModelPick{}, err
+	}
+	return in.resolveName(h, typed, true), nil
+}
+
+// optionIndex is the 1-based position of the option with value, or 0.
+func optionIndex(opts []huh.Option[string], value string) int {
+	for i, o := range opts {
+		if o.Value == value {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// tooBig is the note on a pick from the list that will not fit the accelerator, and whether it is one.
+func (p ModelPick) tooBig(acc accel.Result) (string, bool) {
+	if p.Known == nil || p.Known.Fits(acc.FitGiB()) {
+		return "", false
+	}
+	return p.Known.FitNote(acc.FitGiB()), true
+}
+
+// noteTooBig prints the warning for a model named by a flag that will not fit: it is allowed.
+func (in *Installer) noteTooBig(p ModelPick, acc accel.Result) {
+	if note, big := p.tooBig(acc); big {
+		in.UI.Printf("Warning: %s %s, so it may not run. Using it, as you asked.\n", p.Primary(), note)
+	}
+}
+
+// acceptFit asks "Download anyway?" for a pick that will not fit, the default No; any other pick is accepted.
+func (in *Installer) acceptFit(p ModelPick, acc accel.Result) (bool, error) {
+	note, big := p.tooBig(acc)
+	if !big {
+		return true, nil
+	}
+	again := "Download anyway?"
+	if !p.Pull {
+		again = "Use it anyway?"
+	}
+	return in.UI.Confirm("model-fit", "--model "+p.Primary(), fmt.Sprintf("%s %s. %s", p.Primary(), note, again), func() bool { return false }, false)
 }
 
 func (in *Installer) askTypedName() (string, error) {
@@ -208,6 +267,9 @@ func (in *Installer) askTypedName() (string, error) {
 				Validate(func(s string) error {
 					if strings.TrimSpace(s) == "" {
 						return fmt.Errorf("type a model name")
+					}
+					if !validModelName(strings.TrimSpace(s)) {
+						return fmt.Errorf("%q is not a model name: use letters, digits, . _ - and / with an optional :tag, and no spaces", strings.TrimSpace(s))
 					}
 					return nil
 				})
@@ -280,7 +342,7 @@ func menuOptions(h *HostServer, entries []MenuEntry, extras []string, rec string
 
 // serverLabel is the line for a model the server has that the list does not know.
 func serverLabel(h *HostServer, tag string, recommended bool) string {
-	notes := []string{"already on your server", "not checked with a Kubemoot crew"}
+	notes := []string{"already on your server", "not tested with Kubemoot"}
 	if recommended {
 		notes = append([]string{"recommended"}, notes...)
 	}
@@ -290,29 +352,16 @@ func serverLabel(h *HostServer, tag string, recommended bool) string {
 	return tag + "  " + strings.Join(notes, ", ")
 }
 
-// printMenu shows the choices when nobody is asked (--yes or --plain), so the log says what was picked.
-func (in *Installer) printMenu(h *HostServer, entries []MenuEntry, extras []string, rec string) {
-	in.UI.Printf("Which model should the crew use?\n")
-	for _, o := range menuOptions(h, entries, extras, rec) {
-		mark := "  "
-		if o.Value == rec {
-			mark = "> "
-		}
-		in.UI.Printf("  %s%s\n", mark, o.Key)
-	}
-	in.UI.Printf("%s Choose another with --model NAME.\n", in.modelFileHint())
-}
-
 // pickFromChoice turns a menu value into a pick.
 func (in *Installer) pickFromChoice(h *HostServer, choice string, acc accel.Result) (ModelPick, error) {
 	entries, _ := in.menu(h, acc)
 	switch {
 	case strings.HasPrefix(choice, pickServer):
-		return in.resolveName(h, strings.TrimPrefix(choice, pickServer), acc, false), nil
+		return in.resolveName(h, strings.TrimPrefix(choice, pickServer), false), nil
 	case strings.HasPrefix(choice, pickKnown):
 		var i int
 		if _, err := fmt.Sscanf(strings.TrimPrefix(choice, pickKnown), "%d", &i); err == nil && i >= 0 && i < len(entries) {
-			return in.resolveName(h, entries[i].Model.Ollama, acc, true), nil
+			return in.resolveName(h, entries[i].Model.Ollama, true), nil
 		}
 	}
 	return ModelPick{}, stop("That model choice is not one of the choices. Nothing was changed.", "Choose again, or pass --model NAME.")
@@ -320,15 +369,12 @@ func (in *Installer) pickFromChoice(h *HostServer, choice string, acc accel.Resu
 
 // resolveName is the pick for a name given by flag, menu or typing. A name in the list gets its context
 // length and size; any other name is accepted as it is, with a word that kmctl has not checked its fit.
-func (in *Installer) resolveName(h *HostServer, name string, acc accel.Result, announce bool) ModelPick {
+func (in *Installer) resolveName(h *HostServer, name string, announce bool) ModelPick {
 	name = strings.TrimSpace(name)
 	pick := ModelPick{Names: []string{name}}
 	if known, ok := findKnown(KnownModels(), name); ok {
 		pick.Names[0] = known.Ollama
 		pick.Known = &known
-		if announce && !known.Fits(acc.FitGiB()) {
-			in.UI.Printf("Note: %s needs %d GB and the accelerator memory is %d GB, so it may not fit.\n", known.Ollama, known.MinGiB, acc.FitGiB())
-		}
 	} else {
 		pick.Unchecked = announce
 		if announce {

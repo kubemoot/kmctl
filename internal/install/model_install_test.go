@@ -136,13 +136,11 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	expect(t, err == nil, "install: %v\n%s", err, rig.out)
 	expect(t, len(o.pulls) == 1 && strings.Contains(o.pulls[0], `"qwen3:8b"`) && strings.Contains(o.pulls[0], `"stream":true`), "pulls: %v", o.pulls)
 	text := rig.out.String()
-	expectContains(t, text, "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB.", "Which model should the crew use?",
-		"> qwen3:8b  recommended, about 5.2 GB download, not yet checked with a crew",
-		"qwen3:14b  needs 12 GB, will not fit", "Other: type a model name",
-		"This is a suggestion. You can change the model later in "+rig.ModelFilePath(),
+	expectContains(t, text, "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB.", "Model: qwen3:8b (suggested; set with --model)",
 		"Downloading the model qwen3:8b to Ollama on this machine (download about 5.2 GB)", "What the install will do",
-		"Memory:        3.0 GiB needed, 16.0 GiB free", "Observability (Grafana, Prometheus, Tempo) is not installed; see https://kubemoot.org/",
-		"NATS (the moot's message bus, always installed)")
+		"Memory:        3.0 GiB needed; this machine has 16.0 GiB free", "Observability (Grafana, Prometheus, Tempo) is not installed; see https://kubemoot.org/",
+		"NATS (the message bus the agents talk over, always installed)", "its Moot (where the crew's agents discuss your question)")
+	expectAbsent(t, text, "Which model should the crew use?", "Other: type a model name")
 	file := rig.modelFile(t)
 	expectContains(t, file, "kubectl --context kind-kubemoot apply -f "+rig.ModelFilePath(), "ollama pull NEW_TAG",
 		"kind: ModelServer", "name: ollama-host", "kind: Model\n", "model: qwen3:8b", "serverRef: ollama-host", "contextLength: 16384", "namespace: kubemoot")
@@ -151,14 +149,14 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	expect(t, pullAt >= 0 && rig.runner.firstIndex("kind create") >= 0, "the download is the first step:\n%s", text)
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Has(keyModelFile, rig.ModelFilePath()) && rec.Has(keyModelServer, "ollama-host") && rec.Has(keyModel, "ollama-host-qwen3-8b-kubemoot"), "record: %v", rec.lines)
-	expectContains(t, text, "Ask the crew again:", "conversation ask hello", "Change the model: edit "+rig.ModelFilePath(), "apply -f "+rig.ModelFilePath(), "kmctl uninstall --context kind-kubemoot")
+	expectContains(t, text, "kubectl context: kind-kubemoot (your current context is unchanged;", "Next, ask the crew a question of your own:", "conversation ask hello", "Change the model: edit "+rig.ModelFilePath(), "apply -f "+rig.ModelFilePath(), "kmctl uninstall --context kind-kubemoot")
 }
 
 func TestInstallTwoGPUsSuggestsForTheLargest(t *testing.T) {
 	o := &ollamaFake{tags: []string{"qwen3:32b"}}
 	rig := modelRig(t, o, smiTwoGPUs)
 	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
-	expectContains(t, rig.out.String(), "Found 2 accelerators", "> qwen3:32b", "already on your server")
+	expectContains(t, rig.out.String(), "Found 2 accelerators", "Model: qwen3:32b (suggested; set with --model)")
 	expect(t, len(o.pulls) == 0, "the model is on the server: no pull, got %v", o.pulls)
 	expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:32b"), "file:\n%s", rig.modelFile(t))
 }
@@ -192,7 +190,7 @@ func TestInstallFourGiBFitsOnlyTheCPUModel(t *testing.T) {
 	o := &ollamaFake{}
 	rig := modelRig(t, o, "GPU, 4096\n")
 	expect(t, rig.install("", hostYes) == nil, "install failed")
-	expectContains(t, rig.out.String(), "> qwen2.5:1.5b  recommended, small", "qwen3:8b  needs 6 GB, will not fit")
+	expectContains(t, rig.out.String(), "Model: qwen2.5:1.5b (suggested; set with --model)")
 	expect(t, len(o.pulls) == 1 && strings.Contains(o.pulls[0], "qwen2.5:1.5b"), "pulls %v", o.pulls)
 }
 
@@ -201,7 +199,7 @@ func TestInstallNoAcceleratorAndFailingToolAreCPUOnly(t *testing.T) {
 	for name, smi := range map[string]string{"none": "", "garbage": "Failed to initialize NVML\n"} {
 		rig := modelRig(t, o, smi)
 		expect(t, rig.install("", hostYes) == nil, "%s: install failed\n%s", name, rig.out)
-		expectContains(t, rig.out.String(), "No accelerator found", "> mine:1b  recommended, already on your server, not checked with a Kubemoot crew")
+		expectContains(t, rig.out.String(), "No accelerator found", "Model: mine:1b (suggested; set with --model)")
 	}
 }
 
@@ -209,12 +207,12 @@ func TestInstallAcceleratorMemoryFlagOverridesDetection(t *testing.T) {
 	o := &ollamaFake{tags: []string{"qwen3:14b"}}
 	rig := modelRig(t, o, smi5070)
 	expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.AcceleratorMemory, o.AcceleratorMemorySet = 12, true })) == nil, "install failed")
-	expectContains(t, rig.out.String(), "Using 12 GB of accelerator memory", "> qwen3:14b")
+	expectContains(t, rig.out.String(), "Using 12 GB of accelerator memory", "Model: qwen3:14b (suggested")
 	expectAbsent(t, rig.out.String(), "RTX 5070")
 
 	cpu := modelRig(t, &ollamaFake{tags: []string{"mine:1b"}}, smi5070)
 	expect(t, cpu.install("", withOpts(hostYes, func(o *Options) { o.AcceleratorMemorySet = true })) == nil, "install failed")
-	expectContains(t, cpu.out.String(), "Using CPU only, as --accelerator-memory 0 asks.", "> mine:1b")
+	expectContains(t, cpu.out.String(), "Using CPU only, as --accelerator-memory 0 asks.", "Model: mine:1b (suggested")
 }
 
 func TestInstallModelFlag(t *testing.T) {
@@ -223,7 +221,7 @@ func TestInstallModelFlag(t *testing.T) {
 		rig := modelRig(t, o, smi5070)
 		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "Qwen/Qwen3-14B-AWQ" })) == nil, "install failed")
 		expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:14b-kubemoot\n"), "the repository maps to its tag:\n%s", rig.modelFile(t))
-		expectContains(t, rig.out.String(), "Note: qwen3:14b needs 12 GB and the accelerator memory is 8 GB")
+		expectContains(t, rig.out.String(), "Warning: qwen3:14b needs 12 GB, your accelerator has 8 GB, so it may not run. Using it, as you asked.")
 	})
 	t.Run("an unknown name is accepted and flagged", func(t *testing.T) {
 		o := &ollamaFake{}
@@ -472,10 +470,15 @@ func TestMenuNeverOffersEmbeddingModelsAndPrefersTools(t *testing.T) {
 	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
 	text := rig.out.String()
 	expectAbsent(t, text, "> nomic-embed-text", "    nomic-embed-text")
-	expectContains(t, text, "> tooly:3b  recommended, already on your server, not checked with a Kubemoot crew",
-		"plain:1b  already on your server, not checked with a Kubemoot crew, cannot call tools")
-	expect(t, strings.Index(text, "tooly:3b  ") < strings.Index(text, "plain:1b  "), "tools first:\n%s", text)
+	expectContains(t, text, "Model: tooly:3b (suggested; set with --model)")
 	expectAbsent(t, text, "runs on the CPU")
+	// the menu (asked, not suggested) lists the tool-capable model first
+	asked := modelRig(t, o, "")
+	expect(t, asked.install("\ny\n", Options{NewKind: true, ModelServer: "host"}) == nil, "install failed\n%s", asked.out)
+	menu := asked.out.String()
+	expectContains(t, menu, "tooly:3b  recommended, already on your server, not tested with Kubemoot",
+		"plain:1b  already on your server, not tested with Kubemoot, cannot call tools")
+	expect(t, strings.Index(menu, "tooly:3b  ") < strings.Index(menu, "plain:1b  "), "tools first:\n%s", menu)
 }
 
 func TestCapsReadFromShowAndUnknownIsOffered(t *testing.T) {

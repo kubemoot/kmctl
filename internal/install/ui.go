@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
@@ -34,13 +36,20 @@ type UI struct {
 	// Now is the clock the elapsed times read (time.Now when nil).
 	Now func() time.Time
 
+	// width, when set, is the terminal width to draw to (tests; otherwise it is read from the output).
+	width int
+
 	lines *lineReader
 	mu    sync.Mutex
 	cur   *stepState
 }
 
-// ErrCancelled is returned when the person ends a question without answering it.
+// ErrCancelled is returned when the person declines the confirmation: nothing was changed.
 var ErrCancelled = errors.New("cancelled")
+
+// ErrInterrupted is returned when the person ends a question with Ctrl-C: nothing was changed, and the
+// command exits 130 as a program stopped by a signal does.
+var ErrInterrupted = errors.New("interrupted")
 
 // Question is one thing the install can ask. Answered says whether a flag already answered it, so
 // the form leaves it out; Hint names the flag that answers it when it cannot be asked.
@@ -49,6 +58,8 @@ type Question struct {
 	Hint     string
 	Answered func() bool
 	Field    func() huh.Field
+	// Default is the 1-based number a bare Enter chooses in a numbered plain prompt; 0 means none to show.
+	Default int
 }
 
 // Ask shows one form with every question that no flag answered. With nothing to ask it shows nothing.
@@ -65,28 +76,53 @@ func (u *UI) Ask(questions []Question) error {
 	if len(groups) == 0 {
 		return nil
 	}
-	in := u.In
-	var lines *lineReader
-	if u.Plain {
-		// One reader for the whole run: a second question must find the lines the first left unread.
-		if u.lines == nil {
-			u.lines = &lineReader{r: bufio.NewReader(u.In)}
-		}
-		lines = u.lines
-		lines.empty = false
-		in = lines
+	if !u.Plain {
+		return u.finish(huh.NewForm(groups...).WithInput(u.In).WithOutput(u.formOutput()).Run())
 	}
-	form := huh.NewForm(groups...).WithAccessible(u.Plain).WithInput(in).WithOutput(u.formOutput())
-	err := form.Run()
-	switch {
-	case errors.Is(err, huh.ErrUserAborted):
-		return ErrCancelled
-	case err != nil:
-		return err
-	case lines != nil && lines.empty:
-		return u.missingAnswers(pending)
+	// One reader for the whole run: a second question must find the lines the first left unread.
+	if u.lines == nil {
+		u.lines = &lineReader{r: bufio.NewReader(u.In)}
+	}
+	u.lines.empty = false
+	for i, g := range groups {
+		out := &defaultWriter{w: u.writer(), def: pending[i].Default}
+		form := huh.NewForm(g).WithAccessible(true).WithInput(u.lines).WithOutput(out)
+		if err := u.finish(form.Run()); err != nil {
+			return err
+		}
+		if u.lines.empty {
+			return u.missingAnswers(pending[i:])
+		}
 	}
 	return nil
+}
+
+// finish maps the end of a form onto the install's errors: Ctrl-C is an interruption.
+func (u *UI) finish(err error) error {
+	if errors.Is(err, huh.ErrUserAborted) {
+		return ErrInterrupted
+	}
+	return err
+}
+
+// defaultWriter shows the default of a numbered plain prompt: huh asks "Enter a number between 1 and 3: "
+// and takes a bare Enter as the default without saying which.
+type defaultWriter struct {
+	w   io.Writer
+	def int
+}
+
+var numberPrompt = regexp.MustCompile(`(Enter a number between \d+ and \d+)(: ?)`)
+
+func (d *defaultWriter) Write(p []byte) (int, error) {
+	if d.def > 0 && numberPrompt.Match(p) {
+		q := numberPrompt.ReplaceAll(p, []byte(fmt.Sprintf("${1} [%d]${2}", d.def)))
+		if _, err := d.w.Write(q); err != nil {
+			return 0, err
+		}
+		return len(p), nil
+	}
+	return d.w.Write(p)
 }
 
 // missingAnswers is the refusal when a plain run ran out of input: it names the flag of each question
@@ -116,12 +152,37 @@ func (u *UI) writer() io.Writer {
 	return colorprofile.NewWriter(u.Out, u.Environ)
 }
 
-// Printf writes a line of progress or result to the output.
+// Printf writes a line of progress or result to the output. On a terminal each line wraps on word
+// boundaries to the terminal's width, the continuation lines indented.
 func (u *UI) Printf(format string, args ...any) {
-	_, _ = fmt.Fprintf(u.Out, format, args...)
+	text := fmt.Sprintf(format, args...)
+	if w := u.termWidth(); w > 0 {
+		text = wrapLines(text, w-1, continuationIndent)
+	}
+	_, _ = fmt.Fprint(u.Out, text)
 }
 
-// Box prints a titled box: rounded and coloured on a terminal, plain ASCII otherwise.
+// Decided prints one decision nobody was asked about, and how it was made: "Model: qwen3:8b (suggested;
+// set with --model)".
+func (u *UI) Decided(label, value, how string) {
+	u.Printf("%s: %s (%s)\n", label, value, how)
+}
+
+// continuationIndent is how far the continuation lines of a wrapped message are indented.
+const continuationIndent = "  "
+
+// boxMaxWidth is the widest a box is drawn.
+const boxMaxWidth = 100
+
+// boxWidth is the one width every box of a run is drawn at: the terminal's, up to boxMaxWidth. Where the
+// output is not a terminal (a log) it is 0: each box is as wide as its text and nothing wraps.
+func (u *UI) boxWidth() int {
+	return min(u.termWidth(), boxMaxWidth)
+}
+
+// Box prints a titled box: rounded and coloured on a terminal, plain ASCII otherwise. Every box of a run
+// has the same width, and its lines wrap on word boundaries with the continuation lines indented under
+// the text.
 func (u *UI) Box(title string, lines ...string) {
 	style := lipgloss.NewStyle().Padding(0, 1)
 	heading := title
@@ -131,15 +192,81 @@ func (u *UI) Box(title string, lines ...string) {
 	} else {
 		style = style.Border(lipgloss.ASCIIBorder())
 	}
-	if w := u.termWidth(); w > 0 {
-		style = style.Width(w) // the box wraps to the terminal instead of spilling over its edge
+	body := []string{heading, ""}
+	if width := u.boxWidth(); width > 0 {
+		style = style.Width(width)
+		inner := width - style.GetHorizontalFrameSize()
+		for _, l := range lines {
+			body = append(body, wrapHang(l, inner)...)
+		}
+	} else {
+		body = append(body, lines...)
 	}
-	body := strings.Join(append([]string{heading, ""}, lines...), "\n")
-	_, _ = fmt.Fprintln(u.writer(), style.Render(body))
+	_, _ = fmt.Fprintln(u.writer(), style.Render(strings.Join(body, "\n")))
+}
+
+// wrapLines wraps every line of text to width, the continuation lines starting with extra.
+func wrapLines(text string, width int, extra string) string {
+	trailing := strings.HasSuffix(text, "\n")
+	var out []string
+	for _, l := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+		out = append(out, wrapHang(l, width, extra)...)
+	}
+	res := strings.Join(out, "\n")
+	if trailing {
+		res += "\n"
+	}
+	return res
+}
+
+// wrapHang wraps one line on word boundaries to width. The continuation lines are indented to where the
+// line's text starts (after its leading spaces, or after a "Label:" and the spaces that follow it), plus
+// extra if given. A word longer than the width stays whole.
+func wrapHang(line string, width int, extra ...string) []string {
+	if utf8.RuneCountInString(line) <= width || width < 10 {
+		return []string{line}
+	}
+	prefix := hangPrefix(line)
+	hang := strings.Repeat(" ", utf8.RuneCountInString(prefix)) + strings.Join(extra, "")
+	var out []string
+	cur := prefix
+	empty := true
+	for _, w := range strings.Fields(line[len(prefix):]) {
+		if !empty && utf8.RuneCountInString(cur)+1+utf8.RuneCountInString(w) > width {
+			out = append(out, cur)
+			cur, empty = hang, true
+		}
+		if !empty {
+			cur += " "
+		}
+		cur += w
+		empty = false
+	}
+	return append(out, cur)
+}
+
+// hangPrefix is the start of a line that its continuation lines line up under: its indent, and for a
+// "Label:   text" line the label and the spaces after it.
+func hangPrefix(line string) string {
+	indent := len(line) - len(strings.TrimLeft(line, " "))
+	rest := line[indent:]
+	if i := strings.Index(rest, ":"); i > 0 && i < 20 {
+		j := i + 1
+		for j < len(rest) && rest[j] == ' ' {
+			j++
+		}
+		if j >= i+3 { // aligned with two or more spaces, as the summary rows are
+			return line[:indent+j]
+		}
+	}
+	return line[:indent]
 }
 
 // termWidth is the width of the terminal the output is, or 0 when it is not one.
 func (u *UI) termWidth() int {
+	if u.width > 0 {
+		return u.width
+	}
 	f, ok := u.Out.(*os.File)
 	if !ok {
 		return 0

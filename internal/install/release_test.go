@@ -104,12 +104,12 @@ func TestManifestsDirNeedsNoNetworkAndIsNotVerified(t *testing.T) {
 	gh.offline = true
 	v := &fakeVerifier{}
 	abs, _ := filepath.Abs("testdata/manifests")
-	rig, err := installWith(t, gh, v, Options{Manifests: abs, Version: "0.99.0"})
+	rig, err := installWith(t, gh, v, Options{Manifests: abs})
 	expect(t, err == nil && v.called == 0, "err=%v", err)
 	expectContains(t, rig.out.String(), "WARNING: --manifests", "not checked against a Kubemoot release")
 	rec := rig.record(t, "prod")
 	expect(t, rec.Has("optin", "manifests-dir"), "record: %v", rec.lines)
-	_, err = installWith(t, nil, nil, Options{Manifests: t.TempDir(), Version: "0.99.0"})
+	_, err = installWith(t, nil, nil, Options{Manifests: t.TempDir()})
 	expectContains(t, message(err), "lacks", "nats-values.yaml")
 }
 
@@ -162,7 +162,7 @@ func TestDryRunChangesNothingAndListsOptIns(t *testing.T) {
 	abs, _ := filepath.Abs("testdata/manifests")
 	rig, err := installWith(t, nil, nil, Options{Version: "0.98.0-rc.5", Source: "oci://harbor.test/kubemoot", Manifests: abs, DryRun: true})
 	expect(t, err == nil, "dry run: %v", err)
-	expectContains(t, rig.out.String(), "Dry run: nothing was changed", "0.98.0-rc.5", "Opt-ins:      source, manifests-dir", "existing context prod")
+	expectContains(t, rig.out.String(), "Dry run: nothing was changed", "0.98.0-rc.5", "Not verified: you passed --source", "you passed --manifests: unsigned manifests", "existing context prod")
 	expect(t, !rig.runner.has("kind create", "helm upgrade", "kubectl apply"), "a dry run changed something: %v", rig.runner.ran())
 	_, statErr := os.Stat(rig.StateDir + "/kind-kubemoot.state")
 	expect(t, statErr != nil, "a dry run wrote a record")
