@@ -150,7 +150,7 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	text := rig.out.String()
 	expectContains(t, text, "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB.", "Model: qwen3:8b (suggested; set with --model)",
 		"Downloading the model qwen3:8b to Ollama on this machine (download about 5.2 GB)", "What the install will do",
-		"Memory:        needs 3.0 GiB; 16.0 GiB free", "Observability (Grafana, Prometheus, Tempo) is not installed; see", "https://kubemoot.org/docs/introduction/install/#add-observability",
+		"Cluster memory: needs 3.0 GiB; 16.0 GiB free", "Observability (Grafana, Prometheus, Tempo) is not installed; see", "https://kubemoot.org/docs/introduction/install/#add-observability",
 		"NATS (the message bus the agents talk over", "its Moot (where")
 	expectAbsent(t, text, "Which model should the crew use?", "Other: type a model name")
 	file := rig.modelFile(t)
@@ -633,4 +633,30 @@ func TestExistingCopyWithAnotherWindowIsSaidToBeReplaced(t *testing.T) {
 	second := modelRig(t, &ollamaFake{tags: []string{"qwen3:8b", "qwen3:8b-kubemoot"}, params: map[string]string{"qwen3:8b-kubemoot": "num_ctx 4096"}}, smi5070)
 	expect(t, second.install("", hostYes) == nil, "install failed")
 	expectContains(t, second.out.String(), "Replacing the model qwen3:8b-kubemoot in Ollama with a context window of 16384 tokens")
+}
+
+func TestWindowForFree(t *testing.T) {
+	m := KnownModel{Ollama: "x:1", SizeGB: 5, ContextGBPer16k: 2, OverheadGB: 1} // 8 GB at 16k, 7 GB at 8k, 10 GB at 32k
+	rows := []struct {
+		name   string
+		window int
+		free   float64
+		want   int
+		spills bool
+	}{
+		{"free unknown keeps the window", contextHalf, 0, contextHalf, false},
+		{"fits free", contextHalf, 8, contextHalf, false},
+		{"32k steps down to 16k", contextFull, 7.6, contextHalf, false},
+		{"16k steps down to 8k", contextHalf, 7, contextNoAccelerator, false},
+		{"nothing fits: 8k and a spill", contextHalf, 3, contextNoAccelerator, true},
+		{"a window of 8k that does not fit spills", contextNoAccelerator, 3, contextNoAccelerator, true},
+		{"no window stays", 0, 3, 0, false},
+		{"negative free is unknown", contextHalf, -1, contextHalf, false},
+	}
+	for _, r := range rows {
+		got, spills := windowForFree(m, r.window, r.free)
+		expect(t, got == r.want && spills == r.spills, "%s: got %d %v, want %d %v", r.name, got, spills, r.want, r.spills)
+	}
+	cpu, _ := windowForFree(KnownModel{Ollama: CPUModel, SizeGB: 1}, contextNoAccelerator, 0.5)
+	expect(t, cpu == contextNoAccelerator, "the CPU model keeps its window")
 }

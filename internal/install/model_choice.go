@@ -165,6 +165,14 @@ func (in *Installer) withContextCopy(ctx context.Context, h *HostServer, pick Mo
 		// the window this model fits; a listed model that does not fit gets 16k
 		pick.Context = cmp.Or(pick.Known.ContextFor(acc.FitGiB()), pick.Known.capWindow(contextHalf))
 	}
+	if pick.Known != nil {
+		var spills bool
+		pick.Context, spills = windowForFree(*pick.Known, pick.Context, freeOf(acc))
+		if spills {
+			in.UI.Printf("Warning: %s needs about %s GB at the smallest context window (%dk) and %s GB of accelerator memory is free now, so Ollama will spill layers to the CPU (slower). Using it, as you chose.\n",
+				pick.Primary(), trimFloat(pick.Known.Estimate(pick.Context)), pick.Context/1024, trimFloat(freeOf(acc)*gbPerGiB))
+		}
+	}
 	have, exists := in.D.ollamaNumCtx(ctx, h.URL, name)
 	pick.CopyExisted, pick.CopyCreate = exists, !exists || have != pick.Context
 	names := []string{name}
@@ -445,4 +453,24 @@ func (in *Installer) detectAccelerator(ctx context.Context) accel.Result {
 	res := accel.Detect(ctx, in.D.Accel, in.D.GOOS)
 	in.UI.Printf("%s\n", res.Describe())
 	return res
+}
+
+// freeOf is the accelerator memory free now in GiB, or 0 when it is not known.
+func freeOf(acc accel.Result) float64 { return budgetOf(acc).FreeGiB }
+
+// windowForFree lowers the context window chosen against the card's total so the model's estimate fits the
+// memory free now: the window if it fits, else 16k, else 8k. It never blocks: when even 8k does not fit it
+// returns 8k and spills is true, and Ollama runs part of the model on the CPU. With no free reading
+// (freeGiB 0) or for the CPU model the window stays.
+func windowForFree(m KnownModel, window int, freeGiB float64) (chosen int, spills bool) {
+	if freeGiB <= 0 || m.CPUOnly() || window <= 0 {
+		return window, false
+	}
+	free := freeGiB * gbPerGiB
+	for _, w := range []int{window, contextHalf, contextNoAccelerator} {
+		if w <= window && m.Estimate(w) <= free {
+			return w, false
+		}
+	}
+	return min(window, contextNoAccelerator), true
 }
