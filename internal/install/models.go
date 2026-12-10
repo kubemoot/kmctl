@@ -1,0 +1,132 @@
+package install
+
+import (
+	_ "embed"
+	"fmt"
+	"slices"
+	"strings"
+
+	"sigs.k8s.io/yaml"
+)
+
+//go:embed models.yaml
+var modelsYAML []byte
+
+// KnownModel is one entry of the list of models known to fit an accelerator size. The list is a
+// suggestion, never a limit.
+type KnownModel struct {
+	MinGiB        int     `json:"minGiB"`
+	Ollama        string  `json:"ollama"`
+	HuggingFace   string  `json:"huggingFace,omitempty"`
+	ContextLength int     `json:"contextLength"`
+	SizeGB        float64 `json:"sizeGB"`
+	// Measured is true once a Kubemoot crew has been measured on the model.
+	Measured bool `json:"measured"`
+}
+
+// CPUOnly is true for the entry that needs no accelerator.
+func (m KnownModel) CPUOnly() bool { return m.MinGiB == 0 }
+
+// Fits says whether an accelerator of fitGiB runs the model.
+func (m KnownModel) Fits(fitGiB int) bool { return fitGiB >= m.MinGiB }
+
+// KnownModels is the embedded list, the largest first and the CPU entry last.
+func KnownModels() []KnownModel {
+	models, err := parseKnownModels(modelsYAML)
+	if err != nil {
+		panic(err) // the embedded file is checked by a test
+	}
+	return models
+}
+
+func parseKnownModels(data []byte) ([]KnownModel, error) {
+	var doc struct {
+		Models []KnownModel `json:"models"`
+	}
+	if err := yaml.UnmarshalStrict(data, &doc); err != nil {
+		return nil, fmt.Errorf("the model list: %w", err)
+	}
+	for _, m := range doc.Models {
+		if m.Ollama == "" || m.MinGiB < 0 || m.ContextLength <= 0 || m.SizeGB <= 0 {
+			return nil, fmt.Errorf("the model list: entry %+v is incomplete", m)
+		}
+	}
+	slices.SortStableFunc(doc.Models, func(a, b KnownModel) int { return b.MinGiB - a.MinGiB })
+	return doc.Models, nil
+}
+
+// findKnown is the entry for an Ollama tag or a Hugging Face repository.
+func findKnown(models []KnownModel, name string) (KnownModel, bool) {
+	for _, m := range models {
+		if m.Ollama == name || (m.HuggingFace != "" && m.HuggingFace == name) {
+			return m, true
+		}
+	}
+	return KnownModel{}, false
+}
+
+// MenuEntry is one line of the model question.
+type MenuEntry struct {
+	Model       KnownModel
+	Fits        bool
+	Recommended bool
+	OnServer    bool // the host server already has it: no download
+}
+
+// Label is what the person reads for the entry.
+func (e MenuEntry) Label() string {
+	text := e.Model.Ollama
+	switch {
+	case !e.Fits:
+		return fmt.Sprintf("%s (needs %d GB, will not fit)", text, e.Model.MinGiB)
+	case e.Model.CPUOnly():
+		text += " (small, runs on the CPU)"
+	case e.Model.Measured:
+		text += " (checked with a Kubemoot crew)"
+	default:
+		text += " (not yet checked with a Kubemoot crew)"
+	}
+	return text + " " + e.download()
+}
+
+func (e MenuEntry) download() string {
+	if e.OnServer {
+		return "(already on your server, no download)"
+	}
+	return fmt.Sprintf("(download about %s GB)", trimFloat(e.Model.SizeGB))
+}
+
+func trimFloat(f float64) string {
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", f), ".0")
+}
+
+// Menu orders the known models for an accelerator of fitGiB: the largest that fits first and marked
+// recommended, then the others that fit, then the ones too large. onServer holds the tags the host server
+// already has.
+func Menu(models []KnownModel, fitGiB int, onServer []string) []MenuEntry {
+	var fit, tooBig []MenuEntry
+	for _, m := range models {
+		e := MenuEntry{Model: m, Fits: m.Fits(fitGiB), OnServer: hasTag(onServer, m.Ollama)}
+		if e.Fits {
+			fit = append(fit, e)
+		} else {
+			tooBig = append(tooBig, e)
+		}
+	}
+	if len(fit) > 0 {
+		fit[0].Recommended = true
+	}
+	return append(fit, tooBig...)
+}
+
+// hasTag compares Ollama tags the way Ollama does: a name with no tag is :latest.
+func hasTag(tags []string, want string) bool {
+	return slices.ContainsFunc(tags, func(t string) bool { return withTag(t) == withTag(want) })
+}
+
+func withTag(name string) string {
+	if strings.Contains(name, ":") {
+		return name
+	}
+	return name + ":latest"
+}

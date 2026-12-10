@@ -1,0 +1,33 @@
+# Models Kubemoot knows fit an accelerator of a given size. This is a suggestion, not a limit:
+# kmctl install also accepts any model name you type.
+#
+# minGiB:        the least accelerator memory (GiB) the model runs well in; 0 means CPU only
+# ollama:        the Ollama tag
+# huggingFace:   the Hugging Face repository a vLLM server loads the model from
+# contextLength: the context window to declare
+# sizeGB:        about how much the weights download (GB)
+# measured:      true once a Kubemoot crew has been measured on the model
+models:
+  - minGiB: 6
+    ollama: qwen3:8b
+    huggingFace: Qwen/Qwen3-8B-AWQ
+    contextLength: 32768
+    sizeGB: 5.2
+    measured: false
+  - minGiB: 12
+    ollama: qwen3:14b
+    huggingFace: Qwen/Qwen3-14B-AWQ
+    contextLength: 32768
+    sizeGB: 9.3
+    measured: true
+  - minGiB: 24
+    ollama: qwen3:32b
+    huggingFace: Qwen/Qwen3-32B-AWQ
+    contextLength: 32768
+    sizeGB: 20
+    measured: true
+  - minGiB: 0
+    ollama: qwen2.5:1.5b
+    contextLength: 32768
+    sizeGB: 1
+    measured: false
