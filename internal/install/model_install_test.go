@@ -13,11 +13,15 @@ import (
 
 // ollamaFake is an Ollama on localhost:11434: it lists tags and answers a pull with a stream.
 type ollamaFake struct {
-	tags     []string
-	caps     map[string][]string // /api/show capabilities by tag; a tag missing from it is not described
-	pullBody string              // the stream a pull answers with; empty is a full success
-	pullCode int
-	pulls    []string // the bodies of the pulls it saw
+	tags       []string
+	caps       map[string][]string // /api/show capabilities by tag; a tag missing from it is not described
+	pullBody   string              // the stream a pull answers with; empty is a full success
+	pullCode   int
+	pulls      []string          // the bodies of the pulls it saw
+	params     map[string]string // /api/show parameters by tag, such as "num_ctx 16384"
+	createCode int               // a status for /api/create; 0 is success
+	creates    []string          // the bodies of the creates it saw
+	deletes    []string          // the bodies of the deletes it saw
 }
 
 const pullOK = `{"status":"pulling manifest"}
@@ -25,6 +29,16 @@ const pullOK = `{"status":"pulling manifest"}
 {"status":"pulling abc","digest":"abc","total":1000,"completed":1000}
 {"status":"success"}
 `
+
+// create records a create and answers success, or the status the test set.
+func (o *ollamaFake) create(r *http.Request) (int, string) {
+	body, _ := io.ReadAll(r.Body)
+	o.creates = append(o.creates, string(body))
+	if o.createCode != 0 {
+		return o.createCode, "create refused"
+	}
+	return 200, `{"status":"creating new layer"}` + "\n" + `{"status":"success"}` + "\n"
+}
 
 // pull records a pull and answers it with the stream (or the error code) the test set.
 func (o *ollamaFake) pull(r *http.Request) (int, string) {
@@ -39,34 +53,59 @@ func (o *ollamaFake) pull(r *http.Request) (int, string) {
 	return 200, o.pullBody
 }
 
-// show answers /api/show with the capabilities of the tag asked about.
+// show answers /api/show with the capabilities and parameters of the tag asked about; a tag it does not
+// describe is not found.
 func (o *ollamaFake) show(r *http.Request) (int, string) {
 	body, _ := io.ReadAll(r.Body)
-	for tag, caps := range o.caps {
+	for tag := range o.known() {
 		if strings.Contains(string(body), `"`+tag+`"`) {
-			return 200, `{"capabilities":["` + strings.Join(caps, `","`) + `"]}`
+			caps := o.caps[tag]
+			return 200, `{"capabilities":["` + strings.Join(caps, `","`) + `"],"parameters":"` + o.params[tag] + `"}`
 		}
 	}
 	return 404, ""
 }
 
+func (o *ollamaFake) known() map[string]bool {
+	out := map[string]bool{}
+	for t := range o.caps {
+		out[t] = true
+	}
+	for t := range o.params {
+		out[t] = true
+	}
+	return out
+}
+
 func (o *ollamaFake) RoundTrip(r *http.Request) (*http.Response, error) {
-	resp := func(code int, body string) (*http.Response, error) {
-		return &http.Response{StatusCode: code, Status: http.StatusText(code), Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
-	}
-	switch {
-	case r.URL.Host == "localhost:11434" && r.URL.Path == "/api/tags":
-		items := make([]string, 0, len(o.tags))
-		for _, t := range o.tags {
-			items = append(items, `{"name":"`+t+`"}`)
+	code, body := 404, ""
+	if r.URL.Host == "localhost:11434" {
+		routes := map[string]func(*http.Request) (int, string){
+			"GET /api/tags":      o.listTags,
+			"POST /api/show":     o.show,
+			"POST /api/pull":     o.pull,
+			"POST /api/create":   o.create,
+			"DELETE /api/delete": o.remove,
 		}
-		return resp(200, `{"models":[`+strings.Join(items, ",")+`]}`)
-	case r.URL.Host == "localhost:11434" && r.URL.Path == "/api/show" && r.Method == http.MethodPost:
-		return resp(o.show(r))
-	case r.URL.Host == "localhost:11434" && r.URL.Path == "/api/pull" && r.Method == http.MethodPost:
-		return resp(o.pull(r))
+		if h, ok := routes[r.Method+" "+r.URL.Path]; ok {
+			code, body = h(r)
+		}
 	}
-	return resp(404, "")
+	return &http.Response{StatusCode: code, Status: http.StatusText(code), Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+}
+
+func (o *ollamaFake) listTags(*http.Request) (int, string) {
+	items := make([]string, 0, len(o.tags))
+	for _, t := range o.tags {
+		items = append(items, `{"name":"`+t+`"}`)
+	}
+	return 200, `{"models":[` + strings.Join(items, ",") + `]}`
+}
+
+func (o *ollamaFake) remove(r *http.Request) (int, string) {
+	body, _ := io.ReadAll(r.Body)
+	o.deletes = append(o.deletes, string(body))
+	return 200, ""
 }
 
 const (
@@ -106,12 +145,12 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 		"NATS (the moot's message bus, always installed)")
 	file := rig.modelFile(t)
 	expectContains(t, file, "kubectl --context kind-kubemoot apply -f "+rig.ModelFilePath(), "ollama pull NEW_TAG",
-		"kind: ModelServer", "name: ollama-host", "kind: Model\n", "model: qwen3:8b", "serverRef: ollama-host", "contextLength: 32768", "namespace: kubemoot")
+		"kind: ModelServer", "name: ollama-host", "kind: Model\n", "model: qwen3:8b", "serverRef: ollama-host", "contextLength: 16384", "namespace: kubemoot")
 	expect(t, rig.runner.has("kubectl", "apply", "-f", rig.ModelFilePath()), "the file was not applied: %v", rig.runner.ran())
-	pullAt := strings.Index(text, "Step 1 of 8: Downloading the model")
+	pullAt := strings.Index(text, "Step 1 of 9: Downloading the model")
 	expect(t, pullAt >= 0 && rig.runner.firstIndex("kind create") >= 0, "the download is the first step:\n%s", text)
 	rec := rig.record(t, "kind-kubemoot")
-	expect(t, rec.Has(keyModelFile, rig.ModelFilePath()) && rec.Has(keyModelServer, "ollama-host") && rec.Has(keyModel, "ollama-host-qwen3-8b"), "record: %v", rec.lines)
+	expect(t, rec.Has(keyModelFile, rig.ModelFilePath()) && rec.Has(keyModelServer, "ollama-host") && rec.Has(keyModel, "ollama-host-qwen3-8b-kubemoot"), "record: %v", rec.lines)
 	expectContains(t, text, "Ask the crew again:", "conversation ask hello", "Change the model: edit "+rig.ModelFilePath(), "apply -f "+rig.ModelFilePath(), "kmctl uninstall --context kind-kubemoot")
 }
 
@@ -129,7 +168,8 @@ func TestInstallTagAlreadyPulledDoesNotPull(t *testing.T) {
 	rig := modelRig(t, o, smi5070)
 	expect(t, rig.install("", hostYes) == nil, "install failed")
 	expect(t, len(o.pulls) == 0, "pulled: %v", o.pulls)
-	expectAbsent(t, rig.out.String(), "Downloading the model", "of 8:")
+	expectAbsent(t, rig.out.String(), "Downloading the model")
+	expectContains(t, rig.out.String(), "Step 1 of 8: Creating the model qwen3:8b-kubemoot in Ollama with a context window of 16384 tokens")
 	expectContains(t, rig.out.String(), "Model:         qwen3:8b, no download")
 }
 
@@ -144,7 +184,7 @@ func TestInstallTierBoundaries(t *testing.T) {
 		o := &ollamaFake{}
 		rig := modelRig(t, o, c.smi)
 		expect(t, rig.install("", hostYes) == nil, "%q: install failed", c.smi)
-		expect(t, strings.Contains(rig.modelFile(t), "model: "+c.want+"\n"), "%q: want %s in\n%s", c.smi, c.want, rig.modelFile(t))
+		expect(t, strings.Contains(rig.modelFile(t), "model: "+c.want+"-kubemoot\n"), "%q: want %s in\n%s", c.smi, c.want, rig.modelFile(t))
 	}
 }
 
@@ -182,7 +222,7 @@ func TestInstallModelFlag(t *testing.T) {
 		o := &ollamaFake{}
 		rig := modelRig(t, o, smi5070)
 		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "Qwen/Qwen3-14B-AWQ" })) == nil, "install failed")
-		expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:14b\n"), "the repository maps to its tag:\n%s", rig.modelFile(t))
+		expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:14b-kubemoot\n"), "the repository maps to its tag:\n%s", rig.modelFile(t))
 		expectContains(t, rig.out.String(), "Note: qwen3:14b needs 12 GB and the accelerator memory is 8 GB")
 	})
 	t.Run("an unknown name is accepted and flagged", func(t *testing.T) {
@@ -192,7 +232,7 @@ func TestInstallModelFlag(t *testing.T) {
 		expectContains(t, rig.out.String(), "mistral:7b is not in the list of models checked for fit, so kmctl has not checked that it fits your accelerator.",
 			"not in the list of models checked for fit")
 		expect(t, len(o.pulls) == 1 && strings.Contains(o.pulls[0], "mistral:7b"), "pulls %v", o.pulls)
-		expectAbsent(t, rig.modelFile(t), "contextLength:")
+		expectContains(t, rig.modelFile(t), "model: mistral:7b-kubemoot", "contextLength: 16384")
 	})
 }
 
@@ -236,10 +276,10 @@ func TestDryRunWritesNoFileAndPullsNothing(t *testing.T) {
 	o := &ollamaFake{}
 	rig := modelRig(t, o, smi5070)
 	expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.DryRun = true })) == nil, "dry run failed")
-	expect(t, len(o.pulls) == 0, "a dry run pulled: %v", o.pulls)
+	expect(t, len(o.pulls) == 0 && len(o.creates) == 0, "a dry run pulled or created: %v %v", o.pulls, o.creates)
 	_, statErr := os.Stat(rig.ModelFilePath())
 	expect(t, statErr != nil, "a dry run wrote the model file")
-	expectContains(t, rig.out.String(), "Dry run: nothing was changed", "download qwen3:8b to Ollama at http://localhost:11434 (download about 5.2 GB), then write the model file "+rig.ModelFilePath())
+	expectContains(t, rig.out.String(), "Dry run: nothing was changed", "download qwen3:8b to Ollama at http://localhost:11434 (download about 5.2 GB), then create the model qwen3:8b-kubemoot from qwen3:8b with num_ctx 16384, then write the model file "+rig.ModelFilePath())
 	expect(t, !rig.runner.has("kind create", "helm upgrade", "kubectl apply"), "changed something: %v", rig.runner.ran())
 }
 
@@ -415,7 +455,7 @@ func TestPlainStillAsksTheModelQuestion(t *testing.T) {
 	err := rig.install("2\ny\n", Options{NewKind: true, ModelServer: "host"})
 	expect(t, err == nil, "install: %v\n%s", err, rig.out)
 	expectContains(t, rig.out.String(), "Which model should the crew use?", "Enter a number between", "1. qwen3:14b  recommended")
-	expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:8b\n"), "answer 2 picked the second entry:\n%s", rig.modelFile(t))
+	expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:8b-kubemoot\n"), "answer 2 picked the second entry:\n%s", rig.modelFile(t))
 	// no answer on stdin names the flag
 	bare := modelRig(t, o, "GPU, 12288\n")
 	err = bare.install("", Options{NewKind: true, ModelServer: "host"})
@@ -442,4 +482,108 @@ func TestCapsReadFromShowAndUnknownIsOffered(t *testing.T) {
 	h := HostServer{Caps: map[string]ModelCaps{"e": {}, "c": {Completion: true}}}
 	expect(t, !h.Chat("e") && h.Chat("c") && h.Chat("unread"), "chat")
 	expect(t, !h.CanCallTools("c") && h.CanCallTools("unread"), "tools")
+}
+
+func TestContextCopyIsCreatedAfterThePullAndRegistered(t *testing.T) {
+	o := &ollamaFake{}
+	rig := modelRig(t, o, smi5070)
+	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
+	expect(t, len(o.creates) == 1, "creates: %v", o.creates)
+	for _, want := range []string{`"model":"qwen3:8b-kubemoot"`, `"from":"qwen3:8b"`, `"num_ctx":16384`} {
+		expect(t, strings.Contains(o.creates[0], want), "create lacks %s: %s", want, o.creates[0])
+	}
+	text := rig.out.String()
+	expect(t, strings.Index(text, "Downloading the model") < strings.Index(text, "Creating the model qwen3:8b-kubemoot"), "pull before create:\n%s", text)
+	file := rig.modelFile(t)
+	expectContains(t, file, "model: qwen3:8b-kubemoot", "contextLength: 16384", "a copy of the Ollama model qwen3:8b with its context window set to 16384 tokens",
+		"/api/create", `"from":"qwen3:8b"`, "set contextLength below")
+	expectAbsent(t, file, "model: qwen3:8b\n")
+	rec := rig.record(t, "kind-kubemoot")
+	expect(t, rec.Has(keyModelCopy, "qwen3:8b-kubemoot") && rec.Has(keyModelCopyHost, "http://localhost:11434"), "record: %v", rec.lines)
+	expectContains(t, text, "the crew uses a copy named qwen3:8b-kubemoot with a context window of 16384 tokens")
+}
+
+func TestContextCopyWindowByMemoryTier(t *testing.T) {
+	expect(t, contextForMemory(0) == 8192, "no accelerator")
+	expect(t, contextForMemory(4) == 16384 && contextForMemory(6) == 16384 && contextForMemory(11) == 16384, "under 12")
+	expect(t, contextForMemory(12) == 32768 && contextForMemory(24) == 32768, "12 and up")
+	for smi, want := range map[string]string{"GPU, 8192\n": "16384", "GPU, 12288\n": "32768", "GPU, 24576\n": "32768", "": "8192"} {
+		o := &ollamaFake{tags: []string{"mine:1b"}}
+		rig := modelRig(t, o, smi)
+		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "mine:1b" })) == nil, "%q: install failed", smi)
+		expect(t, len(o.creates) == 1 && strings.Contains(o.creates[0], `"num_ctx":`+want), "%q: creates %v", smi, o.creates)
+		expectContains(t, rig.modelFile(t), "contextLength: "+want)
+	}
+}
+
+func TestContextCopyIsReusedWhenItHasTheSameWindow(t *testing.T) {
+	o := &ollamaFake{tags: []string{"qwen3:8b", "qwen3:8b-kubemoot"}, params: map[string]string{"qwen3:8b-kubemoot": "num_ctx 16384"}}
+	rig := modelRig(t, o, smi5070)
+	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
+	expect(t, len(o.creates) == 0 && len(o.pulls) == 0, "creates %v pulls %v", o.creates, o.pulls)
+	expectAbsent(t, rig.out.String(), "Creating the model")
+	expectContains(t, rig.modelFile(t), "model: qwen3:8b-kubemoot")
+	expectAbsent(t, rig.modelFile(t), "model: qwen3:8b\n", "model: qwen3:8b-kubemoot-kubemoot")
+	expect(t, len(rig.record(t, "kind-kubemoot").All(keyModelCopy)) == 0, "a copy that was there is not ours to delete")
+}
+
+func TestContextCopyWithAnotherWindowIsCreatedAgainButNotRecorded(t *testing.T) {
+	o := &ollamaFake{tags: []string{"qwen3:8b", "qwen3:8b-kubemoot"}, params: map[string]string{"qwen3:8b-kubemoot": "num_ctx 4096"}}
+	rig := modelRig(t, o, smi5070)
+	expect(t, rig.install("", hostYes) == nil, "install failed")
+	expect(t, len(o.creates) == 1, "creates %v", o.creates)
+	expect(t, len(rig.record(t, "kind-kubemoot").All(keyModelCopy)) == 0, "it was there before: not ours to delete")
+}
+
+func TestContextCopyCreateFailureStopsBeforeTheCluster(t *testing.T) {
+	o := &ollamaFake{createCode: 500}
+	rig := modelRig(t, o, smi5070)
+	err := rig.install("", hostYes)
+	ce, ok := clierr.As(err)
+	expect(t, ok, "err = %v", err)
+	expectContains(t, ce.Message+" "+ce.Hint, "could not create qwen3:8b-kubemoot from qwen3:8b", "Nothing was changed in the cluster", "ollama pull qwen3:8b", "run kmctl install again")
+	expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm") && !rig.runner.has("kubectl apply"), "the cluster was touched: %v", rig.runner.ran())
+	_, statErr := os.Stat(rig.ModelFilePath())
+	expect(t, statErr != nil && !rig.record(t, "kind-kubemoot").Exists(), "a file or record was made")
+}
+
+func TestParseNumCtx(t *testing.T) {
+	expect(t, parseNumCtx("stop <|im_end|>\nnum_ctx                        16384\ntemperature 0.6") == 16384, "found")
+	for _, bad := range []string{"", "num_ctx", "num_ctx abc", "temperature 1"} {
+		expect(t, parseNumCtx(bad) == 0, "%q", bad)
+	}
+}
+
+func TestUninstallDeletesTheRecordedCopyAndNeverTheBase(t *testing.T) {
+	o := &ollamaFake{}
+	rig := newRig(t, "ollama-host", depsOpts{helmInstalled: true, http: o})
+	writeRecord(t, rig, "prod", append(append([]string{}, existingInstall...),
+		"model_file="+rig.ModelFilePath(), "modelserver=ollama-host", "model=ollama-host-qwen3-8b-kubemoot",
+		"model_copy=qwen3:8b-kubemoot", "model_copy_host=http://localhost:11434")...)
+	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) == nil, "uninstall failed\n%s", rig.out)
+	expect(t, len(o.deletes) == 1 && strings.Contains(o.deletes[0], `"qwen3:8b-kubemoot"`) && !strings.Contains(o.deletes[0], `"qwen3:8b"`), "deletes: %v", o.deletes)
+}
+
+func TestUninstallWithoutARecordedCopyDeletesNothingFromOllama(t *testing.T) {
+	o := &ollamaFake{}
+	rig := newRig(t, "ollama-host", depsOpts{helmInstalled: true, http: o})
+	writeRecord(t, rig, "prod", append(append([]string{}, existingInstall...), "modelserver=ollama-host", "model=ollama-host-qwen3-8b-kubemoot")...)
+	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) == nil, "uninstall failed")
+	expect(t, len(o.deletes) == 0, "deleted from Ollama: %v", o.deletes)
+}
+
+func TestUninstallSaysHowWhenOllamaDoesNotAnswer(t *testing.T) {
+	rig := newRig(t, "ollama-host", depsOpts{helmInstalled: true})
+	writeRecord(t, rig, "prod", append(append([]string{}, existingInstall...), "model_copy=qwen3:8b-kubemoot", "model_copy_host=http://localhost:11434")...)
+	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) == nil, "an Ollama that is down must not stop the uninstall")
+	expectContains(t, rig.out.String(), "ollama rm qwen3:8b-kubemoot")
+}
+
+func TestUninstallOfAKindClusterAlsoDeletesTheCopy(t *testing.T) {
+	o := &ollamaFake{}
+	rig := newRig(t, "ollama-host", depsOpts{contexts: []string{"kind-kubemoot"}, http: o})
+	writeRecord(t, rig, "kind-kubemoot", "kind_name=kubemoot", "context=kind-kubemoot", "cluster_created=true",
+		"fingerprint_uid="+testUID, "fingerprint_server="+testServer, "model_copy=qwen3:8b-kubemoot", "model_copy_host=http://localhost:11434")
+	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) == nil, "uninstall failed\n%s", rig.out)
+	expect(t, len(o.deletes) == 1, "deletes: %v", o.deletes)
 }

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/kubemoot/kmctl/internal/clierr"
@@ -101,7 +102,7 @@ func readPullStream(r io.Reader, report func(Measure)) error {
 // pull downloads the chosen model to the host Ollama, before anything in the cluster changes, so a failed
 // download leaves nothing behind. It stops with the way to retry.
 func (r *run) pull(ctx context.Context) error {
-	name := r.model.Pick.Primary()
+	name := r.model.Pick.PullName()
 	ctx, cancel := context.WithTimeout(ctx, r.in.O.download())
 	defer cancel()
 	err := r.in.D.PullModel(ctx, r.model.Host.URL, name, r.in.UI.Report)
@@ -115,5 +116,102 @@ func (r *run) pull(ctx context.Context) error {
 
 // pullLabel is the words of the download step.
 func (r *run) pullLabel() string {
-	return fmt.Sprintf("Downloading the model %s to Ollama on this machine (%s)", r.model.Pick.Primary(), r.model.Pick.DownloadText())
+	return fmt.Sprintf("Downloading the model %s to Ollama on this machine (%s)", r.model.Pick.PullName(), r.model.Pick.DownloadText())
+}
+
+// ollamaNumCtx reads the num_ctx of a model on the Ollama at base (POST /api/show, "parameters"). exists is
+// false when Ollama does not have the model; num is 0 when the model sets no window.
+func (d *Deps) ollamaNumCtx(ctx context.Context, base, model string) (num int, exists bool) {
+	body, _ := json.Marshal(map[string]string{"model": model})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/api/show", bytes.NewReader(body))
+	if err != nil {
+		return 0, false
+	}
+	resp, err := d.HTTP.Do(req)
+	if err != nil {
+		return 0, false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return 0, false
+	}
+	var show struct {
+		Parameters string `json:"parameters"`
+	}
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	_ = json.Unmarshal(data, &show)
+	return parseNumCtx(show.Parameters), true
+}
+
+// parseNumCtx reads "num_ctx 16384" from the parameters text /api/show returns, one parameter a line.
+func parseNumCtx(parameters string) int {
+	for _, line := range strings.Split(parameters, "\n") {
+		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == "num_ctx" {
+			n, _ := strconv.Atoi(fields[1])
+			return n
+		}
+	}
+	return 0
+}
+
+// CreateContextCopy asks the Ollama at base to create name as a copy of from with num_ctx set
+// (POST /api/create), and waits for the stream to say success.
+func (d *Deps) CreateContextCopy(ctx context.Context, base, from, name string, numCtx int) error {
+	body, err := json.Marshal(map[string]any{"model": name, "from": from, "parameters": map[string]any{"num_ctx": numCtx}, "stream": true})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/api/create", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Transport: d.HTTP.Transport}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		text, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return fmt.Errorf("the Ollama server answered %s: %s", resp.Status, strings.TrimSpace(string(text)))
+	}
+	return readPullStream(resp.Body, func(Measure) {})
+}
+
+// DeleteOllamaModel asks the Ollama at base to delete a model (DELETE /api/delete).
+func (d *Deps) DeleteOllamaModel(ctx context.Context, base, name string) error {
+	body, _ := json.Marshal(map[string]string{"model": name})
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, strings.TrimRight(base, "/")+"/api/delete", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	resp, err := d.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNotFound {
+		return fmt.Errorf("the Ollama server answered %s", resp.Status)
+	}
+	return nil
+}
+
+// createCopy makes the copy of the model with the context window set, after the download and before
+// anything in the cluster changes. It stops with the way to retry.
+func (r *run) createCopy(ctx context.Context) error {
+	p := r.model.Pick
+	ctx, cancel := context.WithTimeout(ctx, r.in.O.download())
+	defer cancel()
+	err := r.in.D.CreateContextCopy(ctx, r.model.Host.URL, p.Base, p.Primary(), p.Context)
+	if err == nil {
+		return nil
+	}
+	return clierr.New(fmt.Sprintf("Ollama could not create %s from %s with a context window of %d tokens: %v. Nothing was changed in the cluster.", p.Primary(), p.Base, p.Context, err),
+		fmt.Sprintf("Check that Ollama is running and has %s (ollama pull %s), then run kmctl install again.", p.Base, p.Base), err)
+}
+
+// copyLabel is the words of the step that creates the copy.
+func (r *run) copyLabel() string {
+	p := r.model.Pick
+	return fmt.Sprintf("Creating the model %s in Ollama with a context window of %d tokens", p.Primary(), p.Context)
 }

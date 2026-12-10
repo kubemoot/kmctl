@@ -281,7 +281,7 @@ func TestInstallNamesTheFlagForAQuestionItCannotAsk(t *testing.T) {
 	if !ok || !strings.Contains(ce.Hint, "--context NAME") || !strings.Contains(ce.Hint, "--new-kind") {
 		t.Fatalf("err = %#v", err)
 	}
-	if rig.runner.has("helm") || rig.runner.has("kind create") {
+	if rig.runner.has("helm upgrade") || rig.runner.has("kind create") {
 		t.Errorf("changed something: %v", rig.runner.ran())
 	}
 }

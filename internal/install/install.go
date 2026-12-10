@@ -49,7 +49,7 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err := in.needTools(); err != nil {
 		return err
 	}
-	target, err := in.chooseTarget()
+	target, err := in.chooseTarget(ctx)
 	if err != nil {
 		return err
 	}
@@ -92,7 +92,7 @@ func (in *Installer) chooseModel(ctx context.Context, reading MemoryReading) (Mo
 	if err != nil {
 		return model, err
 	}
-	model.Pick, err = in.chooseModelName(model, in.acc)
+	model.Pick, err = in.chooseModelName(ctx, model, in.acc)
 	return model, err
 }
 
@@ -191,8 +191,11 @@ func (r *run) execute(ctx context.Context) error {
 		{"Starting the document store and the model server, and downloading the model", r.waitOperator},
 		{"Creating your first crew", r.crew},
 	}
+	// the download and the copy come first: when one fails nothing in the cluster has changed yet
+	if r.model.Pick.CopyCreate {
+		steps = append([]step{{r.copyLabel(), r.createCopy}}, steps...)
+	}
 	if r.model.Pick.Pull {
-		// the download comes first: when it fails nothing in the cluster has changed yet
 		steps = append([]step{{r.pullLabel(), r.pull}}, steps...)
 	}
 	total := len(steps)
@@ -342,6 +345,9 @@ func (r *run) modelRecords() [][2]string {
 	out := [][2]string{{keyModelFile, path}, {keyModelServer, serverName(r.model)}}
 	for _, n := range modelObjectNames(r.model) {
 		out = append(out, [2]string{keyModel, n})
+	}
+	if p := r.model.Pick; p.CopyCreate && !p.CopyExisted {
+		out = append(out, [2]string{keyModelCopy, p.Primary()}, [2]string{keyModelCopyHost, r.model.Host.URL})
 	}
 	old, _ := existingModels(path)
 	for _, m := range old {

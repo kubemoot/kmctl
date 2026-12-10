@@ -1,0 +1,119 @@
+package install
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kubemoot/kmctl/internal/clierr"
+)
+
+// hangingCluster never answers: a version read blocks until the test ends.
+type hangingCluster struct {
+	Cluster
+	release chan struct{}
+}
+
+func (h hangingCluster) ServerVersion(context.Context) (int, int, error) {
+	<-h.release
+	return 0, 0, errors.New("released")
+}
+
+// mixedRig has four contexts: ok (usable), noMem (too little memory), has (Kubemoot already there) and
+// gone (no cluster behind it); dead hangs.
+func mixedRig(t *testing.T) *installRig {
+	t.Helper()
+	old := contextCheckTimeout
+	contextCheckTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { contextCheckTimeout = old })
+	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{"gone", "has", "noMem", "ok", "dead"}})
+	rig.kube.clusters = map[string]Cluster{
+		"ok":    newTestCluster(t, clusterOpts{}),
+		"noMem": newTestCluster(t, clusterOpts{memGiB: 1}),
+		"has":   newTestCluster(t, clusterOpts{crds: []string{"crews.kubemoot.ai"}}),
+	}
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	rig.kube.clusters["dead"] = hangingCluster{release: release}
+	return rig
+}
+
+func TestCheckContextLabels(t *testing.T) {
+	rig := mixedRig(t)
+	ctx := context.Background()
+	for name, want := range map[string]string{
+		"ok":    "",
+		"gone":  "not reachable",
+		"has":   "already has Kubemoot",
+		"noMem": "too little memory (1.0 GiB free, 3.0 GiB needed)",
+	} {
+		if got := rig.checkContext(ctx, name); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestCheckContextTimeoutReadsNotReachable(t *testing.T) {
+	rig := mixedRig(t)
+	start := time.Now()
+	got := rig.checkContext(context.Background(), "dead")
+	expect(t, got == "not reachable", "got %q", got)
+	expect(t, time.Since(start) < contextCheckTimeout+time.Second, "took %s", time.Since(start))
+}
+
+func TestContextNoteForOtherRefusals(t *testing.T) {
+	expect(t, contextNote(nil) == "", "no refusal")
+	expect(t, contextNote(clierr.New("x", "", errMissingFeatures)) == "missing what the install needs", "missing")
+	expect(t, contextNote(clierr.New("x", "", nil)) == "could not be checked", "unknown")
+}
+
+func TestWhereMenuLabelsAndSortsContexts(t *testing.T) {
+	rig := mixedRig(t)
+	rig.kube.current = "has"
+	// the checks run before the menu: usable first, then the labelled ones in kubeconfig order; plain shows the same labels
+	_ = rig.install("1\n", Options{ModelServer: "cpu", Yes: true})
+	out := rig.out.String()
+	expectContains(t, out, "Checking your clusters", "2. Install into the existing context ok\n",
+		"Install into the existing context gone - not reachable", "Install into the existing context has (current) - already has Kubemoot",
+		"Install into the existing context noMem - too little memory (1.0 GiB free, 3.0 GiB needed)",
+		"Install into the existing context dead - not reachable")
+	expect(t, strings.Index(out, "context ok\n") < strings.Index(out, "context gone"), "usable first:\n%s", out)
+	expect(t, strings.Index(out, "A new kind cluster") < strings.Index(out, "context ok"), "kind first")
+}
+
+func TestLabelledContextsAreStillRefusedOnPick(t *testing.T) {
+	for name, want := range map[string]string{"has": "already installed", "noMem": "Not enough memory", "gone": "unreachable"} {
+		rig := mixedRig(t)
+		var pick int
+		for i, n := range sortUsableFirst(rig.kube.names, map[string]string{"gone": "x", "has": "x", "noMem": "x", "dead": "x"}) {
+			if n == name {
+				pick = i + 2 // the kind entry is 1
+			}
+		}
+		err := rig.install(string(rune('0'+pick))+"\n", Options{ModelServer: "cpu", Yes: true})
+		ce, ok := clierr.As(err)
+		expect(t, ok && strings.Contains(ce.Message, want), "%s: err = %v", name, err)
+		expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm upgrade"), "%s: changed something", name)
+	}
+}
+
+func TestEveryContextUnusableStillOffersKind(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{"a", "b"}})
+	rig.kube.clusters = map[string]Cluster{}
+	err := rig.install("1\n", Options{ModelServer: "cpu", Yes: true, NewKind: false})
+	out := rig.out.String()
+	expectContains(t, out, "1. A new kind cluster named kubemoot", "context a - not reachable", "context b - not reachable")
+	expect(t, err == nil && rig.runner.has("kind create cluster"), "kind must still install: %v\n%s", err, out)
+}
+
+func TestNoChecksWithAContextFlagOrNoContexts(t *testing.T) {
+	rig := mixedRig(t)
+	_ = rig.install("", Options{Context: "ok", ModelServer: "cpu", Yes: true})
+	expectAbsent(t, rig.out.String(), "Checking your clusters")
+	none := newRig(t, "ollama-local", depsOpts{contexts: []string{}})
+	none.kube.names = nil
+	_ = none.install("", Options{ModelServer: "cpu", Yes: true})
+	expectAbsent(t, none.out.String(), "Checking your clusters")
+}

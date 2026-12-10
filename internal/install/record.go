@@ -36,6 +36,10 @@ const (
 	keyModel         = "model"
 	keyModelFile     = "model_file"
 	keyModelReplaced = "model_replaced"
+	// The copy of a model, with its context window set, that this install created in Ollama, and the
+	// address of that Ollama.
+	keyModelCopy     = "model_copy"
+	keyModelCopyHost = "model_copy_host"
 )
 
 // Names of what the install creates; the record accepts nothing else.
@@ -88,6 +92,8 @@ var allowedValues = map[string]func(string) bool{
 	keyModel:          matches(objectRe),
 	keyModelFile:      matches(fileRe),
 	keyModelReplaced:  matches(modelRe),
+	keyModelCopy:      matches(modelRe),
+	keyModelCopyHost:  matches(serverRe),
 }
 
 // ErrRecordUntrusted is returned for a record that holds a key or value the install never writes.

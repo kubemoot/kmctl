@@ -106,6 +106,12 @@ a spinner and, where progress can be measured, a bar. With `--plain`, or when st
 stdin, colour appears only on a terminal with `NO_COLOR` unset, and a question that cannot be asked stops
 the install and names its flag.
 
+**Checking your clusters.** When the "where" menu is shown, the install first checks every context at once (about 3
+seconds each, behind a spinner) with the same checks a pick would run, and labels the ones that cannot take
+the install: "not reachable", "already has Kubemoot", "too little memory (N GiB free, M needed)" or "missing
+what the install needs". Usable contexts come first after the kind default. A labelled context can still be
+picked and gets the usual refusal. `--context` and `--new-kind` run no checks.
+
 **Accelerator and model.** The install looks for an accelerator on this machine: an NVIDIA GPU (through
 `nvidia-smi`, also at `/usr/lib/wsl/lib/nvidia-smi` on WSL, and `nvidia-smi.exe` on Windows) or Apple
 Silicon, whose unified memory counts at about 70% of the RAM. With several GPUs it uses the one with the
@@ -133,6 +139,15 @@ small CPU model in the cluster.
 
 The list is `internal/install/models.yaml`; each entry also records the context length, the size of the
 Ollama download (the vLLM AWQ repositories are about 6, 10 and 19 GB) and whether a Kubemoot crew has been measured on the model.
+
+**Why the model is a copy.** Kubemoot reaches Ollama through its OpenAI-compatible API, which cannot set the
+context window, so Ollama would serve its short default. After the download the install therefore asks Ollama
+(`POST /api/create`) for a copy of the model named `<tag>-kubemoot` with `num_ctx` set: 8192 tokens with no
+accelerator, 16384 under 12 GiB of accelerator memory, 32768 from 12 GiB. The crew's Model is that copy, with
+`contextLength` to match; a copy that already has the same window is reused. If the copy cannot be created,
+the install stops before the cluster changes. The model file names both the base tag and the copy and says
+how to change the window (create the copy again with another `num_ctx`, then edit `contextLength`).
+`kmctl uninstall` deletes the copy only when this install created it, and never the base model.
 
 **The model file.** The model server and the model are written to `<config>/kubemoot/model.yaml` (under
 `$XDG_CONFIG_HOME`, else `~/.config`) and applied from it. The file starts with a comment that says what to

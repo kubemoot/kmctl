@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -118,6 +119,7 @@ func modelFileHeader(m ModelChoice, contextName, path string) string {
 	if m.Host != nil && m.Host.Engine == EngineOllama {
 		lines = append(lines, "# When the Ollama tag changes, pull the new tag first, on the machine that runs Ollama:",
 			"#", "#   ollama pull NEW_TAG", "#")
+		lines = append(lines, contextHeader(m)...)
 	} else {
 		lines = append(lines, "# The model server in the cluster downloads the model when the Model changes.", "#")
 	}
@@ -190,4 +192,21 @@ func (r *run) registerModel(ctx context.Context) error {
 	r.msName = serverName(r.model)
 	_, err = r.kubectl.Run(ctx, "", "kubectl", "apply", "-f", path)
 	return err
+}
+
+// contextHeader explains the copy: why it exists and how to change its window.
+func contextHeader(m ModelChoice) []string {
+	p := m.Pick
+	if p.Base == "" {
+		return nil
+	}
+	return []string{
+		fmt.Sprintf("# The crew uses %s, a copy of the Ollama model %s with its context window set to %d tokens.", p.Primary(), p.Base, p.Context),
+		"# Kubemoot reaches Ollama through its OpenAI-compatible API, which cannot set the window, so Ollama",
+		"# would serve its short default. To change the window, create the copy again with another num_ctx,",
+		"# then set contextLength below to the same number and apply the file:",
+		"#",
+		fmt.Sprintf("#   curl %s/api/create -d '{\"model\":\"%s\",\"from\":\"%s\",\"parameters\":{\"num_ctx\":NEW}}'", m.Host.URL, p.Primary(), p.Base),
+		"#",
+	}
 }

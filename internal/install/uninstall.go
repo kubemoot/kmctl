@@ -46,7 +46,8 @@ func (r *Record) Plan(o UninstallOptions, otherMoots []string) ([]Action, error)
 		return nil, stop("the record says kmctl created a kind cluster but names none. Nothing was changed.", "Delete the record "+r.Path+" if it is stale.")
 	}
 	if r.Get(keyClusterCreated) == "true" && !o.KeepCluster {
-		return append(append([]Action{{"delete-kind-cluster", []string{r.Get(keyKindName)}}}, r.keepFileActions()...), Action{Verb: "forget-record"}), nil
+		plan := append([]Action{{"delete-kind-cluster", []string{r.Get(keyKindName)}}}, r.copyActions()...)
+		return append(append(plan, r.keepFileActions()...), Action{Verb: "forget-record"}), nil
 	}
 	if len(otherMoots) > 0 && !o.IncludeOthers {
 		return nil, stop("Moots the install did not create exist: "+strings.Join(otherMoots, ", ")+". Deleting the CRDs would delete them. Nothing was changed.",
@@ -60,6 +61,7 @@ func (r *Record) Plan(o UninstallOptions, otherMoots []string) ([]Action, error)
 		plan = append(plan, Action{"delete-crew", []string{m}}, Action{"delete-moot", []string{m}})
 	}
 	plan = append(plan, r.modelActions()...)
+	plan = append(plan, r.copyActions()...)
 	plan = append(plan, r.releaseActions()...)
 	plan = append(plan, r.clusterScopedActions()...)
 	for _, ns := range r.All(keyNamespace) {
@@ -81,6 +83,16 @@ func (r *Record) modelActions() []Action {
 }
 
 // keepFileActions list the model file: it stays, and the output says so.
+// copyActions delete the copy of a model, with its context window, that the install created in Ollama. Only
+// the copy: the model it was made from is never in the record, so it is never deleted.
+func (r *Record) copyActions() []Action {
+	var out []Action
+	for _, c := range r.All(keyModelCopy) {
+		out = append(out, Action{"delete-ollama-model", []string{c, r.Get(keyModelCopyHost)}})
+	}
+	return out
+}
+
 func (r *Record) keepFileActions() []Action {
 	var out []Action
 	for _, f := range r.All(keyModelFile) {
@@ -211,6 +223,19 @@ func (u *Uninstaller) Run(ctx context.Context) error {
 	return nil
 }
 
+// deleteCopy deletes the copy from the Ollama it was made on. Ollama not answering is said, not fatal: the
+// rest of the uninstall goes on.
+func (u *Uninstaller) deleteCopy(ctx context.Context, name, host string) error {
+	if host == "" {
+		u.UI.Printf("   cannot say which Ollama holds %s: delete it with: ollama rm %s\n", name, name)
+		return nil
+	}
+	if err := u.D.DeleteOllamaModel(ctx, host, name); err != nil {
+		u.UI.Printf("   could not delete %s from Ollama at %s (%v): delete it with: ollama rm %s\n", name, host, err, name)
+	}
+	return nil
+}
+
 // timeoutHint names the flag that raises the deletion timeout when a deletion ran out of time.
 func (u *Uninstaller) timeoutHint(err error) string {
 	if msg := err.Error(); strings.Contains(msg, "timed out") || strings.Contains(msg, "timeout") {
@@ -327,6 +352,9 @@ func (u *Uninstaller) confirm(contextName string) error {
 func (u *Uninstaller) apply(ctx context.Context, r Runner, rec *Record, a Action) error {
 	if a.Verb == "forget-record" {
 		return rec.Forget()
+	}
+	if a.Verb == "delete-ollama-model" {
+		return u.deleteCopy(ctx, a.Args[0], a.Args[1])
 	}
 	if a.Verb == "keep-file" {
 		u.UI.Printf("   %s stays: it is yours, delete it when you no longer need it\n", a.Args[0])

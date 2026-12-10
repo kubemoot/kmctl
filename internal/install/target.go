@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -23,6 +24,13 @@ type Target struct {
 	Context  string // the existing context, or "kind-<name>" once the cluster is made
 	KindName string
 }
+
+// The reasons a context is refused, as causes inside the refusal, so the menu can say them before a pick.
+var (
+	errUnreachable      = errors.New("the API server did not answer")
+	errAlreadyInstalled = errors.New("kubemoot is already installed")
+	errMissingFeatures  = errors.New("the cluster lacks what the install needs")
+)
 
 // stop is a refusal: nothing was changed, and the hint says what to do.
 func stop(message, hint string) error { return clierr.New(message, hint, nil) }
@@ -63,8 +71,8 @@ func (d *Deps) Preflight(ctx context.Context, contextName string, mayRerun func(
 		return nil, none, err
 	}
 	if missing := missingFeatures(ctx, cluster, major, minor); len(missing) > 0 {
-		return nil, none, stop(fmt.Sprintf("context %s is missing what the install needs:\n  - %s", contextName, strings.Join(missing, "\n  - ")),
-			"Choose another context (--context), or let kmctl make a kind cluster (--new-kind).")
+		return nil, none, clierr.New(fmt.Sprintf("context %s is missing what the install needs:\n  - %s", contextName, strings.Join(missing, "\n  - ")),
+			"Choose another context (--context), or let kmctl make a kind cluster (--new-kind).", errMissingFeatures)
 	}
 	reading, err := CheckClusterMemory(ctx, cluster, BaseMemoryMiB)
 	return cluster, reading, err
@@ -72,7 +80,7 @@ func (d *Deps) Preflight(ctx context.Context, contextName string, mayRerun func(
 
 func unreachable(contextName string, cause error) error {
 	return clierr.New(fmt.Sprintf("context %s is unreachable: no answer from its API server", contextName),
-		fmt.Sprintf("Check it with: kubectl --context %s version", contextName), cause)
+		fmt.Sprintf("Check it with: kubectl --context %s version", contextName), fmt.Errorf("%w: %w", errUnreachable, cause))
 }
 
 // refuseInstalled stops when Kubemoot is already in the cluster, unless this install recorded it and
@@ -93,8 +101,8 @@ func (d *Deps) refuseInstalled(ctx context.Context, cluster Cluster, contextName
 			return nil
 		}
 	}
-	return stop(fmt.Sprintf("Kubemoot is already installed in context %s (its CRDs or the kubemoot-operator release exist). Nothing was changed.", contextName),
-		fmt.Sprintf("To remove an install kmctl made: kmctl uninstall --context %s. To go on into one it recorded: --rerun.", contextName))
+	return clierr.New(fmt.Sprintf("Kubemoot is already installed in context %s (its CRDs or the kubemoot-operator release exist). Nothing was changed.", contextName),
+		fmt.Sprintf("To remove an install kmctl made: kmctl uninstall --context %s. To go on into one it recorded: --rerun.", contextName), errAlreadyInstalled)
 }
 
 // missingFeatures names what an existing cluster lacks.

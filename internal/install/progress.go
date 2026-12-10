@@ -60,14 +60,28 @@ func (u *UI) Step(ctx context.Context, n, total int, label string, run func(cont
 		u.mu.Unlock()
 	}()
 	if u.Plain {
-		u.Printf("\nStep %d of %d: %s\n", n, total, label)
+		u.Printf("\n%s\n", st.title())
 		err := run(ctx)
-		if err == nil {
+		if err == nil && total > 0 {
 			u.Printf("Step %d of %d done in %s\n", n, total, clock(u.now().Sub(st.start)))
 		}
 		return err
 	}
 	return u.animate(ctx, st, run)
+}
+
+// Work runs a quick job that is not one of the numbered steps (checking the clusters): a spinner on a
+// terminal, a line otherwise.
+func (u *UI) Work(ctx context.Context, label string, run func(context.Context) error) error {
+	return u.Step(ctx, 0, 0, label, run)
+}
+
+// title is the step's words: "Step 2 of 7: label", or just the label for work that is not numbered.
+func (st *stepState) title() string {
+	if st.total == 0 {
+		return st.label
+	}
+	return fmt.Sprintf("Step %d of %d: %s", st.n, st.total, st.label)
 }
 
 // Report puts a reading on the step in progress; a call outside a step is ignored.
@@ -163,14 +177,14 @@ func (u *UI) animate(ctx context.Context, st *stepState, run func(context.Contex
 	if err != nil {
 		mark = "failed after " + clock(u.now().Sub(st.start))
 	}
-	_, _ = fmt.Fprintf(out, "\r\x1b[KStep %d of %d: %s - %s\n", st.n, st.total, st.label, mark)
+	_, _ = fmt.Fprintf(out, "\r\x1b[K%s - %s\n", st.title(), mark)
 	return err
 }
 
 func (u *UI) frame(st *stepState, glyph string, bar progress.Model) string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	line := fmt.Sprintf("%s Step %d of %d: %s  %s", glyph, st.n, st.total, st.label, clock(u.now().Sub(st.start)))
+	line := fmt.Sprintf("%s %s  %s", glyph, st.title(), clock(u.now().Sub(st.start)))
 	if m := st.reading; m != nil {
 		line += "  " + bar.ViewAs(float64(min(m.Done, m.Total))/float64(m.Total)) + " " + barDetail(*m, u.now().Sub(st.start))
 	}

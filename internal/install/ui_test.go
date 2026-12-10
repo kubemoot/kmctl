@@ -86,14 +86,14 @@ func trimLines(s string) string {
 
 func TestTargetMenuSnapshot(t *testing.T) {
 	choice := choiceKind
-	field := targetSelect("kubemoot", []string{"prod", "staging"}, "prod", true, &choice)
+	field := targetSelect("kubemoot", []string{"prod", "staging"}, "prod", nil, true, &choice)
 	golden(t, "target-menu", trimLines(formView(t, field)))
 }
 
 // Arrow keys move through the menu, and the answer lands in the variable the field is bound to.
 func TestTargetMenuArrowKeysBindTheAnswer(t *testing.T) {
 	choice := choiceKind
-	field := targetSelect("kubemoot", []string{"prod", "staging"}, "prod", true, &choice)
+	field := targetSelect("kubemoot", []string{"prod", "staging"}, "prod", nil, true, &choice)
 	view := formView(t, field, tea.KeyPressMsg{Code: tea.KeyDown}, tea.KeyPressMsg{Code: tea.KeyDown})
 	if choice != prefixCtx+"staging" {
 		t.Errorf("choice = %q after two Down presses\n%s", choice, view)
@@ -103,7 +103,7 @@ func TestTargetMenuArrowKeysBindTheAnswer(t *testing.T) {
 // Typing "/" opens the fuzzy filter of the contexts.
 func TestTargetMenuFiltersContexts(t *testing.T) {
 	choice := choiceKind
-	field := targetSelect("kubemoot", []string{"prod", "staging", "dev-laptop"}, "", true, &choice)
+	field := targetSelect("kubemoot", []string{"prod", "staging", "dev-laptop"}, "", nil, true, &choice)
 	view := formView(t, field, tea.KeyPressMsg{Code: '/', Text: "/"},
 		tea.KeyPressMsg{Code: 's', Text: "s"}, tea.KeyPressMsg{Code: 't', Text: "t"}, tea.KeyPressMsg{Code: 'a', Text: "a"})
 	// "/" opens the filter prompt and the typed text lands in it; the library narrows the list.
@@ -143,7 +143,7 @@ func TestPlainOutputHasNoEscapeCodes(t *testing.T) {
 	ui := &UI{In: strings.NewReader("2\n"), Out: &out, Plain: true, Styled: false, Environ: []string{"TERM=xterm-256color", "COLORTERM=truecolor"}}
 	choice := choiceKind
 	q := Question{ID: "where", Hint: "--context", Answered: func() bool { return false },
-		Field: func() huh.Field { return targetSelect("kubemoot", []string{"prod"}, "prod", false, &choice) }}
+		Field: func() huh.Field { return targetSelect("kubemoot", []string{"prod"}, "prod", nil, false, &choice) }}
 	if err := ui.Ask([]Question{q}); err != nil {
 		t.Fatal(err)
 	}

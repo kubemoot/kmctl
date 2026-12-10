@@ -47,7 +47,10 @@ func serverLine(m ModelChoice) string {
 }
 
 func modelLine(m ModelChoice) string {
-	line := m.Pick.Primary() + ", " + m.Pick.DownloadText()
+	line := m.Pick.PullName() + ", " + m.Pick.DownloadText()
+	if p := m.Pick; p.Base != "" {
+		line += fmt.Sprintf("; the crew uses a copy named %s with a context window of %d tokens", p.Primary(), p.Context)
+	}
 	if m.Pick.Unchecked {
 		line += "; not in the list of models checked for fit"
 	}
