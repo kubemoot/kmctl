@@ -118,13 +118,80 @@ func TestVersionPicksMustBeKubemootVersions(t *testing.T) {
 	expectContains(t, message(err), "is not a Kubemoot version")
 }
 
-// A release candidate is never on the public sources: it needs --source, and its manifests a --manifests.
-func TestReleaseCandidateNeedsASource(t *testing.T) {
-	rig, err := installWith(t, nil, nil, Options{Version: "0.98.0-rc.5"})
-	expectContains(t, message(err), "Release candidate 0.98.0-rc.5 is not on the public sources", "--source oci://HOST/PROJECT")
-	expect(t, !rig.runner.has("kind create", "helm upgrade"), "changed the cluster")
-	_, err = installWith(t, nil, nil, Options{Version: "0.98.0-rc.5", Source: "oci://harbor.test/kubemoot"})
+// With --source, a candidate still needs --manifests: the registry is yours, not the public release.
+func TestReleaseCandidateWithSourceStillNeedsManifests(t *testing.T) {
+	gh := defaultGitHub(t)
+	gh.candidates = []string{"0.98.0-rc.5"}
+	rig, err := installWith(t, gh, nil, Options{Version: "0.98.0-rc.5", Source: "oci://harbor.test/kubemoot"})
 	expectContains(t, message(err), "manifests of release candidate 0.98.0-rc.5 are not published", "--manifests DIR")
+	expect(t, !rig.runner.has("kind create", "helm upgrade"), "changed the cluster")
+	expect(t, len(gh.downloads) == 0, "--source did not win over GitHub: %v", gh.downloads)
+}
+
+func TestPublishedCandidateIsDownloadedVerifiedAndInstalled(t *testing.T) {
+	gh := defaultGitHub(t)
+	gh.candidates = []string{"0.98.0-rc.66"}
+	v := &fakeVerifier{}
+	rig, err := installWith(t, gh, v, Options{Version: "0.98.0-rc.66"})
+	expect(t, err == nil, "install: %v", err)
+	expect(t, v.called == 1, "the signature was checked %d times", v.called)
+	expect(t, rig.runner.has("helm", "oci://ghcr.io/kubemoot/charts/kubemoot-operator", "--version 0.98.0-rc.66"), "ran %v", rig.runner.ran())
+	expectContains(t, rig.out.String(), "Installing Kubemoot 0.98.0-rc.66 (a release candidate, for testing)", "Kubemoot version: 0.98.0-rc.66 (set by --version)")
+	expectAbsent(t, rig.out.String(), "WARNING")
+	expect(t, len(rig.record(t, "prod").All("optin")) == 0, "a candidate is an opt-in")
+}
+
+func TestCandidateNotPublishedRefusesWithBothWays(t *testing.T) {
+	rig, err := installWith(t, nil, nil, Options{Version: "0.98.0-rc.5"})
+	expectContains(t, message(err), "release candidate 0.98.0-rc.5 is not published", "Ask a maintainer to publish the candidate", "--source with --manifests")
+	expect(t, !rig.runner.has("kind create", "helm upgrade"), "changed the cluster")
+	// a prerelease without the manifests is not a published candidate either
+	_, err = installWith(t, nil, nil, Options{Version: "1.0.0-rc.1"})
+	expectContains(t, message(err), "is not published")
+	// a final's tag is not a candidate
+	gh := defaultGitHub(t)
+	_, err = installWith(t, gh, nil, Options{Version: "0.99.0-rc.1"})
+	expectContains(t, message(err), "is not published")
+}
+
+func TestDraftCandidateIsRefused(t *testing.T) {
+	gh := defaultGitHub(t)
+	gh.drafts = []string{"0.98.0-rc.7"}
+	rig, err := installWith(t, gh, nil, Options{Version: "0.98.0-rc.7"})
+	expectContains(t, message(err), "release candidate 0.98.0-rc.7 is a draft", "Ask a maintainer")
+	expect(t, !rig.runner.has("kind create", "helm upgrade") && len(gh.downloads) == 0, "went on with a draft")
+}
+
+func TestCandidateSignatureFailureRefuses(t *testing.T) {
+	gh := defaultGitHub(t)
+	gh.candidates = []string{"0.98.0-rc.66"}
+	rig, err := installWith(t, gh, &fakeVerifier{err: errors.New("signature does not match")}, Options{Version: "0.98.0-rc.66"})
+	expectContains(t, message(err), "signature of the Kubemoot 0.98.0-rc.66 manifests did not verify", "--allow-unsigned")
+	expect(t, !rig.runner.has("helm upgrade"), "went on after a bad signature")
+}
+
+func TestCandidateChecksumMismatchRefuses(t *testing.T) {
+	gh := defaultGitHub(t)
+	gh.candidates = []string{"0.98.0-rc.66"}
+	gh.tamper = true
+	rig, err := installWith(t, gh, nil, Options{Version: "0.98.0-rc.66"})
+	expectContains(t, message(err), "do not match their checksum", "Nothing was changed")
+	expect(t, !rig.runner.has("kind create", "helm upgrade"), "changed the cluster after a bad checksum")
+}
+
+func TestNewestNeverTakesAPrerelease(t *testing.T) {
+	gh := defaultGitHub(t)
+	gh.candidates = []string{"1.5.0-rc.1"}
+	gh.drafts = []string{"1.6.0-rc.1"}
+	all, err := gh2Releases(gh).List(context.Background())
+	expect(t, err == nil && len(all) == 3 && all[0].Version == "0.99.0", "list = %v, %v", all, err)
+	rig, err := installWith(t, gh, nil, Options{})
+	expect(t, err == nil && rig.runner.has("helm", "--version 0.99.0"), "err=%v ran %v", err, rig.runner.ran())
+	expectAbsent(t, rig.out.String(), "release candidate")
+}
+
+func gh2Releases(gh *fakeGitHub) *Releases {
+	return &Releases{HTTP: gh.client(), API: "https://api.test"}
 }
 
 func TestReleaseCandidateWithSourceAndOptInsWarnsAndProceeds(t *testing.T) {

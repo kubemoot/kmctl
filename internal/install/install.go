@@ -99,6 +99,8 @@ func (in *Installer) banner(res Resolved) string {
 		what = "Kubemoot from " + in.O.Manifests
 	case res.Version == "":
 		what = "Kubemoot"
+	case rcRe.MatchString(res.Version):
+		what += " (a release candidate, for testing)"
 	}
 	return fmt.Sprintf("Installing %s with kmctl %s", what, version.Version)
 }

@@ -79,11 +79,8 @@ func (o Options) checkSourceFlags() error {
 		return err
 	}
 	switch {
-	case rcRe.MatchString(o.Version) && o.Source == "":
-		return stop("Release candidate "+o.Version+" is not on the public sources. Nothing was changed.",
-			"Release candidates live in a registry you name: --source oci://HOST/PROJECT, with --manifests DIR (a Kubemoot checkout at the candidate's commit).")
 	case o.Version != "" && !finalRe.MatchString(o.Version) && !rcRe.MatchString(o.Version):
-		return stop(fmt.Sprintf("--version %q is not a Kubemoot version. Nothing was changed.", o.Version), "Use X.Y.Z, or X.Y.Z-rc.N with --source.")
+		return stop(fmt.Sprintf("--version %q is not a Kubemoot version. Nothing was changed.", o.Version), "Use X.Y.Z, or X.Y.Z-rc.N for a published release candidate.")
 	}
 	return nil
 }
@@ -126,7 +123,7 @@ func (in *Installer) resolve(ctx context.Context, tmp string) (Resolved, error) 
 		in.UI.Printf("%s\n", in.banner(res))
 		return res, nil
 	}
-	if rcRe.MatchString(o.Version) {
+	if rcRe.MatchString(o.Version) && o.Source != "" {
 		return res, stop("The manifests of release candidate "+o.Version+" are not published. Nothing was changed.",
 			"Pass --manifests DIR: the quickstart directory of a Kubemoot checkout at the candidate's commit.")
 	}
@@ -148,6 +145,10 @@ func (in *Installer) resolve(ctx context.Context, tmp string) (Resolved, error) 
 // pickRelease is the release --version names, the form's choice, or the newest final. how says how it was
 // decided when nobody was asked, for the line that names the decision.
 func (in *Installer) pickRelease(ctx context.Context) (rel Release, how string, err error) {
+	if rcRe.MatchString(in.O.Version) {
+		rel, err = in.D.Releases.FindCandidate(ctx, in.O.Version)
+		return rel, "set by --version", err
+	}
 	if in.O.Version != "" {
 		rel, err = in.D.Releases.Find(ctx, in.O.Version)
 		return rel, "set by --version", err

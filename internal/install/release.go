@@ -128,6 +128,22 @@ func (c *Releases) get(ctx context.Context, url string) ([]byte, int, error) {
 // List is every final release that publishes the installer manifests, newest first. The asset's presence
 // is the test: no version number is hardcoded as a floor.
 func (c *Releases) List(ctx context.Context) ([]Release, error) {
+	raw, err := c.fetchAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Release
+	for _, g := range raw {
+		if r, ok := g.release(); ok {
+			out = append(out, r)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Release) int { return compareFinal(b.Version, a.Version) })
+	return out, nil
+}
+
+// fetchAll reads the release list: finals, candidates and drafts alike; the callers choose.
+func (c *Releases) fetchAll(ctx context.Context) ([]ghRelease, error) {
 	body, status, err := c.get(ctx, c.base()+"/repos/"+releaseRepo+"/releases?per_page=100")
 	if err != nil {
 		return nil, offline(err)
@@ -139,14 +155,41 @@ func (c *Releases) List(ctx context.Context) ([]Release, error) {
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return nil, fmt.Errorf("cannot read the list of Kubemoot releases: %w", err)
 	}
-	var out []Release
-	for _, g := range raw {
-		if r, ok := g.release(); ok {
-			out = append(out, r)
-		}
+	return raw, nil
+}
+
+// FindCandidate is the published release candidate of one X.Y.Z-rc.N version: a GitHub prerelease on its rc
+// tag that carries the installer manifests. A draft is refused, and so is a candidate nobody published. The
+// newest-release choice never comes here: List skips every prerelease.
+func (c *Releases) FindCandidate(ctx context.Context, version string) (Release, error) {
+	raw, err := c.fetchAll(ctx)
+	if err != nil {
+		return Release{}, err
 	}
-	slices.SortStableFunc(out, func(a, b Release) int { return compareFinal(b.Version, a.Version) })
-	return out, nil
+	for _, g := range raw {
+		if g.Tag != releaseTagPref+version {
+			continue
+		}
+		if g.Draft {
+			return Release{}, stop(fmt.Sprintf("The release candidate %s is a draft, not published. Nothing was changed.", version),
+				"Ask a maintainer to publish the candidate, or use --source with --manifests for a registry you can reach.")
+		}
+		r := Release{Version: version, Assets: map[string]string{}}
+		for _, a := range g.Assets {
+			r.Assets[a.Name] = a.URL
+		}
+		if _, has := r.Assets[manifestsAsset]; has && g.Prerelease {
+			return r, nil
+		}
+		break
+	}
+	return Release{}, candidateNotFound(version)
+}
+
+// candidateNotFound is the refusal for a candidate that is not published to GitHub.
+func candidateNotFound(version string) error {
+	return stop(fmt.Sprintf("The release candidate %s is not published (no GitHub prerelease with installer manifests). Nothing was changed.", version),
+		"Ask a maintainer to publish the candidate, or use --source with --manifests for a registry you can reach.")
 }
 
 // release is the Release of a published final that carries the installer manifests.
