@@ -91,6 +91,8 @@ kmctl install                      # ask where, and which model server, then ins
 kmctl install --plain              # the same questions as plain line-by-line prompts from stdin
 kmctl install --new-kind --model-server host --yes      # asks nothing (CI)
 kmctl install --context my-cluster --model-server cpu --yes
+kmctl install --model qwen3:14b    # use this model instead of the suggestion
+kmctl install --accelerator-memory 12   # suggest a model for 12 GiB (0 means CPU only)
 kmctl uninstall --plan             # what an uninstall would remove
 kmctl uninstall                    # remove exactly what the install recorded
 ```
@@ -99,10 +101,48 @@ kmctl uninstall                    # remove exactly what the install recorded
 contexts, filterable with `/`), which model server, and one confirmation. Each has a flag, and a question
 a flag answers is not asked: `--context NAME` or `--new-kind` (`--kind-name`), `--model-server host|cpu`
 (`--model-endpoint URL` says where this machine reaches a host server), `--yes` (the confirmation),
-`--no-ask` (skip the question put to the crew at the end), `--rerun` (go on into an install kmctl recorded), `--chart`, and `--version` (below). On a terminal the questions are arrow-key menus and slow steps show
+`--model NAME` and `--accelerator-memory GiB` (below), `--no-ask` (skip the question put to the crew at the end), `--rerun` (go on into an install kmctl recorded), `--chart`, and `--version` (below). On a terminal the questions are arrow-key menus and slow steps show
 a spinner and, where progress can be measured, a bar. With `--plain`, or when stdin or stdout is not a terminal, they are plain prompts read from
 stdin, colour appears only on a terminal with `NO_COLOR` unset, and a question that cannot be asked stops
 the install and names its flag.
+
+**Accelerator and model.** The install looks for an accelerator on this machine: an NVIDIA GPU (through
+`nvidia-smi`, also at `/usr/lib/wsl/lib/nvidia-smi` on WSL, and `nvidia-smi.exe` on Windows) or Apple
+Silicon, whose unified memory counts at about 70% of the RAM. With several GPUs it uses the one with the
+most memory. A tool that is missing, fails or prints something unreadable means "none found" and the
+install goes on; `--accelerator-memory GiB` sets the memory by hand, and `0` means CPU only.
+
+With a host Ollama it then asks "Which model should the crew use?" from a short list: the largest model
+that fits first and marked recommended, then the others that fit, then those that need more memory
+("needs 24 GB, will not fit"), and last "Other: type a model name". The list is a suggestion, not a limit:
+any name is accepted, and one outside the list is flagged as not checked for fit. With `--yes` or
+`--plain` the recommended model is taken, and `--model NAME` picks one. When Ollama lacks the model, the
+install downloads it first (`/api/pull`, with progress, bounded by `--download-timeout`) and stops before
+touching the cluster if the download fails. With an NVIDIA GPU and no model server on the machine, the
+install says so and offers to stop so you can install Ollama (https://ollama.com/download), or to run the
+small CPU model in the cluster.
+
+| Accelerator memory | Model (Ollama tag) | Hugging Face repository (vLLM) |
+|---|---|---|
+| 24 GiB or more | `qwen3:32b` | `Qwen/Qwen3-32B-AWQ` |
+| 12 GiB or more | `qwen3:14b` | `Qwen/Qwen3-14B-AWQ` |
+| 6 GiB or more | `qwen3:8b` | `Qwen/Qwen3-8B-AWQ` |
+| CPU only | `qwen2.5:1.5b` | |
+
+The list is `internal/install/models.yaml`; each entry also records the context length, the size of the
+download and whether a Kubemoot crew has been measured on the model.
+
+**The model file.** The model server and the model are written to `<config>/kubemoot/model.yaml` (under
+`$XDG_CONFIG_HOME`, else `~/.config`) and applied from it. The file starts with a comment that says what to
+edit and how to apply it (`kubectl apply -f`, after `ollama pull` when the tag changes). A file from an
+earlier install is shown (its model is named in the summary) before it is replaced, and the replaced model
+is recorded. `kmctl uninstall` deletes the objects the file made and leaves the file, and says so.
+
+Before anything changes, the install shows what it will do: where, the accelerator, the model server, the
+model and its download, memory needed and free, what is installed (Kubemoot, NATS, the starter crew) and
+what is not (Observability: Grafana, Prometheus and Tempo). `--dry-run` shows the same and also what it would
+download and write, and changes nothing. The install ends by asking the starter crew a question and then
+prints how to ask again (`kmctl conversation ask`), where the model file is, and `kmctl uninstall`.
 
 **Version and manifests.** `--version X.Y.Z` picks the Kubemoot release: its chart and the installer
 manifests of the same GitHub release, installed together. The default is the newest final release; the form
