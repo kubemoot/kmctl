@@ -229,7 +229,7 @@ func (d *Deps) HostGateway(ctx context.Context) string {
 	if d.GOOS != goosLinux {
 		return DockerDesktopHost
 	}
-	if os, err := d.Run.Run(ctx, "", toolDocker, "info", "--format", "{{.OperatingSystem}}"); err == nil && strings.Contains(os, "Docker Desktop") {
+	if d.dockerDesktop(ctx) {
 		return DockerDesktopHost
 	}
 	out, err := d.Run.Run(ctx, "", "docker", "network", "inspect", kindNetwork, "--format", "{{range .IPAM.Config}}{{.Gateway}} {{end}}")
@@ -251,8 +251,7 @@ func ClusterURL(hostURL, gateway string) (string, error) {
 	if err != nil || u.Host == "" {
 		return "", fmt.Errorf("%q is not a URL", hostURL)
 	}
-	switch u.Hostname() {
-	case "localhost", "127.0.0.1", "::1":
+	if isLoopbackHost(u.Hostname()) {
 		if port := u.Port(); port != "" {
 			u.Host = net.JoinHostPort(gateway, port)
 		} else {

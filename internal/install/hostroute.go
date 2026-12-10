@@ -26,14 +26,16 @@ type HostRoute struct {
 // isLoopbackURL says whether the URL names this machine only, which a cluster cannot reach by that name.
 func isLoopbackURL(raw string) bool {
 	u, err := url.Parse(raw)
-	if err != nil {
-		return false
-	}
-	switch u.Hostname() {
-	case "localhost", "127.0.0.1", "::1":
+	return err == nil && isLoopbackHost(u.Hostname())
+}
+
+// isLoopbackHost is "localhost" or any loopback address (127.0.0.0/8, ::1): names a cluster cannot reach.
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
 		return true
 	}
-	return false
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // HostRoute chooses the address by the target: a new kind cluster by its Docker network (read once it exists),
@@ -44,8 +46,9 @@ func (d *Deps) HostRoute(ctx context.Context, t Target, cluster Cluster, hostURL
 	if !isLoopbackURL(hostURL) {
 		return HostRoute{URL: hostURL, Why: "the server's own address, kept as given"}, nil
 	}
-	if t.New {
-		return d.kindRoute(ctx, hostURL, created)
+	if t.New || strings.HasPrefix(t.Context, "kind-") {
+		// an existing kind cluster (a rerun, or one the person made) has its Docker network already
+		return d.kindRoute(ctx, hostURL, created || !t.New)
 	}
 	if name, why := nameByContext(t.Context, d.nodeLabels(ctx, cluster)); name != "" {
 		return routeVia(hostURL, name, why)
@@ -76,9 +79,9 @@ func routeVia(hostURL, host, why string) (HostRoute, error) {
 func (d *Deps) kindRoute(ctx context.Context, hostURL string, created bool) (HostRoute, error) {
 	if created || d.GOOS != goosLinux || d.dockerDesktop(ctx) {
 		gw := d.HostGateway(ctx)
-		return routeVia(hostURL, gw, "a new kind cluster: its nodes reach this machine at "+gw)
+		return routeVia(hostURL, gw, "a kind cluster: its nodes reach this machine at "+gw)
 	}
-	return HostRoute{Why: "a new kind cluster: its nodes reach this machine at the gateway of kind's Docker network, read once the cluster exists"}, nil
+	return HostRoute{Why: "a kind cluster: its nodes reach this machine at the gateway of kind's Docker network, read once the cluster exists"}, nil
 }
 
 func (d *Deps) dockerDesktop(ctx context.Context) bool {

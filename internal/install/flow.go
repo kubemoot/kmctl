@@ -60,10 +60,10 @@ func (in *Installer) stepWhere(ctx context.Context, f *flow) error {
 	if err != nil {
 		return err
 	}
-	if t.New {
-		if err := in.needTools(true); err != nil {
-			return err
-		}
+	// The tools of the path just chosen replace those of an earlier choice: going back from a new kind cluster to an
+	// existing context drops docker and kind.
+	if err := in.needTools(t.New); err != nil {
+		return err
 	}
 	cluster, reading, err := in.check(ctx, t)
 	if err != nil {

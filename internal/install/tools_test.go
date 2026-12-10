@@ -53,3 +53,19 @@ func TestDryRunWithMissingToolsShowsThePlan(t *testing.T) {
 	expectContains(t, rig.out.String(), "Missing tools:", "helm: brew install helm", "Install these, then run: kmctl install --new-kind", "Dry run: nothing was changed")
 	expectAbsent(t, rig.out.String(), "To install for real")
 }
+
+func TestToolURLIsTheFallbackForAnotherPlatform(t *testing.T) {
+	expect(t, installFor("plan9", toolHelm) == "https://helm.sh/docs/intro/install/", "helm on plan9: %q", installFor("plan9", toolHelm))
+	expect(t, installFor("linux", toolHelm) != toolURL(toolHelm), "a listed platform has its own line")
+}
+
+func TestGoingBackFromANewKindClusterDropsItsMissingTools(t *testing.T) {
+	rig := newRig(t, "ollama-host", depsOpts{http: &ollamaFake{}, accel: map[string]string{"nvidia-smi": smi5070}, have: map[string]bool{toolDocker: false, toolKind: false}})
+	o := Options{DryRun: true, NoAsk: true, KindName: DefaultKindName, RealCommand: "kmctl install"}
+	// where: new kind (docker and kind are missing); server: b back to where; where: prod; server 1; model 1
+	err := (&Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "1\nb\n2\n1\n1\n"), O: o}).Run(t.Context())
+	expect(t, err == nil, "install: %v\n%s", err, rig.out)
+	out := rig.out.String()
+	expectContains(t, out, "Where: the existing context prod")
+	expectAbsent(t, out[strings.LastIndex(out, "What the install will do"):], "Missing tools", "Install these")
+}

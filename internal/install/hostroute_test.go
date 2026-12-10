@@ -55,6 +55,8 @@ func TestHostRouteByTarget(t *testing.T) {
 		{"k3s on this machine", routeDeps("linux", ""), Target{Context: "default"}, k3s, loop, false, "http://192.168.1.9:11434", "node is this machine", ""},
 		{"remote cluster, loopback server", routeDeps("linux", ""), Target{Context: "prod"}, remote, loop, false, "", "", "cannot reach it"},
 		{"remote cluster, unreadable nodes", routeDeps("linux", ""), Target{Context: "prod"}, nil, loop, false, "", "", "OLLAMA_HOST=0.0.0.0"},
+		{"existing kind cluster", routeDeps("linux", "Ubuntu"), Target{Context: "kind-lab"}, nil, loop, false, "http://172.18.0.1:11434", "172.18.0.1", ""},
+		{"127.0.0.2 is loopback too", routeDeps("linux", ""), Target{Context: "docker-desktop"}, nil, "http://127.0.0.2:11434", false, "http://host.docker.internal:11434", "Docker Desktop", ""},
 		{"server on the LAN is kept", routeDeps("linux", ""), Target{Context: "prod"}, remote, "http://10.1.1.7:11434", false, "http://10.1.1.7:11434", "kept as given", ""},
 	}
 	for _, r := range rows {
@@ -89,4 +91,12 @@ func clierrHint(err error) string {
 		return e.Hint
 	}
 	return ""
+}
+
+func TestLoopbackHostCoversTheWholeRange(t *testing.T) {
+	for host, want := range map[string]bool{"localhost": true, "127.0.0.1": true, "127.0.0.2": true, "::1": true, "10.0.0.1": false, "example.com": false, "": false} {
+		expect(t, isLoopbackHost(host) == want, "%q", host)
+	}
+	got, err := ClusterURL("http://127.0.0.2:8000/v1", "172.18.0.1")
+	expect(t, err == nil && got == "http://172.18.0.1:8000/v1", "ClusterURL %q %v", got, err)
 }

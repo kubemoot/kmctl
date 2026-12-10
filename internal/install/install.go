@@ -132,6 +132,7 @@ func (in *Installer) needTools(newKind bool) error {
 	return in.D.refuseMissing(missing)
 }
 
+// toolURL is the install page of a tool, the fallback for a platform the table in tools.go does not list.
 func toolURL(tool string) string {
 	return map[string]string{
 		toolKubectl: "https://kubernetes.io/docs/tasks/tools/",
@@ -148,7 +149,10 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 		return in.D.Preflight(ctx, t.Context, in.mayRerun(ctx, t.Context))
 	}
 	if in.toolMissing(toolDocker) {
-		reading, _ := in.D.HostMemory(ctx) // a dry run goes on: the plan lists the missing tools
+		// A dry run goes on, and the plan lists the missing tools. A failed host reading leaves FreeMiB at 0, which the
+		// server step reads as too little memory for the CPU model and refuses with its own message, so ignoring the
+		// error here cannot let an unread machine through.
+		reading, _ := in.D.HostMemory(ctx)
 		return nil, reading, nil
 	}
 	if err := in.D.needDockerRunning(ctx); err != nil {
@@ -173,12 +177,7 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 
 // toolMissing says whether a dry run found the tool missing.
 func (in *Installer) toolMissing(name string) bool {
-	for _, m := range in.missing {
-		if m.Name == name {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(in.missing, func(m MissingTool) bool { return m.Name == name })
 }
 
 // mayRerun allows a rerun only into an install kmctl recorded, and only into the same cluster.
