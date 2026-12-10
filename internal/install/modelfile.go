@@ -59,7 +59,7 @@ func modelServerObject(m ModelChoice, url string, memoryMiB int64) map[string]an
 		entry = hostModelServer(served, url, memoryMiB)
 	}
 	spec := map[string]any{}
-	for _, key := range []string{"type", "endpoint", "servers"} {
+	for _, key := range []string{"type", litEndpoint, "servers"} {
 		if v, ok := entry[key]; ok {
 			spec[key] = v
 		}
@@ -74,7 +74,7 @@ func modelServerObject(m ModelChoice, url string, memoryMiB int64) map[string]an
 func modelObjects(m ModelChoice) []map[string]any {
 	objs := make([]map[string]any, 0, len(m.Pick.Names))
 	for _, n := range m.Pick.Names {
-		spec := map[string]any{"model": n, "serverRef": serverName(m)}
+		spec := map[string]any{litModel: n, "serverRef": serverName(m)}
 		if cl := m.Pick.contextLength(n); cl > 0 {
 			spec["contextLength"] = cl
 		}
@@ -85,8 +85,8 @@ func modelObjects(m ModelChoice) []map[string]any {
 
 func object(kind, name string, spec map[string]any) map[string]any {
 	return map[string]any{
-		"apiVersion": crdGroup + "/v1alpha1", "kind": kind,
-		"metadata": map[string]any{"name": name, "namespace": operatorNS},
+		"apiVersion": crdGroup + "/v1alpha1", litKind: kind,
+		"metadata": map[string]any{litName: name, "namespace": operatorNS},
 		"spec":     spec,
 	}
 }
@@ -192,7 +192,7 @@ func (r *run) registerModel(ctx context.Context) error {
 		return err
 	}
 	r.msName = serverName(r.model)
-	_, err = r.kubectl.Run(ctx, "", "kubectl", "apply", "-f", path)
+	_, err = r.kubectl.Run(ctx, "", litKubectl, "apply", "-f", path)
 	return err
 }
 

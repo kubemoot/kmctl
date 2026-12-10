@@ -45,7 +45,7 @@ const (
 	headerCapacity       = "CAPACITY"
 	headerMoot           = "MOOT"
 	headerCategory       = "CATEGORY"
-	headerReady          = "READY" // computed only where its path is the conditions (a Moot's)
+	headerReady          = litREADY // computed only where its path is the conditions (a Moot's)
 	headerCapacityReason = "CAPACITY-REASON"
 )
 
@@ -88,15 +88,15 @@ var (
 		Plural:   "crews",
 		Singular: "crew",
 		Columns: []Column{
-			{"NAME", fieldMetadataName},
-			{"READY", fieldStatusReady},
-			{"PHASE", fieldStatusPhase},
+			{litNAME, fieldMetadataName},
+			{litREADY, fieldStatusReady},
+			{litPHASE, fieldStatusPhase},
 			{headerCapacity, fieldStatusConditions},
 			{"COORDINATOR", "status.coordinatorRef"},
 			{"AGENTS", "status.agentCount"},
 			{headerContext, "status.context"},
 			{headerMoot, fieldStatusConditions},
-			{"AGE", fieldMetadataCreationTimestamp},
+			{litAGE, fieldMetadataCreationTimestamp},
 		},
 		Wide:    []Column{{headerCapacityReason, fieldStatusConditions}},
 		Details: RenderCrewDetails,
@@ -105,13 +105,13 @@ var (
 		Plural:   "agents",
 		Singular: "agent",
 		Columns: []Column{
-			{"NAME", fieldMetadataName},
+			{litNAME, fieldMetadataName},
 			{"TYPE", "spec.type"},
-			{"READY", fieldStatusReady},
-			{"PHASE", fieldStatusPhase},
+			{litREADY, fieldStatusReady},
+			{litPHASE, fieldStatusPhase},
 			{headerCategory, fieldMetadataLabels},
 			{"ENDPOINT", "status.endpoint"},
-			{"AGE", fieldMetadataCreationTimestamp},
+			{litAGE, fieldMetadataCreationTimestamp},
 		},
 	}
 	// Moot is a project's durable layer: cluster scoped, named for the project, and owning the one
@@ -121,34 +121,34 @@ var (
 		Plural:   "moots",
 		Singular: "moot",
 		Columns: []Column{
-			{"NAME", fieldMetadataName},
+			{litNAME, fieldMetadataName},
 			{"NAMESPACE", "status.namespace"},
-			{"READY", fieldStatusConditions},
+			{litREADY, fieldStatusConditions},
 			{"DOOR", "status.doorAddress"},
-			{"AGE", fieldMetadataCreationTimestamp},
+			{litAGE, fieldMetadataCreationTimestamp},
 		},
 	}
 	PromptModule = Kind{
 		Plural:   "promptmodules",
 		Singular: "promptmodule",
 		Columns: []Column{
-			{"NAME", fieldMetadataName},
+			{litNAME, fieldMetadataName},
 			{"ORDER", "spec.order"},
-			{"READY", fieldStatusReady},
+			{litREADY, fieldStatusReady},
 			{"REFS", "status.referencedBy"},
-			{"AGE", fieldMetadataCreationTimestamp},
+			{litAGE, fieldMetadataCreationTimestamp},
 		},
 	}
 	ModelServer = Kind{
 		Plural:   "modelservers",
 		Singular: "modelserver",
 		Columns: []Column{
-			{"NAME", fieldMetadataName},
+			{litNAME, fieldMetadataName},
 			{"TYPE", "spec.type"},
 			{"ENDPOINT", "spec.endpoint"},
-			{"READY", fieldStatusReady},
+			{litREADY, fieldStatusReady},
 			{"CALIBRATION", "status.calibration.phase"},
-			{"AGE", fieldMetadataCreationTimestamp},
+			{litAGE, fieldMetadataCreationTimestamp},
 		},
 		Details: RenderCalibration,
 	}
@@ -156,27 +156,27 @@ var (
 		Plural:   "models",
 		Singular: "model",
 		Columns: []Column{
-			{"NAME", fieldMetadataName},
+			{litNAME, fieldMetadataName},
 			{"SERVER", "spec.serverRef"},
-			{"MODEL", "spec.model"},
+			{litMODEL, "spec.model"},
 			{"STATE", "status.state"},
 			{"SIZE", "status.modelInfo.size"},
-			{"AGE", fieldMetadataCreationTimestamp},
+			{litAGE, fieldMetadataCreationTimestamp},
 		},
 	}
 	CrewFitnessSuite = Kind{
 		Plural:   "crewfitnesssuites",
 		Singular: "crewfitnesssuite",
 		Columns: []Column{
-			{"NAME", fieldMetadataName},
-			{"PHASE", fieldStatusPhase},
+			{litNAME, fieldMetadataName},
+			{litPHASE, fieldStatusPhase},
 			{"DONE", "status.iterationsCompleted"},
 			{"TOTAL", "status.iterationsTotal"},
 			{"GATES PASSED", "status.passed"},
 			{"GATES FAILED", "status.failed"},
 			{"JUDGE", "status.judge.phase"},
 			{"JUDGE SCORE", "status.judge.mean"},
-			{"AGE", fieldMetadataCreationTimestamp},
+			{litAGE, fieldMetadataCreationTimestamp},
 		},
 		Details: RenderSuiteResults,
 	}
@@ -186,21 +186,21 @@ var (
 		Plural:   "mcpserverreports",
 		Singular: "mcpserverreport",
 		Columns: []Column{
-			{"NAME", fieldMetadataName},
+			{litNAME, fieldMetadataName},
 			{"VERDICT", "status.verdict"},
 			{"PINNED", "spec.adminVerdict"},
-			{"AGE", fieldMetadataCreationTimestamp},
+			{litAGE, fieldMetadataCreationTimestamp},
 		},
 	}
 	CrewFitness = Kind{
 		Plural:   "crewfitnesses",
 		Singular: "crewfitness",
 		Columns: []Column{
-			{"NAME", fieldMetadataName},
+			{litNAME, fieldMetadataName},
 			{"CREW", "spec.crewRef"},
 			{"TEST", "spec.testRef"},
-			{"PHASE", fieldStatusPhase},
-			{"AGE", fieldMetadataCreationTimestamp},
+			{litPHASE, fieldStatusPhase},
+			{litAGE, fieldMetadataCreationTimestamp},
 		},
 	}
 )
@@ -287,7 +287,7 @@ func cellIn(obj map[string]any, c Column, mootOf map[string]string) string {
 	if err != nil || !found || v == nil {
 		return none
 	}
-	if c.Header == "AGE" {
+	if c.Header == litAGE {
 		if ts, ok := v.(string); ok {
 			return humanAge(ts)
 		}

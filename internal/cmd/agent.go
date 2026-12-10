@@ -9,9 +9,9 @@ import (
 // newAgentCommand groups the agent subcommands.
 func newAgentCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "agent",
+		Use:     litAgent,
 		Short:   "List and inspect agents, and add one to a crew's files",
-		Aliases: []string{"agents"},
+		Aliases: []string{litAgents},
 		Args:    cobra.NoArgs,
 	}
 	addResourceCommands(cmd, f, resource.Agent)

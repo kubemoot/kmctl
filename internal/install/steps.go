@@ -16,10 +16,10 @@ import (
 var (
 	gvrCNPGCluster = schema.GroupVersionResource{Group: "postgresql.cnpg.io", Version: "v1", Resource: "clusters"}
 	gvrPod         = schema.GroupVersionResource{Version: "v1", Resource: "pods"}
-	gvrModelServer = schema.GroupVersionResource{Group: crdGroup, Version: "v1alpha1", Resource: "modelservers"}
-	gvrModel       = schema.GroupVersionResource{Group: crdGroup, Version: "v1alpha1", Resource: "models"}
-	gvrMoot        = schema.GroupVersionResource{Group: crdGroup, Version: "v1alpha1", Resource: "moots"}
-	gvrCrew        = schema.GroupVersionResource{Group: crdGroup, Version: "v1alpha1", Resource: "crews"}
+	gvrModelServer = schema.GroupVersionResource{Group: crdGroup, Version: litV1alpha1, Resource: "modelservers"}
+	gvrModel       = schema.GroupVersionResource{Group: crdGroup, Version: litV1alpha1, Resource: "models"}
+	gvrMoot        = schema.GroupVersionResource{Group: crdGroup, Version: litV1alpha1, Resource: "moots"}
+	gvrCrew        = schema.GroupVersionResource{Group: crdGroup, Version: litV1alpha1, Resource: "crews"}
 )
 
 // nats installs NATS JetStream. The operator signs one NATS account per namespace, and the server must
@@ -39,8 +39,8 @@ func (r *run) nats(ctx context.Context) error {
 		return err
 	}
 	err = r.retry(func() error {
-		return r.helm(ctx, "upgrade", "--install", "nats", "nats", "--repo", natsRepo, "--namespace", natsNS, "--create-namespace",
-			"--values", base, "--values", trust, "--wait", "--timeout", r.timeoutSeconds())
+		return r.helm(ctx, "upgrade", "--install", "nats", "nats", "--repo", natsRepo, litNamespace, natsNS, "--create-namespace",
+			litValues, base, litValues, trust, "--wait", "--timeout", r.timeoutSeconds())
 	})
 	if err != nil {
 		return err
@@ -54,7 +54,7 @@ func (r *run) nats(ctx context.Context) error {
 // natsTrust makes the operator's trust (the Secret, unless one is there) and returns the NATS chart values
 // that carry its public half.
 func (r *run) natsTrust(ctx context.Context) (string, error) {
-	ns, err := r.kubectl.Run(ctx, "", "kubectl", "create", "namespace", operatorNS, "--dry-run=client", "-o", "yaml")
+	ns, err := r.kubectl.Run(ctx, "", litKubectl, "create", "namespace", operatorNS, "--dry-run=client", "-o", "yaml")
 	if err != nil {
 		return "", err
 	}
@@ -102,7 +102,7 @@ func (r *run) operatorArgs() []string {
 		args = append(args, "--set", "global.imageRegistry="+strings.TrimPrefix(strings.TrimPrefix(src, "oci+http://"), "oci://"))
 	}
 	for _, f := range r.in.O.ValuesFiles {
-		args = append(args, "--values", f)
+		args = append(args, litValues, f)
 	}
 	for _, kv := range r.in.O.Sets {
 		args = append(args, "--set", kv)
@@ -118,9 +118,9 @@ func (r *run) busInit(ctx context.Context, existing bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	render := append([]string{"template", "kubemoot-operator", r.chart, "--namespace", operatorNS, "--values", values,
+	render := append([]string{"template", litKubemootOperator, r.chart, litNamespace, operatorNS, litValues, values,
 		"--show-only", "templates/deployment.yaml"}, append(r.operatorArgs(), r.chartArgs()...)...)
-	out, err := r.kubectl.Run(ctx, "", "helm", render...)
+	out, err := r.kubectl.Run(ctx, "", litHelm, render...)
 	if err != nil {
 		return "", err
 	}
@@ -129,12 +129,12 @@ func (r *run) busInit(ctx context.Context, existing bool) (string, error) {
 		return "", fmt.Errorf("could not find the operator image in the chart")
 	}
 	pod := fmt.Sprintf("bus-init-%d", r.in.D.Now().Unix())
-	container := map[string]any{"name": pod, "image": image, "imagePullPolicy": "IfNotPresent"}
+	container := map[string]any{litName: pod, "image": image, "imagePullPolicy": "IfNotPresent"}
 	spec := map[string]any{"containers": []any{container}}
-	args := []string{"bus-init", "--namespace", operatorNS}
+	args := []string{"bus-init", litNamespace, operatorNS}
 	if existing {
-		spec["volumes"] = []any{map[string]any{"name": "trust", "secret": map[string]any{"secretName": "kubemoot-nats-trust"}}}
-		container["volumeMounts"] = []any{map[string]any{"name": "trust", "mountPath": "/trust"}}
+		spec["volumes"] = []any{map[string]any{litName: "trust", "secret": map[string]any{"secretName": "kubemoot-nats-trust"}}}
+		container["volumeMounts"] = []any{map[string]any{litName: "trust", "mountPath": "/trust"}}
 		args = append(args, "--operator-seed-file", "/trust/operator.nk", "--system-seed-file", "/trust/system.nk")
 	} else {
 		container["args"] = []any{}
@@ -145,7 +145,7 @@ func (r *run) busInit(ctx context.Context, existing bool) (string, error) {
 	}
 	run := append([]string{"run", pod, "-n", operatorNS, "--rm", "-i", "--quiet", "--restart=Never", "--image=" + image,
 		"--image-pull-policy=IfNotPresent", "--overrides=" + string(overrides), "--"}, args...)
-	return r.kubectl.Run(ctx, "", "kubectl", run...)
+	return r.kubectl.Run(ctx, "", litKubectl, run...)
 }
 
 // firstImage is the first "image:" line of rendered manifests.
@@ -168,11 +168,11 @@ func (r *run) addons(ctx context.Context) error {
 		}
 	}
 	if err := r.helm(ctx, "upgrade", "--install", "cnpg", "cloudnative-pg", "--repo", cnpgRepo, "--version", CNPGChartVersion,
-		"--namespace", cnpgNS, "--create-namespace", "--wait", "--timeout", r.timeoutSeconds()); err != nil {
+		litNamespace, cnpgNS, "--create-namespace", "--wait", "--timeout", r.timeoutSeconds()); err != nil {
 		return err
 	}
 	if cpu {
-		if _, err := r.kubectl.Run(ctx, "", "kubectl", "rollout", "status", "deployment/ollama", "-n", ollamaNS, "--timeout="+r.timeoutSeconds()); err != nil {
+		if _, err := r.kubectl.Run(ctx, "", litKubectl, "rollout", "status", "deployment/ollama", "-n", ollamaNS, "--timeout="+r.timeoutSeconds()); err != nil {
 			return err
 		}
 	}
@@ -200,19 +200,19 @@ func (r *run) operator(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	crds, err := r.kubectl.Run(ctx, "", "helm", append([]string{"show", "crds", r.chart}, r.chartArgs()...)...)
+	crds, err := r.kubectl.Run(ctx, "", litHelm, append([]string{"show", "crds", r.chart}, r.chartArgs()...)...)
 	if err != nil {
 		return err
 	}
 	if err := r.apply(ctx, crds, "--server-side", "--force-conflicts"); err != nil {
 		return err
 	}
-	install := append([]string{"upgrade", "--install", "kubemoot-operator", r.chart, "--namespace", operatorNS, "--create-namespace",
-		"--values", values, "--values", servers, "--wait", "--timeout", r.timeoutSeconds()}, append(r.operatorArgs(), r.chartArgs()...)...)
+	install := append([]string{"upgrade", "--install", litKubemootOperator, r.chart, litNamespace, operatorNS, "--create-namespace",
+		litValues, values, litValues, servers, "--wait", "--timeout", r.timeoutSeconds()}, append(r.operatorArgs(), r.chartArgs()...)...)
 	if err := r.helm(ctx, install...); err != nil {
 		return err
 	}
-	if err := r.markRelease(ctx, "kubemoot-operator", operatorNS); err != nil {
+	if err := r.markRelease(ctx, litKubemootOperator, operatorNS); err != nil {
 		return err
 	}
 	return r.registerModel(ctx)
@@ -326,7 +326,7 @@ func (r *run) crew(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, err = r.kubectl.Run(ctx, "", "kubectl", "rollout", "status", "deployment", "-n", crewNamespace, "-l", "kubemoot.ai/crew="+crewName, "--timeout="+r.timeoutSeconds())
+	_, err = r.kubectl.Run(ctx, "", litKubectl, "rollout", "status", "deployment", "-n", crewNamespace, "-l", "kubemoot.ai/crew="+crewName, "--timeout="+r.timeoutSeconds())
 	return err
 }
 

@@ -20,12 +20,12 @@ const kindLinuxLine = "curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-l
 
 // toolInstall is the one-line install of each tool, by platform (runtime.GOOS names).
 var toolInstall = map[string]map[string]string{
-	"windows": {"helm": "winget install Helm.Helm", "kind": "winget install Kubernetes.kind",
-		"docker": "install Docker Desktop (https://docs.docker.com/desktop/setup/install/windows-install/)", "kubectl": "install Docker Desktop, which brings kubectl (https://docs.docker.com/desktop/setup/install/windows-install/)"},
-	"darwin": {"helm": "brew install helm", "kind": "brew install kind",
-		"docker": "install Docker Desktop (https://docs.docker.com/desktop/setup/install/mac-install/)", "kubectl": "brew install kubectl"},
-	"linux": {"helm": helmLinuxScript, "kind": kindLinuxLine,
-		"docker": "install Docker Engine (https://docs.docker.com/engine/install/)", "kubectl": "see https://kubernetes.io/docs/tasks/tools/"},
+	litWindows: {litHelm: "winget install Helm.Helm", litKind: "winget install Kubernetes.kind",
+		litDocker: "install Docker Desktop (https://docs.docker.com/desktop/setup/install/windows-install/)", litKubectl: "install Docker Desktop, which brings kubectl (https://docs.docker.com/desktop/setup/install/windows-install/)"},
+	litDarwin: {litHelm: "brew install helm", litKind: "brew install kind",
+		litDocker: "install Docker Desktop (https://docs.docker.com/desktop/setup/install/mac-install/)", litKubectl: "brew install kubectl"},
+	litLinux: {litHelm: helmLinuxScript, litKind: kindLinuxLine,
+		litDocker: "install Docker Engine (https://docs.docker.com/engine/install/)", litKubectl: "see https://kubernetes.io/docs/tasks/tools/"},
 }
 
 // installFor is how to install a tool on the platform.
@@ -39,9 +39,9 @@ func installFor(goos, tool string) string {
 // missingTools lists, in a fixed order, every tool of the path that is not on this machine. A new kind cluster adds
 // docker and kind.
 func (d *Deps) missingTools(newKind bool) []MissingTool {
-	need := []string{"kubectl", "helm"}
+	need := []string{litKubectl, litHelm}
 	if newKind {
-		need = append(need, "docker", "kind")
+		need = append(need, litDocker, litKind)
 	}
 	var out []MissingTool
 	for _, t := range need {
@@ -74,7 +74,7 @@ func (d *Deps) refuseMissing(m []MissingTool) error {
 	for _, t := range m {
 		lines = append(lines, "  "+t.Line())
 	}
-	if d.GOOS == "windows" {
+	if d.GOOS == litWindows {
 		lines = append(lines, windowsPathNote)
 	}
 	return stop(title+". Nothing was changed.", strings.Join(lines, "\n"))
@@ -87,7 +87,7 @@ func missingRow(goos string, m []MissingTool) string {
 		parts[i] = t.Line()
 	}
 	text := strings.Join(parts, "; ")
-	if goos == "windows" {
+	if goos == litWindows {
 		text += "; " + windowsPathNote
 	}
 	return text

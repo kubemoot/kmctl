@@ -26,9 +26,9 @@ const (
 // newCrewCommand groups the crew subcommands.
 func newCrewCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "crew",
+		Use:     litCrew,
 		Short:   "Scaffold, list, inspect, and wait for crews",
-		Aliases: []string{"crews"},
+		Aliases: []string{litCrews},
 		Args:    cobra.NoArgs,
 	}
 	addResourceCommands(cmd, f, resource.Crew)

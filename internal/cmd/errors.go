@@ -212,10 +212,10 @@ type kindNoun struct{ name, command string }
 
 // kindNouns maps each resource the noun commands read to its name and command.
 var kindNouns = map[string]kindNoun{
-	"crews":             {"crew", "crew"},
-	"agents":            {"agent", "agent"},
+	litCrews:            {litCrew, litCrew},
+	litAgents:           {litAgent, litAgent},
 	"promptmodules":     {"prompt module", "prompt"},
-	"modelservers":      {"model server", "model"},
+	"modelservers":      {"model server", litModel},
 	"crewfitnesssuites": {"fitness suite", "fitness"},
 }
 
@@ -227,7 +227,7 @@ func missingNamespace(err error) *clierr.Error {
 		return nil
 	}
 	d := se.Status().Details
-	if d == nil || d.Kind != "namespaces" || d.Name == "" {
+	if d == nil || d.Kind != litNamespaces || d.Name == "" {
 		return nil
 	}
 	return clierr.New(fmt.Sprintf("namespace %q does not exist", d.Name),

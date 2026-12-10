@@ -117,7 +117,7 @@ Needs kubectl and helm, and docker and kind for a new kind cluster.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			o.Context = stringValue(f.ConfigFlags.Context)
 			o.AcceleratorMemorySet = cmd.Flags().Changed("accelerator-memory")
-			o.ModelSet = cmd.Flags().Changed("model")
+			o.ModelSet = cmd.Flags().Changed(litModel)
 			o.RealCommand = realCommand(os.Args)
 			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, "kmctl install"), O: o}
 			return installError(in.Run(signalContext(cmd)))
@@ -128,7 +128,7 @@ Needs kubectl and helm, and docker and kind for a new kind cluster.`,
 	fl.StringVar(&o.KindName, "kind-name", install.DefaultKindName, "Name of the new kind cluster")
 	fl.StringVar(&o.ModelServer, "model-server", "", "Where the models come from: host (a server found on this machine) or cpu (a small model in the cluster)")
 	fl.StringVar(&o.ModelEndpoint, "model-endpoint", "", "Address of the host model server as this machine reaches it (default: look at localhost:11434 and localhost:8000)")
-	fl.StringVar(&o.Model, "model", "", "The model the crew uses, such as qwen3:14b (default: the largest in the list that fits the accelerator; any name is accepted)")
+	fl.StringVar(&o.Model, litModel, "", "The model the crew uses, such as qwen3:14b (default: the largest in the list that fits the accelerator; any name is accepted)")
 	fl.Float64Var(&o.AcceleratorMemory, "accelerator-memory", 0, "Accelerator memory in GiB to suggest a model for, instead of detecting it; 0 means CPU only. Use it for a card whose memory detection reads wrong, such as a modded card")
 	fl.BoolVar(&o.Rerun, "rerun", false, "Go on into an install kmctl recorded")
 	fl.BoolVar(&plain, "plain", false, "Plain line-by-line prompts from stdin; no screen drawing")
@@ -206,7 +206,7 @@ func realCommand(args []string) string {
 	if len(args) < 2 {
 		return ""
 	}
-	out := []string{"kmctl"}
+	out := []string{litKmctl}
 	for _, a := range args[1:] {
 		switch {
 		case a == "--dry-run" || a == "--dry-run=true":

@@ -87,19 +87,19 @@ func exists(ctx context.Context, r Runner, name string, args ...string) bool {
 }
 
 func namespaceExists(ctx context.Context, r Runner, ns string) bool {
-	return exists(ctx, r, "kubectl", "get", "namespace", ns)
+	return exists(ctx, r, litKubectl, "get", "namespace", ns)
 }
 
 func releaseExists(ctx context.Context, r Runner, name, ns string) bool {
-	return exists(ctx, r, "helm", "status", name, "-n", ns)
+	return exists(ctx, r, litHelm, "status", name, "-n", ns)
 }
 
 func crdExists(ctx context.Context, r Runner, name string) bool {
-	return exists(ctx, r, "kubectl", "get", "crd", name)
+	return exists(ctx, r, litKubectl, "get", "crd", name)
 }
 
 func secretExists(ctx context.Context, r Runner, ns, name string) bool {
-	return exists(ctx, r, "kubectl", "get", "secret", name, "-n", ns)
+	return exists(ctx, r, litKubectl, "get", "secret", name, "-n", ns)
 }
 
 var setRe = regexp.MustCompile(`(--set(?:-string|-file|-json|-literal)?[= ])([^\s=]+)=\S*`)

@@ -63,17 +63,17 @@ func (t memoryTarget) right() (what, can string) {
 // are reached.
 func (r reportRoutes) memoryFact(t memoryTarget) []string {
 	if r.aggregated {
-		return []string{"namespaces", t.namespace, "crews", t.crew, "memory", t.topic, t.key}
+		return []string{litNamespaces, t.namespace, litCrews, t.crew, litMemory, t.topic, t.key}
 	}
-	return []string{"memory", t.namespace, t.crew, "facts", t.topic, t.key}
+	return []string{litMemory, t.namespace, t.crew, "facts", t.topic, t.key}
 }
 
 // memoryAll is the path segments of the operator's route for a whole scope.
 func (r reportRoutes) memoryAll(t memoryTarget) []string {
 	if r.aggregated {
-		return []string{"namespaces", t.namespace, "crews", t.crew, "memory"}
+		return []string{litNamespaces, t.namespace, litCrews, t.crew, litMemory}
 	}
-	return []string{"memory", t.namespace, t.crew}
+	return []string{litMemory, t.namespace, t.crew}
 }
 
 // memoryForbiddenHint adds what a change needs on the aggregated report API itself: the API server
@@ -83,12 +83,12 @@ func (r reportRoutes) memoryForbiddenHint(t memoryTarget, action string) string 
 	if !r.aggregated {
 		return ""
 	}
-	verb, resource := "update", "memory"
+	verb, resource := "update", litMemory
 	switch action {
-	case "delete", "clear":
-		verb = "delete"
+	case litDelete, "clear":
+		verb = litDelete
 	case "import":
-		verb, resource = "create", "memory-import"
+		verb, resource = "create", litMemoryImport
 	}
 	return ". Through the report API it also needs " + verb + " on crews/" + resource + " in the reports.kubemoot.ai group, " +
 		"which the operator chart's reports-api ClusterRole grants; check with: kubectl auth can-i " + verb +
@@ -309,7 +309,7 @@ func runMemoryDelete(cmd *cobra.Command, f *client.Factory, t memoryTarget, o me
 	}
 	defer stop()
 	if _, err := rc.Delete().Suffix(routes.memoryFact(t)...).Param("scope", t.scope).DoRaw(ctx); err != nil {
-		return explainMemoryChange(err, routes, t, "delete")
+		return explainMemoryChange(err, routes, t, litDelete)
 	}
 	_, err = fmt.Fprintf(w, "fact %s of %s deleted\n", t.fact(), t.owner())
 	return err

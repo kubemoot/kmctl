@@ -34,7 +34,7 @@ type MemoryReading struct {
 	// FreeMiB is the memory the install can use: for a new kind cluster the smaller of the machine's free
 	// memory and what Docker may use, for an existing context the nodes' allocatable memory.
 	FreeMiB int64
-	Source  string // "linux", "wsl", "macos", "docker" or "cluster"
+	Source  string // litLinux, "wsl", "macos", litDocker or litCluster
 	// HostMiB and DockerMiB are the two figures a new kind cluster is held to (DockerMiB is 0 when docker
 	// does not say); Nodes is the number of nodes behind an existing context's figure.
 	HostMiB, DockerMiB int64
@@ -112,21 +112,21 @@ func firstNumber(s string) int64 {
 // the WSL virtual machine's, which is what kind can use); on macOS it is vm_stat.
 func (d *Deps) HostMemory(ctx context.Context) (MemoryReading, error) {
 	switch d.GOOS {
-	case "linux":
+	case litLinux:
 		data, err := d.ReadFile("/proc/meminfo")
 		if err != nil {
 			return MemoryReading{}, fmt.Errorf("%w: %v", ErrMemoryUnknown, err)
 		}
 		mib, err := ParseMeminfo(string(data))
 		return MemoryReading{FreeMiB: mib, Source: d.linuxSource()}, err
-	case "darwin":
+	case litDarwin:
 		out, err := d.Run.Run(ctx, "", "vm_stat")
 		if err != nil {
 			return MemoryReading{}, fmt.Errorf("%w: %v", ErrMemoryUnknown, err)
 		}
 		mib, err := ParseVMStat(out)
 		return MemoryReading{FreeMiB: mib, Source: "macos"}, err
-	case "windows":
+	case litWindows:
 		return d.windowsMemory()
 	}
 	return MemoryReading{}, fmt.Errorf("%w: kmctl install runs on Linux, macOS and Windows", ErrMemoryUnknown)
@@ -143,7 +143,7 @@ func (d *Deps) windowsMemory() (MemoryReading, error) {
 	if err != nil {
 		return MemoryReading{}, fmt.Errorf("%w: %v", ErrMemoryUnknown, err)
 	}
-	return MemoryReading{FreeMiB: free, Source: "windows"}, nil
+	return MemoryReading{FreeMiB: free, Source: litWindows}, nil
 }
 
 // linuxSource is "wsl" inside Windows Subsystem for Linux, else "linux".
@@ -152,14 +152,14 @@ func (d *Deps) linuxSource() string {
 	if err == nil && strings.Contains(strings.ToLower(string(data)), "microsoft") {
 		return "wsl"
 	}
-	return "linux"
+	return litLinux
 }
 
 // DockerMemory is the memory the container engine may use (docker info MemTotal), the ceiling for
 // a kind node on Docker Desktop, where containers run in a virtual machine of their own. ok is false
 // when docker does not say.
 func (d *Deps) DockerMemory(ctx context.Context) (mib int64, ok bool) {
-	out, err := d.Run.Run(ctx, "", "docker", "info", "--format", "{{.MemTotal}}")
+	out, err := d.Run.Run(ctx, "", litDocker, "info", "--format", "{{.MemTotal}}")
 	if err != nil {
 		return 0, false
 	}
@@ -186,9 +186,9 @@ func (m *MemoryShortfall) Advice() string {
 	case "wsl":
 		return "Raise the memory WSL may use: set memory=" + fmt.Sprintf("%dGB", gibCeil(m.Needed+2048)) +
 			" under [wsl2] in %UserProfile%\\.wslconfig, run `wsl --shutdown`, and start again. Or close other programs, or install into a bigger cluster with --context."
-	case "macos", "docker":
+	case "macos", litDocker:
 		return "Raise the memory Docker may use (Docker Desktop: Settings, Resources, Memory), or close other programs, or install into a bigger cluster with --context."
-	case "cluster":
+	case litCluster:
 		return "Add nodes or memory to the cluster, or choose another context (--context), or let kmctl make a small kind cluster (--new-kind)."
 	}
 	return "Close other programs to free memory, or install into a bigger cluster with --context."
@@ -200,9 +200,9 @@ func shortfall(r MemoryReading, need int64) error {
 	m := &MemoryShortfall{Reading: r, Needed: need}
 	where := "on this machine"
 	switch r.Source {
-	case "cluster":
+	case litCluster:
 		where = "in the cluster (allocatable memory)"
-	case "docker":
+	case litDocker:
 		where = "for Docker"
 	}
 	return clierr.New(fmt.Sprintf("Not enough memory %s: %s free, %s needed. Nothing was changed.", where, gib(r.FreeMiB), gib(need)), m.Advice(), m)
@@ -224,7 +224,7 @@ func (d *Deps) CheckHostMemory(ctx context.Context, need int64) (MemoryReading, 
 	}
 	if engine, ok := d.DockerMemory(ctx); ok {
 		if engine < need {
-			return reading, shortfall(MemoryReading{FreeMiB: engine, Source: "docker"}, need)
+			return reading, shortfall(MemoryReading{FreeMiB: engine, Source: litDocker}, need)
 		}
 		reading.DockerMiB = engine
 		reading.FreeMiB = min(reading.HostMiB, engine)
@@ -243,7 +243,7 @@ func CheckClusterMemory(ctx context.Context, c Cluster, need int64) (MemoryReadi
 	for _, n := range nodes {
 		total += n.AllocatableMemoryMiB
 	}
-	reading := MemoryReading{FreeMiB: total, Source: "cluster", Nodes: len(nodes)}
+	reading := MemoryReading{FreeMiB: total, Source: litCluster, Nodes: len(nodes)}
 	if total < need {
 		return reading, shortfall(reading, need)
 	}

@@ -64,10 +64,10 @@ func (t tierRun) suite() *unstructured.Unstructured {
 		meta["generateName"] = fmt.Sprintf("%s-%s-", t.crew, t.tier)
 	}
 	return &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "kubemoot.ai/v1alpha1",
-		"kind":       "CrewFitnessSuite",
-		"metadata":   meta,
-		"spec": map[string]any{
+		litAPIVersion: "kubemoot.ai/v1alpha1",
+		litKind:       "CrewFitnessSuite",
+		litMetadata:   meta,
+		litSpec: map[string]any{
 			"crewRef":    t.crew,
 			"tier":       t.tier,
 			"iterations": int64(t.iterations),
