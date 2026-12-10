@@ -15,7 +15,7 @@ import (
 // the patch removes the field. With dryRun the API server validates and authorizes
 // the patch and stores nothing, as kubectl --dry-run=server does.
 func patchSpec(ctx context.Context, dc dynamic.Interface, k resource.Kind, namespace, name string, spec map[string]any, dryRun bool) error {
-	body, err := json.Marshal(map[string]any{litSpec: spec})
+	body, err := json.Marshal(map[string]any{keySpec: spec})
 	if err != nil {
 		return err
 	}

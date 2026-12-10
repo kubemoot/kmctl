@@ -28,7 +28,7 @@ func suiteVerdict(suite *unstructured.Unstructured) error {
 		done, _, _ := unstructured.NestedInt64(suite.Object, "status", "iterationsCompleted")
 		total, _, _ := unstructured.NestedInt64(suite.Object, "status", "iterationsTotal")
 		return suiteFailure(name, fmt.Sprintf("it was stopped after %d of %d iterations", done, total))
-	case litFailed, litError:
+	case phaseFailed, phaseError:
 		msg, _, _ := unstructured.NestedString(suite.Object, "status", "error")
 		return suiteFailure(name, orUnknown(msg, "the operator recorded no reason (see status.error)"))
 	}
@@ -90,7 +90,7 @@ func toolSmokeMessage(suite *unstructured.Unstructured) string {
 // it passed, an explained error naming the first failed assertion when it did not.
 func scenarioVerdict(cf *unstructured.Unstructured, scenario string) error {
 	phase, _, _ := unstructured.NestedString(cf.Object, "status", "phase")
-	if phase != litFailed && phase != litError {
+	if phase != phaseFailed && phase != phaseError {
 		return nil
 	}
 	reason, _, _ := unstructured.NestedString(cf.Object, "status", "error")
@@ -106,7 +106,7 @@ func scenarioVerdict(cf *unstructured.Unstructured, scenario string) error {
 }
 
 func scenarioOutcome(phase string) string {
-	if phase == litError {
+	if phase == phaseError {
 		return "could not run"
 	}
 	return "failed its gates"

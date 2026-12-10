@@ -104,7 +104,7 @@ func unreachable(contextName string, cause error) error {
 // Docker started.
 func unreachableHint(contextName string) string {
 	switch {
-	case contextName == litDockerDesktop:
+	case contextName == contextDockerDesktop:
 		return "Start Docker Desktop and turn on its Kubernetes (Settings, Kubernetes)."
 	case strings.HasPrefix(contextName, "kind-"):
 		return "Start Docker (Docker Desktop, or the Docker engine in WSL)."
@@ -120,7 +120,7 @@ func (d *Deps) refuseInstalled(ctx context.Context, cluster Cluster, contextName
 		return unreachable(contextName, err)
 	}
 	if !crds {
-		crds = exists(ctx, d.Run, litHelm, "--kube-context", contextName, "status", litKubemootOperator, "-n", operatorNS)
+		crds = exists(ctx, d.Run, toolHelm, "--kube-context", contextName, "status", operatorRelease, "-n", operatorNS)
 	}
 	if !crds {
 		return nil
@@ -139,12 +139,12 @@ func (d *Deps) refuseInstalled(ctx context.Context, cluster Cluster, contextName
 var gvrDeployment = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
 
 // operatorName is the Helm release and the Deployment of the operator.
-const operatorName = litKubemootOperator
+const operatorName = operatorRelease
 
 // installedVersion is the Kubemoot version in the cluster, read only: the kubemoot-operator release's chart
 // version, else the operator Deployment's image tag. It is "" when neither can be read.
 func (d *Deps) installedVersion(ctx context.Context, cluster Cluster, contextName string) string {
-	if out, err := d.Run.Run(ctx, "", litHelm, "--kube-context", contextName, "status", operatorName, "-n", operatorNS, "-o", "json"); err == nil {
+	if out, err := d.Run.Run(ctx, "", toolHelm, "--kube-context", contextName, "status", operatorName, "-n", operatorNS, "-o", "json"); err == nil {
 		var rel struct {
 			Chart struct {
 				Metadata struct {

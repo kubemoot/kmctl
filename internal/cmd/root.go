@@ -19,7 +19,7 @@ func NewRootCommand() *cobra.Command {
 // explain an error with the context and namespace in effect.
 func newRootCommand(f *client.Factory) *cobra.Command {
 	root := &cobra.Command{
-		Use:   litKmctl,
+		Use:   programName,
 		Short: "Work with crews and Kubemoot from the command line",
 		Long: `kmctl is the command-line tool for working with crews and Kubemoot.
 

@@ -1,10 +1,9 @@
 package resource
 
-// Strings the package repeats, named once.
+// Column headers.
 const (
-	litAGE   = "AGE"
-	litMODEL = "MODEL"
-	litNAME  = "NAME"
-	litPHASE = "PHASE"
-	litREADY = "READY"
+	headerAge   = "AGE"
+	headerModel = "MODEL"
+	headerName  = "NAME"
+	headerPhase = "PHASE"
 )

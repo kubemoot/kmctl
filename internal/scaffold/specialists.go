@@ -61,11 +61,11 @@ var specialists = []specialist{workloads, events, networking, config, reviewer}
 
 var workloads = specialist{
 	Key:          "workloads",
-	Role:         litTooler,
+	Role:         RoleTooler,
 	Summary:      "Pods, Deployments, ReplicaSets, StatefulSets, and Jobs.",
 	Triage:       "Lists and inspects Pods, Deployments, ReplicaSets, StatefulSets, and Jobs: phase, readiness, replicas, conditions, and logs.",
 	Capabilities: []string{capToolCalling, capKubernetes},
-	Tools:        []string{"pods_list_in_namespace", "pods_get", "pods_log", litResourcesList, litResourcesGet},
+	Tools:        []string{toolPodsListInNamespace, toolPodsGet, toolPodsLog, toolResourcesList, toolResourcesGet},
 	Keywords:     []string{"pod", "pods", "deployment", "deployments", "replicaset", "statefulset", "job", "jobs", "replicas", "workload", "logs", "running"},
 	Namespaced: scope{
 		Description: "Pods, Deployments, ReplicaSets, StatefulSets, and Jobs in this crew's namespace",
@@ -94,11 +94,11 @@ NEVER report a pod or workload the tools did not return`,
 
 var events = specialist{
 	Key:          "events",
-	Role:         litTooler,
+	Role:         RoleTooler,
 	Summary:      "Warning events, container restarts, and recent failures.",
 	Triage:       "Reads Warning events, container restart counts, and the reasons for recent failures (crashes, failed probes, failed pulls).",
 	Capabilities: []string{capToolCalling, capKubernetes},
-	Tools:        []string{"events_list", "pods_list_in_namespace", "pods_get", "pods_log"},
+	Tools:        []string{"events_list", toolPodsListInNamespace, toolPodsGet, toolPodsLog},
 	Keywords:     []string{"event", "events", "warning", "warnings", "restart", "restarts", "crash", "failing", "failed", "error", "unhealthy", "problem"},
 	Namespaced: scope{
 		Description: "Warning events, container restarts, and recent failures in this crew's namespace",
@@ -127,11 +127,11 @@ NEVER treat a Normal event as a problem`,
 
 var networking = specialist{
 	Key:          "networking",
-	Role:         litTooler,
+	Role:         RoleTooler,
 	Summary:      "Services, endpoints, Ingresses or HTTPRoutes, and NetworkPolicies.",
 	Triage:       "Lists Services and whether they have ready endpoints, Ingresses, HTTPRoutes, and NetworkPolicies.",
 	Capabilities: []string{capToolCalling, capKubernetes},
-	Tools:        []string{litResourcesList, litResourcesGet},
+	Tools:        []string{toolResourcesList, toolResourcesGet},
 	Keywords:     []string{"service", "services", "endpoint", "endpoints", "port", "ports", "ingress", "httproute", "route", "networkpolicy", "network", "traffic", "dns"},
 	Namespaced: scope{
 		Description: "Services, endpoints, Ingresses, HTTPRoutes, and NetworkPolicies in this crew's namespace",
@@ -158,11 +158,11 @@ NEVER report a Service, route, or policy the tools did not return`,
 
 var config = specialist{
 	Key:          "config",
-	Role:         litTooler,
+	Role:         RoleTooler,
 	Summary:      "ConfigMaps, ServiceAccounts, and the Secrets workloads reference.",
 	Triage:       "Lists ConfigMaps and their keys, ServiceAccounts and the pods that use them, and the names of the Secrets workloads reference.",
 	Capabilities: []string{capToolCalling, capKubernetes},
-	Tools:        []string{litResourcesList, litResourcesGet},
+	Tools:        []string{toolResourcesList, toolResourcesGet},
 	Keywords:     []string{"configmap", "configmaps", "config", "configuration", "secret", "secrets", "serviceaccount", "serviceaccounts", "account", "env", "volume"},
 	Namespaced: scope{
 		Description: "ConfigMaps, ServiceAccounts, and the Secrets workloads reference in this crew's namespace",

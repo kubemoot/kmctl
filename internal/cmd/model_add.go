@@ -106,7 +106,7 @@ func (a modelAddition) validate() error {
 
 // object is the Model to apply in namespace ns.
 func (a modelAddition) object(ns string) *unstructured.Unstructured {
-	spec := map[string]any{"serverRef": a.server, litModel: a.model}
+	spec := map[string]any{"serverRef": a.server, "model": a.model}
 	if a.parameters != "" {
 		spec["parameters"] = a.parameters
 	}
@@ -115,10 +115,10 @@ func (a modelAddition) object(ns string) *unstructured.Unstructured {
 	}
 	gvk := resource.Model.GVR().GroupVersion().WithKind("Model")
 	return &unstructured.Unstructured{Object: map[string]any{
-		litAPIVersion: gvk.GroupVersion().String(),
-		litKind:       gvk.Kind,
-		litMetadata:   map[string]any{"name": modelObjectName(a.server, a.model), "namespace": ns},
-		litSpec:       spec,
+		keyAPIVersion: gvk.GroupVersion().String(),
+		keyKind:       gvk.Kind,
+		keyMetadata:   map[string]any{"name": modelObjectName(a.server, a.model), "namespace": ns},
+		keySpec:       spec,
 	}}
 }
 

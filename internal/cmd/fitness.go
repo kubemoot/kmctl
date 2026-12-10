@@ -169,7 +169,7 @@ in the suite's status (kmctl fitness get SUITE -o yaml).`,
 	cmd.Flags().StringVarP(&filename, "filename", "f", "", "Apply a CrewFitnessSuite manifest, then run it")
 	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute, "Max time to wait for completion")
 	cmd.Flags().StringVar(&tier.tier, "tier", "", "Run a tier of the crew's scenarios as a new suite: "+strings.Join(fitnessTiers, ", "))
-	cmd.Flags().StringVar(&tier.crew, litCrew, "", "With --tier: the crew whose scenarios the tier selects")
+	cmd.Flags().StringVar(&tier.crew, flagCrew, "", "With --tier: the crew whose scenarios the tier selects")
 	cmd.Flags().StringVar(&tier.name, "name", "", "With --tier: the suite's name (default: generated from the crew and tier)")
 	cmd.Flags().IntVar(&tier.iterations, "iterations", 1, "With --tier: how many times each scenario runs")
 	addDryRunFlag(cmd, &tier.dryRun)
@@ -229,7 +229,7 @@ func (r fitnessRun) scenario(ctx context.Context, suiteName, scenario string) er
 	if !ok {
 		return fmt.Errorf("scenario %q not found in suite %q (see: kmctl fitness scenarios %s)", scenario, suiteName, suiteName)
 	}
-	crewRef, _, _ := unstructured.NestedString(suite.Object, litSpec, "crewRef")
+	crewRef, _, _ := unstructured.NestedString(suite.Object, keySpec, "crewRef")
 	cf := buildCrewFitness(suiteName, scenario, crewRef, content)
 	created, err := r.dc.Resource(resource.CrewFitness.GVR()).Namespace(r.ns).Create(ctx, cf, metav1.CreateOptions{})
 	if err != nil {
@@ -297,7 +297,7 @@ func applyRunManifest(cmd *cobra.Command, f *client.Factory, dc dynamic.Interfac
 
 // scriptTestRefs returns the testRef of each script in a suite.
 func scriptTestRefs(suite *unstructured.Unstructured) []string {
-	scripts, _, _ := unstructured.NestedSlice(suite.Object, litSpec, "scripts")
+	scripts, _, _ := unstructured.NestedSlice(suite.Object, keySpec, "scripts")
 	refs := make([]string, 0, len(scripts))
 	for _, s := range scripts {
 		if m, ok := s.(map[string]any); ok {
@@ -311,7 +311,7 @@ func scriptTestRefs(suite *unstructured.Unstructured) []string {
 
 // findScript returns the testContent of the script whose testRef matches name.
 func findScript(suite *unstructured.Unstructured, name string) (string, bool) {
-	scripts, _, _ := unstructured.NestedSlice(suite.Object, litSpec, "scripts")
+	scripts, _, _ := unstructured.NestedSlice(suite.Object, keySpec, "scripts")
 	for _, s := range scripts {
 		m, ok := s.(map[string]any)
 		if !ok || m["testRef"] != name {
@@ -325,10 +325,10 @@ func findScript(suite *unstructured.Unstructured, name string) (string, bool) {
 
 func buildCrewFitness(suite, scenario, crewRef, testContent string) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
-		litAPIVersion: "kubemoot.ai/v1alpha1",
-		litKind:       "CrewFitness",
-		litMetadata:   map[string]any{"generateName": fmt.Sprintf("%s-%s-kmctl-", suite, scenario)},
-		litSpec: map[string]any{
+		keyAPIVersion: "kubemoot.ai/v1alpha1",
+		keyKind:       "CrewFitness",
+		keyMetadata:   map[string]any{"generateName": fmt.Sprintf("%s-%s-kmctl-", suite, scenario)},
+		keySpec: map[string]any{
 			"crewRef":     crewRef,
 			"testRef":     scenario,
 			"testContent": testContent,
@@ -338,7 +338,7 @@ func buildCrewFitness(suite, scenario, crewRef, testContent string) *unstructure
 
 func isTerminalPhase(phase string) bool {
 	switch phase {
-	case "Completed", "Cancelled", "Passed", litFailed, litError, "ToolSmokeFailed":
+	case "Completed", "Cancelled", "Passed", phaseFailed, phaseError, "ToolSmokeFailed":
 		return true
 	default:
 		return false

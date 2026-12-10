@@ -1,8 +1,10 @@
 package scaffold
 
-// Strings the package repeats, named once.
+// MCP tool names.
 const (
-	litResourcesGet  = "resources_get"
-	litTooler        = "tooler"
-	litResourcesList = "resources_list"
+	toolPodsGet             = "pods_get"
+	toolPodsListInNamespace = "pods_list_in_namespace"
+	toolPodsLog             = "pods_log"
+	toolResourcesGet        = "resources_get"
+	toolResourcesList       = "resources_list"
 )

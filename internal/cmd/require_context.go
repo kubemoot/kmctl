@@ -11,10 +11,12 @@ const stateAnnotation = "kmctl.kubemoot.org/changes-state"
 // changesState declares that a command writes Kubemoot state. The root command
 // runs requireContext before any such command, so a new command opts in by
 // putting this in its Annotations.
-func changesState() map[string]string { return map[string]string{stateAnnotation: litTrue} }
+func changesState() map[string]string { return map[string]string{stateAnnotation: annotationTrue} }
 
 // changesClusterState reports whether cmd declared it changes Kubemoot state.
-func changesClusterState(cmd *cobra.Command) bool { return cmd.Annotations[stateAnnotation] == litTrue }
+func changesClusterState(cmd *cobra.Command) bool {
+	return cmd.Annotations[stateAnnotation] == annotationTrue
+}
 
 // requireContext is the root's PersistentPreRunE: a state-changing command fails
 // here, before it does anything, unless the kubeconfig gives a usable context.

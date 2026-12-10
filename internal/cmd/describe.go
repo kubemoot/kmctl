@@ -184,7 +184,7 @@ func (p *describePrinter) field(name, value string) {
 }
 
 func (p *describePrinter) spec(o *unstructured.Unstructured) {
-	spec, ok := o.Object[litSpec].(map[string]any)
+	spec, ok := o.Object[keySpec].(map[string]any)
 	if !ok || len(spec) == 0 {
 		return
 	}
@@ -200,7 +200,7 @@ func (p *describePrinter) status(o *unstructured.Unstructured) {
 	}
 	plain := map[string]any{}
 	for k, v := range status {
-		if k != "conditions" && k != litCrews && k != litAgents && k != "context" {
+		if k != "conditions" && k != "crews" && k != "agents" && k != "context" {
 			plain[k] = v
 		}
 	}
@@ -225,7 +225,7 @@ func (p *describePrinter) conditions(o *unstructured.Unstructured) {
 		return
 	}
 	p.printf("Conditions:\n")
-	rows := [][]string{{litTYPE, "STATUS", "REASON", "MESSAGE"}}
+	rows := [][]string{{headerType, "STATUS", "REASON", "MESSAGE"}}
 	for _, c := range conds {
 		m, _ := c.(map[string]any)
 		rows = append(rows, []string{str(m["type"]), str(m["status"]), str(m["reason"]), str(m["message"])})
@@ -242,7 +242,7 @@ func (p *describePrinter) agents(agents []unstructured.Unstructured) {
 		p.printf("  <none>\n")
 		return
 	}
-	rows := [][]string{{"NAME", litTYPE, "READY", "PHASE", "CATEGORY"}}
+	rows := [][]string{{"NAME", headerType, "READY", "PHASE", "CATEGORY"}}
 	for i := range agents {
 		a := agents[i].Object
 		row := []string{agents[i].GetName()}
@@ -280,7 +280,7 @@ func (p *describePrinter) events(events []eventRow, note string) {
 		return
 	}
 	p.printf("Events:\n")
-	rows := [][]string{{litTYPE, "REASON", "AGE", "FROM", "MESSAGE"}}
+	rows := [][]string{{headerType, "REASON", "AGE", "FROM", "MESSAGE"}}
 	for _, e := range events {
 		rows = append(rows, []string{e.Type, e.Reason, ageOf(e.At), e.From, e.Message})
 	}

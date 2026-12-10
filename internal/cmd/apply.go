@@ -220,7 +220,7 @@ func verbFor(before *unstructured.Unstructured, known bool, applied *unstructure
 // serverSideApply applies obj as kmctl's field manager, as a dry run or forcing
 // ownership of conflicting fields when ao says so.
 func serverSideApply(ctx context.Context, ri dynamic.ResourceInterface, obj *unstructured.Unstructured, ao applyOpts) (*unstructured.Unstructured, error) {
-	opts := metav1.ApplyOptions{FieldManager: litKmctl, Force: ao.force}
+	opts := metav1.ApplyOptions{FieldManager: programName, Force: ao.force}
 	if ao.dryRun {
 		opts.DryRun = []string{metav1.DryRunAll}
 	}

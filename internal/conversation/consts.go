@@ -1,10 +1,14 @@
 package conversation
 
-// Strings the package repeats, named once.
+// Discussion event types.
 const (
-	litDone         = "done"
-	litFinding      = "finding"
-	litSubcommittee = "subcommittee"
-	litSynthesis    = "synthesis"
-	litWaiting      = "waiting"
+	eventDone         = "done"
+	eventFinding      = "finding"
+	eventSubcommittee = "subcommittee"
+	eventSynthesis    = "synthesis"
+)
+
+// Statuses.
+const (
+	statusWaiting = "waiting"
 )

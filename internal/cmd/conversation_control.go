@@ -20,7 +20,7 @@ import (
 
 // controlRole is the ClusterRole an operator needs to act on another caller's
 // conversations; the owner of a conversation needs no role.
-var controlRole = controlAction(litStop).role
+var controlRole = controlAction(verbStop).role
 
 // controlVerb is one of stop, pause and resume: the gateway route and how the result reads.
 type controlVerb struct {
@@ -28,7 +28,7 @@ type controlVerb struct {
 }
 
 var controlVerbs = []controlVerb{
-	{litStop, "stopped", "Stop a conversation's running discussion", "Stop the turn that is running in a conversation, or remove a question that still waits in the crew's queue. A stopped turn closes with a text that says you stopped it; it has no answer."},
+	{verbStop, "stopped", "Stop a conversation's running discussion", "Stop the turn that is running in a conversation, or remove a question that still waits in the crew's queue. A stopped turn closes with a text that says you stopped it; it has no answer."},
 	{"pause", "paused", "Pause a conversation's running discussion", "Pause the discussion that is running in a conversation. Resume it with kmctl conversation resume."},
 	{"resume", "resumed", "Resume a paused discussion", "Resume the discussion of a conversation that was paused."},
 }
@@ -81,7 +81,7 @@ func runControl(cmd *cobra.Command, f *client.Factory, v controlVerb, crew, id s
 		if err := json.Unmarshal(raw, &res); err != nil || res.ConversationID == "" {
 			return errors.New("the gateway's answer is not a control result; the request may still have been carried out")
 		}
-		if v.name == litStop && res.Outcome != "" {
+		if v.name == verbStop && res.Outcome != "" {
 			return reportStop(cmd.OutOrStdout(), res, crew, code)
 		}
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s conversation %s of crew %s: %d thread(s)%s\n",
@@ -159,14 +159,14 @@ func explainControl(ctx context.Context, f *client.Factory, err error, crew, nam
 
 func explainConflict(err error, text, crew, namespace, service string, act gatewayAction) error {
 	switch {
-	case act.verb == litDelete && act.force:
+	case act.verb == verbDelete && act.force:
 		return clierr.New(fmt.Sprintf("the gateway refused to delete a conversation of crew %q even with --force: %s", crew, text),
 			"The gateway may be older than this kmctl; see its logs with: kubectl logs -n "+namespace+" svc/"+service, err)
-	case act.verb == litDelete:
+	case act.verb == verbDelete:
 		return clierr.New(fmt.Sprintf("conversation on crew %q has a running discussion", crew),
 			"Stop it first with: kmctl conversation stop "+crew+" <id> -n "+namespace+", or delete it anyway with --force (it stops the discussion, then erases)", err)
 	}
-	if act.verb == litStop {
+	if act.verb == verbStop {
 		return clierr.New("the crew has just taken the question and there is no turn to stop yet: "+text,
 			"Stop again in a moment; the turn begins as soon as the crew starts on it", err)
 	}
@@ -220,7 +220,7 @@ gateway audits it. ID can be a unique prefix.`,
 }
 
 func runConversationDelete(cmd *cobra.Command, f *client.Factory, o deleteOptions, crew, id string) error {
-	act := controlAction(litDelete)
+	act := controlAction(verbDelete)
 	act.force = o.force
 	return withResolvedConversation(cmd, f, crew, id, act, func(ctx context.Context, rc rest.Interface, id string) error {
 		question := fmt.Sprintf("Erase conversation %s of crew %s from every store? This cannot be undone.", id, crew)
@@ -232,7 +232,7 @@ func runConversationDelete(cmd *cobra.Command, f *client.Factory, o deleteOption
 		}
 		req := rc.Delete().Suffix("api", "v1", "discussions", crew, id)
 		if o.force {
-			req = req.Param("force", litTrue)
+			req = req.Param("force", queryTrue)
 		}
 		var code int
 		raw, err := req.Do(ctx).StatusCode(&code).Raw()

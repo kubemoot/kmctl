@@ -74,7 +74,7 @@ func (j *jsonSink) event(t *Tracker, e discussion.Event, c Change, at time.Time)
 		SchemaVersion: SchemaVersion, Event: e, ElapsedMs: millis(at.Sub(t.Start)),
 		TriageMs: millis(c.Triage), EvaluationMs: millis(c.Evaluation),
 	}
-	if e.Type == litFinding && c.Agent != nil {
+	if e.Type == eventFinding && c.Agent != nil {
 		out.Artifact = c.Agent.Artifact
 	}
 	if out.Artifact == nil {

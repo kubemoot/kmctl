@@ -1,25 +1,71 @@
 package cmd
 
-// Strings the package repeats, named once.
+// Command words.
 const (
-	litError        = "Error"
-	litTYPE         = "TYPE"
-	litAgent        = "agent"
-	litAgents       = "agents"
-	litAPIVersion   = "apiVersion"
-	litCrew         = "crew"
-	litCrews        = "crews"
-	litDelete       = "delete"
-	litKind         = "kind"
-	litKmctl        = "kmctl"
-	litList         = "list"
-	litMemory       = "memory"
-	litMemoryImport = "memory-import"
-	litMetadata     = "metadata"
-	litModel        = "model"
-	litNamespaces   = "namespaces"
-	litSpec         = "spec"
-	litStop         = "stop"
-	litTrue         = "true"
-	litFailed       = "Failed"
+	aliasAgents = "agents"
+	cmdAgent    = "agent"
+	cmdCrew     = "crew"
+	cmdList     = "list"
+)
+
+// Annotation and query values.
+const (
+	annotationTrue = "true"
+	queryTrue      = "true"
+)
+
+// Flag names.
+const (
+	flagCrew  = "crew"
+	flagModel = "model"
+)
+
+// Table headers.
+const (
+	headerType = "TYPE"
+)
+
+// Object keys of a manifest.
+const (
+	keyAPIVersion = "apiVersion"
+	keyKind       = "kind"
+	keyMetadata   = "metadata"
+	keySpec       = "spec"
+)
+
+// Resource nouns in messages.
+const (
+	nounAgent = "agent"
+	nounCrew  = "crew"
+)
+
+// Gateway path segments.
+const (
+	pathCrews        = "crews"
+	pathMemory       = "memory"
+	pathMemoryImport = "memory-import"
+	pathNamespaces   = "namespaces"
+)
+
+// Fitness run phases.
+const (
+	phaseError  = "Error"
+	phaseFailed = "Failed"
+)
+
+// Program.
+const (
+	programName = "kmctl"
+)
+
+// Resource names.
+const (
+	resourceCrews = "crews"
+	resourceModel = "model"
+)
+
+// Verbs.
+const (
+	verbDelete = "delete"
+	verbStop   = "stop"
 )

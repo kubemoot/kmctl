@@ -73,13 +73,13 @@ set, or when stdin is not a terminal they are required flags. The category is ne
 			return runAgentAdd(cmd, args[0], in.withoutPrompts(!canPrompt(cmd, in.noInput)), &huhPrompter{})
 		},
 	}
-	cmd.Flags().StringVar(&in.crew, litCrew, "", "The crew's directory, as kmctl crew init wrote it (required)")
+	cmd.Flags().StringVar(&in.crew, flagCrew, "", "The crew's directory, as kmctl crew init wrote it (required)")
 	cmd.Flags().StringVar(&in.purpose, "purpose", "", "What the agent is for, in plain words (prompted if unset)")
 	cmd.Flags().StringVar(&in.role, "role", "", "How Kubemoot sees the agent: "+strings.Join(scaffold.RoleNames(), ", ")+" (prompted if unset)")
 	cmd.Flags().StringVar(&in.category, "category", "", "A word of your own that groups agents; only people read it (optional)")
 	cmd.Flags().BoolVar(&in.noInput, "no-input", false, "Never prompt; --purpose and --role are then required")
 	_ = cmd.RegisterFlagCompletionFunc("role", cobra.FixedCompletions(scaffold.RoleNames(), cobra.ShellCompDirectiveNoFileComp))
-	_ = cmd.MarkFlagDirname(litCrew)
+	_ = cmd.MarkFlagDirname(flagCrew)
 	return cmd
 }
 

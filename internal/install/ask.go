@@ -27,7 +27,7 @@ func (r *run) ask(ctx context.Context) error {
 	var started string
 	err = r.retry(func() error {
 		var e error
-		started, e = r.kubectl.Run(ctx, string(body), litKubectl, "create", "--raw", proxy, "-f", "-")
+		started, e = r.kubectl.Run(ctx, string(body), toolKubectl, "create", "--raw", proxy, "-f", "-")
 		return e
 	})
 	if err != nil {
@@ -41,7 +41,7 @@ func (r *run) ask(ctx context.Context) error {
 	}
 	streamCtx, cancel := context.WithTimeout(ctx, r.in.O.askTimeout())
 	defer cancel()
-	stream, err := r.kubectl.Run(streamCtx, "", litKubectl, "get", "--raw", proxy+"/"+conversation.ID+"/stream")
+	stream, err := r.kubectl.Run(streamCtx, "", toolKubectl, "get", "--raw", proxy+"/"+conversation.ID+"/stream")
 	if err != nil {
 		return fmt.Errorf("could not read the crew's answer (the gateway was unreachable, or it took longer than %s; raise --ask-timeout): %w", r.in.O.askTimeout(), err)
 	}

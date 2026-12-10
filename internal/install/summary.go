@@ -107,7 +107,7 @@ func (in *Installer) kubemootText(res Resolved) string {
 // existing context; for a new kind cluster the machine's free memory and what Docker may use.
 func memoryLine(m ModelChoice, mem MemoryReading) string {
 	need := gib(MemoryNeedMiB(m.Host == nil))
-	if mem.Source == litCluster {
+	if mem.Source == memorySourceCluster {
 		return fmt.Sprintf("needs %s; the cluster's %s have %s allocatable", need, plural(mem.Nodes, "node"), gib(mem.FreeMiB))
 	}
 	switch {

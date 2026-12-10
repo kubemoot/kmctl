@@ -51,7 +51,7 @@ func (p *pullProgress) add(l pullLine) (Measure, bool) {
 // PullModel asks the Ollama at base to download a model and reports its progress, until the stream says
 // success. The stream ends on its own state; ctx only bounds it (the download timeout).
 func (d *Deps) PullModel(ctx context.Context, base, name string, report func(Measure)) error {
-	body, err := json.Marshal(map[string]any{litModel: name, "stream": true})
+	body, err := json.Marshal(map[string]any{fieldModel: name, "stream": true})
 	if err != nil {
 		return err
 	}
@@ -122,7 +122,7 @@ func (r *run) pullLabel() string {
 // ollamaNumCtx reads the num_ctx of a model on the Ollama at base (POST /api/show, "parameters"). exists is
 // false when Ollama does not have the model; num is 0 when the model sets no window.
 func (d *Deps) ollamaNumCtx(ctx context.Context, base, model string) (num int, exists bool) {
-	body, _ := json.Marshal(map[string]string{litModel: model})
+	body, _ := json.Marshal(map[string]string{fieldModel: model})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/api/show", bytes.NewReader(body))
 	if err != nil {
 		return 0, false
@@ -157,7 +157,7 @@ func parseNumCtx(parameters string) int {
 // CreateContextCopy asks the Ollama at base to create name as a copy of from with num_ctx set
 // (POST /api/create), and waits for the stream to say success.
 func (d *Deps) CreateContextCopy(ctx context.Context, base, from, name string, numCtx int) error {
-	body, err := json.Marshal(map[string]any{litModel: name, "from": from, "parameters": map[string]any{"num_ctx": numCtx}, "stream": true})
+	body, err := json.Marshal(map[string]any{fieldModel: name, "from": from, "parameters": map[string]any{"num_ctx": numCtx}, "stream": true})
 	if err != nil {
 		return err
 	}
@@ -180,7 +180,7 @@ func (d *Deps) CreateContextCopy(ctx context.Context, base, from, name string, n
 
 // DeleteOllamaModel asks the Ollama at base to delete a model (DELETE /api/delete).
 func (d *Deps) DeleteOllamaModel(ctx context.Context, base, name string) error {
-	body, _ := json.Marshal(map[string]string{litModel: name})
+	body, _ := json.Marshal(map[string]string{fieldModel: name})
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, strings.TrimRight(base, "/")+"/api/delete", bytes.NewReader(body))
 	if err != nil {
 		return err

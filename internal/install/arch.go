@@ -52,12 +52,12 @@ func archVerdict(archs []string, emulated bool) (warn string, refuse bool) {
 
 // dockerHosted says the target's nodes are Docker containers on this machine: Docker Desktop's Kubernetes or a kind cluster.
 func dockerHosted(contextName string) bool {
-	return contextName == litDockerDesktop || strings.HasPrefix(contextName, "kind-")
+	return contextName == contextDockerDesktop || strings.HasPrefix(contextName, "kind-")
 }
 
 // emulates is true for a Docker-hosted target on a Mac, where Docker Desktop can run amd64 images under emulation.
 func (d *Deps) emulates(contextName string) bool {
-	return d.GOOS == litDarwin && dockerHosted(contextName)
+	return d.GOOS == goosDarwin && dockerHosted(contextName)
 }
 
 func nodeArchs(ctx context.Context, c Cluster) []string {
@@ -84,11 +84,11 @@ func refuseARM(what string) error {
 
 // kindArch is the verdict for a new kind cluster: its nodes run on the architecture of the Docker engine.
 func (d *Deps) kindArch(ctx context.Context) (string, bool) {
-	out, err := d.Run.Run(ctx, "", litDocker, "info", "--format", "{{.Architecture}}")
+	out, err := d.Run.Run(ctx, "", toolDocker, "info", "--format", "{{.Architecture}}")
 	if err != nil {
 		return "", false
 	}
-	return archVerdict([]string{out}, d.GOOS == litDarwin)
+	return archVerdict([]string{out}, d.GOOS == goosDarwin)
 }
 
 // archWarning is the warning the plan shows, "" for none; the refusals have been made before.

@@ -152,7 +152,7 @@ func RenderCatalog(w io.Writer, entries []CatalogEntry) error {
 	for _, e := range entries {
 		rows = append(rows, []string{e.Model, e.Server, orUnknown(e.Size), abilities(e), contextTokens(e.ContextLength), yesNo(e.Present, true)})
 	}
-	return writeTable(w, []string{litMODEL, "SERVER", "SIZE", "ABILITIES", "CONTEXT", "PRESENT"}, rows)
+	return writeTable(w, []string{headerModel, "SERVER", "SIZE", "ABILITIES", "CONTEXT", "PRESENT"}, rows)
 }
 
 // abilities lists what the model can do, sorted, or "none".

@@ -231,12 +231,12 @@ func (in *Installer) ollamaPick(h *HostServer, acc accel.Result) (ModelPick, err
 // askModel shows the model menu and turns the answer into a pick.
 func (in *Installer) askModel(h *HostServer, entries []MenuEntry, extras []string, rec string, acc accel.Result) (ModelPick, error) {
 	opts := menuOptions(h, entries, extras, rec)
-	choice := in.recall(litModel, rec)
+	choice := in.recall(questionModel, rec)
 	if optionIndex(opts, choice) == 0 {
 		choice = rec // the server changed: its models are not the ones answered before
 	}
 	q := Question{
-		ID: litModel, Hint: "--model NAME", Default: optionIndex(opts, choice), Note: in.modelDescription(acc),
+		ID: questionModel, Hint: "--model NAME", Default: optionIndex(opts, choice), Note: in.modelDescription(acc),
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
 			return huh.NewSelect[string]().Title("Which model should the crew use?").Description(in.modelDescription(acc)).
@@ -246,7 +246,7 @@ func (in *Installer) askModel(h *HostServer, entries []MenuEntry, extras []strin
 	if err := in.UI.Ask([]Question{q}); err != nil {
 		return ModelPick{}, err
 	}
-	in.remember(litModel, choice)
+	in.remember(questionModel, choice)
 	if choice != pickOther {
 		return in.pickFromChoice(h, choice, acc)
 	}

@@ -120,10 +120,10 @@ var trackers = map[string]func(*Tracker, discussion.Event, time.Time) Change{
 		}
 		return Change{}
 	},
-	"phase":         (*Tracker).applyPhase,
-	litFinding:      (*Tracker).applyFinding,
-	litSubcommittee: (*Tracker).applySubcommittee,
-	litSynthesis: func(t *Tracker, e discussion.Event, at time.Time) Change {
+	"phase":           (*Tracker).applyPhase,
+	eventFinding:      (*Tracker).applyFinding,
+	eventSubcommittee: (*Tracker).applySubcommittee,
+	eventSynthesis: func(t *Tracker, e discussion.Event, at time.Time) Change {
 		t.Busy = nil
 		if e.Stopped() {
 			t.Stopped, t.StoppedText = true, e.Content
@@ -135,7 +135,7 @@ var trackers = map[string]func(*Tracker, discussion.Event, time.Time) Change{
 		}
 		return Change{}
 	},
-	litDone: func(t *Tracker, e discussion.Event, _ time.Time) Change {
+	eventDone: func(t *Tracker, e discussion.Event, _ time.Time) Change {
 		if e.Stopped() {
 			t.Stopped, t.Busy = true, nil
 		}
@@ -189,9 +189,9 @@ func (t *Tracker) agent(name string) *Agent {
 
 // phaseSteps applies each phase status to its agent.
 var phaseSteps = map[string]func(*Tracker, *Agent, discussion.Event, time.Time) Change{
-	"triaging":   applyTriaging,
-	"evaluating": applyEvaluating,
-	litWaiting:   applyWaiting,
+	"triaging":    applyTriaging,
+	"evaluating":  applyEvaluating,
+	statusWaiting: applyWaiting,
 }
 
 func (t *Tracker) applyPhase(e discussion.Event, at time.Time) Change {

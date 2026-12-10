@@ -74,7 +74,7 @@ func routeVia(hostURL, host, why string) (HostRoute, error) {
 // kindRoute is the route for a new kind cluster: Docker Desktop names the host, a Linux engine's node reaches it at the
 // gateway of the kind Docker network, which exists once kind has made the cluster.
 func (d *Deps) kindRoute(ctx context.Context, hostURL string, created bool) (HostRoute, error) {
-	if created || d.GOOS != litLinux || d.dockerDesktop(ctx) {
+	if created || d.GOOS != goosLinux || d.dockerDesktop(ctx) {
 		gw := d.HostGateway(ctx)
 		return routeVia(hostURL, gw, "a new kind cluster: its nodes reach this machine at "+gw)
 	}
@@ -82,14 +82,14 @@ func (d *Deps) kindRoute(ctx context.Context, hostURL string, created bool) (Hos
 }
 
 func (d *Deps) dockerDesktop(ctx context.Context) bool {
-	out, err := d.Run.Run(ctx, "", litDocker, "info", "--format", "{{.OperatingSystem}}")
+	out, err := d.Run.Run(ctx, "", toolDocker, "info", "--format", "{{.OperatingSystem}}")
 	return err == nil && strings.Contains(out, "Docker Desktop")
 }
 
 // nameByContext is the name the cluster's tooling gives the host, from the context name or a node label.
 func nameByContext(contextName string, labels []map[string]string) (name, why string) {
 	switch {
-	case contextName == litDockerDesktop:
+	case contextName == contextDockerDesktop:
 		return DockerDesktopHost, "Docker Desktop's Kubernetes: the node reaches this machine at " + DockerDesktopHost
 	case contextName == "minikube" || strings.HasPrefix(contextName, "minikube-") || anyLabel(labels, minikubeLabel):
 		return hostMinikube, "minikube: the node reaches this machine at " + hostMinikube
@@ -170,9 +170,9 @@ func (d *Deps) localAddrs() []string {
 func hostReachHint(addr, goos string) string {
 	how := "on Linux add Environment=\"OLLAMA_HOST=0.0.0.0\" in a systemd override (sudo systemctl edit ollama) and restart it"
 	switch goos {
-	case litWindows:
+	case goosWindows:
 		how = "on Windows set OLLAMA_HOST=0.0.0.0 as a user environment variable and restart Ollama"
-	case litDarwin:
+	case goosDarwin:
 		how = "on macOS run launchctl setenv OLLAMA_HOST 0.0.0.0 and restart Ollama"
 	}
 	return fmt.Sprintf("The cluster tried %s. Ollama listens only on 127.0.0.1 unless OLLAMA_HOST=0.0.0.0 is set: %s.", addr, how)

@@ -24,7 +24,7 @@ func newListCommand(f *client.Factory, noun string, k resource.Kind) *cobra.Comm
 	var allNS bool
 	var outFmt string
 	cmd := &cobra.Command{
-		Use:     litList,
+		Use:     cmdList,
 		Aliases: []string{"ls"},
 		Short:   fmt.Sprintf("List %s", k.Plural),
 		Example: fmt.Sprintf("  kmctl %s list\n  kmctl %s list -A -o yaml", noun, noun),
