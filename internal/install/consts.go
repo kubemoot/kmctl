@@ -1,28 +1,81 @@
 package install
 
-// Strings the package repeats, named once.
+// Menu values.
 const (
-	litNamespace         = "--namespace"
-	litCluster           = "cluster"
-	litCPU               = "cpu"
-	litDarwin            = "darwin"
-	litDeleteKindCluster = "delete-kind-cluster"
-	litDeleteMoot        = "delete-moot"
-	litDocker            = "docker"
-	litDockerDesktop     = "docker-desktop"
-	litEndpoint          = "endpoint"
-	litForgetRecord      = "forget-record"
-	litHelm              = "helm"
-	litKind              = "kind"
-	litKubectl           = "kubectl"
-	litKubemootOperator  = "kubemoot-operator"
-	litLinux             = "linux"
-	litModel             = "model"
-	litModelServer       = "model-server"
-	litName              = "name"
-	litOllama            = "ollama"
-	litTrue              = "true"
-	litV1alpha1          = "v1alpha1"
-	litWindows           = "windows"
-	litValues            = "--values"
+	choiceOllama = "ollama"
+)
+
+// Context names.
+const (
+	contextDockerDesktop = "docker-desktop"
+)
+
+// Names.
+const (
+	crdVersion      = "v1alpha1"
+	operatorRelease = "kubemoot-operator"
+)
+
+// Manifest and API fields.
+const (
+	fieldEndpoint = "endpoint"
+	fieldModel    = "model"
+	fieldName     = "name"
+)
+
+// --model-server values.
+const (
+	flagCPU = "cpu"
+)
+
+// Command-line words.
+const (
+	flagNamespace = "--namespace"
+	outputName    = "name"
+)
+
+// runtime.GOOS values.
+const (
+	goosDarwin  = "darwin"
+	goosLinux   = "linux"
+	goosWindows = "windows"
+)
+
+// Memory sources.
+const (
+	memorySourceCluster = "cluster"
+	memorySourceDocker  = "docker"
+)
+
+// Question ids.
+const (
+	questionModel       = "model"
+	questionModelServer = "model-server"
+)
+
+// Record values.
+const (
+	recordTrue = "true"
+)
+
+// Tool names.
+const (
+	toolDocker  = "docker"
+	toolHelm    = "helm"
+	toolKind    = "kind"
+	toolKubectl = "kubectl"
+)
+
+// Uninstall actions.
+const (
+	verbDeleteKindCluster = "delete-kind-cluster"
+	verbDeleteMoot        = "delete-moot"
+	verbForgetRecord      = "forget-record"
+)
+
+// Names in manifests and on the command line.
+const (
+	fieldKind   = "kind"
+	kindNetwork = "kind" // the Docker network kind puts its nodes on
+	flagValues  = "--values"
 )

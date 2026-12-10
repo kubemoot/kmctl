@@ -154,7 +154,7 @@ func rowNote(a *Agent) string {
 	if a.Done() {
 		return firstNonEmpty(shownSummary(a), a.Reason)
 	}
-	if a.Step == litWaiting {
+	if a.Step == statusWaiting {
 		return a.WaitReason
 	}
 	return ""

@@ -170,7 +170,7 @@ directory is readable by you only, as are its files) and refreshed when it
 expires. It goes to the namespace's door only: Kubernetes never sees it, and kmctl never
 prints it. "kmctl logout" removes it.
 
-Your identity provider needs a public client for kmctl (id litKmctl unless you
+Your identity provider needs a public client for kmctl (id "kmctl" unless you
 pass --oidc-client-id) that allows redirects to http://127.0.0.1 on any port, and,
 when the Moot's audience is another client, trust from that client to kmctl's so
 the issuer will name the door as the token's audience.`,
@@ -182,7 +182,7 @@ the issuer will name the door as the token's audience.`,
 			return runLogin(cmd, f, crew, device, noBrowser)
 		},
 	}
-	cmd.Flags().StringVar(&crew, litCrew, "", "A crew of the namespace whose Moot's issuer to sign in to (the issuer is the Moot's, not the crew's)")
+	cmd.Flags().StringVar(&crew, flagCrew, "", "A crew of the namespace whose Moot's issuer to sign in to (the issuer is the Moot's, not the crew's)")
 	cmd.Flags().BoolVar(&device, "device", false, "Use the device flow, for a machine without a browser")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "Print the address instead of opening a browser")
 	registerOIDCFlags(cmd, f)
@@ -250,7 +250,7 @@ sign-in is deleted. It does not sign you out of the identity provider.`,
 			return runLogout(cmd, f, crew)
 		},
 	}
-	cmd.Flags().StringVar(&crew, litCrew, "", "A crew of the namespace whose Moot's sign-in to delete")
+	cmd.Flags().StringVar(&crew, flagCrew, "", "A crew of the namespace whose Moot's sign-in to delete")
 	registerOIDCFlags(cmd, f)
 	return cmd
 }

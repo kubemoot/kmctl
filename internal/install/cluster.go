@@ -185,7 +185,7 @@ func (c *KubeCluster) HasDefaultStorageClass(ctx context.Context) (bool, error) 
 		return false, err
 	}
 	for i := range list.Items {
-		if list.Items[i].Annotations["storageclass.kubernetes.io/is-default-class"] == litTrue {
+		if list.Items[i].Annotations["storageclass.kubernetes.io/is-default-class"] == "true" {
 			return true, nil
 		}
 	}

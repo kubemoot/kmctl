@@ -75,7 +75,7 @@ func (o memoryOptions) export() conversationExportOptions {
 // newMemoryCommand groups the commands on a crew's long-term memory.
 func newMemoryCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   litMemory,
+		Use:   "memory",
 		Short: "Work with a crew's long-term memory",
 		Long: `Commands on the facts a crew learned and keeps in the Moot store of its namespace.
 Agents write their memory; kmctl exports it and imports an OMPI export, and an administrator adds,
@@ -181,7 +181,7 @@ func runMemoryExport(ctx context.Context, stdout io.Writer, f *client.Factory, o
 // the reports are reached.
 func (r reportRoutes) memoryExport(namespace, crew string) []string {
 	if r.aggregated {
-		return []string{litNamespaces, namespace, litCrews, crew, "memory-export"}
+		return []string{pathNamespaces, namespace, pathCrews, crew, "memory-export"}
 	}
 	return []string{"memory-export", namespace, crew}
 }
@@ -196,7 +196,7 @@ func exportFromOperator(ctx context.Context, stdout io.Writer, f *client.Factory
 	defer stop()
 	req := rc.Get().Suffix(routes.memoryExport(o.namespace, o.crew)...).Param("scope", o.scope)
 	if o.report {
-		return printMemoryReport(ctx, stdout, req.Param("report", litTrue), routes, o)
+		return printMemoryReport(ctx, stdout, req.Param("report", queryTrue), routes, o)
 	}
 	body, err := req.Stream(ctx)
 	if err != nil {
@@ -422,7 +422,7 @@ func exportPerson(ctx context.Context, stdout io.Writer, f *client.Factory, o me
 		return err
 	}
 	defer stop()
-	body, err := rc.Get().Suffix("api", "v1", litMemory, "person", "export").MaxRetries(0).Stream(ctx)
+	body, err := rc.Get().Suffix("api", "v1", pathMemory, "person", "export").MaxRetries(0).Stream(ctx)
 	if err != nil {
 		return explainPersonMemory(ctx, f, err, o)
 	}

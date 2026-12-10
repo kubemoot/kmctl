@@ -20,7 +20,7 @@ var defaultProbes = []string{"http://localhost:11434", "http://localhost:8000"}
 
 // Engine kinds of a host model server.
 const (
-	EngineOllama = litOllama
+	EngineOllama = "ollama"
 	EngineOpenAI = "openai"
 )
 
@@ -178,7 +178,7 @@ func (d *Deps) ollamaVersion(ctx context.Context, base string) string {
 
 // showCaps asks Ollama what a model can do (POST /api/show, "capabilities"). ok is false when it does not say.
 func (d *Deps) showCaps(ctx context.Context, base, model string) (ModelCaps, bool) {
-	body, _ := json.Marshal(map[string]string{litModel: model})
+	body, _ := json.Marshal(map[string]string{fieldModel: model})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/show", bytes.NewReader(body))
 	if err != nil {
 		return ModelCaps{}, false
@@ -226,13 +226,13 @@ const DockerDesktopHost = "host.docker.internal"
 // reaches the host at the gateway of the docker network kind uses, which exists once kind has
 // made its cluster, so this runs after the cluster is up.
 func (d *Deps) HostGateway(ctx context.Context) string {
-	if d.GOOS != litLinux {
+	if d.GOOS != goosLinux {
 		return DockerDesktopHost
 	}
-	if os, err := d.Run.Run(ctx, "", litDocker, "info", "--format", "{{.OperatingSystem}}"); err == nil && strings.Contains(os, "Docker Desktop") {
+	if os, err := d.Run.Run(ctx, "", toolDocker, "info", "--format", "{{.OperatingSystem}}"); err == nil && strings.Contains(os, "Docker Desktop") {
 		return DockerDesktopHost
 	}
-	out, err := d.Run.Run(ctx, "", litDocker, "network", "inspect", litKind, "--format", "{{range .IPAM.Config}}{{.Gateway}} {{end}}")
+	out, err := d.Run.Run(ctx, "", "docker", "network", "inspect", kindNetwork, "--format", "{{range .IPAM.Config}}{{.Gateway}} {{end}}")
 	if err != nil {
 		return DockerDesktopHost
 	}
@@ -272,20 +272,20 @@ func hostModelServer(srv HostServer, clusterURL string, memoryMiB int64) map[str
 	}
 	models := make([]map[string]any, 0, len(srv.Models))
 	for _, m := range srv.Models {
-		models = append(models, map[string]any{litModel: m})
+		models = append(models, map[string]any{fieldModel: m})
 	}
 	entry["models"] = models
 	if srv.Engine == EngineOllama {
-		entry[litName] = "ollama-host"
-		entry["type"] = litOllama
-		entry[litEndpoint] = clusterURL
+		entry[fieldName] = "ollama-host"
+		entry["type"] = EngineOllama
+		entry[fieldEndpoint] = clusterURL
 		return entry
 	}
 	servers := make([]map[string]any, 0, len(srv.Models))
 	for _, m := range srv.Models {
-		servers = append(servers, map[string]any{litModel: m, litEndpoint: clusterURL})
+		servers = append(servers, map[string]any{fieldModel: m, fieldEndpoint: clusterURL})
 	}
-	entry[litName] = "vllm-host"
+	entry[fieldName] = "vllm-host"
 	entry["type"] = "vllm"
 	entry["servers"] = servers
 	return entry
@@ -294,11 +294,11 @@ func hostModelServer(srv HostServer, clusterURL string, memoryMiB int64) map[str
 // cpuModelServer is the entry for the CPU Ollama the install runs in the cluster.
 func cpuModelServer() map[string]any {
 	return map[string]any{
-		litName: "ollama-local", "type": litOllama, litEndpoint: "http://ollama.ollama:11434",
+		fieldName: "ollama-local", "type": "ollama", fieldEndpoint: "http://ollama.ollama:11434",
 		// A CPU Ollama has no VRAM to discover: declare the host RAM the fit gate may spend on
 		// models (the Deployment's memory limit in ollama.yaml).
 		"memoryMiB": 6144,
-		"models":    []map[string]any{{litModel: CPUModel}},
+		"models":    []map[string]any{{fieldModel: CPUModel}},
 	}
 }
 

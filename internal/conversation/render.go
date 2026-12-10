@@ -113,7 +113,7 @@ type quietSink struct{ w io.Writer }
 func (quietSink) begin() error { return nil }
 
 func (q quietSink) event(_ *Tracker, e discussion.Event, _ Change, _ time.Time) error {
-	if e.Type != litSynthesis || e.Stopped() {
+	if e.Type != eventSynthesis || e.Stopped() {
 		return nil
 	}
 	_, err := fmt.Fprintln(q.w, e.Content)

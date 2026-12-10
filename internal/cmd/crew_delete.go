@@ -151,7 +151,7 @@ func crewHead(ctx context.Context, dc dynamic.Interface, ns, crew string, force 
 }
 
 func crewTarget(dc dynamic.Interface, ns, crew string) deleteTarget {
-	return deleteTarget{ri: dc.Resource(resource.Crew.GVR()).Namespace(ns), kind: litCrew, name: crew, ns: ns}
+	return deleteTarget{ri: dc.Resource(resource.Crew.GVR()).Namespace(ns), kind: nounCrew, name: crew, ns: ns}
 }
 
 // namespacedKubemootKinds are the namespaced resources of the Kubemoot API group the cluster serves,
@@ -167,7 +167,7 @@ func namespacedKubemootKinds(f *client.Factory) ([]schema.GroupVersionResource, 
 	}
 	var gvrs []schema.GroupVersionResource
 	for _, r := range list.APIResources {
-		if r.Namespaced && !strings.Contains(r.Name, "/") && hasVerbs(r.Verbs, litList, litDelete) {
+		if r.Namespaced && !strings.Contains(r.Name, "/") && hasVerbs(r.Verbs, "list", "delete") {
 			gvrs = append(gvrs, resource.Crew.GVR().GroupVersion().WithResource(r.Name))
 		}
 	}

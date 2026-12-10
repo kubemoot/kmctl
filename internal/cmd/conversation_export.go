@@ -51,7 +51,7 @@ type reportRoutes struct{ aggregated bool }
 // conversationExport is the path segments of the conversation export of a crew.
 func (r reportRoutes) conversationExport(namespace, crew string) []string {
 	if r.aggregated {
-		return []string{litNamespaces, namespace, litCrews, crew, "conversation-export"}
+		return []string{pathNamespaces, namespace, pathCrews, crew, "conversation-export"}
 	}
 	return []string{"conversation-export", namespace, crew}
 }
@@ -349,7 +349,7 @@ func printEntries(w io.Writer, m conversationexport.BundleManifest) error {
 func runExportReport(
 	ctx context.Context, stdout io.Writer, rc rest.Interface, routes reportRoutes, o conversationExportOptions,
 ) error {
-	raw, err := exportRequest(rc, routes, o).Param("report", litTrue).Do(ctx).Raw()
+	raw, err := exportRequest(rc, routes, o).Param("report", queryTrue).Do(ctx).Raw()
 	if err != nil {
 		return explainReport(err, routes, o)
 	}

@@ -38,7 +38,7 @@ one starts, and the suite's phase becomes Paused. Resume it with "kmctl fitness 
 		spec: map[string]any{"suspend": false}, refuseWhenFinished: true,
 	},
 	{
-		verb: litStop, past: "stopped", short: "Stop a fitness suite",
+		verb: verbStop, past: "stopped", short: "Stop a fitness suite",
 		long: `Stop sets spec.cancel on the suite. The operator deletes the iteration in flight,
 the suite's phase becomes Cancelled, and a partial XLSX report is written. A stopped
 suite cannot be resumed; run it again, or delete it with "kmctl delete crewfitnesssuite".

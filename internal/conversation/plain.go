@@ -57,15 +57,15 @@ func closing(t *Tracker, o Options) string {
 
 // plainLines formats each event type; a type without an entry prints nothing.
 var plainLines = map[string]func(discussion.Event, Change) string{
-	"connected":     func(discussion.Event, Change) string { return "connected" },
-	"thread_found":  func(e discussion.Event, _ Change) string { return "thread " + e.ThreadID },
-	"phase":         func(e discussion.Event, c Change) string { return agentLine(e.Agent, phaseText(e, c)) },
-	litFinding:      func(e discussion.Event, c Change) string { return agentLine(e.Agent, findingText(e, c)) },
-	litSubcommittee: func(e discussion.Event, _ Change) string { return subcommitteeText(e.Subcommittee) },
-	"activity":      func(e discussion.Event, _ Change) string { return "busy: " + busyText(e.Agents) },
-	litSynthesis:    synthesisLine,
-	"error":         func(e discussion.Event, _ Change) string { return "error: " + e.Error },
-	litDone:         func(e discussion.Event, _ Change) string { return doneLine(e) },
+	"connected":       func(discussion.Event, Change) string { return "connected" },
+	"thread_found":    func(e discussion.Event, _ Change) string { return "thread " + e.ThreadID },
+	"phase":           func(e discussion.Event, c Change) string { return agentLine(e.Agent, phaseText(e, c)) },
+	eventFinding:      func(e discussion.Event, c Change) string { return agentLine(e.Agent, findingText(e, c)) },
+	eventSubcommittee: func(e discussion.Event, _ Change) string { return subcommitteeText(e.Subcommittee) },
+	"activity":        func(e discussion.Event, _ Change) string { return "busy: " + busyText(e.Agents) },
+	eventSynthesis:    synthesisLine,
+	"error":           func(e discussion.Event, _ Change) string { return "error: " + e.Error },
+	eventDone:         func(e discussion.Event, _ Change) string { return doneLine(e) },
 }
 
 // synthesisLine says the crew's answer is ready, or that the turn was stopped and has none.
@@ -80,7 +80,7 @@ func doneLine(e discussion.Event) string {
 	if e.Stopped() {
 		return "done (stopped)"
 	}
-	return litDone
+	return "done"
 }
 
 func plainLine(e discussion.Event, c Change) string {
@@ -128,7 +128,7 @@ func phaseText(e discussion.Event, c Change) string {
 		return withReason("stood aside"+details(c, e.SignalMeta), e.Reason)
 	}
 	text := e.Status
-	if e.Status == litWaiting {
+	if e.Status == statusWaiting {
 		text = "waiting for an accelerator"
 		if e.Model != "" {
 			text += " for " + e.Model
@@ -151,7 +151,7 @@ func findingText(e discussion.Event, c Change) string {
 // subcommitteeText is the convened agents and the start of the coordinator's brief.
 func subcommitteeText(sc *discussion.Subcommittee) string {
 	if sc == nil {
-		return litSubcommittee
+		return "subcommittee"
 	}
 	text := "subcommittee: " + memberList(sc)
 	if sc.Brief != "" {

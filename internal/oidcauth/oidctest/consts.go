@@ -1,8 +1,9 @@
 package oidctest
 
-// Strings the package repeats, named once.
+// Token fields.
 const (
-	litRS256     = "RS256"
-	litCode      = "code"
-	litExpiresIn = "expires_in"
+	algRS256         = "RS256"
+	fieldExpiresIn   = "expires_in"
+	paramCode        = "code"
+	responseTypeCode = "code"
 )
