@@ -213,5 +213,5 @@ func (r *run) createCopy(ctx context.Context) error {
 // copyLabel is the words of the step that creates the copy.
 func (r *run) copyLabel() string {
 	p := r.model.Pick
-	return fmt.Sprintf("Creating the model %s in Ollama with a context window of %d tokens", p.Primary(), p.Context)
+	return fmt.Sprintf("%s the model %s in Ollama with a context window of %d tokens", p.copyVerb(true), p.Primary(), p.Context)
 }

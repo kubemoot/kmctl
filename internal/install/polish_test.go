@@ -123,7 +123,7 @@ func TestTooBigWordingIsTheSameInMenuAndWarning(t *testing.T) {
 	expect(t, k.FitNote(0) == "needs about 24.8 GB at a 16k context, you have no accelerator", "no accelerator: %q", k.FitNote(0))
 	for _, e := range Menu(KnownModels(), 8, nil) {
 		if !e.Fits {
-			expectContains(t, e.Label(false), e.Model.Ollama+"  "+e.Model.FitNote(8))
+			expectContains(t, e.Label(false), e.Model.Ollama+"  "+e.Model.NeedNote())
 		}
 	}
 	rig := modelRig(t, &ollamaFake{}, smi5070)
@@ -299,14 +299,15 @@ func TestMemoryLineSaysWhatLimits(t *testing.T) {
 	cpu := ModelChoice{}
 	host := ModelChoice{Host: &HostServer{}}
 	cluster := memoryLine(host, MemoryReading{FreeMiB: 22 * 1024, Source: "cluster", Nodes: 3})
-	expectContains(t, cluster, "3.0 GiB needed", "the cluster's 3 nodes have 22.0 GiB allocatable")
+	expectContains(t, cluster, "needs 3.0 GiB", "the cluster's 3 nodes have 22.0 GiB allocatable")
 	expectAbsent(t, cluster, "this machine")
 	one := memoryLine(host, MemoryReading{FreeMiB: 8 * 1024, Source: "cluster", Nodes: 1})
 	expectContains(t, one, "1 node have 8.0 GiB")
 	limited := memoryLine(cpu, MemoryReading{FreeMiB: 8 * 1024, Source: "linux", HostMiB: 12 * 1024, DockerMiB: 8 * 1024})
-	expectContains(t, limited, "9.0 GiB needed", "this machine has 12.0 GiB free and Docker may use 8.0 GiB, so Docker limits the install")
+	expectContains(t, limited, "needs 9.0 GiB; Docker may use 8.0 GiB")
 	machine := memoryLine(host, MemoryReading{FreeMiB: 6 * 1024, Source: "linux", HostMiB: 6 * 1024, DockerMiB: 16 * 1024})
-	expectContains(t, machine, "so this machine limits the install")
+	expectContains(t, machine, "needs 3.0 GiB; 6.0 GiB free")
+	expectAbsent(t, machine, "limits the install")
 	unknown := memoryLine(host, MemoryReading{FreeMiB: 6 * 1024, Source: "linux", HostMiB: 6 * 1024})
 	expectContains(t, unknown, "Docker did not say how much it may use")
 }

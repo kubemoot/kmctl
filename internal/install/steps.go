@@ -232,7 +232,7 @@ func (r *run) waitOperator(ctx context.Context) error {
 	}
 	look := "kubectl describe modelserver " + r.msName + " -n " + operatorNS
 	if r.model.Host != nil {
-		look += " (the server must listen on an address the cluster can reach; for Ollama set OLLAMA_HOST=0.0.0.0)"
+		look += ". " + hostReachHint(r.hostURL, r.in.D.GOOS)
 	}
 	if err := r.waitFor(ctx, wait{
 		what: "The model server", look: look, measure: pods,

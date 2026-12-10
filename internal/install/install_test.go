@@ -130,7 +130,7 @@ func TestInstallVLLMHostServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	ms := rig.modelFile(t)
-	for _, want := range []string{"name: vllm-host", "type: vllm", "model: Qwen/Qwen2.5-7B-Instruct", "endpoint: http://172.18.0.1:8000"} {
+	for _, want := range []string{"name: vllm-host", "type: vllm", "model: Qwen/Qwen2.5-7B-Instruct", "endpoint: http://host.minikube.internal:8000"} {
 		if !strings.Contains(ms, want) {
 			t.Errorf("lacks %q:\n%s", want, ms)
 		}
@@ -300,7 +300,7 @@ func TestInstallRefusals(t *testing.T) {
 		{"already installed", Options{Context: "prod", ModelServer: "cpu", Yes: true}, depsOpts{helmInstalled: true}, "already installed"},
 		{"no kubectl", Options{Context: "prod", ModelServer: "cpu", Yes: true}, depsOpts{have: map[string]bool{"kubectl": false}}, "Missing tool: kubectl"},
 		{"no helm", Options{Context: "prod", ModelServer: "cpu", Yes: true}, depsOpts{have: map[string]bool{"helm": false}}, "Missing tool: helm"},
-		{"no kind", Options{NewKind: true, ModelServer: "cpu", Yes: true}, depsOpts{have: map[string]bool{"kind": false}}, "needs kind"},
+		{"no kind", Options{NewKind: true, ModelServer: "cpu", Yes: true}, depsOpts{have: map[string]bool{"kind": false}}, "Missing tool: kind"},
 		{"kind name taken", Options{NewKind: true, ModelServer: "cpu", Yes: true}, depsOpts{respond: func(c call) (string, error) {
 			if c.Name == "kind" {
 				return "other\nkubemoot\n", nil

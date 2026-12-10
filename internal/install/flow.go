@@ -1,0 +1,103 @@
+package install
+
+import (
+	"context"
+	"errors"
+)
+
+// flow is what the questions have decided so far, and which of them showed a menu.
+type flow struct {
+	res     Resolved
+	target  Target
+	cluster Cluster
+	reading MemoryReading
+	model   ModelChoice
+	asked   []bool // per step: it showed a question the last time it ran
+	dryRun  bool   // the plan was printed and the install is over
+}
+
+// A step asks one question (with the detection that follows it) and records its answer in the flow.
+type step func(*Installer, context.Context, *flow) error
+
+// steps run in order. A step that returns ErrBack sends the flow to the nearest earlier step that asked, which asks
+// again with its last answer preselected and runs again whatever detection follows it.
+var steps = []step{(*Installer).stepWhere, (*Installer).stepServer, (*Installer).stepModel, (*Installer).stepProceed}
+
+// runFlow runs the steps, going back on request. Esc on the first question that was asked does nothing: no menu
+// before it is allowed to go back.
+func (in *Installer) runFlow(ctx context.Context, f *flow) error {
+	f.asked = make([]bool, len(steps))
+	defer func() { in.UI.AllowBack = false }()
+	for i := 0; i < len(steps); {
+		in.UI.AllowBack = f.askedBefore(i) >= 0
+		before := in.UI.asks
+		err := steps[i](in, ctx, f)
+		f.asked[i] = in.UI.asks > before
+		switch {
+		case errors.Is(err, ErrBack):
+			i = max(f.askedBefore(i), 0)
+		case err != nil:
+			return err
+		default:
+			i++
+		}
+	}
+	return nil
+}
+
+// askedBefore is the nearest step before i that showed a question, or -1.
+func (f *flow) askedBefore(i int) int {
+	for j := i - 1; j >= 0; j-- {
+		if f.asked[j] {
+			return j
+		}
+	}
+	return -1
+}
+
+func (in *Installer) stepWhere(ctx context.Context, f *flow) error {
+	t, err := in.chooseTarget(ctx)
+	if err != nil {
+		return err
+	}
+	if t.New {
+		if err := in.needTools(true); err != nil {
+			return err
+		}
+	}
+	cluster, reading, err := in.check(ctx, t)
+	if err != nil {
+		return err
+	}
+	f.target, f.cluster, f.reading = t, cluster, reading
+	in.archWarn = in.archWarning(ctx, t, cluster)
+	return nil
+}
+
+func (in *Installer) stepServer(ctx context.Context, f *flow) error {
+	in.acc = in.detectAccelerator(ctx)
+	model, err := in.chooseModelServer(in.detect(ctx), f.reading)
+	f.model = model
+	return err
+}
+
+func (in *Installer) stepModel(ctx context.Context, f *flow) error {
+	pick, err := in.chooseModelName(ctx, f.model, in.acc)
+	f.model.Pick = pick
+	return err
+}
+
+// stepProceed is the plan and, for a real install, the last question.
+func (in *Installer) stepProceed(ctx context.Context, f *flow) error {
+	route, err := in.hostRoute(ctx, f.target, f.cluster, f.model)
+	if err != nil {
+		return err
+	}
+	in.summarize(ctx, f.target, f.model, f.res, f.reading)
+	if in.O.DryRun {
+		in.dryRun(f.model, route)
+		f.dryRun = true
+		return nil
+	}
+	return in.confirm(f.target, f.model)
+}

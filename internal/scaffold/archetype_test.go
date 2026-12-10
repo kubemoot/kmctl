@@ -349,19 +349,25 @@ func TestTwoCrews_ShareNoKindAndName(t *testing.T) {
 			for _, crew := range []string{"alpha", "beta"} {
 				o := arch
 				o.Name, o.Chart = crew, chart
-				files, err := Generate(o)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for file, content := range files {
-					for _, id := range objectsIn(content) {
-						if other, dup := seen[id]; dup {
-							t.Errorf("chart=%v %s: %s %q is in %s and in %s/%s", chart, arch.Archetype, id.kind, id.name, other, crew, file)
-						}
-						seen[id] = crew + "/" + file
-					}
-				}
+				recordObjects(t, o, seen)
 			}
+		}
+	}
+}
+
+// recordObjects generates the crew and records every object it holds in seen, failing for one that another crew holds.
+func recordObjects(t *testing.T, o Options, seen map[objectID]string) {
+	t.Helper()
+	files, err := Generate(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, content := range files {
+		for _, id := range objectsIn(content) {
+			if other, dup := seen[id]; dup {
+				t.Errorf("chart=%v %s: %s %q is in %s and in %s/%s", o.Chart, o.Archetype, id.kind, id.name, other, o.Name, file)
+			}
+			seen[id] = o.Name + "/" + file
 		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	authv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
 	apiextclient "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -24,6 +25,9 @@ import (
 type NodeInfo struct {
 	Name                 string
 	AllocatableMemoryMiB int64
+	Labels               map[string]string
+	Arch                 string // .status.nodeInfo.architecture
+	InternalIP           string // the node's InternalIP address, "" when it has none
 }
 
 // Cluster is the read side of a cluster the install needs: the preflight, the memory check and the
@@ -161,7 +165,13 @@ func (c *KubeCluster) Nodes(ctx context.Context) ([]NodeInfo, error) {
 	out := make([]NodeInfo, 0, len(list.Items))
 	for i := range list.Items {
 		mem := list.Items[i].Status.Allocatable.Memory()
-		out = append(out, NodeInfo{Name: list.Items[i].Name, AllocatableMemoryMiB: quantityMiB(mem)})
+		info := NodeInfo{Name: list.Items[i].Name, AllocatableMemoryMiB: quantityMiB(mem), Labels: list.Items[i].Labels, Arch: list.Items[i].Status.NodeInfo.Architecture}
+		for _, a := range list.Items[i].Status.Addresses {
+			if a.Type == corev1.NodeInternalIP && info.InternalIP == "" {
+				info.InternalIP = a.Address
+			}
+		}
+		out = append(out, info)
 	}
 	return out, nil
 }

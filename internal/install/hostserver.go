@@ -105,48 +105,56 @@ func (d *Deps) probe(ctx context.Context, base string) (HostServer, bool) {
 	if srv, ok := d.probeOllama(ctx, base); ok {
 		return srv, true
 	}
-	if body, ok := d.fetch(ctx, base+"/v1/models"); ok {
-		var list struct {
-			Data []struct {
-				ID      string `json:"id"`
-				OwnedBy string `json:"owned_by"`
-			} `json:"data"`
-		}
-		if json.Unmarshal(body, &list) == nil && list.Data != nil {
-			srv := HostServer{Engine: EngineOpenAI, Label: "an OpenAI-compatible server", URL: base}
-			for _, m := range list.Data {
-				srv.Models = append(srv.Models, m.ID)
-				if strings.EqualFold(m.OwnedBy, "vllm") {
-					srv.Label = "vLLM"
-				}
-			}
-			return srv, true
+	return d.probeOpenAI(ctx, base)
+}
+
+// probeOpenAI is the server at base when it answers the OpenAI-compatible /v1/models; vLLM says so in owned_by.
+func (d *Deps) probeOpenAI(ctx context.Context, base string) (HostServer, bool) {
+	body, ok := d.fetch(ctx, base+"/v1/models")
+	if !ok {
+		return HostServer{}, false
+	}
+	var list struct {
+		Data []struct {
+			ID      string `json:"id"`
+			OwnedBy string `json:"owned_by"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &list) != nil || list.Data == nil {
+		return HostServer{}, false
+	}
+	srv := HostServer{Engine: EngineOpenAI, Label: "an OpenAI-compatible server", URL: base}
+	for _, m := range list.Data {
+		srv.Models = append(srv.Models, m.ID)
+		if strings.EqualFold(m.OwnedBy, "vllm") {
+			srv.Label = "vLLM"
 		}
 	}
-	return HostServer{}, false
+	return srv, true
 }
 
 // probeOllama is the server at base when it answers Ollama's /api/tags.
 func (d *Deps) probeOllama(ctx context.Context, base string) (HostServer, bool) {
-	if body, ok := d.fetch(ctx, base+"/api/tags"); ok {
-		var tags struct {
-			Models []struct {
-				Name string `json:"name"`
-			} `json:"models"`
-		}
-		if json.Unmarshal(body, &tags) == nil && tags.Models != nil {
-			srv := HostServer{Engine: EngineOllama, Label: "Ollama", URL: base, Version: d.ollamaVersion(ctx, base)}
-			srv.Caps = map[string]ModelCaps{}
-			for _, m := range tags.Models {
-				srv.Models = append(srv.Models, m.Name)
-				if c, ok := d.showCaps(ctx, base, m.Name); ok {
-					srv.Caps[m.Name] = c
-				}
-			}
-			return srv, true
+	body, ok := d.fetch(ctx, base+"/api/tags")
+	if !ok {
+		return HostServer{}, false
+	}
+	var tags struct {
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
+	}
+	if json.Unmarshal(body, &tags) != nil || tags.Models == nil {
+		return HostServer{}, false
+	}
+	srv := HostServer{Engine: EngineOllama, Label: "Ollama", URL: base, Version: d.ollamaVersion(ctx, base), Caps: map[string]ModelCaps{}}
+	for _, m := range tags.Models {
+		srv.Models = append(srv.Models, m.Name)
+		if c, ok := d.showCaps(ctx, base, m.Name); ok {
+			srv.Caps[m.Name] = c
 		}
 	}
-	return HostServer{}, false
+	return srv, true
 }
 
 // versionRe is what a server version may look like; anything else is not taken as one.

@@ -27,6 +27,12 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 	if t.New {
 		lines = append(lines[:1], append([]string{row("Kind node", in.D.KindNodeImage(ctx))}, lines[1:]...)...)
 	}
+	if in.archWarn != "" {
+		lines = append(lines, row("Architecture", in.archWarn))
+	}
+	if len(in.missing) > 0 {
+		lines = append(lines, row("Missing tools", missingRow(in.D.GOOS, in.missing)))
+	}
 	if words := in.O.optInText(); words != "" {
 		lines = append(lines, row("Not verified", words))
 	}
@@ -40,7 +46,7 @@ func acceleratorLine(in *Installer) string {
 		}
 		return fmt.Sprintf("%d GB, as --accelerator-memory says", in.acc.FitGiB())
 	}
-	return in.acc.Describe()
+	return in.acc.Field()
 }
 
 func serverLine(m ModelChoice) string {
@@ -51,9 +57,20 @@ func serverLine(m ModelChoice) string {
 }
 
 func modelLine(m ModelChoice) string {
-	line := m.Pick.PullName() + ", " + m.Pick.DownloadText()
-	if p := m.Pick; p.Base != "" {
-		line += fmt.Sprintf("; the crew uses a copy named %s with a context window of %d tokens", p.Primary(), p.Context)
+	p := m.Pick
+	line := p.PullName()
+	if p.Known != nil && p.Base != "" {
+		line += ", " + p.Known.UseNote(p.Context)
+	}
+	line += ", " + p.DownloadText()
+	if p.Base != "" {
+		line += "; the crew uses a copy named " + p.Primary()
+		if p.Known == nil {
+			line += fmt.Sprintf(" with a context window of %d tokens", p.Context)
+		}
+		if p.CopyExisted && p.CopyCreate {
+			line += " (it replaces the existing copy, which has another window)"
+		}
 	}
 	if m.Pick.Unchecked {
 		line += "; not in the list of models checked for fit"
@@ -91,16 +108,15 @@ func (in *Installer) kubemootText(res Resolved) string {
 func memoryLine(m ModelChoice, mem MemoryReading) string {
 	need := gib(MemoryNeedMiB(m.Host == nil))
 	if mem.Source == "cluster" {
-		return fmt.Sprintf("%s needed; the cluster's %s have %s allocatable", need, plural(mem.Nodes, "node"), gib(mem.FreeMiB))
+		return fmt.Sprintf("needs %s; the cluster's %s have %s allocatable", need, plural(mem.Nodes, "node"), gib(mem.FreeMiB))
 	}
-	if mem.DockerMiB == 0 {
-		return fmt.Sprintf("%s needed; this machine has %s free (Docker did not say how much it may use)", need, gib(mem.FreeMiB))
+	switch {
+	case mem.DockerMiB == 0:
+		return fmt.Sprintf("needs %s; %s free (Docker did not say how much it may use)", need, gib(mem.FreeMiB))
+	case mem.DockerLimits():
+		return fmt.Sprintf("needs %s; Docker may use %s", need, gib(mem.DockerMiB))
 	}
-	limit := "this machine"
-	if mem.DockerLimits() {
-		limit = "Docker"
-	}
-	return fmt.Sprintf("%s needed; this machine has %s free and Docker may use %s, so %s limits the install", need, gib(mem.HostMiB), gib(mem.DockerMiB), limit)
+	return fmt.Sprintf("needs %s; %s free", need, gib(mem.HostMiB))
 }
 
 func plural(n int, word string) string {

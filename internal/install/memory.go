@@ -126,8 +126,24 @@ func (d *Deps) HostMemory(ctx context.Context) (MemoryReading, error) {
 		}
 		mib, err := ParseVMStat(out)
 		return MemoryReading{FreeMiB: mib, Source: "macos"}, err
+	case "windows":
+		return d.windowsMemory()
 	}
-	return MemoryReading{}, fmt.Errorf("%w: kmctl install runs on Linux, macOS and Windows with WSL (run it inside WSL)", ErrMemoryUnknown)
+	return MemoryReading{}, fmt.Errorf("%w: kmctl install runs on Linux, macOS and Windows", ErrMemoryUnknown)
+}
+
+// windowsMemory is the free physical memory of a native Windows machine; Deps.NativeMemory stands in for the
+// system call in tests.
+func (d *Deps) windowsMemory() (MemoryReading, error) {
+	read := nativeMemory
+	if d.NativeMemory != nil {
+		read = d.NativeMemory
+	}
+	free, _, err := read()
+	if err != nil {
+		return MemoryReading{}, fmt.Errorf("%w: %v", ErrMemoryUnknown, err)
+	}
+	return MemoryReading{FreeMiB: free, Source: "windows"}, nil
 }
 
 // linuxSource is "wsl" inside Windows Subsystem for Linux, else "linux".

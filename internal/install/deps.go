@@ -31,6 +31,10 @@ type Deps struct {
 	TempDir func() (string, error)
 	// Accel runs the commands that find the accelerator (nvidia-smi, sysctl).
 	Accel accel.Runner
+	// LocalAddrs lists this machine's own addresses (the network interfaces' when nil); a test sets it.
+	// NativeMemory reads the free and total physical memory on Windows (GlobalMemoryStatusEx when nil); a test sets it.
+	NativeMemory func() (freeMiB, totalMiB int64, err error)
+	LocalAddrs   func() []string
 	// ConfigDir is kmctl's directory under the user's config directory: it holds the model file.
 	ConfigDir string
 }
@@ -74,7 +78,7 @@ func DefaultStateDir(getenv func(string) string, home func() (string, error)) st
 		if err != nil {
 			return ""
 		}
-		base = h + "/.config"
+		base = filepath.Join(h, ".config")
 	}
-	return base + "/kubemoot/quickstart"
+	return filepath.Join(base, "kubemoot", "quickstart")
 }

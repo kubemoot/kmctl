@@ -134,7 +134,7 @@ func TestMenuLabels(t *testing.T) {
 	expectContains(t, text,
 		"qwen3:14b  recommended, uses about 15.2 GB with a 32k context, about 9.3 GB download, tested with Kubemoot",
 		"qwen3:8b  uses about 10.5 GB with a 32k context, already on your server, not yet tested with Kubemoot",
-		"qwen3:32b  needs about 24.8 GB at a 16k context, your accelerator has 16 GB",
+		"qwen3:32b  needs about 24.8 GB at a 16k context",
 		"qwen2.5:1.5b  small, uses about 2.4 GB with a 32k context, about 1 GB download, not yet tested with Kubemoot")
 	expectAbsent(t, text, "runs on the CPU", "(")
 	expect(t, strings.Index(text, "qwen3:32b") > strings.Index(text, "qwen2.5:1.5b"), "too-large entries come last:\n%s", text)
@@ -151,7 +151,7 @@ func TestMenuNotesMemoryThatIsNotFreeNow(t *testing.T) {
 		}
 		return ""
 	}
-	const note = "more than is free now; close other programs that use the GPU"
+	const note = "more than is free now"
 	// 12 GiB total, 5.0 free: qwen3:8b uses 10.5 GB at 32k, so it fits the total only
 	expectContains(t, label(Budget{TotalGiB: 12, FreeGiB: 5}, "qwen3:8b"), "uses about 10.5 GB with a 32k context", note)
 	expectAbsent(t, label(Budget{TotalGiB: 12, FreeGiB: 11.5}, "qwen3:8b"), "more than is free")
@@ -165,7 +165,7 @@ func TestMenuNotesMemoryThatIsNotFreeNow(t *testing.T) {
 	expectAbsent(t, label(Budget{TotalGiB: 12, FreeGiB: 1}, CPUModel), "free now")
 	// with no accelerator only the CPU model fits, at an 8k context
 	expectContains(t, label(Budget{}, CPUModel), "uses about 1.7 GB with a 8k context")
-	expectContains(t, label(Budget{}, "qwen3:8b"), "needs about 8.1 GB at a 16k context, you have no accelerator")
+	expectContains(t, label(Budget{}, "qwen3:8b"), "needs about 8.1 GB at a 16k context")
 }
 
 func TestOllamaTagsCompareLikeOllama(t *testing.T) {
@@ -217,4 +217,22 @@ func TestContextIsChosenPerModel(t *testing.T) {
 	expect(t, big.ContextFor(0) == 0 && big.ContextFor(8) == 0 && big.ContextFor(23) == 0 && big.ContextFor(24) == 16384, "32b contexts")
 	e := Menu(KnownModels(), 12, nil)[0]
 	expectContains(t, e.Label(true), "qwen3:14b  recommended, uses about 12.5 GB with a 16k context")
+}
+
+// A model never gets a window above its own contextLength, and a typed name and a listed one share the rule.
+func TestContextIsCappedAtTheModelsContextLength(t *testing.T) {
+	m := KnownModel{Ollama: "small:1b", SizeGB: 1, ContextGBPer16k: 0.1, OverheadGB: 0.5, ContextLength: 16384}
+	expect(t, m.ContextFor(32) == 16384, "a 16k model on 32 GiB: %d", m.ContextFor(32))
+	m.ContextLength = 8192
+	expect(t, m.ContextFor(32) == 8192 && m.capWindow(contextHalf) == 8192, "an 8k model: %d", m.ContextFor(32))
+	m.ContextLength = 32768
+	expect(t, m.ContextFor(32) == 32768 && m.ContextFor(0) == 0, "a 32k model: %d", m.ContextFor(32))
+	cpu := KnownModel{Ollama: CPUModel, SizeGB: 1, ContextGBPer16k: 0.5, OverheadGB: 0.5, ContextLength: 4096}
+	expect(t, cpu.ContextFor(0) == 4096, "the CPU model with no accelerator is capped too: %d", cpu.ContextFor(0))
+	// the typed-name tier and the listed rule go through one helper and the same constants
+	for gib, want := range map[int]int{0: contextNoAccelerator, 1: contextHalf, 11: contextHalf, 12: contextFull, 80: contextFull} {
+		expect(t, contextForMemory(gib) == want, "typed name at %d GiB: %d, want %d", gib, contextForMemory(gib), want)
+	}
+	big := KnownModel{Ollama: "x:1b", SizeGB: 5, ContextGBPer16k: 2, OverheadGB: 0, ContextLength: 65536}
+	expect(t, big.ContextFor(9) == contextFull && big.ContextFor(7) == contextHalf && big.ContextFor(5) == 0, "listed windows: %d %d %d", big.ContextFor(9), big.ContextFor(7), big.ContextFor(5))
 }

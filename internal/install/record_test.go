@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -22,7 +23,8 @@ func TestRecordRoundTripAndSetOnce(t *testing.T) {
 	expect(t, again.Get("cluster_created") == "true", "the first writer must win, got %q", again.Get("cluster_created"))
 	expect(t, len(again.All("namespace")) == 1, "a value is recorded once, got %v", again.All("namespace"))
 	info, _ := os.Stat(path)
-	expect(t, info.Mode().Perm() == 0o600, "record mode %v", info.Mode().Perm())
+	// Windows has no Unix permission bits: files carry the read-write flags only.
+	expect(t, runtime.GOOS == "windows" || info.Mode().Perm() == 0o600, "record mode %v", info.Mode().Perm())
 	expect(t, again.Forget() == nil && !again.Exists(), "forget failed")
 	_, err = os.Stat(path)
 	expect(t, errors.Is(err, os.ErrNotExist), "record file still there")
@@ -62,8 +64,9 @@ func TestRecordRefusesUntrustedContent(t *testing.T) {
 }
 
 func TestRecordPathKeepsNamesSafe(t *testing.T) {
-	got := RecordPath("/d", "arn:aws:eks/us-east-1/x y")
-	if filepath.Dir(got) != "/d" || strings.ContainsAny(filepath.Base(got), "/: ") {
+	dir := filepath.Join(t.TempDir(), "d")
+	got := RecordPath(dir, "arn:aws:eks/us-east-1/x y")
+	if filepath.Dir(got) != dir || strings.ContainsAny(filepath.Base(got), "/: ") {
 		t.Errorf("unsafe path %s", got)
 	}
 }

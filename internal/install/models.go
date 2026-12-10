@@ -36,35 +36,36 @@ func (m KnownModel) Estimate(numCtx int) float64 {
 // gbPerGiB converts the accelerator's binary memory to the decimal GB the model sizes and estimates use.
 const gbPerGiB = 1.073741824
 
-// The context windows the install gives a model, the largest first, and the one with no accelerator.
-const (
-	contextFull = 32768
-	contextHalf = 16384
-)
+// capWindow is a window held to the model's own context length.
+func (m KnownModel) capWindow(window int) int {
+	if m.ContextLength > 0 && window > m.ContextLength {
+		return m.ContextLength
+	}
+	return window
+}
 
 // ContextFor is the context window the install gives the model on an accelerator of fitGiB: 32768 when its
-// estimate there fits the accelerator, else 16384 when that fits, else 0 (it does not fit). With no accelerator
-// the window is 8192. The CPU model fits any machine, at the largest window that fits, else 8192.
+// estimate there fits the accelerator, else 16384 when that fits, else 0 (it does not fit), never above the
+// model's contextLength. With no accelerator it is 8192 for the CPU model and 0 for any other. The CPU model
+// fits any machine, at 8192 when no larger window fits.
 func (m KnownModel) ContextFor(fitGiB int) int {
-	if fitGiB <= 0 {
-		if m.CPUOnly() {
-			return contextNoAccelerator
-		}
+	w := contextWindow(fitGiB, func(window int) bool { return m.Estimate(window) <= float64(fitGiB)*gbPerGiB })
+	if m.CPUOnly() && w == 0 {
+		w = contextNoAccelerator
+	}
+	if fitGiB <= 0 && !m.CPUOnly() {
 		return 0
 	}
-	for _, n := range []int{contextFull, contextHalf} {
-		if m.Estimate(n) <= float64(fitGiB)*gbPerGiB {
-			return n
-		}
-	}
-	if m.CPUOnly() {
-		return contextNoAccelerator
-	}
-	return 0
+	return m.capWindow(w)
 }
 
 // Fits says whether an accelerator of fitGiB runs the model at a 16k context or more.
 func (m KnownModel) Fits(fitGiB int) bool { return m.ContextFor(fitGiB) > 0 }
+
+// NeedNote is what the menu says of a model that does not fit: the accelerator is named once above the menu.
+func (m KnownModel) NeedNote() string {
+	return fmt.Sprintf("needs about %s GB at a 16k context", trimFloat(m.Estimate(contextHalf)))
+}
 
 // FitNote says why the model does not fit an accelerator of fitGiB, in the words the menu and the question
 // after the pick share: "needs about 12.5 GB at a 16k context, your accelerator has 8 GB".
@@ -139,7 +140,7 @@ type MenuEntry struct {
 // Label is what the person reads for the entry: the tag, then what to know about it, comma separated.
 func (e MenuEntry) Label(recommended bool) string {
 	if !e.Fits {
-		return e.Model.Ollama + "  " + e.Model.FitNote(e.FitGiB)
+		return e.Model.Ollama + "  " + e.Model.NeedNote()
 	}
 	numCtx := e.Model.ContextFor(e.FitGiB)
 	var notes []string
@@ -150,9 +151,9 @@ func (e MenuEntry) Label(recommended bool) string {
 		notes = append(notes, "small")
 	}
 	use := e.Model.Estimate(numCtx)
-	notes = append(notes, fmt.Sprintf("uses about %s GB with a %dk context", trimFloat(use), numCtx/1024))
+	notes = append(notes, e.Model.UseNote(numCtx))
 	if e.FreeGiB > 0 && !e.Model.CPUOnly() && use > e.FreeGiB*gbPerGiB {
-		notes = append(notes, "more than is free now; close other programs that use the GPU")
+		notes = append(notes, "more than is free now")
 	}
 	notes = append(notes, e.download())
 	if e.Model.Tested {
@@ -161,6 +162,11 @@ func (e MenuEntry) Label(recommended bool) string {
 		notes = append(notes, "not yet tested with Kubemoot")
 	}
 	return e.Model.Ollama + "  " + strings.Join(notes, ", ")
+}
+
+// UseNote is the memory the model uses at a window, as the menu and the plan both say it.
+func (m KnownModel) UseNote(numCtx int) string {
+	return fmt.Sprintf("uses about %s GB with a %dk context", trimFloat(m.Estimate(numCtx)), numCtx/1024)
 }
 
 func (e MenuEntry) download() string {

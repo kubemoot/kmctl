@@ -97,6 +97,25 @@ func (r Result) Describe() string {
 		len(r.Devices), strings.Join(parts, "; "), gibText(best.MemoryGiB))
 }
 
+// Field is the accelerator as a field of the plan: "NVIDIA GeForce RTX 5070 Laptop GPU, 8 GB (7.0 GB free)", or
+// "none: models run on the CPU".
+func (r Result) Field() string {
+	best, ok := r.Best()
+	if !ok {
+		return "none: models run on the CPU"
+	}
+	return best.Name + ", " + memoryText(best)
+}
+
+// Line is the one-line statement of the accelerator for a menu: "Accelerator: NVIDIA GeForce RTX 5070 Laptop GPU, 8 GB (7.0 GB free)",
+// or "No accelerator: models run on the CPU". With several it names the one the suggestion uses.
+func (r Result) Line() string {
+	if _, ok := r.Best(); !ok {
+		return "No accelerator: models run on the CPU"
+	}
+	return "Accelerator: " + r.Field()
+}
+
 // article puts "a" or "an" before a device name, by how it is said: NVIDIA starts with a vowel sound.
 func article(name string) string {
 	if strings.HasPrefix(name, "an accelerator") {
