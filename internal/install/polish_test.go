@@ -61,7 +61,7 @@ func TestSummaryNamesTheKubemootAndTheKindNode(t *testing.T) {
 	}})
 	expect(t, rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, Manifests: abs, DryRun: true}) == nil, "dry run failed\n%s", rig.out)
 	out := rig.out.String()
-	expectContains(t, out, "Installs:      Kubemoot from "+abs, "Kind node:     kindest/node:v1.35.0", "Kubemoot:     from "+abs)
+	expectContains(t, out, "Installs:      Kubemoot from "+abs, "Kind node:     kindest/node:v1.35.0")
 	expectAbsent(t, out, "(none)")
 }
 

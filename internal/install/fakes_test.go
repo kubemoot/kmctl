@@ -487,11 +487,18 @@ func expect(t *testing.T, ok bool, format string, args ...any) {
 	}
 }
 
-// expectContains fails for each of subs that s lacks.
+// flatten joins the lines of a wrapped box into one line of single-spaced words, so a sentence that a box
+// wrapped can still be found.
+func flatten(s string) string {
+	return strings.Join(strings.Fields(strings.NewReplacer("|", " ", "+", " ").Replace(s)), " ")
+}
+
+// expectContains fails for each of subs that s lacks, in the text as printed or with its boxes unwrapped.
 func expectContains(t *testing.T, s string, subs ...string) {
 	t.Helper()
+	flat := flatten(s)
 	for _, sub := range subs {
-		expect(t, strings.Contains(s, sub), "lacks %q in:\n%s", sub, s)
+		expect(t, strings.Contains(s, sub) || strings.Contains(flat, flatten(sub)), "lacks %q in:\n%s", sub, s)
 	}
 }
 
