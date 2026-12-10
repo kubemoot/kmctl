@@ -1,6 +1,7 @@
 package install
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -27,6 +29,26 @@ type HostServer struct {
 	Label  string // what to call it to a person: "Ollama", "vLLM", "an OpenAI-compatible server"
 	URL    string // base URL as this machine reaches it, without /v1
 	Models []string
+	// Caps holds what Ollama's /api/show says each model can do; a model it could not read is absent.
+	Caps map[string]ModelCaps
+}
+
+// ModelCaps is what a model can do, from Ollama's capabilities list.
+type ModelCaps struct {
+	Completion, Tools bool
+}
+
+// Chat is false only for a model Ollama says cannot complete (an embedding model): one that could not be
+// read is offered.
+func (h HostServer) Chat(model string) bool {
+	c, ok := h.Caps[model]
+	return !ok || c.Completion
+}
+
+// CanCallTools is false only for a model Ollama says lacks tools.
+func (h HostServer) CanCallTools(model string) bool {
+	c, ok := h.Caps[model]
+	return !ok || c.Tools
 }
 
 // Describe is one line a person reads.
@@ -52,19 +74,8 @@ func (d *Deps) DetectHostServers(ctx context.Context, override string) []HostSer
 
 // probe asks one address what it is: Ollama answers /api/tags, an OpenAI-compatible server /v1/models.
 func (d *Deps) probe(ctx context.Context, base string) (HostServer, bool) {
-	if body, ok := d.fetch(ctx, base+"/api/tags"); ok {
-		var tags struct {
-			Models []struct {
-				Name string `json:"name"`
-			} `json:"models"`
-		}
-		if json.Unmarshal(body, &tags) == nil && tags.Models != nil {
-			srv := HostServer{Engine: EngineOllama, Label: "Ollama", URL: base}
-			for _, m := range tags.Models {
-				srv.Models = append(srv.Models, m.Name)
-			}
-			return srv, true
-		}
+	if srv, ok := d.probeOllama(ctx, base); ok {
+		return srv, true
 	}
 	if body, ok := d.fetch(ctx, base+"/v1/models"); ok {
 		var list struct {
@@ -85,6 +96,52 @@ func (d *Deps) probe(ctx context.Context, base string) (HostServer, bool) {
 		}
 	}
 	return HostServer{}, false
+}
+
+// probeOllama is the server at base when it answers Ollama's /api/tags.
+func (d *Deps) probeOllama(ctx context.Context, base string) (HostServer, bool) {
+	if body, ok := d.fetch(ctx, base+"/api/tags"); ok {
+		var tags struct {
+			Models []struct {
+				Name string `json:"name"`
+			} `json:"models"`
+		}
+		if json.Unmarshal(body, &tags) == nil && tags.Models != nil {
+			srv := HostServer{Engine: EngineOllama, Label: "Ollama", URL: base}
+			srv.Caps = map[string]ModelCaps{}
+			for _, m := range tags.Models {
+				srv.Models = append(srv.Models, m.Name)
+				if c, ok := d.showCaps(ctx, base, m.Name); ok {
+					srv.Caps[m.Name] = c
+				}
+			}
+			return srv, true
+		}
+	}
+	return HostServer{}, false
+}
+
+// showCaps asks Ollama what a model can do (POST /api/show, "capabilities"). ok is false when it does not say.
+func (d *Deps) showCaps(ctx context.Context, base, model string) (ModelCaps, bool) {
+	body, _ := json.Marshal(map[string]string{"model": model})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/show", bytes.NewReader(body))
+	if err != nil {
+		return ModelCaps{}, false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := d.HTTP.Do(req)
+	if err != nil {
+		return ModelCaps{}, false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var show struct {
+		Capabilities []string `json:"capabilities"`
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil || resp.StatusCode != http.StatusOK || json.Unmarshal(data, &show) != nil || len(show.Capabilities) == 0 {
+		return ModelCaps{}, false
+	}
+	return ModelCaps{Completion: slices.Contains(show.Capabilities, "completion"), Tools: slices.Contains(show.Capabilities, "tools")}, true
 }
 
 // fetch GETs a URL and returns its body when the answer is 200.
