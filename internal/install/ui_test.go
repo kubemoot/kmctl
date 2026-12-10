@@ -202,3 +202,31 @@ func TestLineReader(t *testing.T) {
 		t.Errorf("one-byte reads gave %q", got)
 	}
 }
+
+// The screen-drawing form must be given the terminal itself: wrapped in the colour writer it does not see a
+// terminal, never learns its size and draws nothing until a key arrives (the first Enter shows nothing).
+func TestFormsDrawOnTheTerminalItselfAndPlainPromptsThroughTheColourWriter(t *testing.T) {
+	var out bytes.Buffer
+	tui := &UI{Out: &out}
+	expect(t, tui.formOutput() == io.Writer(&out), "a screen-drawing form got a wrapped writer")
+	plain := &UI{Out: &out, Plain: true}
+	expect(t, plain.formOutput() != io.Writer(&out), "plain prompts must go through the colour-stripping writer")
+}
+
+func TestBannerNamesTheReleaseOrTheManifestsDirectory(t *testing.T) {
+	in := &Installer{}
+	expectContains(t, in.banner(Resolved{Version: "0.97.0"}), "Installing Kubemoot 0.97.0 with kmctl ")
+	in.O.Manifests = "/m"
+	expectContains(t, in.banner(Resolved{Version: "0.97.0"}), "Installing Kubemoot from /m with kmctl ")
+	expectAbsent(t, in.banner(Resolved{Version: "0.97.0"}), "0.97.0")
+	expectContains(t, (&Installer{}).banner(Resolved{}), "Installing Kubemoot with kmctl ")
+}
+
+func TestTheBannerIsTheFirstLine(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{})
+	_ = rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, DryRun: true})
+	first, _, _ := strings.Cut(rig.out.String(), "\n")
+	expectContains(t, first, "Installing Kubemoot 0.99.0 with kmctl")
+	expectAbsent(t, rig.out.String(), "needed with a model server on this machine", "downloading and verifying")
+	expectContains(t, rig.out.String(), "Memory:        ")
+}
