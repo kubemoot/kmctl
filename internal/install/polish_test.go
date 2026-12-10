@@ -331,3 +331,23 @@ func TestEndingNamesTheContextAndTheNextCommand(t *testing.T) {
 		"Next, ask the crew a question of your own:", "kmctl --context kind-kubemoot conversation ask hello")
 	expect(t, strings.HasPrefix(out, "Installing Kubemoot 0.99.0 with kmctl "), "the banner names both versions:\n%s", out)
 }
+
+// With no terminal a box wraps at 100 columns instead of growing to its longest line.
+func TestBoxWrapsAtOneHundredWithoutATerminal(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{})
+	u := &UI{Out: rig.out}
+	u.Box("Long", "Installs:  "+strings.Repeat("word ", 60))
+	for _, l := range strings.Split(strings.TrimSpace(rig.out.String()), "\n") {
+		expect(t, utf8.RuneCountInString(l) <= boxMaxWidth, "line is %d wide: %q", utf8.RuneCountInString(l), l)
+	}
+}
+
+// The dry-run box is the title, what it would do, and the command for real.
+func TestDryRunBoxIsShortAndNamesTheRealCommand(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{})
+	expect(t, rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, DryRun: true, RealCommand: "kmctl install --new-kind --yes"}) == nil, "dry run failed")
+	out := rig.out.String()
+	box := out[strings.Index(out, "Dry run: nothing was changed"):]
+	expectContains(t, box, "It would create:", "It would write the model file", "To install for real, run: kmctl install --new-kind --yes")
+	expectAbsent(t, box, "Cluster:", "Model server:", "Kubemoot:", "Manifests:", "Not verified")
+}

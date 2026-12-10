@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kubemoot/kmctl/internal/client"
@@ -106,6 +107,7 @@ Needs kubectl and helm, and docker and kind for a new kind cluster.`,
 			o.Context = stringValue(f.ConfigFlags.Context)
 			o.AcceleratorMemorySet = cmd.Flags().Changed("accelerator-memory")
 			o.ModelSet = cmd.Flags().Changed("model")
+			o.RealCommand = realCommand(os.Args)
 			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, "kmctl install"), O: o}
 			return installError(in.Run(signalContext(cmd)))
 		},
@@ -186,4 +188,22 @@ func defaultUninstallTimeout(getenv func(string) string) time.Duration {
 		return time.Duration(secs) * time.Second
 	}
 	return install.DefaultUninstallTimeout
+}
+
+// realCommand is the command line as typed, without --dry-run, for the dry run to print as the way to run it.
+func realCommand(args []string) string {
+	if len(args) < 2 {
+		return ""
+	}
+	out := []string{"kmctl"}
+	for _, a := range args[1:] {
+		switch {
+		case a == "--dry-run" || a == "--dry-run=true":
+		case strings.ContainsAny(a, " \t\"'$"):
+			out = append(out, strconv.Quote(a))
+		default:
+			out = append(out, a)
+		}
+	}
+	return strings.Join(out, " ")
 }

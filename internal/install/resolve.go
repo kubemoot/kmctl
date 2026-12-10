@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -237,30 +238,13 @@ func (o Options) optInText() string {
 }
 
 // dryRun prints what the install would do, after every check, and stops.
-func (in *Installer) dryRun(t Target, m ModelChoice, res Resolved) {
-	what := "a small CPU model run in the cluster"
-	if m.Host != nil {
-		what = m.Host.Label + " on this machine"
-	}
-	checked := "downloaded, checksum and signature verified"
-	switch {
-	case in.O.Manifests != "":
-		checked = "read from " + in.O.Manifests + ", not verified"
-	case in.O.AllowUnsigned:
-		checked = "downloaded, checksum verified, signature not verified"
-	}
+func (in *Installer) dryRun(m ModelChoice) {
 	lines := []string{
-		"Cluster:      " + t.Where(),
-		"Model server: " + what,
-		"Kubemoot:     " + strings.TrimPrefix(in.kubemootText(res), "Kubemoot ") + " (chart " + res.Chart + ")",
-		"Manifests:    " + checked,
-		"",
 		"It would create: the namespaces kubemoot, nats, cnpg-system and hello, the releases nats,",
 		"cnpg and kubemoot-operator, the hello Moot and its crew, and a record under " + in.D.StateDir + ".",
 		"It would " + in.modelDryRun(m) + ".",
-	}
-	if words := in.O.optInText(); words != "" {
-		lines = append(lines, "", "Not verified: "+words)
+		"",
+		"To install for real, run: " + cmp.Or(in.O.RealCommand, "kmctl install (with the same flags, without --dry-run)"),
 	}
 	in.UI.Box("Dry run: nothing was changed", lines...)
 }

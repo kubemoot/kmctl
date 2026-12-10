@@ -209,3 +209,13 @@ func TestInstallInterruptExitsOneThirty(t *testing.T) {
 		t.Errorf("another error exits 1, got %d", code)
 	}
 }
+
+func TestRealCommandDropsDryRun(t *testing.T) {
+	got := realCommand([]string{"/usr/bin/kmctl", "install", "--dry-run", "--yes", "--model", "a b"})
+	if got != `kmctl install --yes --model "a b"` {
+		t.Errorf("got %q", got)
+	}
+	if realCommand([]string{"kmctl"}) != "" {
+		t.Error("no arguments, no command")
+	}
+}
