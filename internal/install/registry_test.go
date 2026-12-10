@@ -117,9 +117,15 @@ func TestPullSecretIsAppliedFromStdinAndNamedInTheChartValues(t *testing.T) {
 	expectContains(t, secret.Stdin, "name: "+registrySecretName, "namespace: "+operatorNS)
 	expect(t, strings.Join(secret.Args, " ") == "apply -f -", "the command line is %v", secret.Args)
 	expectAbsent(t, secret.String(), testSecretToken)
-	expect(t, rig.runner.firstIndex("kubectl", "apply") >= 0 && rig.runner.firstIndex("create", "namespace") < rig.runner.firstIndex("run", "bus-init"), "namespace before bus-init")
+	expect(t, rig.runner.firstIndex("kubectl", "apply") >= 0 && rig.runner.firstIndex("create", "namespace") < rig.runner.firstIndex("kubectl", "logs"), "namespace before bus-init")
 	expect(t, rig.runner.has("upgrade --install kubemoot-operator", "global.imagePullSecrets[0].name="+registrySecretName, " imagePullSecrets[0].name="+registrySecretName), "ran %v", rig.runner.ran())
-	expect(t, rig.runner.has("run bus-init", `"imagePullSecrets":[{"name":"`+registrySecretName+`"}]`), "the bus-init pod lacks the pull secret: %v", rig.runner.ran())
+	var pod string
+	for _, c := range *rig.runner.calls {
+		if strings.Contains(c.Stdin, `"kind":"Pod"`) {
+			pod = c.Stdin
+		}
+	}
+	expectContains(t, pod, `"imagePullSecrets":[{"name":"`+registrySecretName+`"}]`)
 	// the secret holds the entry of the source host and no other
 	b64 := secret.Stdin[strings.Index(secret.Stdin, ".dockerconfigjson: ")+len(".dockerconfigjson: "):]
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(strings.Split(b64, "\n")[0]))

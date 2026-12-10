@@ -4,6 +4,7 @@ package install
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,9 +13,10 @@ import (
 	"time"
 )
 
-// TestBusInitOverridesReachTheContainerInKind is the medium tier: the same override construction as the
-// install's, run by the real kubectl against a throwaway kind cluster with a tiny image, proves the args
-// reach the container. A test on the JSON alone misses how kubectl run merges the override into its pod.
+// TestBusInitOverridesReachTheContainerInKind is the medium tier: the install's own sequence (apply the pod,
+// wait for its phase, read its logs, delete it) run by the real kubectl against a throwaway kind cluster with a
+// tiny image that prints at once and exits. It proves the args reach the container and that a fast exit loses
+// no output.
 // Run it with `make test-businit-kind` (needs docker, kind and kubectl; the image is pulled by the node).
 func TestBusInitOverridesReachTheContainerInKind(t *testing.T) {
 	for _, tool := range []string{"docker", "kind", "kubectl"} {
@@ -27,7 +29,7 @@ func TestBusInitOverridesReachTheContainerInKind(t *testing.T) {
 	kubeconfig := filepath.Join(t.TempDir(), "kubeconfig")
 	name := "kmctl-businit-test"
 	env := append(os.Environ(), "KUBECONFIG="+kubeconfig)
-	run := func(stdin string, args ...string) string {
+	sh := func(stdin string, args ...string) string {
 		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 		cmd.Env = env
 		cmd.Stdin = strings.NewReader(stdin)
@@ -37,22 +39,31 @@ func TestBusInitOverridesReachTheContainerInKind(t *testing.T) {
 		}
 		return string(out)
 	}
-	run("", "kind", "create", "cluster", "--name", name, "--wait", "180s")
+	sh("", "kind", "create", "cluster", "--name", name, "--wait", "180s")
 	t.Cleanup(func() { _ = exec.Command("kind", "delete", "cluster", "--name", name).Run() })
-	run("", "kubectl", "create", "namespace", operatorNS)
-	run("", "kubectl", "create", "secret", "generic", "kubemoot-nats-trust", "-n", operatorNS, "--from-literal=operator.nk=x", "--from-literal=system.nk=y")
-	for _, existing := range []bool{false, true} {
-		overrides, err := busInitOverrides("busybox:1.37", "bus-init-test", existing, false)
+	sh("", "kubectl", "create", "namespace", operatorNS)
+	sh("", "kubectl", "create", "secret", "generic", "kubemoot-nats-trust", "-n", operatorNS, "--from-literal=operator.nk=x", "--from-literal=system.nk=y")
+	ex := &ExecRunner{kubeconfig: kubeconfig}
+	r := &run{in: &Installer{D: &Deps{Now: time.Now, Sleep: time.Sleep}, UI: &UI{}, O: Options{ReadinessTimeout: 4 * time.Minute}}, kubectl: ex}
+	for i, existing := range []bool{false, true} {
+		pod := fmt.Sprintf("bus-init-test-%d", i)
+		manifest, err := busInitPod("busybox:1.37", pod, existing, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		// busybox has no bus-init: make its entrypoint echo, so the args are what the container prints
-		overrides = strings.Replace(overrides, `"args":`, `"command":["echo"],"args":`, 1)
-		out := run("", "kubectl", "run", "bus-init-test", "-n", operatorNS, "--rm", "-i", "--quiet", "--restart=Never",
-			"--image=busybox:1.37", "--image-pull-policy=IfNotPresent", "--overrides="+overrides)
+		// busybox has no bus-init: it prints a fake Secret, the marker and the values at once, then exits, the
+		// way bus-init does in milliseconds, and echoes the args it was given so they are proved to arrive
+		manifest = strings.Replace(manifest, `"args":`, `"command":["sh","-c","echo 'kind: Secret'; echo \"$0 $@\"; echo '`+natsValuesMarker+`'; echo 'config: {}'"],"args":`, 1)
+		out, err := r.runBusInitPod(ctx, pod, manifest)
+		if err != nil {
+			t.Fatalf("existing=%v: %v", existing, err)
+		}
 		want := strings.Join(busInitArgs(existing), " ")
-		if !strings.Contains(out, want) {
-			t.Errorf("existing=%v: the container printed %q, want %q", existing, out, want)
+		if !strings.Contains(out, want) || checkBusInitOutput(out, existing) != nil {
+			t.Errorf("existing=%v: the output is %q, want the args %q, a Secret and the marker", existing, out, want)
+		}
+		if _, err := ex.Run(ctx, "", "kubectl", "get", "pod", pod, "-n", operatorNS); err == nil {
+			t.Errorf("existing=%v: the pod %s was not deleted", existing, pod)
 		}
 	}
 }
