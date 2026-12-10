@@ -99,7 +99,10 @@ func (in *Installer) checkFlags() error {
 	if !kindRe.MatchString(in.O.KindName) {
 		return stop(fmt.Sprintf("--kind-name %q is not a valid kind cluster name. Nothing was changed.", in.O.KindName), "Use lowercase letters, digits, - and . (it must start and end with a letter or digit).")
 	}
-	return in.O.validate()
+	if err := in.O.validate(); err != nil {
+		return err
+	}
+	return in.checkRegistryAuth()
 }
 
 // banner is the first line: what is installed, and by which kmctl.
@@ -292,6 +295,7 @@ func (r *run) prepare(ctx context.Context) error {
 			return err
 		}
 	}
+	r.noteExistingRegistry()
 	path, err := d.Kube.Pin(r.target.Context, r.tmp)
 	if err != nil {
 		return err
@@ -332,13 +336,22 @@ func (r *run) recordRelease() error {
 func (r *run) createKind(ctx context.Context) error {
 	d := r.in.D
 	_, previous, _ := d.ContextNames()
-	if _, err := d.Run.Run(ctx, "", toolKind, "create", "cluster", "--name", r.target.KindName, "--wait", r.timeoutSeconds()); err != nil {
+	args, err := r.kindCreateArgs()
+	if err != nil {
 		return err
+	}
+	if _, err := d.Run.Run(ctx, "", toolKind, args...); err != nil {
+		return err
+	}
+	if r.in.O.needsNodeRegistry() {
+		if err := r.writeNodeRegistry(ctx); err != nil {
+			return err
+		}
 	}
 	if previous == "" {
 		return nil
 	}
-	_, err := d.Run.Run(ctx, "", toolKubectl, "config", "use-context", previous)
+	_, err = d.Run.Run(ctx, "", toolKubectl, "config", "use-context", previous)
 	return err
 }
 
@@ -470,7 +483,7 @@ func (r *run) resolveChart(ctx context.Context) error {
 	if r.version != "" || !strings.HasPrefix(r.chart, "oci://") {
 		return nil
 	}
-	out, err := r.kubectl.Run(ctx, "", toolHelm, "show", "chart", r.chart)
+	out, err := r.kubectl.Run(ctx, "", toolHelm, append([]string{"show", "chart", r.chart}, r.chartArgs()...)...)
 	if err != nil {
 		return fmt.Errorf("cannot read the published chart %s: %w", r.chart, err)
 	}

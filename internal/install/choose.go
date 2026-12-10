@@ -39,7 +39,9 @@ type Options struct {
 	// HTTP or an unverified registry (--insecure-registry), and unchecked signatures (--allow-unsigned).
 	Source           string
 	InsecureRegistry bool
-	AllowUnsigned    bool
+	// RegistryAuth is a Docker config.json holding the credentials of the --source registry (--registry-auth).
+	RegistryAuth  string
+	AllowUnsigned bool
 	// The timeouts, each a flag; zero means its default.
 	ReadinessTimeout time.Duration
 	DownloadTimeout  time.Duration

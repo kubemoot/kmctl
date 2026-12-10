@@ -61,6 +61,9 @@ func (r *run) natsTrust(ctx context.Context) (string, error) {
 	if err := r.apply(ctx, ns); err != nil {
 		return "", err
 	}
+	if err := r.pullSecret(ctx); err != nil {
+		return "", err
+	}
 	existing := secretExists(ctx, r.kubectl, operatorNS, "kubemoot-nats-trust")
 	out, err := r.busInit(ctx, existing)
 	if err != nil {
@@ -91,6 +94,9 @@ func (r *run) chartArgs() []string {
 	if r.in.O.InsecureRegistry {
 		args = append(args, "--plain-http", "--insecure-skip-tls-verify")
 	}
+	if r.in.O.RegistryAuth != "" {
+		args = append(args, "--registry-config", r.in.O.RegistryAuth)
+	}
 	return args
 }
 
@@ -101,6 +107,7 @@ func (r *run) operatorArgs() []string {
 	if src := r.in.O.Source; src != "" {
 		args = append(args, "--set", "global.imageRegistry="+strings.TrimPrefix(strings.TrimPrefix(src, "oci+http://"), "oci://"))
 	}
+	args = append(args, r.in.O.pullSecretArgs()...)
 	for _, f := range r.in.O.ValuesFiles {
 		args = append(args, flagValues, f)
 	}
@@ -131,6 +138,9 @@ func (r *run) busInit(ctx context.Context, existing bool) (string, error) {
 	pod := fmt.Sprintf("bus-init-%d", r.in.D.Now().Unix())
 	container := map[string]any{fieldName: pod, "image": image, "imagePullPolicy": "IfNotPresent"}
 	spec := map[string]any{"containers": []any{container}}
+	if r.in.O.RegistryAuth != "" {
+		spec["imagePullSecrets"] = []any{map[string]any{fieldName: registrySecretName}}
+	}
 	args := []string{"bus-init", flagNamespace, operatorNS}
 	if existing {
 		spec["volumes"] = []any{map[string]any{fieldName: "trust", "secret": map[string]any{"secretName": "kubemoot-nats-trust"}}}

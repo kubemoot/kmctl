@@ -1,0 +1,241 @@
+package install
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// The pull secret and the paths of a registry set up for a --source that needs credentials or plain HTTP.
+const (
+	// secretTypeField is the field of a Secret that names its type.
+	secretTypeField = "type"
+	// verbCreate is the kind subcommand that makes a cluster.
+	verbCreate = "create"
+	// registrySecretName is the pull secret the install makes in the operator's namespace; the operator
+	// copies it into each namespace it makes for a crew.
+	registrySecretName = "kubemoot-registry-auth"
+	// containerdCertsDir is where containerd looks for a host's hosts.toml (kind's documented pattern).
+	containerdCertsDir = "/etc/containerd/certs.d"
+	// dockerConfigSecretKey is the key of a kubernetes.io/dockerconfigjson Secret.
+	dockerConfigSecretKey = ".dockerconfigjson"
+	// dockerConfigSecretType is the type of that Secret.
+	dockerConfigSecretType = "kubernetes.io/dockerconfigjson"
+	// kindConfigFile is the kind cluster config the install writes into its private directory.
+	kindConfigFile = "kind-config.yaml"
+)
+
+// hostRe is a registry host with an optional port: letters, digits, dots and dashes.
+var hostRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$`)
+
+// registryHost is the host (and port) of a --source address, or "" when there is none or it is malformed.
+func registryHost(source string) string {
+	rest := strings.TrimPrefix(strings.TrimPrefix(source, "oci+http://"), "oci://")
+	host, _, _ := strings.Cut(rest, "/")
+	if !hostRe.MatchString(host) {
+		return ""
+	}
+	return host
+}
+
+// registryScheme is the scheme the nodes use to reach the --source registry.
+func (o Options) registryScheme() string {
+	if strings.HasPrefix(o.Source, "oci+http://") {
+		return "http"
+	}
+	return "https"
+}
+
+// needsNodeRegistry is true when a new kind cluster's nodes must be told how to reach the registry: the
+// registry is plain HTTP or has a certificate that is not trusted.
+func (o Options) needsNodeRegistry() bool { return o.Source != "" && o.InsecureRegistry }
+
+// dockerAuth is one entry of a Docker config.json "auths" map, kept whole.
+type dockerAuth struct {
+	Auth          string `json:"auth,omitempty"`
+	Username      string `json:"username,omitempty"`
+	Password      string `json:"password,omitempty"`
+	IdentityToken string `json:"identitytoken,omitempty"`
+}
+
+func (a dockerAuth) usable() bool {
+	return a.Auth != "" || a.IdentityToken != "" || (a.Username != "" && a.Password != "")
+}
+
+// authKeys are the keys a Docker config may file a registry's credentials under.
+func authKeys(host string) []string {
+	return []string{host, "http://" + host, "https://" + host, "http://" + host + "/", "https://" + host + "/"}
+}
+
+// registryAuthJSON reads the Docker config file and returns a config holding only the entry for the
+// source host, filed under the host name. It never puts what the file holds into an error.
+func registryAuthJSON(readFile func(string) ([]byte, error), path, host string) ([]byte, error) {
+	data, err := readFile(path)
+	if err != nil {
+		return nil, stop("--registry-auth "+path+" cannot be read. Nothing was changed.", "Give the path of a Docker config.json (a file `docker login` wrote) that the current user can read.")
+	}
+	var cfg struct {
+		Auths map[string]dockerAuth `json:"auths"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return nil, stop("--registry-auth "+path+" is not a Docker config.json (it is not valid JSON with an \"auths\" map). Nothing was changed.",
+			"Give a file shaped like {\"auths\": {\""+host+"\": {\"auth\": \"BASE64 of user:password\"}}}.")
+	}
+	for _, key := range authKeys(host) {
+		if entry, ok := cfg.Auths[key]; ok && entry.usable() {
+			return json.Marshal(map[string]any{"auths": map[string]dockerAuth{host: entry}})
+		}
+	}
+	return nil, stop("--registry-auth "+path+" has no credentials for "+host+" (the host of --source). Nothing was changed.",
+		"Run `docker login "+host+"` against a config file of its own, or add an \"auths\" entry for "+host+" with an \"auth\" value; a credential helper (credsStore) is not read.")
+}
+
+// checkRegistryAuth refuses --registry-auth without --source, and a file that is missing, unreadable, not a
+// Docker config or lacking an entry for the source host, before anything changes. It makes the path
+// absolute, so Helm finds the file from any directory.
+func (in *Installer) checkRegistryAuth() error {
+	path := in.O.RegistryAuth
+	if path == "" {
+		return nil
+	}
+	host := registryHost(in.O.Source)
+	if in.O.Source == "" {
+		return stop("--registry-auth is valid only with --source. Nothing was changed.", "Pass --source oci://HOST/PROJECT (the registry the credentials are for), or leave out --registry-auth.")
+	}
+	if host == "" {
+		return stop("--source "+in.O.Source+" has no registry host. Nothing was changed.", "Use oci://HOST/PROJECT.")
+	}
+	if _, err := registryAuthJSON(in.D.ReadFile, path, host); err != nil {
+		return err
+	}
+	if abs, err := filepath.Abs(path); err == nil {
+		in.O.RegistryAuth = abs
+	}
+	return nil
+}
+
+// registrySecret is the pull secret manifest for the source host, built from the auth file. The credentials
+// go to kubectl on stdin and nowhere else.
+func (r *run) registrySecret() (string, error) {
+	cfg, err := registryAuthJSON(r.in.D.ReadFile, r.in.O.RegistryAuth, registryHost(r.in.O.Source))
+	if err != nil {
+		return "", err
+	}
+	return asYAML(map[string]any{
+		"apiVersion": "v1", "kind": "Secret", secretTypeField: dockerConfigSecretType,
+		"metadata": map[string]any{fieldName: registrySecretName, "namespace": operatorNS},
+		"data":     map[string]any{dockerConfigSecretKey: base64.StdEncoding.EncodeToString(cfg)},
+	})
+}
+
+// pullSecret makes the registry pull secret in the operator's namespace, which must exist; the operator
+// replicates it into each crew namespace. A run with no --registry-auth makes nothing.
+func (r *run) pullSecret(ctx context.Context) error {
+	if r.in.O.RegistryAuth == "" {
+		return nil
+	}
+	manifest, err := r.registrySecret()
+	if err != nil {
+		return err
+	}
+	return r.apply(ctx, manifest)
+}
+
+// pullSecretArgs are the chart values that name the pull secret for the operator and the dashboard subchart.
+func (o Options) pullSecretArgs() []string {
+	if o.RegistryAuth == "" {
+		return nil
+	}
+	return []string{"--set", "global.imagePullSecrets[0].name=" + registrySecretName, "--set", "imagePullSecrets[0].name=" + registrySecretName}
+}
+
+// kindRegistryConfig is the kind cluster config that makes containerd read hosts.toml files.
+func kindRegistryConfig() string {
+	return "kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\ncontainerdConfigPatches:\n- |-\n" +
+		"  [plugins.\"io.containerd.grpc.v1.cri\".registry]\n    config_path = \"" + containerdCertsDir + "\"\n"
+}
+
+// hostsToml is the containerd hosts.toml of the registry: pulls and resolves, and a certificate that is
+// not checked when --insecure-registry says so (the token realm is HTTPS with a certificate nobody trusts).
+func (o Options) hostsToml() string {
+	base := o.registryScheme() + "://" + registryHost(o.Source)
+	return fmt.Sprintf("server = %q\n\n[host.%q]\n  capabilities = [\"pull\", \"resolve\"]\n  skip_verify = %t\n", base, base, o.InsecureRegistry)
+}
+
+// hostsDir is the directory of the registry's hosts.toml on a node.
+func (o Options) hostsDir() string { return containerdCertsDir + "/" + registryHost(o.Source) }
+
+// writeNodeRegistry writes the registry's hosts.toml into every node of the new kind cluster.
+func (r *run) writeNodeRegistry(ctx context.Context) error {
+	out, err := r.in.D.Run.Run(ctx, "", toolKind, "get", "nodes", "--name", r.target.KindName)
+	if err != nil {
+		return err
+	}
+	nodes := strings.Fields(out)
+	if len(nodes) == 0 {
+		return fmt.Errorf("kind lists no nodes for the cluster %s", r.target.KindName)
+	}
+	o := r.in.O
+	const script = `mkdir -p "$1" && cat > "$1/hosts.toml"`
+	for _, node := range nodes {
+		if _, err := r.in.D.Run.Run(ctx, o.hostsToml(), toolDocker, "exec", "-i", node, "sh", "-c", script, "sh", o.hostsDir()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// kindCreateArgs are the arguments of `kind create cluster`: with a registry the nodes must reach, the
+// config that turns on containerd's certs.d.
+func (r *run) kindCreateArgs() ([]string, error) {
+	args := []string{verbCreate, "cluster", "--name", r.target.KindName, "--wait", r.timeoutSeconds()}
+	if !r.in.O.needsNodeRegistry() {
+		return args, nil
+	}
+	path, err := r.writeTmp(kindConfigFile, kindRegistryConfig())
+	if err != nil {
+		return nil, err
+	}
+	return append(args, "--config", path), nil
+}
+
+// registryPlan says in plan lines what the registry options do on this target; it never names a secret.
+func (o Options) registryPlan(t Target) []string {
+	if o.Source == "" {
+		return nil
+	}
+	host := registryHost(o.Source)
+	var lines []string
+	if o.RegistryAuth != "" {
+		lines = append(lines, "It would read the registry credentials for "+host+" from "+o.RegistryAuth+" (never shown), give the file to Helm (--registry-config),",
+			"and store them as the pull secret "+registrySecretName+" in the namespace "+operatorNS+"; the operator copies it into each crew namespace.")
+	}
+	if !o.needsNodeRegistry() {
+		return lines
+	}
+	if t.New {
+		return append(lines, "The new kind cluster would be made with containerd's certs.d enabled, and each node would get "+o.hostsDir()+"/hosts.toml:",
+			"pull and resolve from "+o.registryScheme()+"://"+host+", TLS not verified.")
+	}
+	return append(lines, o.existingRegistryNote(t))
+}
+
+// existingRegistryNote is what a cluster kmctl did not make needs: its nodes must allow the registry.
+func (o Options) existingRegistryNote(t Target) string {
+	host := registryHost(o.Source)
+	if t.Context == contextDockerDesktop {
+		return "Docker Desktop: the registry must be in Settings, Docker Engine, as \"insecure-registries\": [\"" + host + "\"]; kmctl cannot set it."
+	}
+	return "WARNING: kmctl did not make " + t.Context + ", so it cannot set up its nodes: they must allow " + host + " (plain HTTP or an untrusted certificate) themselves."
+}
+
+// noteExistingRegistry prints the existing-cluster note of a real install.
+func (r *run) noteExistingRegistry() {
+	if o := r.in.O; !r.target.New && o.needsNodeRegistry() {
+		r.in.UI.Printf("%s\n", o.existingRegistryNote(r.target))
+	}
+}

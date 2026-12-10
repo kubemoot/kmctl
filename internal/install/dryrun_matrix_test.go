@@ -43,8 +43,9 @@ const (
 // matrixContexts is the kubeconfig of the rows that show the where menu: usable first, then the notes.
 var matrixContexts = map[string]string{"ok": "ok", "has": "has", "dead": "dead", "gone": "gone"}
 
-func dryRows(manifests string) []dryRow {
+func dryRows(t *testing.T, manifests string) []dryRow {
 	src := "oci://harbor.test/kubemoot"
+	regAuth := dryRunAuthFile(t)
 	return []dryRow{
 		// --plain, scripted answers
 		{name: "plain/new kind+Ollama read+recommended+final", stdin: "1\n1\n1\n", smi: smi5070, version: "0.9.1", contexts: matrixContexts,
@@ -122,6 +123,21 @@ func dryRows(manifests string) []dryRow {
 		{name: "yes/typed --model+source with manifests", yes: true, smi: smi5070, contexts: matrixContexts,
 			opts: Options{NewKind: true, ModelServer: "host", Model: "huge:405b", Version: "0.98.0-rc.5", Source: src, Manifests: manifests},
 			want: []string{"Model: huge:405b (set by --model)", "context window of 16384 tokens", "Installs: Kubemoot 0.98.0-rc.5"}, wantAbsent: []string{"Warning: huge:405b needs"}},
+		{name: "yes/private registry+auth on a new kind cluster", yes: true, smi: smi5070, contexts: matrixContexts,
+			opts: Options{NewKind: true, ModelServer: "cpu", Version: "0.98.0-rc.5", Source: "oci+http://harbor.test/kubemoot", InsecureRegistry: true, RegistryAuth: regAuth, Manifests: manifests},
+			want: []string{"credentials for harbor.test from " + regAuth + " (never shown)", "--registry-config", "pull secret kubemoot-registry-auth", "containerd's certs.d enabled",
+				"/etc/containerd/certs.d/harbor.test/hosts.toml", "http://harbor.test, TLS not verified"}, wantAbsent: []string{"s3cr3t"}},
+		{name: "yes/private registry+auth on an existing cluster", yes: true, smi: smi5070, contexts: matrixContexts,
+			opts: Options{Context: "ok", ModelServer: "cpu", Version: "0.98.0-rc.5", Source: "oci+http://harbor.test/kubemoot", InsecureRegistry: true, RegistryAuth: regAuth, Manifests: manifests},
+			want: []string{"pull secret kubemoot-registry-auth", "WARNING: kmctl did not make ok", "harbor.test"}, wantAbsent: []string{"containerd's certs.d", "s3cr3t"}},
+		{name: "yes/private registry+auth on docker-desktop", yes: true, smi: smi5070, contexts: map[string]string{"docker-desktop": "ok"},
+			opts: Options{Context: "docker-desktop", ModelServer: "cpu", Version: "0.98.0-rc.5", Source: "oci+http://harbor.test/kubemoot", InsecureRegistry: true, RegistryAuth: regAuth, Manifests: manifests},
+			want: []string{"Docker Desktop: the registry must be in Settings, Docker Engine", `"insecure-registries": ["harbor.test"]`}, wantAbsent: []string{"s3cr3t"}},
+		{name: "yes/registry-auth without source", yes: true, smi: smi5070, contexts: matrixContexts,
+			opts: Options{Context: "ok", ModelServer: "cpu", RegistryAuth: regAuth}, wantErr: "valid only with --source"},
+		{name: "yes/registry-auth with no entry for the host", yes: true, smi: smi5070, contexts: matrixContexts,
+			opts:    Options{Context: "ok", ModelServer: "cpu", Version: "0.98.0-rc.5", Source: "oci+http://other.test/kubemoot", InsecureRegistry: true, RegistryAuth: regAuth, Manifests: manifests},
+			wantErr: "no credentials for other.test"},
 		{name: "yes/accelerator memory 24 never picks too big", yes: true, smi: smi5070, tags: []string{"qwen3:32b"}, contexts: matrixContexts,
 			opts: Options{NewKind: true, ModelServer: "host", AcceleratorMemory: 24, AcceleratorMemorySet: true},
 			want: []string{"Model: qwen3:32b (suggested; set with --model)", "uses about 24.8 GB with a 16k context"}, wantAbsent: []string{"Warning:"}},
@@ -225,7 +241,7 @@ func TestDryRunMatrix(t *testing.T) {
 	contextCheckTimeout = 300 * time.Millisecond
 	t.Cleanup(func() { contextCheckTimeout = old })
 	manifests, _ := filepath.Abs("testdata/manifests")
-	for _, r := range dryRows(manifests) {
+	for _, r := range dryRows(t, manifests) {
 		t.Run(r.name, func(t *testing.T) {
 			rig, ollama := matrixRig(t, r)
 			o := r.opts
@@ -266,4 +282,10 @@ func checkDryRun(t *testing.T, r dryRow, rig *installRig, ollama *ollamaFake, o 
 	}
 	expectContains(t, rig.out.String(), r.want...)
 	expectAbsent(t, out, r.wantAbsent...)
+}
+
+// dryRunAuthFile is a Docker config for harbor.test in the test's temporary directory.
+func dryRunAuthFile(t *testing.T) string {
+	t.Helper()
+	return writeFile(t, filepath.Join(t.TempDir(), "config.json"), `{"auths":{"harbor.test":{"auth":"czNjcjN0OnMzY3IzdA=="}}}`)
 }
