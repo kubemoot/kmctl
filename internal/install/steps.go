@@ -2,7 +2,6 @@ package install
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -67,7 +66,10 @@ func (r *run) natsTrust(ctx context.Context) (string, error) {
 	existing := secretExists(ctx, r.kubectl, operatorNS, "kubemoot-nats-trust")
 	out, err := r.busInit(ctx, existing)
 	if err != nil {
-		return "", r.busInitError(ctx, err)
+		return "", r.busInitError(err)
+	}
+	if err := checkBusInitOutput(out, existing); err != nil {
+		return "", err
 	}
 	secret, values, _ := strings.Cut(out, natsValuesMarker)
 	if existing {
@@ -114,61 +116,6 @@ func (r *run) operatorArgs() []string {
 		args = append(args, "--set", kv)
 	}
 	return args
-}
-
-// busInit runs the operator's bus-init in the cluster and returns its output: a Secret manifest, then
-// the marker line, then the NATS chart values. With existing, the seeds of the Secret already there are
-// mounted into the pod, so the values printed match the trust the operator holds.
-func (r *run) busInit(ctx context.Context, existing bool) (string, error) {
-	values, err := r.operatorValues()
-	if err != nil {
-		return "", err
-	}
-	render := append([]string{"template", operatorRelease, r.chart, flagNamespace, operatorNS, flagValues, values,
-		"--show-only", "templates/deployment.yaml"}, append(r.operatorArgs(), r.chartArgs()...)...)
-	out, err := r.kubectl.Run(ctx, "", toolHelm, render...)
-	if err != nil {
-		return "", err
-	}
-	image := firstImage(out)
-	if image == "" {
-		return "", fmt.Errorf("could not find the operator image in the chart")
-	}
-	pod := fmt.Sprintf("bus-init-%d", r.in.D.Now().Unix())
-	overrides, err := busInitOverrides(image, pod, existing, r.in.O.RegistryAuth != "")
-	if err != nil {
-		return "", err
-	}
-	run := []string{"run", pod, "-n", operatorNS, "--rm", "-i", "--quiet", "--restart=Never", "--image=" + image,
-		"--image-pull-policy=IfNotPresent", "--pod-running-timeout=" + r.timeoutSeconds(), "--overrides=" + overrides}
-	return r.kubectl.Run(ctx, "", toolKubectl, run...)
-}
-
-// busInitArgs are the arguments of the operator image's bus-init command. With existing, the seeds of the
-// Secret already there are read from the mounted trust.
-func busInitArgs(existing bool) []string {
-	args := []string{"bus-init", flagNamespace, operatorNS}
-	if existing {
-		args = append(args, "--operator-seed-file", "/trust/operator.nk", "--system-seed-file", "/trust/system.nk")
-	}
-	return args
-}
-
-// busInitOverrides is the --overrides JSON of the bus-init pod. kubectl run merges it into the pod it
-// generates as a JSON merge patch, which replaces a list whole: the container here replaces the generated
-// one, so its args must carry the whole command, and nothing after "--" is given to kubectl run.
-func busInitOverrides(image, pod string, existing, pullSecret bool) (string, error) {
-	container := map[string]any{fieldName: pod, "image": image, "imagePullPolicy": "IfNotPresent", "args": toAny(busInitArgs(existing))}
-	spec := map[string]any{"containers": []any{container}}
-	if pullSecret {
-		spec["imagePullSecrets"] = []any{map[string]any{fieldName: registrySecretName}}
-	}
-	if existing {
-		spec["volumes"] = []any{map[string]any{fieldName: "trust", "secret": map[string]any{"secretName": "kubemoot-nats-trust"}}}
-		container["volumeMounts"] = []any{map[string]any{fieldName: "trust", "mountPath": "/trust"}}
-	}
-	data, err := json.Marshal(map[string]any{"spec": spec})
-	return string(data), err
 }
 
 // toAny is a string list as the []any a JSON object holds.
@@ -403,14 +350,13 @@ func (r *run) summary() {
 	r.in.UI.Box("Kubemoot is installed", lines...)
 }
 
-// busInitError explains a failed bus-init: a pod that was still pulling the operator image or never started
-// within the readiness timeout points at the network, anything else at a Kubemoot that predates bus-init.
-func (r *run) busInitError(ctx context.Context, err error) error {
+// busInitError explains a failed bus-init: a pod that did not finish within the readiness timeout points at the
+// network (the error already names the image when it is still being pulled), anything else at a Kubemoot that
+// predates bus-init.
+func (r *run) busInitError(err error) error {
 	hint := "Kubemoot " + r.version + " may predate bus-init, which kmctl install needs; try --version with a newer release."
-	if note := r.pullingNote(ctx); note != "" {
-		hint = strings.TrimSpace(note)
-	} else if strings.Contains(err.Error(), "timed out") {
-		hint = "The pod did not start within " + r.timeoutSeconds() + ", usually because the operator image is still being pulled over a slow network: raise --readiness-timeout."
+	if msg := err.Error(); strings.Contains(msg, "did not become ready") || strings.Contains(msg, "did not appear") {
+		hint = "The pod did not finish within the readiness timeout, usually because the operator image is pulled over a slow network: raise --readiness-timeout."
 	}
-	return clierr.New("the operator image could not make the NATS trust (bus-init failed)", hint, err)
+	return clierr.New("the operator image could not make the NATS trust (bus-init failed): "+tail(err.Error(), 600), hint, err)
 }

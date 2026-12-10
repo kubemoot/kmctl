@@ -3,6 +3,7 @@ package install
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -251,6 +252,9 @@ type depsOpts struct {
 	chartVersion string
 	// helmInstalled makes `helm status` find a release.
 	helmInstalled bool
+	// busPhase and busLogs are the phase and logs of the bus-init pod (Succeeded and a Secret when empty).
+	busPhase, busLogs string
+	busLogsSet        bool // busLogs is what the pod printed, even when empty
 	// accel maps an nvidia-smi or sysctl command name to what it prints; a name missing from it is not found.
 	accel map[string]string
 }
@@ -450,8 +454,13 @@ func (o depsOpts) kubectlRule(c call) reply {
 		return reply{}
 	case slices.Contains(c.Args, "--raw"):
 		return o.rawRule(c)
-	case c.Args[0] == "run":
+	case c.Args[0] == "logs":
+		if o.busLogsSet {
+			return say(o.busLogs)
+		}
 		return say("kind: Secret\n" + natsValuesMarker + "\nconfig: {}\n")
+	case c.Args[0] == "get" && len(c.Args) > 1 && c.Args[1] == "pod" && slices.Contains(c.Args, "-o"):
+		return say(cmp.Or(o.busPhase, podSucceeded))
 	case len(c.Args) > 1 && c.Args[0] == "get" && c.Args[1] != "crd":
 		if r := o.delegate(c); r.ok {
 			return r
