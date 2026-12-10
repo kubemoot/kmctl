@@ -221,7 +221,7 @@ func TestInstallModelFlag(t *testing.T) {
 		rig := modelRig(t, o, smi5070)
 		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "Qwen/Qwen3-14B-AWQ" })) == nil, "install failed")
 		expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:14b-kubemoot\n"), "the repository maps to its tag:\n%s", rig.modelFile(t))
-		expectContains(t, rig.out.String(), "Warning: qwen3:14b needs about 12.5 GB at a 16k context, your accelerator has 8 GB, so it may not run. Using it, as you asked.")
+		expectContains(t, rig.out.String(), "Warning: qwen3:14b needs about 12.5 GB at a 16k context, your accelerator has 8 GB, so Ollama will run part of it on the CPU (slower)")
 	})
 	t.Run("an unknown name is accepted and flagged", func(t *testing.T) {
 		o := &ollamaFake{}

@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -130,8 +131,9 @@ func (in *Installer) withContextCopy(ctx context.Context, h *HostServer, pick Mo
 	base := pick.Names[0]
 	name := base + copySuffix
 	pick.Base, pick.Context = base, contextForMemory(acc.FitGiB())
-	if pick.Known != nil && pick.Known.Fits(acc.FitGiB()) {
-		pick.Context = pick.Known.ContextFor(acc.FitGiB()) // the window this model fits, not the tier's
+	if pick.Known != nil {
+		// the window this model fits; a listed model that does not fit gets 16k
+		pick.Context = cmp.Or(pick.Known.ContextFor(acc.FitGiB()), contextHalf)
 	}
 	have, exists := in.D.ollamaNumCtx(ctx, h.URL, name)
 	pick.CopyExisted, pick.CopyCreate = exists, !exists || have != pick.Context
@@ -189,15 +191,11 @@ func (in *Installer) ollamaPick(h *HostServer, acc accel.Result) (ModelPick, err
 		}
 		return pick, err
 	}
-	for {
-		pick, err := in.askModel(h, entries, extras, rec, acc)
-		if err != nil {
-			return pick, err
-		}
-		if ok, err := in.acceptFit(pick, acc); err != nil || ok {
-			return pick, err
-		}
+	pick, err := in.askModel(h, entries, extras, rec, acc)
+	if err == nil {
+		in.noteTooBig(pick, acc)
 	}
+	return pick, err
 }
 
 // askModel shows the model menu and turns the answer into a pick.
@@ -243,24 +241,13 @@ func (p ModelPick) tooBig(acc accel.Result) (string, bool) {
 	return p.Known.FitNote(acc.FitGiB()), true
 }
 
-// noteTooBig prints the warning for a model named by a flag that will not fit: it is allowed.
+// noteTooBig prints the one warning line for a listed model that will not fit the accelerator, however it was
+// chosen (the menu, a typed name or --model): it is allowed, and the install goes on.
 func (in *Installer) noteTooBig(p ModelPick, acc accel.Result) {
 	if note, big := p.tooBig(acc); big {
-		in.UI.Printf("Warning: %s %s, so it may not run. Using it, as you asked.\n", p.Primary(), note)
+		in.UI.Printf("Warning: %s %s, so Ollama will run part of it on the CPU (slower); `ollama ps` shows the split. "+
+			"If detection reads your card's memory wrong (a modded card), declare it with --accelerator-memory GiB. Using it, as you chose.\n", p.Primary(), note)
 	}
-}
-
-// acceptFit asks "Download anyway?" for a pick that will not fit, the default No; any other pick is accepted.
-func (in *Installer) acceptFit(p ModelPick, acc accel.Result) (bool, error) {
-	note, big := p.tooBig(acc)
-	if !big {
-		return true, nil
-	}
-	again := "Download anyway?"
-	if !p.Pull {
-		again = "Use it anyway?"
-	}
-	return in.UI.Confirm("model-fit", "--model "+p.Primary(), fmt.Sprintf("%s %s. %s", p.Primary(), note, again), func() bool { return false }, false)
 }
 
 func (in *Installer) askTypedName() (string, error) {
