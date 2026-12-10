@@ -122,7 +122,7 @@ func (in *Installer) chooseTarget(ctx context.Context) (Target, error) {
 		notes = in.checkContexts(ctx, names)
 	}
 	q := Question{
-		ID: "where", Hint: "--context NAME (an existing context) or --new-kind", Default: 1,
+		ID: "where", Hint: "--context NAME (an existing context) or --new-kind", Default: 1, Note: targetNote(current),
 		Answered: func() bool { return known },
 		Field: func() huh.Field {
 			return targetSelect(in.O.KindName, names, current, notes, !in.UI.Plain, &choice)
@@ -191,10 +191,18 @@ const manyContexts = 8
 // terminal; the plain prompt numbers the entries).
 func targetSelect(kindName string, names []string, current string, notes map[string]string, tui bool, choice *string) huh.Field {
 	return huh.NewSelect[string]().Title("Where should Kubemoot be installed?").
-		Description("Current context: " + orNone(current)).
+		Description(targetNote(current)).
 		Options(targetOptions(kindName, names, current, notes)...).
 		Filtering(tui && len(names) > manyContexts).Value(choice)
 }
+
+// targetNote is the text under the "where" menu: the current context, and that every install can be removed.
+func targetNote(current string) string {
+	return "Your current kubectl context: " + orNone(current) + "\n" + uninstallNote
+}
+
+// uninstallNote is the line under the "where" menu: every install can be removed, whatever the target.
+const uninstallNote = "Every install can be removed with kmctl uninstall --context NAME: it removes what the install added, and for a new kind cluster it deletes the cluster."
 
 func orNone(s string) string {
 	if s == "" {
@@ -206,11 +214,11 @@ func orNone(s string) string {
 // targetOptions lists the new kind cluster first (the default), then each context by name, with the note of each context after its name, the usable ones first.
 // A context with a note stays selectable: picking it gets the install's refusal.
 func targetOptions(kindName string, names []string, current string, notes map[string]string) []huh.Option[string] {
-	opts := []huh.Option[string]{huh.NewOption(fmt.Sprintf("A new kind cluster named %s (the default; deleted again by kmctl uninstall)", kindName), choiceKind)}
+	opts := []huh.Option[string]{huh.NewOption(fmt.Sprintf("A new kind cluster named %s (the default)", kindName), choiceKind)}
 	for _, n := range sortUsableFirst(names, notes) {
 		label := "Install into the existing context " + n
 		if n == current {
-			label += " (current)"
+			label += " (your current kubectl context)"
 		}
 		if note := notes[n]; note != "" {
 			label += " - " + note
@@ -243,7 +251,7 @@ func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (M
 	}
 	pick := defaultPick(found)
 	q := Question{
-		ID: "model-server", Hint: "--model-server host|cpu", Default: 1,
+		ID: "model-server", Hint: "--model-server host|cpu", Default: 1, Note: modelServerNote,
 		Answered: func() bool { return false },
 		Field:    func() huh.Field { return modelSelect(found, cpuFits, &pick) },
 	}
@@ -310,21 +318,25 @@ func (in *Installer) modelFromFlag(found []HostServer) (choice ModelChoice, deci
 	return ModelChoice{}, false, stop(fmt.Sprintf("--model-server %q is not host or cpu", in.O.ModelServer), "Use --model-server host or --model-server cpu.")
 }
 
+// modelServerNote is the text under the "which model server" menu: this prompt picks a server, not a model.
+const modelServerNote = "Next you choose the model it runs."
+
 // modelSelect is the "which model server" menu.
 func modelSelect(found []HostServer, cpuFits bool, pick *string) huh.Field {
 	return huh.NewSelect[string]().Title("Which model server should the crew use?").
+		Description(modelServerNote).
 		Options(modelOptions(found, cpuFits)...).Value(pick)
 }
 
 func modelOptions(found []HostServer, cpuFits bool) []huh.Option[string] {
 	var opts []huh.Option[string]
 	for i, h := range found {
-		opts = append(opts, huh.NewOption("Use "+h.Describe()+" on this machine", prefixHost+strconv.Itoa(i)))
+		opts = append(opts, huh.NewOption(upperFirst(h.Where()), prefixHost+strconv.Itoa(i)))
 	}
 	if !cpuFits {
 		return opts
 	}
-	return append(opts, huh.NewOption("Run a small model on the CPU in the cluster (answers will be slow)", choiceCPU))
+	return append(opts, huh.NewOption(upperFirst(cpuServerLine), choiceCPU))
 }
 
 // askNoServer is the question when no server was found. With an accelerator on the machine the choice is to

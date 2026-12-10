@@ -76,7 +76,7 @@ func TestWhereMenuLabelsAndSortsContexts(t *testing.T) {
 	_ = rig.install("1\ny\n", Options{ModelServer: "cpu"})
 	out := rig.out.String()
 	expectContains(t, out, "Checking your clusters", "2. Install into the existing context ok\n",
-		"Install into the existing context gone - not reachable", "Install into the existing context has (current) - already has Kubemoot",
+		"Install into the existing context gone - not reachable", "Install into the existing context has (your current kubectl context) - already has Kubemoot",
 		"Install into the existing context noMem - too little memory (1.0 GiB free, 3.0 GiB needed)",
 		"Install into the existing context dead - not reachable")
 	expect(t, strings.Index(out, "context ok\n") < strings.Index(out, "context gone"), "usable first:\n%s", out)

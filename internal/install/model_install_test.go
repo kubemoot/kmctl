@@ -149,7 +149,7 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	expect(t, pullAt >= 0 && rig.runner.firstIndex("kind create") >= 0, "the download is the first step:\n%s", text)
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Has(keyModelFile, rig.ModelFilePath()) && rec.Has(keyModelServer, "ollama-host") && rec.Has(keyModel, "ollama-host-qwen3-8b-kubemoot"), "record: %v", rec.lines)
-	expectContains(t, text, "kubectl context: kind-kubemoot (your current context is unchanged;", "Next, ask the crew a question of your own:", "conversation ask hello", "Change the model: edit", "kmctl uninstall --context kind-kubemoot")
+	expectContains(t, text, "kubectl context: kind-kubemoot (your current context is unchanged;", "Next, ask the crew a question of your own:", "conversation ask hello", "Change the model, or add more model servers (Kubemoot picks one per call): edit", "kmctl uninstall --context kind-kubemoot")
 }
 
 func TestInstallTwoGPUsSuggestsForTheLargest(t *testing.T) {

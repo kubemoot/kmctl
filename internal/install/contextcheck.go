@@ -33,11 +33,14 @@ func (d *Deps) checkContext(ctx context.Context, name string) string {
 // contextNote turns a refusal into the menu's words.
 func contextNote(err error) string {
 	var short *MemoryShortfall
+	var installed *installedError
 	switch {
 	case err == nil:
 		return ""
 	case errors.Is(err, errUnreachable):
 		return "not reachable"
+	case errors.As(err, &installed) && installed.version != "":
+		return "already has Kubemoot " + installed.version + "; kmctl does not install over it"
 	case errors.Is(err, errAlreadyInstalled):
 		return "already has Kubemoot"
 	case errors.Is(err, errMissingFeatures):

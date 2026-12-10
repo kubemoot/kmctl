@@ -356,7 +356,7 @@ func (r *run) summary() {
 		"",
 		"Next, ask the crew a question of your own:",
 		fmt.Sprintf("  kmctl --context %s conversation ask %s \"What is the capital of France?\" -n %s", ctxName, crewName, crewNamespace),
-		"Change the model: edit "+r.in.D.ModelFilePath()+", then",
+		"Change the model, or add more model servers (Kubemoot picks one per call): edit "+r.in.D.ModelFilePath()+", then",
 		fmt.Sprintf("  kubectl --context %s apply -f %s", ctxName, r.in.D.ModelFilePath()),
 		"Open the dashboard:",
 		fmt.Sprintf("  kubectl --context %s port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80", ctxName),
