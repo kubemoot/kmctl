@@ -19,8 +19,48 @@ type ModelPick struct {
 	Known *KnownModel
 	// Unchecked is true for a typed name that is not in the list: kmctl has not checked it for fit.
 	Unchecked bool
-	// Pull is true when the host Ollama lacks the first model and the install downloads it.
+	// Pull is true when the host Ollama lacks the base model and the install downloads it.
 	Pull bool
+	// Base is the model Ollama is asked to download and copy; the first of Names is the copy of it that has
+	// Context set. Both are empty for a server that is not Ollama on this machine.
+	Base string
+	// Context is the context window, in tokens, the copy gets (num_ctx) and the Model declares.
+	Context int
+	// CopyCreate is true when the install creates the copy; false when it exists with the same window.
+	CopyCreate bool
+	// CopyExisted is true when a copy of that name was there before this install.
+	CopyExisted bool
+}
+
+// copySuffix names the copy of a model that Kubemoot's context window is set on.
+const copySuffix = "-kubemoot"
+
+// The context window of the copy, by accelerator memory: Kubemoot reaches Ollama through its
+// OpenAI-compatible API, which cannot set the window, so Ollama would serve its short default.
+const (
+	contextNoAccelerator = 8192
+	contextSmall         = 16384
+	contextLarge         = 32768
+	contextLargeFromGiB  = 12
+)
+
+// contextForMemory is the context window for an accelerator of fitGiB; 0 is CPU only.
+func contextForMemory(fitGiB int) int {
+	switch {
+	case fitGiB <= 0:
+		return contextNoAccelerator
+	case fitGiB < contextLargeFromGiB:
+		return contextSmall
+	}
+	return contextLarge
+}
+
+// PullName is the model the install downloads: the base of the copy, or the model itself.
+func (p ModelPick) PullName() string {
+	if p.Base != "" {
+		return p.Base
+	}
+	return p.Primary()
 }
 
 // Primary is the model the crew uses.
@@ -33,6 +73,9 @@ func (p ModelPick) Primary() string {
 
 // ContextLength is the context window declared for a model: the list's, else none (the server's own).
 func (p ModelPick) contextLength(name string) int {
+	if p.Context > 0 && name == p.Primary() {
+		return p.Context
+	}
 	if p.Known != nil && name == p.Primary() {
 		return p.Known.ContextLength
 	}
@@ -64,14 +107,36 @@ func (in *Installer) modelFileHint() string {
 // chooseModelName picks the model for the chosen server: the CPU model for the in-cluster server, one of
 // the models a host OpenAI-compatible server serves, or, for a host Ollama, from the list, the flag or
 // a typed name.
-func (in *Installer) chooseModelName(m ModelChoice, acc accel.Result) (ModelPick, error) {
+func (in *Installer) chooseModelName(ctx context.Context, m ModelChoice, acc accel.Result) (ModelPick, error) {
 	switch {
 	case m.Host == nil:
 		return in.cpuPick()
 	case m.Host.Engine == EngineOpenAI:
 		return in.servedPick(m.Host)
 	}
-	return in.ollamaPick(m.Host, acc)
+	pick, err := in.ollamaPick(m.Host, acc)
+	if err != nil {
+		return pick, err
+	}
+	return in.withContextCopy(ctx, m.Host, pick, acc), nil
+}
+
+// withContextCopy makes the pick the copy of its model that has the context window set, and says whether
+// the copy has to be created: it does not when it is there already with the same window.
+func (in *Installer) withContextCopy(ctx context.Context, h *HostServer, pick ModelPick, acc accel.Result) ModelPick {
+	base := pick.Names[0]
+	name := base + copySuffix
+	pick.Base, pick.Context = base, contextForMemory(acc.FitGiB())
+	have, exists := in.D.ollamaNumCtx(ctx, h.URL, name)
+	pick.CopyExisted, pick.CopyCreate = exists, !exists || have != pick.Context
+	names := []string{name}
+	for _, other := range pick.Names[1:] {
+		if withTag(other) != withTag(name) {
+			names = append(names, other)
+		}
+	}
+	pick.Names = names
+	return pick
 }
 
 // cpuPick is the model of the CPU server in the cluster: its one model. --model cannot change it.
@@ -161,7 +226,7 @@ func (in *Installer) menu(h *HostServer, acc accel.Result) ([]MenuEntry, []strin
 	entries := Menu(known, acc.FitGiB(), h.Models)
 	var extras []string
 	for _, tag := range h.Models {
-		if h.Chat(tag) && !slicesContainsTag(known, tag) {
+		if h.Chat(tag) && !strings.HasSuffix(tag, copySuffix) && !slicesContainsTag(known, tag) {
 			extras = append(extras, tag)
 		}
 	}
@@ -272,7 +337,7 @@ func (in *Installer) resolveName(h *HostServer, name string, acc accel.Result, a
 	}
 	pick.Pull = !hasTag(h.Models, pick.Names[0])
 	for _, tag := range h.Models {
-		if withTag(tag) != withTag(pick.Names[0]) {
+		if withTag(tag) != withTag(pick.Names[0]) && !strings.HasSuffix(tag, copySuffix) {
 			pick.Names = append(pick.Names, tag)
 		}
 	}

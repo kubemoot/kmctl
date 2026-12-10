@@ -25,6 +25,9 @@ func TestDetectHostServers(t *testing.T) {
 // addresses the install looks at.
 func hostRoutes(routes map[string]string) serveFunc {
 	return serveFunc(func(host, path string) (string, bool) {
+		if host == "localhost:11434" && path == "/api/create" {
+			return `{"status":"success"}` + "\n", true
+		}
 		if (host == "localhost:11434" && path == "/api/tags") || (host == "localhost:8000" && path == "/v1/models") {
 			body, ok := routes[path]
 			return body, ok

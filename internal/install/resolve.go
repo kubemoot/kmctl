@@ -244,8 +244,11 @@ func (in *Installer) dryRun(t Target, m ModelChoice, res Resolved) {
 // modelDryRun says what the install would do with the model: download it, and write the model file.
 func (in *Installer) modelDryRun(m ModelChoice) string {
 	text := "write the model file " + in.D.ModelFilePath()
+	if p := m.Pick; p.CopyCreate {
+		text = fmt.Sprintf("create the model %s from %s with num_ctx %d, then %s", p.Primary(), p.Base, p.Context, text)
+	}
 	if m.Pick.Pull && m.Host != nil {
-		text = fmt.Sprintf("download %s to Ollama at %s (%s), then %s", m.Pick.Primary(), m.Host.URL, m.Pick.DownloadText(), text)
+		text = fmt.Sprintf("download %s to Ollama at %s (%s), then %s", m.Pick.PullName(), m.Host.URL, m.Pick.DownloadText(), text)
 	}
 	return text
 }

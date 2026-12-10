@@ -59,7 +59,7 @@ const (
 
 // chooseTarget decides where to install: from the flags, or by asking. A kubeconfig with no contexts
 // has nothing to choose, so it is a new kind cluster.
-func (in *Installer) chooseTarget() (Target, error) {
+func (in *Installer) chooseTarget(ctx context.Context) (Target, error) {
 	names, current, err := in.D.ContextNames()
 	if err != nil {
 		return Target{}, clierr.New("cannot read your kubeconfig", "Check KUBECONFIG, or pass --new-kind to make a kind cluster.", err)
@@ -68,11 +68,15 @@ func (in *Installer) chooseTarget() (Target, error) {
 	if err != nil {
 		return Target{}, err
 	}
+	var notes map[string]string
+	if !known && len(names) > 0 {
+		notes = in.checkContexts(ctx, names)
+	}
 	q := Question{
 		ID: "where", Hint: "--context NAME (an existing context) or --new-kind",
 		Answered: func() bool { return known },
 		Field: func() huh.Field {
-			return targetSelect(in.O.KindName, names, current, !in.UI.Plain, &choice)
+			return targetSelect(in.O.KindName, names, current, notes, !in.UI.Plain, &choice)
 		},
 	}
 	if err := in.UI.Ask([]Question{q}); err != nil {
@@ -107,12 +111,13 @@ func (in *Installer) targetFromFlags(names []string) (choice string, known bool,
 // the list at once; with fewer, "/" starts the filter.
 const manyContexts = 8
 
-// targetSelect is the "where" menu: the new kind cluster first (the default), then each context, with
-// fuzzy filtering of the list (on a terminal; the plain prompt numbers the entries).
-func targetSelect(kindName string, names []string, current string, tui bool, choice *string) huh.Field {
+// targetSelect is the "where" menu: the new kind cluster first (the default), then the contexts that
+// can take the install, then those with a note saying why not, with fuzzy filtering of the list (on a
+// terminal; the plain prompt numbers the entries).
+func targetSelect(kindName string, names []string, current string, notes map[string]string, tui bool, choice *string) huh.Field {
 	return huh.NewSelect[string]().Title("Where should Kubemoot be installed?").
 		Description("Current context: " + orNone(current)).
-		Options(targetOptions(kindName, names, current)...).
+		Options(targetOptions(kindName, names, current, notes)...).
 		Filtering(tui && len(names) > manyContexts).Value(choice)
 }
 
@@ -123,14 +128,17 @@ func orNone(s string) string {
 	return s
 }
 
-// targetOptions lists the new kind cluster first (the default), then each context by name, saying what
-// choosing it does.
-func targetOptions(kindName string, names []string, current string) []huh.Option[string] {
+// targetOptions lists the new kind cluster first (the default), then each context by name, with the note of each context after its name, the usable ones first.
+// A context with a note stays selectable: picking it gets the install's refusal.
+func targetOptions(kindName string, names []string, current string, notes map[string]string) []huh.Option[string] {
 	opts := []huh.Option[string]{huh.NewOption(fmt.Sprintf("A new kind cluster named %s (the default; deleted again by kmctl uninstall)", kindName), choiceKind)}
-	for _, n := range names {
+	for _, n := range sortUsableFirst(names, notes) {
 		label := "Install into the existing context " + n
 		if n == current {
 			label += " (current)"
+		}
+		if note := notes[n]; note != "" {
+			label += " - " + note
 		}
 		opts = append(opts, huh.NewOption(label, prefixCtx+n))
 	}
