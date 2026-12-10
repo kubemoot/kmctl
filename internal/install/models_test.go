@@ -1,6 +1,7 @@
 package install
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -80,8 +81,8 @@ func TestEstimateAddsWeightsContextAndOverhead(t *testing.T) {
 	expect(t, near(m.Estimate(16384), 8.1), "16k: %v", m.Estimate(16384))
 	expect(t, near(m.Estimate(32768), 10.5), "32k: %v", m.Estimate(32768))
 	expect(t, near(m.Estimate(8192), 6.9), "8k: %v", m.Estimate(8192))
-	expect(t, m.FitNote(7) == "needs about 8.1 GB, your accelerator has 7 GB", "note: %q", m.FitNote(7))
-	expect(t, m.FitNote(0) == "needs about 6.9 GB, you have no accelerator", "no accelerator: %q", m.FitNote(0))
+	expect(t, m.FitNote(7) == "needs about 8.1 GB at a 16k context, your accelerator has 7 GB", "note: %q", m.FitNote(7))
+	expect(t, m.FitNote(0) == "needs about 8.1 GB at a 16k context, you have no accelerator", "no accelerator: %q", m.FitNote(0))
 	expect(t, !m.Fits(7) && m.Fits(8) && !m.Fits(0), "fits at 7, 8, 0")
 	cpu, _ := findKnown(KnownModels(), CPUModel)
 	expect(t, cpu.CPUOnly() && cpu.Fits(0) && cpu.Fits(80) && !m.CPUOnly(), "the CPU model fits any machine")
@@ -103,8 +104,8 @@ func TestMenuOrdersByFitAndRecommendsTheLargest(t *testing.T) {
 		fits int
 	}{
 		{0, CPUModel, 1}, {4, CPUModel, 1}, {7, CPUModel, 1},
-		{8, "qwen3:8b", 2}, {11, "qwen3:8b", 2}, {12, "qwen3:8b", 2}, {14, "qwen3:8b", 2},
-		{15, "qwen3:14b", 3}, {27, "qwen3:14b", 3}, {28, "qwen3:32b", 4}, {80, "qwen3:32b", 4},
+		{8, "qwen3:8b", 2}, {11, "qwen3:8b", 2}, {12, "qwen3:14b", 3}, {15, "qwen3:14b", 3},
+		{23, "qwen3:14b", 3}, {24, "qwen3:32b", 4}, {80, "qwen3:32b", 4},
 	}
 	for _, c := range cases {
 		entries := Menu(KnownModels(), c.gib, nil)
@@ -133,7 +134,7 @@ func TestMenuLabels(t *testing.T) {
 	expectContains(t, text,
 		"qwen3:14b  recommended, uses about 15.2 GB with a 32k context, about 9.3 GB download, tested with Kubemoot",
 		"qwen3:8b  uses about 10.5 GB with a 32k context, already on your server, not yet tested with Kubemoot",
-		"qwen3:32b  needs about 29.1 GB, your accelerator has 16 GB",
+		"qwen3:32b  needs about 24.8 GB at a 16k context, your accelerator has 16 GB",
 		"qwen2.5:1.5b  small, uses about 2.4 GB with a 32k context, about 1 GB download, not yet tested with Kubemoot")
 	expectAbsent(t, text, "runs on the CPU", "(")
 	expect(t, strings.Index(text, "qwen3:32b") > strings.Index(text, "qwen2.5:1.5b"), "too-large entries come last:\n%s", text)
@@ -159,12 +160,12 @@ func TestMenuNotesMemoryThatIsNotFreeNow(t *testing.T) {
 	got := recommendedTag(MenuFor(KnownModels(), Budget{TotalGiB: 16, FreeGiB: 2}, nil))
 	expect(t, got == "qwen3:14b", "recommended %q", got)
 	// a model too large for the total says needs, never "free"
-	expectAbsent(t, label(Budget{TotalGiB: 12, FreeGiB: 5}, "qwen3:14b"), "free now")
+	expectAbsent(t, label(Budget{TotalGiB: 8, FreeGiB: 5}, "qwen3:14b"), "free now")
 	// the CPU model never carries the GPU note
 	expectAbsent(t, label(Budget{TotalGiB: 12, FreeGiB: 1}, CPUModel), "free now")
 	// with no accelerator only the CPU model fits, at an 8k context
 	expectContains(t, label(Budget{}, CPUModel), "uses about 1.7 GB with a 8k context")
-	expectContains(t, label(Budget{}, "qwen3:8b"), "needs about 6.9 GB, you have no accelerator")
+	expectContains(t, label(Budget{}, "qwen3:8b"), "needs about 8.1 GB at a 16k context, you have no accelerator")
 }
 
 func TestOllamaTagsCompareLikeOllama(t *testing.T) {
@@ -190,4 +191,30 @@ func TestModelObjectNamesFollowTheChart(t *testing.T) {
 	long := modelObjectName("ollama-host", strings.Repeat("a", 100))
 	expect(t, len(long) <= 63 && objectRe.MatchString(long), "long name %q", long)
 	expect(t, objectRe.MatchString(modelObjectName("vllm-host", "x/-")), "a trailing dash is trimmed: %q", modelObjectName("vllm-host", "x/-"))
+}
+
+// The context is chosen per model: 32k when its estimate fits, else 16k, else it does not fit; 8k with no accelerator.
+func TestContextIsChosenPerModel(t *testing.T) {
+	for _, c := range []struct {
+		gib     int
+		rec     string
+		context int
+	}{
+		{8, "qwen3:8b", 16384}, {12, "qwen3:14b", 16384}, {16, "qwen3:14b", 32768},
+		{24, "qwen3:32b", 16384}, {32, "qwen3:32b", 32768},
+	} {
+		entries := Menu(KnownModels(), c.gib, nil)
+		expect(t, recommendedTag(entries) == c.rec, "%d GiB: recommended %q, want %s", c.gib, recommendedTag(entries), c.rec)
+		e := entries[0]
+		expect(t, e.Model.ContextFor(c.gib) == c.context, "%d GiB: %s at %d, want %d", c.gib, e.Model.Ollama, e.Model.ContextFor(c.gib), c.context)
+		expectContains(t, e.Label(true), fmt.Sprintf("with a %dk context", c.context/1024))
+	}
+	for gib, want := range map[int]int{0: 8192, 1: 8192, 4: 32768, 80: 32768} {
+		cpu, _ := findKnown(KnownModels(), CPUModel)
+		expect(t, cpu.ContextFor(gib) == want, "CPU model at %d GiB: %d, want %d", gib, cpu.ContextFor(gib), want)
+	}
+	big, _ := findKnown(KnownModels(), "qwen3:32b")
+	expect(t, big.ContextFor(0) == 0 && big.ContextFor(8) == 0 && big.ContextFor(23) == 0 && big.ContextFor(24) == 16384, "32b contexts")
+	e := Menu(KnownModels(), 12, nil)[0]
+	expectContains(t, e.Label(true), "qwen3:14b  recommended, uses about 12.5 GB with a 16k context")
 }

@@ -35,7 +35,7 @@ type ModelPick struct {
 // copySuffix names the copy of a model that Kubemoot's context window is set on.
 const copySuffix = "-kubemoot"
 
-// The context window of the copy, by accelerator memory: Kubemoot reaches Ollama through its
+// The context window of a model that has no figures (a typed name), by accelerator memory: Kubemoot reaches Ollama through its
 // OpenAI-compatible API, which cannot set the window, so Ollama would serve its short default.
 const (
 	contextNoAccelerator = 8192
@@ -130,6 +130,9 @@ func (in *Installer) withContextCopy(ctx context.Context, h *HostServer, pick Mo
 	base := pick.Names[0]
 	name := base + copySuffix
 	pick.Base, pick.Context = base, contextForMemory(acc.FitGiB())
+	if pick.Known != nil && pick.Known.Fits(acc.FitGiB()) {
+		pick.Context = pick.Known.ContextFor(acc.FitGiB()) // the window this model fits, not the tier's
+	}
 	have, exists := in.D.ollamaNumCtx(ctx, h.URL, name)
 	pick.CopyExisted, pick.CopyCreate = exists, !exists || have != pick.Context
 	names := []string{name}
