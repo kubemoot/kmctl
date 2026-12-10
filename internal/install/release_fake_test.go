@@ -19,13 +19,15 @@ import (
 
 // fakeGitHub serves the Kubemoot releases the way GitHub does, from memory.
 type fakeGitHub struct {
-	versions  []string // finals that carry the installer manifests
-	noAsset   []string // finals published before the manifests were
-	tamper    bool     // the tarball does not match checksums.txt
-	noBundle  bool     // the release has no signature file
-	offline   bool
-	downloads []string // the URLs fetched
-	t         *testing.T
+	versions []string // finals that carry the installer manifests
+	noAsset  []string // finals published before the manifests were
+	tamper   bool     // the tarball does not match checksums.txt
+	noBundle bool     // the release has no signature file
+	offline  bool
+	// candidates are published prereleases on their rc tags with the manifests; drafts are unpublished ones.
+	candidates, drafts []string
+	downloads          []string // the URLs fetched
+	t                  *testing.T
 }
 
 func defaultGitHub(t *testing.T) *fakeGitHub {
@@ -67,6 +69,7 @@ func (g *fakeGitHub) list() string {
 	}
 	type rel struct {
 		Tag        string  `json:"tag_name"`
+		Draft      bool    `json:"draft"`
 		Prerelease bool    `json:"prerelease"`
 		Assets     []asset `json:"assets"`
 	}
@@ -77,6 +80,10 @@ func (g *fakeGitHub) list() string {
 			a = append(a, asset{bundleAsset, "https://dl.test/" + releaseTagPref + v + "/" + bundleAsset})
 		}
 		out = append(out, rel{Tag: releaseTagPref + v, Assets: a})
+	}
+	for i, v := range append(append([]string{}, g.candidates...), g.drafts...) {
+		a := []asset{{manifestsAsset, "https://dl.test/" + releaseTagPref + v + "/" + manifestsAsset}, {checksumsAsset, "https://dl.test/" + releaseTagPref + v + "/" + checksumsAsset}, {bundleAsset, "https://dl.test/" + releaseTagPref + v + "/" + bundleAsset}}
+		out = append(out, rel{Tag: releaseTagPref + v, Prerelease: true, Draft: i >= len(g.candidates), Assets: a})
 	}
 	for _, v := range g.noAsset {
 		out = append(out, rel{Tag: releaseTagPref + v, Assets: []asset{{"kubemoot_" + v + ".intoto.jsonl", "https://dl.test/x"}}})
