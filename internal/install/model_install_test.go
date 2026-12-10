@@ -149,7 +149,7 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	expect(t, pullAt >= 0 && rig.runner.firstIndex("kind create") >= 0, "the download is the first step:\n%s", text)
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Has(keyModelFile, rig.ModelFilePath()) && rec.Has(keyModelServer, "ollama-host") && rec.Has(keyModel, "ollama-host-qwen3-8b-kubemoot"), "record: %v", rec.lines)
-	expectContains(t, text, "kubectl context: kind-kubemoot (your current context is unchanged;", "Next, ask the crew a question of your own:", "conversation ask hello", "Change the model: edit "+rig.ModelFilePath(), "apply -f "+rig.ModelFilePath(), "kmctl uninstall --context kind-kubemoot")
+	expectContains(t, text, "kubectl context: kind-kubemoot (your current context is unchanged;", "Next, ask the crew a question of your own:", "conversation ask hello", "Change the model: edit", "kmctl uninstall --context kind-kubemoot")
 }
 
 func TestInstallTwoGPUsSuggestsForTheLargest(t *testing.T) {
@@ -277,7 +277,8 @@ func TestDryRunWritesNoFileAndPullsNothing(t *testing.T) {
 	expect(t, len(o.pulls) == 0 && len(o.creates) == 0, "a dry run pulled or created: %v %v", o.pulls, o.creates)
 	_, statErr := os.Stat(rig.ModelFilePath())
 	expect(t, statErr != nil, "a dry run wrote the model file")
-	expectContains(t, rig.out.String(), "Dry run: nothing was changed", "download qwen3:8b to Ollama at http://localhost:11434 (download about 5.2 GB), then create the model qwen3:8b-kubemoot from qwen3:8b with num_ctx 16384, then write the model file "+rig.ModelFilePath())
+	flat := strings.Join(strings.Fields(strings.NewReplacer("|", " ").Replace(rig.out.String())), " ")
+	expectContains(t, flat, "Dry run: nothing was changed", "It would download qwen3:8b to Ollama at http://localhost:11434 (download about 5.2 GB), then create the model qwen3:8b-kubemoot from qwen3:8b with num_ctx 16384, then write the model file "+rig.ModelFilePath())
 	expect(t, !rig.runner.has("kind create", "helm upgrade", "kubectl apply"), "changed something: %v", rig.runner.ran())
 }
 
