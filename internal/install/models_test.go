@@ -25,37 +25,66 @@ func TestKnownModelsAreTheAgreedList(t *testing.T) {
 		t.Fatalf("the list holds %d entries, want exactly the 4 agreed: %+v", len(models), models)
 	}
 	want := []struct {
-		min     int
 		tag, hf string
 		tested  bool
 	}{
-		{24, "qwen3:32b", "Qwen/Qwen3-32B-AWQ", true},
-		{12, "qwen3:14b", "Qwen/Qwen3-14B-AWQ", true},
-		{6, "qwen3:8b", "Qwen/Qwen3-8B-AWQ", false},
-		{0, CPUModel, "", false},
+		{"qwen3:32b", "Qwen/Qwen3-32B-AWQ", true},
+		{"qwen3:14b", "Qwen/Qwen3-14B-AWQ", true},
+		{"qwen3:8b", "Qwen/Qwen3-8B-AWQ", false},
+		{CPUModel, "", false},
 	}
 	for i, w := range want {
 		m := models[i]
-		expect(t, m.MinGiB == w.min && m.Ollama == w.tag && m.HuggingFace == w.hf && m.Tested == w.tested, "entry %d: %+v, want %+v", i, m, w)
-		expect(t, m.ContextLength > 0 && m.SizeGB > 0, "entry %d lacks a context length or a size: %+v", i, m)
+		expect(t, m.Ollama == w.tag && m.HuggingFace == w.hf && m.Tested == w.tested, "entry %d: %+v, want %+v", i, m, w)
+		expect(t, m.ContextLength > 0 && m.SizeGB > 0 && m.ContextGBPer16k > 0 && m.OverheadGB == 0.5, "entry %d lacks a context length or a size: %+v", i, m)
 	}
+}
+
+// entryText is one model entry with the fields the list requires, plus extra lines.
+func entryText(extra string) string {
+	return "overheadGB: 0.5\nmodels:\n  - ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    contextGBPer16k: 1\n" + extra
 }
 
 func TestParseKnownModelsRefusesBadLists(t *testing.T) {
 	for name, text := range map[string]string{
-		"no tag":        "models:\n  - minGiB: 6\n    contextLength: 8\n    sizeGB: 1\n",
-		"negative min":  "models:\n  - minGiB: -1\n    ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n",
-		"no context":    "models:\n  - minGiB: 6\n    ollama: a:1\n    sizeGB: 1\n",
-		"unknown field": "models:\n  - minGiB: 6\n    ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    bogus: 1\n",
-		"not yaml":      "models: [",
-		"bad value":     "models:\n  - minGiB: lots\n    ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n",
-		"old key":       "models:\n  - minGiB: 6\n    ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    measured: true\n",
-		"empty":         "models: []\n",
+		"no tag":            "overheadGB: 0.5\nmodels:\n  - contextLength: 8\n    sizeGB: 1\n    contextGBPer16k: 1\n",
+		"no context":        "overheadGB: 0.5\nmodels:\n  - ollama: a:1\n    sizeGB: 1\n    contextGBPer16k: 1\n",
+		"no kv size":        "overheadGB: 0.5\nmodels:\n  - ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n",
+		"zero kv size":      entryText("    contextGBPer16k: 0\n"),
+		"no overhead":       "models:\n  - ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    contextGBPer16k: 1\n",
+		"negative overhead": "overheadGB: -1\nmodels:\n  - ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    contextGBPer16k: 1\n",
+		"unknown field":     entryText("    bogus: 1\n"),
+		"unknown top key":   "bogus: 1\n" + entryText(""),
+		"not yaml":          "models: [",
+		"bad value":         entryText("    tested: maybe\n"),
+		"bad kv value":      "overheadGB: 0.5\nmodels:\n  - ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    contextGBPer16k: lots\n",
+		"old key":           entryText("    measured: true\n"),
+		"old min key":       entryText("    minGiB: 6\n"),
+		"empty":             "overheadGB: 0.5\nmodels: []\n",
 	} {
-		if _, err := parseKnownModels([]byte(text)); err == nil {
+		_, err := parseKnownModels([]byte(text))
+		if err == nil {
 			t.Errorf("%s: accepted", name)
+		} else if !strings.Contains(err.Error(), "models.yaml") {
+			t.Errorf("%s: the error does not name the file: %v", name, err)
 		}
 	}
+	if _, err := parseKnownModels([]byte(entryText("    tested: true\n"))); err != nil {
+		t.Errorf("a good list refused: %v", err)
+	}
+}
+
+func TestEstimateAddsWeightsContextAndOverhead(t *testing.T) {
+	m, _ := findKnown(KnownModels(), "qwen3:8b")
+	near := func(got, want float64) bool { return got > want-0.001 && got < want+0.001 }
+	expect(t, near(m.Estimate(16384), 8.1), "16k: %v", m.Estimate(16384))
+	expect(t, near(m.Estimate(32768), 10.5), "32k: %v", m.Estimate(32768))
+	expect(t, near(m.Estimate(8192), 6.9), "8k: %v", m.Estimate(8192))
+	expect(t, m.FitNote(7) == "needs about 8.1 GB, your accelerator has 7 GB", "note: %q", m.FitNote(7))
+	expect(t, m.FitNote(0) == "needs about 6.9 GB, you have no accelerator", "no accelerator: %q", m.FitNote(0))
+	expect(t, !m.Fits(7) && m.Fits(8) && !m.Fits(0), "fits at 7, 8, 0")
+	cpu, _ := findKnown(KnownModels(), CPUModel)
+	expect(t, cpu.CPUOnly() && cpu.Fits(0) && cpu.Fits(80) && !m.CPUOnly(), "the CPU model fits any machine")
 }
 
 func recommendedTag(entries []MenuEntry) string {
@@ -73,9 +102,9 @@ func TestMenuOrdersByFitAndRecommendsTheLargest(t *testing.T) {
 		rec  string
 		fits int
 	}{
-		{0, CPUModel, 1}, {4, CPUModel, 1}, {5, CPUModel, 1},
-		{6, "qwen3:8b", 2}, {11, "qwen3:8b", 2}, {12, "qwen3:14b", 3},
-		{23, "qwen3:14b", 3}, {24, "qwen3:32b", 4}, {80, "qwen3:32b", 4},
+		{0, CPUModel, 1}, {4, CPUModel, 1}, {7, CPUModel, 1},
+		{8, "qwen3:8b", 2}, {11, "qwen3:8b", 2}, {12, "qwen3:8b", 2}, {14, "qwen3:8b", 2},
+		{15, "qwen3:14b", 3}, {27, "qwen3:14b", 3}, {28, "qwen3:32b", 4}, {80, "qwen3:32b", 4},
 	}
 	for _, c := range cases {
 		entries := Menu(KnownModels(), c.gib, nil)
@@ -95,19 +124,47 @@ func TestMenuOrdersByFitAndRecommendsTheLargest(t *testing.T) {
 }
 
 func TestMenuLabels(t *testing.T) {
-	entries := Menu(KnownModels(), 12, []string{"qwen3:8b"})
+	entries := Menu(KnownModels(), 16, []string{"qwen3:8b"})
 	var labels []string
 	for _, e := range entries {
 		labels = append(labels, e.Label(e.Recommended))
 	}
 	text := strings.Join(labels, "\n")
 	expectContains(t, text,
-		"qwen3:14b  recommended, about 9.3 GB download, tested with Kubemoot",
-		"qwen3:8b  already on your server, not yet tested with Kubemoot",
-		"qwen3:32b  needs 24 GB, your accelerator has 12 GB",
-		"qwen2.5:1.5b  small, about 1 GB download, not yet tested with Kubemoot")
+		"qwen3:14b  recommended, uses about 15.2 GB with a 32k context, about 9.3 GB download, tested with Kubemoot",
+		"qwen3:8b  uses about 10.5 GB with a 32k context, already on your server, not yet tested with Kubemoot",
+		"qwen3:32b  needs about 29.1 GB, your accelerator has 16 GB",
+		"qwen2.5:1.5b  small, uses about 2.4 GB with a 32k context, about 1 GB download, not yet tested with Kubemoot")
 	expectAbsent(t, text, "runs on the CPU", "(")
 	expect(t, strings.Index(text, "qwen3:32b") > strings.Index(text, "qwen2.5:1.5b"), "too-large entries come last:\n%s", text)
+}
+
+// The sizes are decimal GB and the accelerator's memory is binary, so 8 GiB (8.59 GB) holds 8.1 GB.
+// A model whose estimate fits the total but not what is free now says so; one that fits both does not.
+func TestMenuNotesMemoryThatIsNotFreeNow(t *testing.T) {
+	label := func(b Budget, tag string) string {
+		for _, e := range MenuFor(KnownModels(), b, nil) {
+			if e.Model.Ollama == tag {
+				return e.Label(e.Recommended)
+			}
+		}
+		return ""
+	}
+	const note = "more than is free now; close other programs that use the GPU"
+	// 12 GiB total, 5.0 free: qwen3:8b uses 10.5 GB at 32k, so it fits the total only
+	expectContains(t, label(Budget{TotalGiB: 12, FreeGiB: 5}, "qwen3:8b"), "uses about 10.5 GB with a 32k context", note)
+	expectAbsent(t, label(Budget{TotalGiB: 12, FreeGiB: 11.5}, "qwen3:8b"), "more than is free")
+	expectAbsent(t, label(Budget{TotalGiB: 12}, "qwen3:8b"), "more than is free")
+	// the recommendation follows the total, not what is free
+	got := recommendedTag(MenuFor(KnownModels(), Budget{TotalGiB: 16, FreeGiB: 2}, nil))
+	expect(t, got == "qwen3:14b", "recommended %q", got)
+	// a model too large for the total says needs, never "free"
+	expectAbsent(t, label(Budget{TotalGiB: 12, FreeGiB: 5}, "qwen3:14b"), "free now")
+	// the CPU model never carries the GPU note
+	expectAbsent(t, label(Budget{TotalGiB: 12, FreeGiB: 1}, CPUModel), "free now")
+	// with no accelerator only the CPU model fits, at an 8k context
+	expectContains(t, label(Budget{}, CPUModel), "uses about 1.7 GB with a 8k context")
+	expectContains(t, label(Budget{}, "qwen3:8b"), "needs about 6.9 GB, you have no accelerator")
 }
 
 func TestOllamaTagsCompareLikeOllama(t *testing.T) {

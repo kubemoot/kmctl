@@ -3,6 +3,7 @@ package accel
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 )
@@ -166,5 +167,49 @@ func TestExecRunnerMissingCommand(t *testing.T) {
 func TestDetectWithNoRunnerIsCPUOnly(t *testing.T) {
 	if r := Detect(context.Background(), nil, "linux"); r.Kind != None {
 		t.Errorf("%+v", r)
+	}
+}
+
+func nvidiaByName(out string) map[string]Device {
+	byName := map[string]Device{}
+	for _, d := range ParseNVIDIA(out) {
+		byName[d.Name] = d
+	}
+	return byName
+}
+
+func TestParseNVIDIAReadsFreeMemory(t *testing.T) {
+	by := nvidiaByName("NVIDIA GeForce RTX 5070 Laptop GPU, 8151, 7578\nOld Card, 4096\nComma, Name, 8192, 1024\nOver, 4096, 9000\nBad Free, 8192, lots\n")
+	for _, w := range []struct {
+		name        string
+		total, free float64
+	}{
+		{"NVIDIA GeForce RTX 5070 Laptop GPU", 7.96, 7.40}, // total and free
+		{"Old Card", 4, 0},    // two columns: no free reading
+		{"Comma, Name", 8, 1}, // a comma in the name
+		{"Over", 4, 0},        // free above total is dropped, the device stays
+	} {
+		d, ok := by[w.name]
+		if !ok || math.Abs(d.MemoryGiB-w.total) > 0.01 || math.Abs(d.FreeGiB-w.free) > 0.01 {
+			t.Errorf("%s: %+v", w.name, d)
+		}
+	}
+	if _, ok := by["Bad Free"]; ok || len(by) != 4 {
+		t.Errorf("an unreadable line was kept: %+v", by)
+	}
+}
+
+func TestDescribeNamesFreeMemoryWhenRead(t *testing.T) {
+	r := Result{Kind: NVIDIA, Devices: []Device{{Name: "NVIDIA GeForce RTX 5070 Laptop GPU", MemoryGiB: 7.96, FreeGiB: 7.4}}}
+	if got, want := r.Describe(), "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB (7.4 GB free)."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	r.Devices[0].FreeGiB = 0
+	if got := r.Describe(); got != "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB." {
+		t.Errorf("no free reading: %q", got)
+	}
+	apple := Result{Kind: Apple, Devices: []Device{{Name: "Apple M3", MemoryGiB: 11.2}}}
+	if strings.Contains(apple.Describe(), "free") {
+		t.Errorf("apple: %q", apple.Describe())
 	}
 }

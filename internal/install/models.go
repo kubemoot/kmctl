@@ -2,6 +2,7 @@ package install
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -11,28 +12,44 @@ import (
 // KnownModel is one entry of the list of models known to fit an accelerator size. The list is a
 // suggestion, never a limit.
 type KnownModel struct {
-	MinGiB        int     `json:"minGiB"`
 	Ollama        string  `json:"ollama"`
 	HuggingFace   string  `json:"huggingFace,omitempty"`
 	ContextLength int     `json:"contextLength"`
 	SizeGB        float64 `json:"sizeGB"`
+	// ContextGBPer16k is the KV cache of 16384 tokens at f16, in GB: it scales with the context window.
+	ContextGBPer16k float64 `json:"contextGBPer16k"`
+	// OverheadGB is the runtime's own memory, from the top of the list; it is the same for every model.
+	OverheadGB float64 `json:"-"`
 	// Tested is true once a Kubemoot crew has been tested on the model.
 	Tested bool `json:"tested"`
 }
 
-// CPUOnly is true for the entry that needs no accelerator.
-func (m KnownModel) CPUOnly() bool { return m.MinGiB == 0 }
+// CPUOnly is true for the small model the CPU server in the cluster runs: it needs no accelerator.
+func (m KnownModel) CPUOnly() bool { return m.Ollama == CPUModel }
 
-// Fits says whether an accelerator of fitGiB runs the model.
-func (m KnownModel) Fits(fitGiB int) bool { return fitGiB >= m.MinGiB }
+// Estimate is the memory the model uses at a context window of numCtx tokens, in GB: the weights, the
+// KV cache scaled from its size at 16k, and the runtime's overhead.
+func (m KnownModel) Estimate(numCtx int) float64 {
+	return m.SizeGB + m.ContextGBPer16k*float64(numCtx)/16384 + m.OverheadGB
+}
+
+// gbPerGiB converts the accelerator's binary memory to the decimal GB the model sizes and estimates use.
+const gbPerGiB = 1.073741824
+
+// Fits says whether an accelerator of fitGiB runs the model at the context window the install would give
+// it. The CPU model fits any machine.
+func (m KnownModel) Fits(fitGiB int) bool {
+	return m.CPUOnly() || m.Estimate(contextForMemory(fitGiB)) <= float64(fitGiB)*gbPerGiB
+}
 
 // FitNote says why the model does not fit an accelerator of fitGiB, in the words the menu and the question
-// after the pick share: "needs 24 GB, your accelerator has 8 GB".
+// after the pick share: "needs about 24.5 GB, your accelerator has 8 GB".
 func (m KnownModel) FitNote(fitGiB int) string {
+	need := trimFloat(m.Estimate(contextForMemory(fitGiB)))
 	if fitGiB <= 0 {
-		return fmt.Sprintf("needs %d GB, you have no accelerator", m.MinGiB)
+		return fmt.Sprintf("needs about %s GB, you have no accelerator", need)
 	}
-	return fmt.Sprintf("needs %d GB, your accelerator has %d GB", m.MinGiB, fitGiB)
+	return fmt.Sprintf("needs about %s GB, your accelerator has %d GB", need, fitGiB)
 }
 
 // modelsFile is the list of suggested models in the manifests directory: it comes with the Kubemoot release.
@@ -42,7 +59,8 @@ const modelsFile = "models.yaml"
 // that names the file.
 func parseKnownModels(data []byte) ([]KnownModel, error) {
 	var doc struct {
-		Models []KnownModel `json:"models"`
+		OverheadGB *float64     `json:"overheadGB"`
+		Models     []KnownModel `json:"models"`
 	}
 	if err := yaml.UnmarshalStrict(data, &doc); err != nil {
 		return nil, fmt.Errorf("%s: %w", modelsFile, err)
@@ -50,12 +68,17 @@ func parseKnownModels(data []byte) ([]KnownModel, error) {
 	if len(doc.Models) == 0 {
 		return nil, fmt.Errorf("%s: the list holds no models", modelsFile)
 	}
-	for _, m := range doc.Models {
-		if m.Ollama == "" || m.MinGiB < 0 || m.ContextLength <= 0 || m.SizeGB <= 0 {
+	if doc.OverheadGB == nil || *doc.OverheadGB < 0 {
+		return nil, fmt.Errorf("%s: overheadGB is missing or negative", modelsFile)
+	}
+	for i, m := range doc.Models {
+		if m.Ollama == "" || m.ContextLength <= 0 || m.SizeGB <= 0 || m.ContextGBPer16k <= 0 {
 			return nil, fmt.Errorf("%s: entry %+v is incomplete", modelsFile, m)
 		}
+		doc.Models[i].OverheadGB = *doc.OverheadGB
 	}
-	slices.SortStableFunc(doc.Models, func(a, b KnownModel) int { return b.MinGiB - a.MinGiB })
+	// the largest download first, so the largest model that fits is the first that fits
+	slices.SortStableFunc(doc.Models, func(a, b KnownModel) int { return int(math.Round((b.SizeGB - a.SizeGB) * 100)) })
 	return doc.Models, nil
 }
 
@@ -83,7 +106,8 @@ func findKnown(models []KnownModel, name string) (KnownModel, bool) {
 type MenuEntry struct {
 	Model       KnownModel
 	Fits        bool
-	FitGiB      int // the accelerator memory the entry was matched to
+	FitGiB      int     // the accelerator memory the entry was matched to
+	FreeGiB     float64 // the accelerator memory free now; 0 when it is not known
 	Recommended bool
 	OnServer    bool // the host server already has it: no download
 }
@@ -93,12 +117,18 @@ func (e MenuEntry) Label(recommended bool) string {
 	if !e.Fits {
 		return e.Model.Ollama + "  " + e.Model.FitNote(e.FitGiB)
 	}
+	numCtx := contextForMemory(e.FitGiB)
 	var notes []string
 	if recommended {
 		notes = append(notes, "recommended")
 	}
 	if e.Model.CPUOnly() {
 		notes = append(notes, "small")
+	}
+	use := e.Model.Estimate(numCtx)
+	notes = append(notes, fmt.Sprintf("uses about %s GB with a %dk context", trimFloat(use), numCtx/1024))
+	if e.FreeGiB > 0 && !e.Model.CPUOnly() && use > e.FreeGiB*gbPerGiB {
+		notes = append(notes, "more than is free now; close other programs that use the GPU")
 	}
 	notes = append(notes, e.download())
 	if e.Model.Tested {
@@ -120,13 +150,25 @@ func trimFloat(f float64) string {
 	return strings.TrimSuffix(fmt.Sprintf("%.1f", f), ".0")
 }
 
-// Menu orders the known models for an accelerator of fitGiB: the largest that fits first and marked
-// recommended, then the others that fit, then the ones too large, the smallest of those first. onServer holds the tags the host server
-// already has.
+// Budget is the accelerator memory a menu is matched to: the total in whole GiB (0 for none) and what is
+// free now (0 when it is not known).
+type Budget struct {
+	TotalGiB int
+	FreeGiB  float64
+}
+
+// Menu orders the known models for an accelerator of fitGiB with no reading of its free memory.
 func Menu(models []KnownModel, fitGiB int, onServer []string) []MenuEntry {
+	return MenuFor(models, Budget{TotalGiB: fitGiB}, onServer)
+}
+
+// MenuFor orders the known models for a budget: the largest whose estimate fits the total first and marked
+// recommended, then the others that fit, then the ones too large, the smallest first. onServer holds the tags the host server
+// already has.
+func MenuFor(models []KnownModel, b Budget, onServer []string) []MenuEntry {
 	var fit, tooBig []MenuEntry
 	for _, m := range models {
-		e := MenuEntry{Model: m, Fits: m.Fits(fitGiB), FitGiB: fitGiB, OnServer: hasTag(onServer, m.Ollama)}
+		e := MenuEntry{Model: m, Fits: m.Fits(b.TotalGiB), FitGiB: b.TotalGiB, FreeGiB: b.FreeGiB, OnServer: hasTag(onServer, m.Ollama)}
 		if e.Fits {
 			fit = append(fit, e)
 		} else {
@@ -137,7 +179,7 @@ func Menu(models []KnownModel, fitGiB int, onServer []string) []MenuEntry {
 		fit[0].Recommended = true
 	}
 	// the ones that will not fit come last, the smallest first: the nearest to fitting leads
-	slices.SortStableFunc(tooBig, func(a, b MenuEntry) int { return a.Model.MinGiB - b.Model.MinGiB })
+	slices.SortStableFunc(tooBig, func(a, b MenuEntry) int { return int(math.Round((a.Model.SizeGB - b.Model.SizeGB) * 100)) })
 	return append(fit, tooBig...)
 }
 

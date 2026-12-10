@@ -52,14 +52,14 @@ func writeModels(t *testing.T, dir, text string) {
 func TestModelListComesFromTheManifests(t *testing.T) {
 	dir := t.TempDir()
 	copyManifests(t, dir)
-	writeModels(t, dir, "models:\n  - minGiB: 0\n    ollama: qwen2.5:1.5b\n    contextLength: 4096\n    sizeGB: 7\n    tested: true\n")
+	writeModels(t, dir, "overheadGB: 0.5\nmodels:\n  - ollama: qwen2.5:1.5b\n    contextLength: 4096\n    sizeGB: 7\n    contextGBPer16k: 0.5\n    tested: true\n")
 	rig, err := installWith(t, nil, nil, Options{Manifests: dir, DryRun: true})
 	expect(t, err == nil, "install: %v", err)
 	expectContains(t, rig.out.String(), "qwen2.5:1.5b")
 	in := &Installer{models: mustLoad(t, dir)}
 	entries, _ := in.menu(&HostServer{}, accel.Result{})
 	expect(t, len(entries) == 1 && entries[0].Model.SizeGB == 7 && entries[0].Model.Tested, "menu from the manifests list: %+v", entries)
-	files := map[string]string{"models.yaml": "models:\n  - minGiB: 6\n    ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    tested: true\n"}
+	files := map[string]string{"models.yaml": "overheadGB: 0.5\nmodels:\n  - ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    contextGBPer16k: 1\n    tested: true\n"}
 	got, err := loadKnownModels(files)
 	expect(t, err == nil && len(got) == 1 && got[0].Tested, "got %+v, %v", got, err)
 }
@@ -72,8 +72,8 @@ func TestModelListMissingOrBadRefuses(t *testing.T) {
 	expect(t, !rig.runner.has("helm upgrade"), "went on without the list")
 	for name, text := range map[string]string{
 		"malformed":   "models: [",
-		"unknown key": "models:\n  - minGiB: 6\n    ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    measured: true\n",
-		"bad value":   "models:\n  - minGiB: 6\n    ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    tested: maybe\n",
+		"unknown key": entryText("    measured: true\n"),
+		"bad value":   entryText("    tested: maybe\n"),
 		"empty":       "",
 	} {
 		d := t.TempDir()
@@ -96,4 +96,21 @@ func mustLoad(t *testing.T, dir string) []KnownModel {
 		t.Fatal(err)
 	}
 	return models
+}
+
+func TestFinalInstructionsPointToOllamaPsOnlyForAHostOllama(t *testing.T) {
+	o := &ollamaFake{}
+	rig := modelRig(t, o, smi5070)
+	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
+	expectContains(t, rig.out.String(), "`ollama ps` shows whether the model runs fully on the GPU", "100% GPU", "partly on the CPU (slower)")
+	cpu := newRig(t, "ollama-local", depsOpts{})
+	expect(t, cpu.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, NoAsk: true}) == nil, "cpu install failed")
+	expectAbsent(t, cpu.out.String(), "ollama ps")
+	expect(t, !strings.Contains(rig.out.String(), "ollama run"), "the model was warmed")
+}
+
+func TestAcceleratorLineNamesFreeMemoryInTheInstall(t *testing.T) {
+	rig := modelRig(t, &ollamaFake{}, "NVIDIA GeForce RTX 5070 Laptop GPU, 8151, 7578\n")
+	expect(t, rig.install("", hostYes) == nil, "install failed")
+	expectContains(t, rig.out.String(), "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB (7.4 GB free).")
 }
