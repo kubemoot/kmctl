@@ -9,6 +9,7 @@ import (
 
 	"charm.land/bubbles/v2/progress"
 	"charm.land/bubbles/v2/spinner"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Measure is one reading of something whose progress can be measured: bytes downloaded, or a count of
@@ -181,14 +182,77 @@ func (u *UI) animate(ctx context.Context, st *stepState, run func(context.Contex
 	return err
 }
 
+// Terminal fitting: the width kept when the terminal's is unknown, and the width below which the bar goes.
+const (
+	fallbackWidth = 80
+	minBarWidth   = 50
+	ellipsis      = "…"
+)
+
+// frame is one redraw of the progress line, fitted to the terminal's current width.
 func (u *UI) frame(st *stepState, glyph string, bar progress.Model) string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	line := fmt.Sprintf("%s %s  %s", glyph, st.title(), clock(u.now().Sub(st.start)))
-	if m := st.reading; m != nil {
-		line += "  " + bar.ViewAs(float64(min(m.Done, m.Total))/float64(m.Total)) + " " + barDetail(*m, u.now().Sub(st.start))
+	width := u.termWidth()
+	if width <= 0 {
+		width = fallbackWidth
 	}
-	return line
+	return fitFrame(width, glyph, st, u.now().Sub(st.start), bar)
+}
+
+// fitFrame builds the line in at most width-1 cells, so it never wraps (a wrapped line leaves a row behind on
+// every redraw). In order of priority it keeps the glyph, "Step N of M", the elapsed time, the bar with its
+// percent and size, and last the step's words, which are cut with an ellipsis. Under minBarWidth the bar goes
+// and the percent stays.
+func fitFrame(width int, glyph string, st *stepState, elapsed time.Duration, bar progress.Model) string {
+	budget := width - 1
+	head := glyph
+	words := st.label
+	if st.total > 0 {
+		head += fmt.Sprintf(" Step %d of %d", st.n, st.total)
+	}
+	head += "  " + clock(elapsed)
+	var tails []string
+	if m := st.reading; m != nil {
+		tails = measureTails(*m, elapsed, bar, width)
+	}
+	tails = append(tails, "")
+	tail := tails[len(tails)-1]
+	for _, t := range tails {
+		if ansi.StringWidth(head+t) <= budget {
+			tail = t
+			break
+		}
+	}
+	line := head + tail
+	extra := 1 // the space before the words; a step counter adds its colon
+	if st.total > 0 {
+		extra = 2
+	}
+	if room := budget - ansi.StringWidth(line) - extra; room >= 2 && words != "" {
+		// the words go between the step counter and the clock: rebuild with them
+		lead := glyph
+		if st.total > 0 {
+			lead += fmt.Sprintf(" Step %d of %d:", st.n, st.total)
+		}
+		line = lead + " " + ansi.Truncate(words, room, ellipsis) + "  " + clock(elapsed) + tail
+	}
+	return ansi.Truncate(line, budget, "")
+}
+
+// measureTails are the ways to show a reading, richest first: the bar with its detail, the bar with the
+// percent, the percent alone. A narrow terminal gets only the last.
+func measureTails(m Measure, elapsed time.Duration, bar progress.Model, width int) []string {
+	frac := float64(min(m.Done, m.Total)) / float64(m.Total)
+	short := fmt.Sprintf("%d%%", int(frac*100))
+	if !m.Bytes {
+		short = fmt.Sprintf("%d of %d", m.Done, m.Total)
+	}
+	if width < minBarWidth {
+		return []string{"  " + short}
+	}
+	b := bar.ViewAs(frac)
+	return []string{"  " + b + " " + barDetail(m, elapsed), "  " + b + " " + short, "  " + short}
 }
 
 // barDetail is the words after the bar: "52% 1.1/2.1 GB 18 MB/s" or "3 of 5 pods ready".
