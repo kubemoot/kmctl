@@ -294,7 +294,7 @@ func (in *Installer) noteUnusedAccelerator(found []HostServer) {
 	case in.O.ModelServer == flagCPU:
 		in.UI.Printf("Not using the accelerator: --model-server cpu runs the model on the CPU.\n")
 	case len(found) == 0:
-		in.UI.Printf("No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found.\n")
+		in.UI.Printf("No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found. A server on another port is passed with --model-endpoint, for example http://localhost:11435.\n")
 	}
 }
 

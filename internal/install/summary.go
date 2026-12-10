@@ -9,6 +9,26 @@ import (
 // ObservabilityDocs says how to add Grafana, Prometheus and Tempo, which the install leaves out.
 const ObservabilityDocs = "https://kubemoot.org/docs/introduction/install/#add-observability"
 
+// registryText is the Registry row: the host of --source, where its credentials come from (never shown), and how
+// the nodes get to pull from it. It is empty without --source.
+func (o Options) registryText(t Target) string {
+	if o.Source == "" {
+		return ""
+	}
+	text := registryHost(o.Source)
+	if o.RegistryAuth != "" {
+		text += "; credentials from " + o.RegistryAuth + " (never shown)"
+	}
+	switch {
+	case !o.needsNodeRegistry():
+	case t.New:
+		text += "; the new kind cluster's nodes are set up to pull from it"
+	default:
+		text += "; " + o.existingRegistryNote(t)
+	}
+	return text
+}
+
 // summarize shows, before anything changes, what will happen in plain words: where Kubemoot goes, the
 // accelerator found, the model server, the model and its download, the memory, and what is and is not
 // installed.
@@ -18,7 +38,7 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 		row("Accelerator", acceleratorLine(in)),
 		row("Model server", serverLine(m)),
 		row("Model", modelLine(m)),
-		row("Memory", memoryLine(m, mem)),
+		row("Cluster memory", memoryLine(m, mem)),
 		row("Model file", in.D.ModelFilePath()+modelFileNote(in.D.ModelFilePath())+". "+moreServersNote),
 		row("Installs", in.kubemootText(res)+", NATS (the message bus the agents talk over, always installed) and the starter crew "+crewName+
 			" with its Moot (where the crew's agents discuss your question)"),
@@ -26,6 +46,9 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 	}
 	if t.New {
 		lines = append(lines[:1], append([]string{row("Kind node", in.D.KindNodeImage(ctx))}, lines[1:]...)...)
+	}
+	if reg := in.O.registryText(t); reg != "" {
+		lines = append(lines, row("Registry", reg))
 	}
 	if in.archWarn != "" {
 		lines = append(lines, row("Architecture", in.archWarn))
@@ -127,4 +150,4 @@ func plural(n int, word string) string {
 }
 
 // row is one "Label:  text" line of the summary, the texts lined up.
-func row(label, text string) string { return fmt.Sprintf("%-15s%s", label+":", text) }
+func row(label, text string) string { return fmt.Sprintf("%-17s%s", label+":", text) }
