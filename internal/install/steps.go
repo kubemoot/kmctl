@@ -67,8 +67,7 @@ func (r *run) natsTrust(ctx context.Context) (string, error) {
 	existing := secretExists(ctx, r.kubectl, operatorNS, "kubemoot-nats-trust")
 	out, err := r.busInit(ctx, existing)
 	if err != nil {
-		return "", clierr.New("the operator image could not make the NATS trust (bus-init failed)",
-			"Kubemoot "+r.version+" may predate bus-init, which kmctl install needs; try --version with a newer release.", err)
+		return "", r.busInitError(ctx, err)
 	}
 	secret, values, _ := strings.Cut(out, natsValuesMarker)
 	if existing {
@@ -141,7 +140,7 @@ func (r *run) busInit(ctx context.Context, existing bool) (string, error) {
 		return "", err
 	}
 	run := []string{"run", pod, "-n", operatorNS, "--rm", "-i", "--quiet", "--restart=Never", "--image=" + image,
-		"--image-pull-policy=IfNotPresent", "--overrides=" + overrides}
+		"--image-pull-policy=IfNotPresent", "--pod-running-timeout=" + r.timeoutSeconds(), "--overrides=" + overrides}
 	return r.kubectl.Run(ctx, "", toolKubectl, run...)
 }
 
@@ -402,4 +401,16 @@ func (r *run) summary() {
 		"  kmctl uninstall --context "+ctxName,
 	)
 	r.in.UI.Box("Kubemoot is installed", lines...)
+}
+
+// busInitError explains a failed bus-init: a pod that was still pulling the operator image or never started
+// within the readiness timeout points at the network, anything else at a Kubemoot that predates bus-init.
+func (r *run) busInitError(ctx context.Context, err error) error {
+	hint := "Kubemoot " + r.version + " may predate bus-init, which kmctl install needs; try --version with a newer release."
+	if note := r.pullingNote(ctx); note != "" {
+		hint = strings.TrimSpace(note)
+	} else if strings.Contains(err.Error(), "timed out") {
+		hint = "The pod did not start within " + r.timeoutSeconds() + ", usually because the operator image is still being pulled over a slow network: raise --readiness-timeout."
+	}
+	return clierr.New("the operator image could not make the NATS trust (bus-init failed)", hint, err)
 }
