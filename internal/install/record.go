@@ -30,6 +30,12 @@ const (
 	keyFingerprintSrv = "fingerprint_server"
 	keyVersion        = "version"
 	keyOptIn          = "optin"
+	// The model server and models the model file made, the file itself, and the models an earlier file held
+	// that this install replaced.
+	keyModelServer   = "modelserver"
+	keyModel         = "model"
+	keyModelFile     = "model_file"
+	keyModelReplaced = "model_replaced"
 )
 
 // Names of what the install creates; the record accepts nothing else.
@@ -50,7 +56,11 @@ var (
 	contextRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:@/+=-]*$`)
 	kindRe    = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
 	uidRe     = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
-	serverRe  = regexp.MustCompile(`^https?://[][A-Za-z0-9._:-]+(/[A-Za-z0-9._~/-]*)?$`)
+	// objectRe is a Kubernetes object name, as a Model's is; modelRe a model's served name; fileRe a path.
+	objectRe = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+	modelRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,200}$`)
+	fileRe   = regexp.MustCompile(`^[^\x00-\x1f]{1,1000}$`)
+	serverRe = regexp.MustCompile(`^https?://[][A-Za-z0-9._:-]+(/[A-Za-z0-9._~/-]*)?$`)
 )
 
 func oneOf(allowed ...string) func(string) bool {
@@ -74,6 +84,10 @@ var allowedValues = map[string]func(string) bool{
 	keyFingerprintSrv: matches(serverRe),
 	keyVersion:        func(v string) bool { return finalRe.MatchString(v) || rcRe.MatchString(v) },
 	keyOptIn:          oneOf(optSource, optUnsigned, optInsecure, optManifestsDir),
+	keyModelServer:    oneOf(serverOllamaHost, serverVLLMHost, serverOllamaLocal),
+	keyModel:          matches(objectRe),
+	keyModelFile:      matches(fileRe),
+	keyModelReplaced:  matches(modelRe),
 }
 
 // ErrRecordUntrusted is returned for a record that holds a key or value the install never writes.

@@ -239,6 +239,23 @@ type depsOpts struct {
 	verifier Verifier
 	// helmInstalled makes `helm status` find a release.
 	helmInstalled bool
+	// accel maps an nvidia-smi or sysctl command name to what it prints; a name missing from it is not found.
+	accel map[string]string
+}
+
+// fakeAccel answers the accelerator commands from a table.
+type fakeAccel map[string]string
+
+func (f fakeAccel) Run(_ context.Context, name string, args ...string) (string, error) {
+	if name == "sysctl" && len(args) > 0 {
+		if out, ok := f[args[len(args)-1]]; ok {
+			return out, nil
+		}
+	}
+	if out, ok := f[name]; ok {
+		return out, nil
+	}
+	return "", errors.New("not found")
 }
 
 const (
@@ -284,6 +301,7 @@ func newTestDeps(t *testing.T, o depsOpts) *testDeps {
 		Now:      func() time.Time { now = now.Add(time.Second); return now },
 		StateDir: t.TempDir(),
 		TempDir:  func() (string, error) { return os.MkdirTemp(t.TempDir(), "tmp") },
+		Accel:    fakeAccel(o.accel), ConfigDir: t.TempDir(),
 	}
 	return &testDeps{Deps: d, runner: runner, kube: kube, out: &bytes.Buffer{}}
 }

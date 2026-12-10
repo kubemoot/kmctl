@@ -42,6 +42,16 @@ func newRig(t *testing.T, server string, o depsOpts) *installRig {
 	return rig
 }
 
+// modelFile is the model file the install wrote: the ModelServer and the Models it applied.
+func (r *installRig) modelFile(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(r.ModelFilePath())
+	if err != nil {
+		t.Fatalf("no model file: %v", err)
+	}
+	return string(data)
+}
+
 func baseName(p string) string { return p[strings.LastIndex(p, "/")+1:] }
 
 func (r *installRig) install(stdin string, o Options) error {
@@ -71,7 +81,7 @@ func TestInstallFullyFlaggedAsksNothing(t *testing.T) {
 	expect(t, err == nil, "install: %v\n%s", err, rig.out)
 	kindAt := rig.runner.firstIndex("kind create cluster --name kubemoot")
 	expect(t, kindAt >= 0 && rig.runner.firstIndex("helm upgrade --install nats") > kindAt, "kind must be created first: %v", rig.runner.ran())
-	expectContains(t, rig.values["model-servers-values.yaml"], "name: ollama-host", "type: ollama", "endpoint: http://172.18.0.1:11434",
+	expectContains(t, rig.modelFile(t), "name: ollama-host", "type: ollama", "endpoint: http://172.18.0.1:11434",
 		"model: qwen2.5:7b", "model: llama3.2:3b", "memoryMiB: 16384")
 	expect(t, !rig.runner.has("ollama.yaml") && !rig.runner.has("-n", "ollama"), "a host server needs no Ollama in the cluster")
 	rec := rig.record(t, "kind-kubemoot")
@@ -103,7 +113,7 @@ func TestInstallCPUModelRunsOllamaInTheCluster(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
 	expect(t, err == nil, "install: %v", err)
-	expectContains(t, rig.values["model-servers-values.yaml"], "name: ollama-local", "endpoint: http://ollama.ollama:11434", "model: qwen2.5:1.5b", "memoryMiB: 6144")
+	expectContains(t, rig.modelFile(t), "name: ollama-local", "endpoint: http://ollama.ollama:11434", "model: qwen2.5:1.5b", "memoryMiB: 6144")
 	applied := false
 	for _, c := range *rig.runner.calls {
 		applied = applied || (c.Name == "kubectl" && c.Args[0] == "apply" && strings.Contains(c.Stdin, "ollama/ollama:"))
@@ -119,7 +129,7 @@ func TestInstallVLLMHostServer(t *testing.T) {
 	if err := rig.install("", Options{Context: "prod", ModelServer: "host", Yes: true}); err != nil {
 		t.Fatal(err)
 	}
-	ms := rig.values["model-servers-values.yaml"]
+	ms := rig.modelFile(t)
 	for _, want := range []string{"name: vllm-host", "type: vllm", "model: Qwen/Qwen2.5-7B-Instruct", "endpoint: http://172.18.0.1:8000"} {
 		if !strings.Contains(ms, want) {
 			t.Errorf("lacks %q:\n%s", want, ms)
@@ -217,14 +227,14 @@ func plainThreeQuestions(t *testing.T) {
 	// where: the third entry (staging), model server: the host Ollama (1), proceed: yes
 	err := rig.install("3\n1\ny\n", Options{})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
-	expect(t, rig.record(t, "staging").Get("context") == "staging" && strings.Contains(rig.values["model-servers-values.yaml"], "ollama-host"),
+	expect(t, rig.record(t, "staging").Get("context") == "staging" && strings.Contains(rig.modelFile(t), "ollama-host"),
 		"answers not bound: %v", rig.runner.ran())
 }
 
 func plainCPUSecond(t *testing.T) {
 	rig := newRig(t, "ollama-local", ollamaHost)
 	expect(t, rig.install("2\n2\n\n", Options{}) == nil, "install failed")
-	expectContains(t, rig.values["model-servers-values.yaml"], "ollama-local")
+	expectContains(t, rig.modelFile(t), "ollama-local")
 }
 
 func plainDecline(t *testing.T) {

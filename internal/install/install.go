@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kubemoot/kmctl/internal/accel"
 	"github.com/kubemoot/kmctl/internal/clierr"
 	"sigs.k8s.io/yaml"
 )
@@ -35,6 +36,8 @@ type Installer struct {
 	D  *Deps
 	UI *UI
 	O  Options
+
+	acc accel.Result // what Run found on this machine
 }
 
 // Run is the whole install, in the order the shell quickstart does it: look, check memory, ask,
@@ -56,7 +59,7 @@ func (in *Installer) Run(ctx context.Context) error {
 	}
 	in.UI.Printf("Memory: %s free (%s needed with a model server on this machine, %s with the CPU model).\n",
 		gib(reading.FreeMiB), gib(MemoryNeedMiB(false)), gib(MemoryNeedMiB(true)))
-	model, err := in.chooseModelServer(in.detect(ctx), reading)
+	model, err := in.chooseModel(ctx, reading)
 	if err != nil {
 		return err
 	}
@@ -69,6 +72,7 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	in.summarize(target, model, res, reading)
 	if in.O.DryRun {
 		in.dryRun(target, model, res)
 		return nil
@@ -78,6 +82,18 @@ func (in *Installer) Run(ctx context.Context) error {
 	}
 	r := &run{in: in, tmp: tmp, target: target, model: model, cluster: cluster, memoryMiB: reading.FreeMiB, res: res, manifests: manifests}
 	return r.execute(ctx)
+}
+
+// chooseModel finds the accelerator and the host model servers, then asks which model server the crew uses
+// and which model.
+func (in *Installer) chooseModel(ctx context.Context, reading MemoryReading) (ModelChoice, error) {
+	in.acc = in.detectAccelerator(ctx)
+	model, err := in.chooseModelServer(in.detect(ctx), reading)
+	if err != nil {
+		return model, err
+	}
+	model.Pick, err = in.chooseModelName(model, in.acc)
+	return model, err
 }
 
 // needTools stops, before anything changes, when a tool the install shells out to is missing.
@@ -163,16 +179,21 @@ type run struct {
 }
 
 func (r *run) execute(ctx context.Context) error {
-	steps := []struct {
+	type step struct {
 		label string
 		fn    func(context.Context) error
-	}{
+	}
+	steps := []step{
 		{"Preparing the cluster", r.prepare},
 		{"Setting up the message bus", r.nats},
 		{r.addonsLabel(), r.addons},
 		{"Installing Kubemoot", r.operator},
 		{"Starting the document store and the model server, and downloading the model", r.waitOperator},
 		{"Creating your first crew", r.crew},
+	}
+	if r.model.Pick.Pull {
+		// the download comes first: when it fails nothing in the cluster has changed yet
+		steps = append([]step{{r.pullLabel(), r.pull}}, steps...)
 	}
 	total := len(steps)
 	if !r.in.O.NoAsk {
@@ -305,12 +326,28 @@ func (r *run) recordWhatItCreates(ctx context.Context) error {
 	if r.model.Host == nil {
 		fixed = append(fixed, [2]string{keyManifest, ollamaManifest})
 	}
+	fixed = append(fixed, r.modelRecords()...)
 	for _, kv := range fixed {
 		if err := r.rec.Add(kv[0], kv[1]); err != nil {
 			return err
 		}
 	}
 	return r.recordClusterScoped(ctx)
+}
+
+// modelRecords are the record lines for the model file: the file, the objects it makes, and the models of
+// an earlier file it replaces.
+func (r *run) modelRecords() [][2]string {
+	path := r.in.D.ModelFilePath()
+	out := [][2]string{{keyModelFile, path}, {keyModelServer, serverName(r.model)}}
+	for _, n := range modelObjectNames(r.model) {
+		out = append(out, [2]string{keyModel, n})
+	}
+	old, _ := existingModels(path)
+	for _, m := range old {
+		out = append(out, [2]string{keyModelReplaced, m})
+	}
+	return out
 }
 
 // mootIsOurs is true when this install makes the Moot: it is not there yet, or an earlier run recorded it.

@@ -185,37 +185,18 @@ func (r *run) addons(ctx context.Context) error {
 // timeoutSeconds is the readiness timeout in the form kubectl and helm take.
 func (r *run) timeoutSeconds() string { return fmt.Sprintf("%ds", int(r.in.O.readiness().Seconds())) }
 
-// modelServerValues is the chart values that register the model server: the CPU Ollama the install
-// runs, or the host server it found, reached through the host gateway.
-func (r *run) modelServerValues(ctx context.Context) (string, error) {
-	entry := cpuModelServer()
-	if h := r.model.Host; h != nil {
-		url, err := ClusterURL(h.URL, r.in.D.HostGateway(ctx))
-		if err != nil {
-			return "", err
-		}
-		var memory int64
-		if reading, err := r.in.D.HostMemory(ctx); err == nil {
-			memory = reading.FreeMiB
-		}
-		entry = hostModelServer(*h, url, memory)
-	}
-	r.msName, _ = entry["name"].(string)
-	text, err := asYAML(map[string]any{"modelServers": []any{entry}})
-	if err != nil {
-		return "", err
-	}
-	return r.writeTmp("model-servers-values.yaml", text)
-}
+// noChartModelServers keeps the chart from registering a model server of its own (the release's values
+// name one, for the shell quickstart): the install registers the one chosen, from the model file.
+const noChartModelServers = "modelServers: []\n"
 
 // operator applies the chart's CRDs (Helm never upgrades them, so a rerun gets new fields) and installs
-// the operator chart with the model server registered.
+// the operator chart. The model server and model come after, from the model file.
 func (r *run) operator(ctx context.Context) error {
 	values, err := r.operatorValues()
 	if err != nil {
 		return err
 	}
-	servers, err := r.modelServerValues(ctx)
+	servers, err := r.writeTmp("model-servers-values.yaml", noChartModelServers)
 	if err != nil {
 		return err
 	}
@@ -231,7 +212,10 @@ func (r *run) operator(ctx context.Context) error {
 	if err := r.helm(ctx, install...); err != nil {
 		return err
 	}
-	return r.markRelease(ctx, "kubemoot-operator", operatorNS)
+	if err := r.markRelease(ctx, "kubemoot-operator", operatorNS); err != nil {
+		return err
+	}
+	return r.registerModel(ctx)
 }
 
 // waitOperator waits for the document store, the model server and the first model.
@@ -363,16 +347,20 @@ func (r *run) summary() {
 	if r.answer != "" {
 		r.in.UI.Box("The crew answered", firstQuestion, "", r.answer)
 	}
+	ctxName := r.target.Context
 	r.in.UI.Box("Kubemoot is installed",
-		"Context:      "+r.target.Context,
+		"Context:      "+ctxName,
 		"Model server: "+model,
+		"Model:        "+r.model.Pick.Primary(),
 		"Record:       "+r.rec.Path,
 		"",
-		"Ask the crew:",
-		fmt.Sprintf("  kmctl --context %s conversation ask %s \"What is the capital of France?\" -n %s", r.target.Context, crewName, crewNamespace),
+		"Ask the crew again:",
+		fmt.Sprintf("  kmctl --context %s conversation ask %s \"What is the capital of France?\" -n %s", ctxName, crewName, crewNamespace),
+		"Change the model: edit "+r.in.D.ModelFilePath()+", then",
+		fmt.Sprintf("  kubectl --context %s apply -f %s", ctxName, r.in.D.ModelFilePath()),
 		"Open the dashboard:",
-		fmt.Sprintf("  kubectl --context %s port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80", r.target.Context),
-		"Remove it again:",
-		"  kmctl uninstall --context "+r.target.Context,
+		fmt.Sprintf("  kubectl --context %s port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80", ctxName),
+		"Remove it again (the model file stays):",
+		"  kmctl uninstall --context "+ctxName,
 	)
 }
