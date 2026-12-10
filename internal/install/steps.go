@@ -136,26 +136,49 @@ func (r *run) busInit(ctx context.Context, existing bool) (string, error) {
 		return "", fmt.Errorf("could not find the operator image in the chart")
 	}
 	pod := fmt.Sprintf("bus-init-%d", r.in.D.Now().Unix())
-	container := map[string]any{fieldName: pod, "image": image, "imagePullPolicy": "IfNotPresent"}
-	spec := map[string]any{"containers": []any{container}}
-	if r.in.O.RegistryAuth != "" {
-		spec["imagePullSecrets"] = []any{map[string]any{fieldName: registrySecretName}}
-	}
-	args := []string{"bus-init", flagNamespace, operatorNS}
-	if existing {
-		spec["volumes"] = []any{map[string]any{fieldName: "trust", "secret": map[string]any{"secretName": "kubemoot-nats-trust"}}}
-		container["volumeMounts"] = []any{map[string]any{fieldName: "trust", "mountPath": "/trust"}}
-		args = append(args, "--operator-seed-file", "/trust/operator.nk", "--system-seed-file", "/trust/system.nk")
-	} else {
-		container["args"] = []any{}
-	}
-	overrides, err := json.Marshal(map[string]any{"spec": spec})
+	overrides, err := busInitOverrides(image, pod, existing, r.in.O.RegistryAuth != "")
 	if err != nil {
 		return "", err
 	}
-	run := append([]string{"run", pod, "-n", operatorNS, "--rm", "-i", "--quiet", "--restart=Never", "--image=" + image,
-		"--image-pull-policy=IfNotPresent", "--overrides=" + string(overrides), "--"}, args...)
+	run := []string{"run", pod, "-n", operatorNS, "--rm", "-i", "--quiet", "--restart=Never", "--image=" + image,
+		"--image-pull-policy=IfNotPresent", "--overrides=" + overrides}
 	return r.kubectl.Run(ctx, "", toolKubectl, run...)
+}
+
+// busInitArgs are the arguments of the operator image's bus-init command. With existing, the seeds of the
+// Secret already there are read from the mounted trust.
+func busInitArgs(existing bool) []string {
+	args := []string{"bus-init", flagNamespace, operatorNS}
+	if existing {
+		args = append(args, "--operator-seed-file", "/trust/operator.nk", "--system-seed-file", "/trust/system.nk")
+	}
+	return args
+}
+
+// busInitOverrides is the --overrides JSON of the bus-init pod. kubectl run merges it into the pod it
+// generates as a JSON merge patch, which replaces a list whole: the container here replaces the generated
+// one, so its args must carry the whole command, and nothing after "--" is given to kubectl run.
+func busInitOverrides(image, pod string, existing, pullSecret bool) (string, error) {
+	container := map[string]any{fieldName: pod, "image": image, "imagePullPolicy": "IfNotPresent", "args": toAny(busInitArgs(existing))}
+	spec := map[string]any{"containers": []any{container}}
+	if pullSecret {
+		spec["imagePullSecrets"] = []any{map[string]any{fieldName: registrySecretName}}
+	}
+	if existing {
+		spec["volumes"] = []any{map[string]any{fieldName: "trust", "secret": map[string]any{"secretName": "kubemoot-nats-trust"}}}
+		container["volumeMounts"] = []any{map[string]any{fieldName: "trust", "mountPath": "/trust"}}
+	}
+	data, err := json.Marshal(map[string]any{"spec": spec})
+	return string(data), err
+}
+
+// toAny is a string list as the []any a JSON object holds.
+func toAny(in []string) []any {
+	out := make([]any, len(in))
+	for i, s := range in {
+		out[i] = s
+	}
+	return out
 }
 
 // firstImage is the first "image:" line of rendered manifests.

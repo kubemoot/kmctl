@@ -47,6 +47,10 @@ test-scaffold-applies: ## kmctl crew init's output applies to the Kubemoot API (
 test-e2e-kind: ## Medium tier: kmctl against the Kubemoot operator in a throwaway kind cluster (KUBEMOOT_CHART=...)
 	scripts/e2e-kind.sh
 
+.PHONY: test-businit-kind
+test-businit-kind: ## Medium tier: the bus-init pod's override reaches its container, with the real kubectl in a throwaway kind cluster
+	go test -tags=kind -run TestBusInitOverridesReachTheContainerInKind ./internal/install/
+
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint (CC<=10, dupl, fmt)
 	$(GOLANGCI_LINT) run
