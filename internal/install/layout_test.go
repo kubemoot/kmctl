@@ -10,6 +10,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
@@ -303,4 +305,24 @@ func TestChoicesSectionShowsFlagAnswersAsAlignedRows(t *testing.T) {
 		expectContains(t, section, "\n  "+label)
 	}
 	expectAbsent(t, section, "?")
+}
+
+// The choices section is never empty: a question that was asked leaves its answer as a row, as a flag does.
+func TestChoicesSectionHoldsARowForEveryAnsweredQuestion(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{})
+	expect(t, rig.install("1\ny\n", Options{ModelServer: "cpu"}) == nil, "install failed\n%s", rig.out)
+	out := rig.out.String()
+	section := out[strings.Index(out, "Your choices"):]
+	section = section[:strings.Index(section, "What the install will do")]
+	expectContains(t, section, "\n  Where ", "\n  Model server ", "\n  Model ")
+}
+
+// A styled title rule is as wide as the other rules: the color codes do not count as columns.
+func TestStyledTitleRuleHasTheWidthOfThePlainOne(t *testing.T) {
+	var plain, styled strings.Builder
+	(&UI{Out: &plain, width: 120}).Title("Kubemoot Installer", "kmctl dev", "x")
+	(&UI{Out: &styled, Styled: true, width: 120}).Title("Kubemoot Installer", "kmctl dev", "x")
+	p := strings.Split(plain.String(), "\n")[1]
+	s := ansi.Strip(strings.Split(styled.String(), "\n")[1])
+	expect(t, utf8.RuneCountInString(p) == 100 && p == s, "plain %d %q, styled %q", utf8.RuneCountInString(p), p, s)
 }

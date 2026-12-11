@@ -136,7 +136,7 @@ func TestPublishedCandidateIsDownloadedVerifiedAndInstalled(t *testing.T) {
 	expect(t, err == nil, "install: %v", err)
 	expect(t, v.called == 1, "the signature was checked %d times", v.called)
 	expect(t, rig.runner.has("helm", "oci://ghcr.io/kubemoot/charts/kubemoot-operator", "--version 0.98.0-rc.66"), "ran %v", rig.runner.ran())
-	expectContains(t, rig.out.String(), "installing Kubemoot 0.98.0-rc.66 (a release candidate, for testing)", "(set by --version)")
+	expectContains(t, rig.out.String(), "Installing Kubemoot 0.98.0-rc.66 (a release candidate, for testing)", "(set by --version)")
 	expectAbsent(t, rig.out.String(), "WARNING")
 	expect(t, len(rig.record(t, "prod").All("optin")) == 0, "a candidate is an opt-in")
 }

@@ -39,7 +39,7 @@ func (in *Installer) preflight(ctx context.Context, res Resolved) {
 	}
 	lines = append(lines, CheckLine{Text: "Accelerator: " + acceleratorCheck(in)})
 	lines = append(lines, in.serverChecks(m.hosts)...)
-	in.UI.TrailChecks(checksTitle, in.banner(res), "Ready to ask", lines)
+	in.UI.TrailChecks(checksTitle, in.banner(res), in.readyWord(), lines)
 }
 
 // clusterCheck says how many contexts the kubeconfig holds.
@@ -98,4 +98,14 @@ func (in *Installer) answerRow(i int, f *flow) {
 		return
 	}
 	in.UI.answered(row)
+}
+
+// readyWord closes the checks: "Ready" when questions follow, "Ready to plan" when the flags answered them all.
+func (in *Installer) readyWord() string {
+	o := in.O
+	asks := !o.Yes && ((o.Context == "" && !o.NewKind) || o.ModelServer == "" || o.Model == "")
+	if asks {
+		return "Ready"
+	}
+	return "Ready to plan"
 }

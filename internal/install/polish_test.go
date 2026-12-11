@@ -347,7 +347,7 @@ func TestEndingNamesTheContextAndTheNextCommand(t *testing.T) {
 	expect(t, rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true}) == nil, "install failed")
 	out := rig.out.String()
 	expectContains(t, flatten(out), "Context kind-kubemoot (your current context is unchanged)", "Next steps", "kmctl --context kind-kubemoot conversation ask hello")
-	expectContains(t, out, "installing Kubemoot 0.99.0")
+	expectContains(t, out, "Installing Kubemoot 0.99.0")
 	expect(t, strings.HasPrefix(out, "\n\u2500\u2500 Kubemoot Installer "), "nothing comes before the first rule:\n%s", out)
 	expectContains(t, out, "\n\u2500\u2500 Checking this machine ")
 }

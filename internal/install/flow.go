@@ -34,7 +34,7 @@ func (in *Installer) runFlow(ctx context.Context, f *flow) error {
 		before := in.UI.asks
 		err := steps[i](in, ctx, f)
 		f.asked[i] = in.UI.asks > before
-		if err == nil && !f.asked[i] {
+		if err == nil {
 			in.answerRow(i, f)
 		}
 		switch {
