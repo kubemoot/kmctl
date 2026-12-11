@@ -453,7 +453,7 @@ func TestARerunStartsTheModelServerDownloadWithTheCluster(t *testing.T) {
 func testCPUFacts(t *testing.T, dir string) CPUFacts {
 	t.Helper()
 	files := testFiles(t, dir)
-	_, downloads, err := loadKnownList(files)
+	_, downloads, err := loadKnownList(files, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

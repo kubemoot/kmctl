@@ -13,13 +13,22 @@ import (
 
 // The memory the install needs, named in one place. BaseMemoryMiB is the cluster without a model server
 // (the kind node, the operator, placement service, dashboard, NATS, CloudNativePG and the starter crew):
-// the number for a host Ollama or vLLM. CPUModelMemoryMiB is what the in-cluster CPU Ollama adds (its
-// memory limit in ollama.yaml). Measured by the shell installer (kubemoot quickstart/target.sh
+// the number for a host Ollama or vLLM. CPUModelMemoryMiB is what the in-cluster CPU Ollama adds for installer files that do not
+// declare it (a release states it in operator-values.yaml, and the install reads it there). Measured by the shell installer (kubemoot quickstart/target.sh
 // QS_BASE_MEMORY_MIB and QS_CPU_MODEL_MIB); change them together.
 const (
 	BaseMemoryMiB     = 3072
 	CPUModelMemoryMiB = 6144
 )
+
+// memoryNeedMiB is the memory the install needs for a model choice: Kubemoot's own base, and for the CPU server the
+// memory its release declares for it (operator-values.yaml, the number the quickstart's node requirement is built from).
+func (in *Installer) memoryNeedMiB(cpuModel bool) int64 {
+	if cpuModel {
+		return BaseMemoryMiB + in.cpu.MemoryMiB
+	}
+	return BaseMemoryMiB
+}
 
 // MemoryNeedMiB is the memory the install needs for a model choice.
 func MemoryNeedMiB(cpuModel bool) int64 {

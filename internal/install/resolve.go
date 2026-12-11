@@ -201,7 +201,7 @@ func (in *Installer) release(ctx context.Context, tmp string) (Resolved, map[str
 		files[f] = string(data)
 	}
 	var downloads []downloadSize
-	if in.models, downloads, err = loadKnownList(files); err != nil {
+	if in.models, downloads, err = loadKnownList(files, in.debugf); err != nil {
 		return res, nil, err
 	}
 	in.cpu = loadCPUFacts(files, downloads)

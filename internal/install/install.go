@@ -661,3 +661,10 @@ func asYAML(v any) (string, error) {
 	data, err := yaml.Marshal(v)
 	return string(data), err
 }
+
+// debugf says a thing that matters only to someone debugging, when KMCTL_DEBUG asks for it.
+func (in *Installer) debugf(format string, args ...any) {
+	if clierr.Debug(os.Getenv) {
+		in.UI.Printf("debug: "+format+"\n", args...)
+	}
+}
