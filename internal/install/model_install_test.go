@@ -258,7 +258,7 @@ func TestInstallPullFailureStopsBeforeTheCluster(t *testing.T) {
 		ce, ok := clierr.As(err)
 		expect(t, ok, "%s: want a kind error, got %v", name, err)
 		expectContains(t, ce.Message+" "+ce.Hint, "Nothing was changed in the cluster", "ollama pull qwen3:8b", "run kmctl install again")
-		expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm") && !rig.runner.has("kubectl apply"), "%s: the cluster was touched: %v", name, rig.runner.ran())
+		expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm upgrade") && !rig.runner.has("helm template") && !rig.runner.has("kubectl apply"), "%s: the cluster was touched: %v", name, rig.runner.ran())
 		_, statErr := os.Stat(rig.ModelFilePath())
 		expect(t, statErr != nil, "%s: the model file was written", name)
 		rec := rig.record(t, "kind-kubemoot")
@@ -558,7 +558,7 @@ func TestContextCopyCreateFailureStopsBeforeTheCluster(t *testing.T) {
 	ce, ok := clierr.As(err)
 	expect(t, ok, "err = %v", err)
 	expectContains(t, ce.Message+" "+ce.Hint, "could not configure qwen3:8b-kubemoot from qwen3:8b", "Nothing was changed in the cluster", "ollama pull qwen3:8b", "run kmctl install again")
-	expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm") && !rig.runner.has("kubectl apply"), "the cluster was touched: %v", rig.runner.ran())
+	expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm upgrade") && !rig.runner.has("helm template") && !rig.runner.has("kubectl apply"), "the cluster was touched: %v", rig.runner.ran())
 	_, statErr := os.Stat(rig.ModelFilePath())
 	expect(t, statErr != nil && !rig.record(t, "kind-kubemoot").Exists(), "a file or record was made")
 }

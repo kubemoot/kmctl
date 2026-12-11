@@ -39,11 +39,13 @@ type Installer struct {
 	UI *UI
 	O  Options
 
-	archWarn string            // the architecture warning of the target, "" for none
-	missing  []MissingTool     // tools a dry run found missing
-	acc      accel.Result      // what Run found on this machine
-	last     map[string]string // the last answer of each question, preselected when the person goes back to it
-	models   []KnownModel      // the suggested models, read from the verified manifests
+	archWarn  string            // the architecture warning of the target, "" for none
+	missing   []MissingTool     // tools a dry run found missing
+	acc       accel.Result      // what Run found on this machine
+	last      map[string]string // the last answer of each question, preselected when the person goes back to it
+	models    []KnownModel      // the suggested models, read from the verified manifests
+	embed     string            // the embedding model the chart names, "" until read or when it cannot be
+	embedRead bool              // embed was looked for
 }
 
 // Run is the whole install, in the order the shell quickstart does it: look, check memory, ask,
@@ -247,6 +249,9 @@ func (r *run) execute(ctx context.Context) error {
 	// the download and the copy come first: when one fails nothing in the cluster has changed yet
 	if r.model.Pick.CopyCreate {
 		steps = append([]step{{r.copyLabel(), r.createCopy}}, steps...)
+	}
+	if embeddingMissing(r.model, r.in.embed) {
+		steps = append([]step{{r.embeddingLabel(), r.pullEmbedding}}, steps...)
 	}
 	if r.model.Pick.Pull {
 		steps = append([]step{{r.pullLabel(), r.pull}}, steps...)
@@ -483,7 +488,7 @@ func (r *run) resolveChart(ctx context.Context) error {
 	if r.version != "" || !strings.HasPrefix(r.chart, "oci://") {
 		return nil
 	}
-	out, err := r.kubectl.Run(ctx, "", toolHelm, append([]string{"show", "chart", r.chart}, r.chartArgs()...)...)
+	out, err := r.kubectl.Run(ctx, "", toolHelm, append([]string{verbHelmShow, "chart", r.chart}, r.chartArgs()...)...)
 	if err != nil {
 		return fmt.Errorf("cannot read the published chart %s: %w", r.chart, err)
 	}

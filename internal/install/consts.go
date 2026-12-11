@@ -93,4 +93,5 @@ const (
 	condTrue         = "True"
 	reasonPodInit    = "PodInitializing"
 	verbDeleteOllama = "delete-ollama-model"
+	verbHelmShow     = "show"
 )

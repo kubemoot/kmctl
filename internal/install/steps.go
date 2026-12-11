@@ -37,6 +37,9 @@ func (r *run) nats(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// --wait (Helm 4's default "watcher" mode, which waits on every resource of the release by its kstatus) is
+	// safe here: the NATS chart holds only workloads and Services, no custom resource whose Ready condition waits
+	// on something the install adds later.
 	err = r.retry(func() error {
 		return r.helm(ctx, "upgrade", "--install", "nats", "nats", "--repo", natsRepo, flagNamespace, natsNS, "--create-namespace",
 			flagValues, base, flagValues, trust, "--wait", "--timeout", r.timeoutSeconds())
@@ -87,16 +90,19 @@ func (r *run) operatorValues() (string, error) {
 }
 
 // chartArgs are the version arguments every command on the chart takes.
-func (r *run) chartArgs() []string {
+func (r *run) chartArgs() []string { return r.in.O.chartArgsFor(r.version) }
+
+// chartArgsFor are the arguments every helm command on the chart takes: its version, and the registry options.
+func (o Options) chartArgsFor(version string) []string {
 	var args []string
-	if r.version != "" {
-		args = append(args, "--version", r.version)
+	if version != "" {
+		args = append(args, "--version", version)
 	}
-	if r.in.O.InsecureRegistry {
+	if o.InsecureRegistry {
 		args = append(args, "--plain-http", "--insecure-skip-tls-verify")
 	}
-	if r.in.O.RegistryAuth != "" {
-		args = append(args, "--registry-config", r.in.O.RegistryAuth)
+	if o.RegistryAuth != "" {
+		args = append(args, "--registry-config", o.RegistryAuth)
 	}
 	return args
 }
@@ -146,12 +152,17 @@ func (r *run) addons(ctx context.Context) error {
 			return err
 		}
 	}
+	// --wait is safe here too: the CloudNativePG chart holds the operator Deployment and its CRDs, and no custom
+	// resource with a condition of its own.
 	if err := r.helm(ctx, "upgrade", "--install", "cnpg", "cloudnative-pg", "--repo", cnpgRepo, "--version", CNPGChartVersion,
 		flagNamespace, cnpgNS, "--create-namespace", "--wait", "--timeout", r.timeoutSeconds()); err != nil {
 		return err
 	}
 	if cpu {
 		if _, err := r.kubectl.Run(ctx, "", toolKubectl, "rollout", "status", "deployment/ollama", "-n", ollamaNS, "--timeout="+r.timeoutSeconds()); err != nil {
+			return err
+		}
+		if err := r.pullEmbeddingInCluster(ctx); err != nil {
 			return err
 		}
 	}
@@ -179,7 +190,7 @@ func (r *run) operator(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	crds, err := r.kubectl.Run(ctx, "", toolHelm, append([]string{"show", "crds", r.chart}, r.chartArgs()...)...)
+	crds, err := r.kubectl.Run(ctx, "", toolHelm, append([]string{verbHelmShow, "crds", r.chart}, r.chartArgs()...)...)
 	if err != nil {
 		return err
 	}
@@ -187,8 +198,14 @@ func (r *run) operator(ctx context.Context) error {
 		return err
 	}
 	install := append([]string{"upgrade", "--install", operatorRelease, r.chart, flagNamespace, operatorNS, "--create-namespace",
-		flagValues, values, flagValues, servers, "--wait", "--timeout", r.timeoutSeconds()}, append(r.operatorArgs(), r.chartArgs()...)...)
+		flagValues, values, flagValues, servers, "--timeout", r.timeoutSeconds()}, append(r.operatorArgs(), r.chartArgs()...)...)
+	// No --wait: Helm 4's watcher waits on every resource of the release, and the chart's EmbeddingModel is Ready
+	// only once a ModelServer lists its model, which the install adds after the release. Waiting on it here would
+	// never end. The state the install needs is that the release's workloads roll out; that is waited on below.
 	if err := r.helm(ctx, install...); err != nil {
+		return err
+	}
+	if err := r.rolloutRelease(ctx); err != nil {
 		return err
 	}
 	if err := r.markRelease(ctx, operatorRelease, operatorNS); err != nil {
@@ -218,6 +235,12 @@ func (r *run) waitOperator(ctx context.Context) error {
 		ready: func(ctx context.Context) (bool, error) {
 			return r.statusReady(ctx, gvrModelServer, operatorNS, r.msName)
 		},
+	}); err != nil {
+		return err
+	}
+	if err := r.waitFor(ctx, wait{
+		what: "The embedding model", look: "kubectl get embeddingmodels -n " + operatorNS,
+		ready: r.embeddingsReady, pods: []string{operatorNS},
 	}); err != nil {
 		return err
 	}
@@ -359,4 +382,22 @@ func (r *run) busInitError(err error) error {
 		hint = "The pod did not finish within the readiness timeout, usually because the operator image is pulled over a slow network: raise --readiness-timeout."
 	}
 	return clierr.New("the operator image could not make the NATS trust (bus-init failed): "+tail(err.Error(), 600), hint, err)
+}
+
+// rolloutRelease waits until every Deployment and StatefulSet of the operator release has rolled out, bounded by
+// --readiness-timeout, with the live detail of what is not ready.
+func (r *run) rolloutRelease(ctx context.Context) error {
+	selector := "app.kubernetes.io/instance=" + operatorRelease
+	out, err := r.kubectl.Run(ctx, "", toolKubectl, "get", "deployments,statefulsets", "-n", operatorNS, "-l", selector, "-o", outputName)
+	if err != nil {
+		return err
+	}
+	return r.withDetail(ctx, []string{operatorNS}, func() error {
+		for _, workload := range strings.Fields(out) {
+			if _, err := r.kubectl.Run(ctx, "", toolKubectl, "rollout", "status", workload, "-n", operatorNS, "--timeout="+r.timeoutSeconds()); err != nil {
+				return fmt.Errorf("%s did not roll out: %w%s", workload, err, r.notReadyNote(ctx))
+			}
+		}
+		return nil
+	})
 }

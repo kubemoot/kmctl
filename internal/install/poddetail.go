@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -11,7 +12,10 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
-var gvrEvent = schema.GroupVersionResource{Version: "v1", Resource: "events"}
+var (
+	gvrEvent          = schema.GroupVersionResource{Version: "v1", Resource: "events"}
+	gvrEmbeddingModel = schema.GroupVersionResource{Group: crdGroup, Version: crdVersion, Resource: "embeddingmodels"}
+)
 
 // detailEvery is how often the live detail of a wait is refreshed: it only paints the line, no step ends on it.
 var detailEvery = 3 * time.Second
@@ -161,8 +165,8 @@ func (r *run) notReady(ctx context.Context, namespaces ...string) (problems []po
 // Secret nats.k.observer)". It is empty when there is nothing to say.
 func (r *run) podDetail(ctx context.Context, namespaces ...string) string {
 	problems, total := r.notReady(ctx, namespaces...)
-	if total == 0 || len(problems) == 0 {
-		return ""
+	if len(problems) == 0 {
+		return r.crDetail(ctx, namespaces...)
 	}
 	first := problems[0]
 	for _, p := range problems {
@@ -228,6 +232,30 @@ func helmNamespace(args []string) string {
 	for i, a := range args {
 		if (a == flagNamespace || a == "-n") && i+1 < len(args) {
 			return args[i+1]
+		}
+	}
+	return ""
+}
+
+// crDetail names the custom resources of the release whose Ready condition is False and why, for the time when
+// every pod is ready and the wait still goes on: "waiting on EmbeddingModel nomic-embed: NoServer".
+func (r *run) crDetail(ctx context.Context, namespaces ...string) string {
+	if r.cluster == nil {
+		return ""
+	}
+	for _, ns := range namespaces {
+		objs, err := r.cluster.List(ctx, gvrEmbeddingModel, ns)
+		if err != nil {
+			continue
+		}
+		for i := range objs {
+			conds, _, _ := unstructured.NestedSlice(objs[i].Object, "status", "conditions")
+			for _, c := range conds {
+				if m, ok := c.(map[string]any); ok && m["type"] == condReady && m["status"] == "False" {
+					reason, _ := m["reason"].(string)
+					return fmt.Sprintf("waiting on EmbeddingModel %s: %s", objs[i].GetName(), cmp.Or(reason, "not ready"))
+				}
+			}
 		}
 	}
 	return ""
