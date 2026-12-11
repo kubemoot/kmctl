@@ -249,7 +249,7 @@ func (u *Uninstaller) nothingFound(rec *Record, plan []Action) bool {
 		return false
 	}
 	u.UI.blank()
-	u.UI.Text(sectionIndent, fmt.Sprintf("Nothing in context %s carries %s; nothing to delete.", rec.Get(keyContext), createdByLabel))
+	u.UI.Text(sectionIndent, "Nothing to remove: kmctl has not installed Kubemoot in "+rec.Get(keyContext)+".")
 	return true
 }
 
@@ -424,6 +424,11 @@ var actions = map[string]func(ctx context.Context, r Runner, args []string, wait
 		if !releaseExists(ctx, r, a[0], a[1]) {
 			return nil // already gone
 		}
+		if a[0] == operatorRelease {
+			if err := deleteKubemootObjects(ctx, r); err != nil {
+				return err
+			}
+		}
 		_, err := r.Run(ctx, "", toolHelm, "uninstall", a[0], "-n", a[1], "--wait", "--timeout", wait)
 		return err
 	},
@@ -471,6 +476,41 @@ func deleteCrew(ctx context.Context, r Runner, ns, wait string) error {
 	}
 	return kubectl(ctx, r, "delete", "crews."+crdGroup+",agents."+crdGroup+",promptmodules."+crdGroup,
 		"--all", "-n", ns, "--ignore-not-found", "--wait", "--timeout="+wait)
+}
+
+// objectsWait bounds the wait for the operator to finish removing its objects: a safety net, since the wait ends when
+// they are gone.
+const objectsWait = "120s"
+
+// deleteKubemootObjects deletes every Kubemoot object of every namespace, those the chart ships included, and waits
+// until they are gone, while the operator still runs: only the operator removes the finalizers of its objects, and
+// helm uninstall takes the operator away together with the chart's own objects. A finalizer is never stripped here; an
+// object that stays is named, with what to do.
+func deleteKubemootObjects(ctx context.Context, r Runner) error {
+	out, err := r.Run(ctx, "", toolKubectl, "get", "crd", "-o", outputName)
+	if err != nil {
+		return err
+	}
+	var kinds []string
+	for _, n := range strings.Fields(out) {
+		n = n[strings.LastIndex(n, "/")+1:]
+		if strings.HasSuffix(n, "."+crdGroup) {
+			kinds = append(kinds, n)
+		}
+	}
+	if len(kinds) == 0 {
+		return nil
+	}
+	list := strings.Join(kinds, ",")
+	if err := kubectl(ctx, r, wordDelete, list, "--all", "-A", "--ignore-not-found", "--wait", "--timeout="+objectsWait); err != nil {
+		left, _ := r.Run(ctx, "", toolKubectl, "get", list, "-A", "-o", outputName, "--ignore-not-found")
+		names := strings.Fields(left)
+		if len(names) == 0 {
+			return err
+		}
+		return fmt.Errorf("%s did not go away: the operator could not finish removing it. Remove it yourself, or reinstall Kubemoot and uninstall again", strings.Join(names, ", "))
+	}
+	return nil
 }
 
 // deleteCRDs removes every CRD of one group the record names (kubemoot.ai, cnpg.io).

@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -205,4 +206,47 @@ func TestUninstallRunsKindDeleteAgainstTheUsersKubeconfig(t *testing.T) {
 		}
 	}
 	t.Error("kind delete did not run")
+}
+
+// The chart ships Kubemoot objects with finalizers only the operator removes: they go first, while it runs, and the
+// chart after.
+func TestUninstallDeletesKubemootObjectsBeforeTheOperatorChart(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{helmInstalled: true, respond: func(c call) (string, error) {
+		if c.Name == "kubectl" && len(c.Args) > 2 && c.Args[0] == "get" && c.Args[1] == "crd" && c.Args[2] == "-o" {
+			return "customresourcedefinition.apiextensions.k8s.io/embeddingmodels.kubemoot.ai\ncustomresourcedefinition.apiextensions.k8s.io/crews.kubemoot.ai\ncustomresourcedefinition.apiextensions.k8s.io/certificates.cert-manager.io\n", nil
+		}
+		return "", nil
+	}})
+	writeRecord(t, rig, "prod", existingInstall...)
+	err := rig.uninstall("", UninstallOptions{Yes: true})
+	expect(t, err == nil, "%v\n%s", err, rig.out)
+	ran := strings.Join(rig.runner.ran(), "\n")
+	expectInOrder(t, ran, "delete embeddingmodels.kubemoot.ai,crews.kubemoot.ai --all -A", "helm uninstall kubemoot-operator -n kubemoot")
+	expectAbsent(t, ran, "cert-manager.io --all")
+}
+
+// An object whose finalizer the operator cannot finish is named, with what to do; the chart is not uninstalled over it
+// and no finalizer is stripped.
+func TestUninstallNamesAnObjectTheOperatorCannotFinish(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{helmInstalled: true, respond: func(c call) (string, error) {
+		if c.Name != "kubectl" || len(c.Args) < 2 {
+			return "", nil
+		}
+		switch {
+		case c.Args[0] == "get" && c.Args[1] == "crd":
+			return "customresourcedefinition.apiextensions.k8s.io/embeddingmodels.kubemoot.ai\n", nil
+		case c.Args[0] == "delete" && c.Args[1] == "embeddingmodels.kubemoot.ai":
+			return "", errors.New("timed out waiting for the condition")
+		case c.Args[0] == "get" && c.Args[1] == "embeddingmodels.kubemoot.ai":
+			return "embeddingmodel.kubemoot.ai/nomic-embed\n", nil
+		}
+		return "", nil
+	}})
+	writeRecord(t, rig, "prod", existingInstall...)
+	err := rig.uninstall("", UninstallOptions{Yes: true})
+	expect(t, err != nil, "want a failure\n%s", rig.out)
+	text := err.Error() + rig.out.String()
+	expectContains(t, text, "embeddingmodel.kubemoot.ai/nomic-embed did not go away", "the operator could not finish removing it")
+	ran := strings.Join(rig.runner.ran(), "\n")
+	expectAbsent(t, ran, "helm uninstall kubemoot-operator", "patch", "finalizers")
 }

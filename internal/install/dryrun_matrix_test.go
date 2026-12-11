@@ -132,7 +132,7 @@ func dryRows(t *testing.T, manifests string) []dryRow {
 			want: []string{"Registry harbor.test, credentials from", "pull secret kubemoot-registry-auth", "WARNING: kmctl did not make ok", "harbor.test"}, wantAbsent: []string{"containerd's certs.d", "s3cr3t"}},
 		{name: "yes/private registry+auth on docker-desktop", yes: true, smi: smi5070, contexts: map[string]string{"docker-desktop": "ok"},
 			opts: Options{Context: "docker-desktop", ModelServer: "cpu", Version: "0.98.0-rc.5", Source: "oci+http://harbor.test/kubemoot", InsecureRegistry: true, RegistryAuth: regAuth, Manifests: manifests},
-			want: []string{"registry mirror", `add harbor.test to "insecure-registries"`}, wantAbsent: []string{"s3cr3t"}},
+			want: []string{"Docker's own settings and login", `add harbor.test to "insecure-registries"`}, wantAbsent: []string{"s3cr3t"}},
 		{name: "yes/registry-auth without source", yes: true, smi: smi5070, contexts: matrixContexts,
 			opts: Options{Context: "ok", ModelServer: "cpu", RegistryAuth: regAuth}, wantErr: "valid only with --source"},
 		{name: "yes/registry-auth with no entry for the host", yes: true, smi: smi5070, contexts: matrixContexts,

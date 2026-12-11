@@ -259,6 +259,9 @@ func TestDockerLoginCommandsReadThePasswordFromTheFileAndNeverPrintIt(t *testing
 func TestDockerLoginIsOfferedOnDockerDesktopAndRunsWithThePasswordOnStdin(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{contextDockerDesktop}})
 	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = contextDockerDesktop, "cpu", true })
+	rig.ReadFile = os.ReadFile
+	rig.DockerConfig = filepath.Join(t.TempDir(), "config.json")
+	expect(t, os.WriteFile(rig.DockerConfig, []byte(`{"auths":{"harbor.test":{"auth":"`+base64.StdEncoding.EncodeToString([]byte("robot:pw"))+`"}}}`), 0o600) == nil, "config")
 	expect(t, rig.install("", o) == nil, "install failed\n%s", rig.out)
 	var login *call
 	for i, c := range rig.runner.snapshot() {

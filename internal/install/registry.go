@@ -229,7 +229,7 @@ func (o Options) registryPlan(t Target) []string {
 func (o Options) existingRegistryNote(t Target) string {
 	host := registryHost(o.Source)
 	if t.Context == contextDockerDesktop {
-		if note := o.dockerDesktopNote(runtime.GOOS); note != "" {
+		if note := o.dockerDesktopNote(runtime.GOOS, false); note != "" {
 			return note
 		}
 		return "Docker Desktop: nothing to set up for " + host + "."
@@ -245,7 +245,7 @@ func (r *run) noteExistingRegistry(ctx context.Context) {
 	}
 	r.desktopNodes = r.dockerDesktop(ctx)
 	if r.desktopNodes {
-		if note := o.dockerDesktopNote(r.in.D.GOOS); note != "" {
+		if note := o.dockerDesktopNote(r.in.D.GOOS, r.in.loggedIn); note != "" {
 			r.in.UI.Note(note)
 		}
 		return
@@ -275,23 +275,24 @@ func (r *run) dockerDesktop(ctx context.Context) bool {
 	return true
 }
 
-// dockerDesktopNote says what Docker Desktop's nodes need for the registry: they pull through Docker Desktop's own
-// registry mirror, which uses the Docker Engine's settings and credentials, not the pull secret. It is empty when
-// the registry needs neither.
-func (o Options) dockerDesktopNote(goos string) string {
+// dockerDesktopNote says what Docker Desktop's nodes need for the registry: they pull through Docker's own settings
+// and login, not the pull secret, and kmctl cannot set those. The login half is left out once Docker holds the login;
+// the insecure-registries half is for a plain-HTTP registry only. It is empty when nothing is left to say.
+func (o Options) dockerDesktopNote(goos string, loggedIn bool) string {
 	host := registryHost(o.Source)
 	var needs []string
 	if o.needsNodeRegistry() {
-		needs = append(needs, "add "+host+` to "insecure-registries" in Docker Desktop (Settings, Docker Engine)`)
+		needs = append(needs, "add "+host+` to "insecure-registries" (Settings, Docker Engine)`)
 	}
-	if o.RegistryAuth != "" {
-		needs = append(needs, "run docker login "+host+" with the pull credentials")
+	login := o.RegistryAuth != "" && !loggedIn
+	if login {
+		needs = append(needs, "log Docker in to "+host)
 	}
 	if len(needs) == 0 {
 		return ""
 	}
-	note := "Docker Desktop's nodes pull through its registry mirror, which uses Docker's own settings and credentials, and kmctl cannot set them: " + strings.Join(needs, " and ") + "."
-	if o.RegistryAuth != "" {
+	note := "Docker Desktop's nodes pull through Docker's own settings and login, which kmctl cannot set: " + strings.Join(needs, " and ") + "."
+	if login {
 		note += "\n  " + o.dockerLoginCommand(goos)
 	}
 	return note

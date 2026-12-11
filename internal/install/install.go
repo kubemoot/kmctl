@@ -47,6 +47,7 @@ type Installer struct {
 	embed     string            // the embedding model the chart names, "" until read or when it cannot be
 	embedRead bool              // embed was looked for
 	noModels  []string          // model servers found that serve no models
+	loggedIn  bool              // kmctl logged Docker in to the source registry, and Docker holds the login
 	checked   *machine          // what the first checks found, "" until they ran
 }
 
@@ -571,7 +572,7 @@ func (r *run) writeTmp(name, content string) (string, error) {
 func (r *run) helm(ctx context.Context, args ...string) error {
 	var err error
 	if ns := helmNamespace(args); ns != "" && slices.Contains(args, "--wait") {
-		err = r.withDetail(ctx, []string{ns}, func() error {
+		err = r.withDetail(ctx, []string{ns}, func(ctx context.Context) error {
 			_, e := r.kubectl.Run(ctx, "", toolHelm, args...)
 			return e
 		})

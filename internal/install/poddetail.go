@@ -81,26 +81,37 @@ func scheduleFailure(pod *unstructured.Unstructured) string {
 
 // withDetail runs fn while the live detail of the pods in namespaces is shown on the step, refreshed every
 // few seconds. The detail is for the eye: fn ends on its own state.
-func (r *run) withDetail(ctx context.Context, namespaces []string, fn func() error) error {
+func (r *run) withDetail(ctx context.Context, namespaces []string, fn func(context.Context) error) error {
+	inner, cancel := context.WithCancel(ctx)
+	defer cancel()
 	done := make(chan struct{})
 	stopped := make(chan struct{})
+	var stuck error
 	go func() {
 		defer close(stopped)
 		tick := time.NewTicker(detailEvery)
 		defer tick.Stop()
+		since := map[string]time.Time{}
 		for {
 			select {
 			case <-done:
 				return
 			case <-tick.C:
-				r.in.UI.Detail(r.podDetail(ctx, namespaces...))
+				r.in.UI.Detail(r.podDetail(inner, namespaces...))
+				if stuck = r.checkPullStuck(inner, namespaces, since); stuck != nil {
+					cancel()
+					return
+				}
 			}
 		}
 	}()
-	err := fn()
+	err := fn(inner)
 	close(done)
 	<-stopped
 	r.in.UI.Detail("")
+	if stuck != nil {
+		return stuck
+	}
 	return err
 }
 

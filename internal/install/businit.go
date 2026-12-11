@@ -80,7 +80,7 @@ func (r *run) waitBusInit(ctx context.Context, pod string) (string, error) {
 	phase := ""
 	err := r.waitFor(ctx, wait{
 		what: "The NATS trust pod " + pod, look: "kubectl describe pod " + pod + " -n " + operatorNS,
-		pods: []string{operatorNS}, pullFast: true,
+		pods: []string{operatorNS},
 		ready: func(ctx context.Context) (bool, error) {
 			out, err := r.kubectl.Run(ctx, "", toolKubectl, "get", "pod", pod, "-n", operatorNS, "-o", "jsonpath={.status.phase}")
 			phase = strings.TrimSpace(out)
