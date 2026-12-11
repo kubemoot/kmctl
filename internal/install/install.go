@@ -534,7 +534,15 @@ func (r *run) writeTmp(name, content string) (string, error) {
 
 // helm runs helm; a failure while a pod of the install is still pulling its image says so.
 func (r *run) helm(ctx context.Context, args ...string) error {
-	_, err := r.kubectl.Run(ctx, "", toolHelm, args...)
+	var err error
+	if ns := helmNamespace(args); ns != "" && slices.Contains(args, "--wait") {
+		err = r.withDetail(ctx, []string{ns}, func() error {
+			_, e := r.kubectl.Run(ctx, "", toolHelm, args...)
+			return e
+		})
+	} else {
+		_, err = r.kubectl.Run(ctx, "", toolHelm, args...)
+	}
 	if err != nil {
 		if note := r.pullingNote(ctx); note != "" {
 			return fmt.Errorf("%w.%s", err, note)

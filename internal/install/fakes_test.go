@@ -196,7 +196,7 @@ func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
 		crdObjs = append(crdObjs, &apiextv1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: name}})
 	}
 	kinds := map[schema.GroupVersionResource]string{
-		gvrCNPGCluster: "ClusterList", gvrModelServer: "ModelServerList", gvrModel: "ModelList", gvrMoot: "MootList", gvrCrew: "CrewList", gvrPod: "PodList",
+		gvrCNPGCluster: "ClusterList", gvrModelServer: "ModelServerList", gvrModel: "ModelList", gvrMoot: "MootList", gvrCrew: "CrewList", gvrPod: "PodList", gvrEvent: "EventList",
 	}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, o.objects...)
 	return &KubeCluster{Core: core, Ext: apiextfake.NewClientset(crdObjs...), Dyn: dyn, Server: testServer}
@@ -565,4 +565,21 @@ func writeFile(t *testing.T, path, content string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// unstructuredPod is a fake object of the dynamic client: a pod or an event as unstructured data.
+type unstructuredPod = unstructured.Unstructured
+
+// newPod is a pod with a phase, a Ready condition, one container waiting for waiting (when not empty) and
+// an owner: a ReplicaSet named owner when it is not empty.
+func newPod(ns, name, phase, ready, waiting, image, owner string) *unstructuredPod {
+	status := map[string]any{"phase": phase, "conditions": []any{map[string]any{"type": "Ready", "status": ready}}}
+	if waiting != "" {
+		status["containerStatuses"] = []any{map[string]any{"name": "c", "image": image, "state": map[string]any{"waiting": map[string]any{"reason": waiting}}}}
+	}
+	meta := map[string]any{"name": name, "namespace": ns, "creationTimestamp": "2026-12-10T12:00:00Z"}
+	if owner != "" {
+		meta["ownerReferences"] = []any{map[string]any{"apiVersion": "apps/v1", "kind": "ReplicaSet", "name": owner, "uid": "u"}}
+	}
+	return &unstructuredPod{Object: map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": meta, "status": status}}
 }

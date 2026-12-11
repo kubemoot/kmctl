@@ -205,7 +205,7 @@ func (r *run) waitOperator(ctx context.Context) error {
 		ready: func(ctx context.Context) (bool, error) {
 			return r.conditionTrue(ctx, gvrCNPGCluster, operatorNS, "kubemoot-vectors")
 		},
-		measure: pods,
+		measure: pods, pods: []string{operatorNS},
 	}); err != nil {
 		return err
 	}
@@ -214,7 +214,7 @@ func (r *run) waitOperator(ctx context.Context) error {
 		look += ". " + hostReachHint(r.hostURL, r.in.D.GOOS)
 	}
 	if err := r.waitFor(ctx, wait{
-		what: "The model server", look: look, measure: pods,
+		what: "The model server", look: look, measure: pods, pods: []string{operatorNS},
 		ready: func(ctx context.Context) (bool, error) {
 			return r.statusReady(ctx, gvrModelServer, operatorNS, r.msName)
 		},
@@ -235,8 +235,8 @@ func (r *run) conditionTrue(ctx context.Context, gvr schema.GroupVersionResource
 	}
 	conds, _, _ := unstructured.NestedSlice(obj.Object, "status", "conditions")
 	for _, c := range conds {
-		if m, ok := c.(map[string]any); ok && m["type"] == "Ready" {
-			return m["status"] == "True", nil
+		if m, ok := c.(map[string]any); ok && m["type"] == condReady {
+			return m["status"] == condTrue, nil
 		}
 	}
 	return false, nil
@@ -300,8 +300,8 @@ func (r *run) crew(ctx context.Context) error {
 		return err
 	}
 	err = r.waitFor(ctx, wait{what: "The crew", look: "kubectl describe crew " + crewName + " -n " + crewNamespace,
-		measure: func(ctx context.Context) (Measure, bool) { return r.podsReady(ctx, crewNamespace) },
-		ready:   func(ctx context.Context) (bool, error) { return r.statusReady(ctx, gvrCrew, crewNamespace, crewName) }})
+		measure: func(ctx context.Context) (Measure, bool) { return r.podsReady(ctx, crewNamespace) }, pods: []string{crewNamespace},
+		ready: func(ctx context.Context) (bool, error) { return r.statusReady(ctx, gvrCrew, crewNamespace, crewName) }})
 	if err != nil {
 		return err
 	}

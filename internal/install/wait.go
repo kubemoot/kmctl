@@ -26,6 +26,7 @@ type wait struct {
 	flag    string // the flag that raises the timeout
 	ready   func(context.Context) (bool, error)
 	measure func(context.Context) (Measure, bool) // optional: progress for the bar
+	pods    []string                              // optional: the namespaces whose pods give the live detail
 }
 
 // waitFor polls until the state holds. A timeout says in plain words what did not become ready (or never
@@ -61,6 +62,9 @@ func (r *run) waitFor(ctx context.Context, w wait) error {
 
 // reportProgress shows the progress bar of a wait that measures one.
 func (r *run) reportProgress(ctx context.Context, w wait) {
+	if len(w.pods) > 0 {
+		r.in.UI.Detail(r.podDetail(ctx, w.pods...))
+	}
 	if w.measure == nil {
 		return
 	}
@@ -78,7 +82,7 @@ func (r *run) timedOut(ctx context.Context, w wait, seen bool, last error) error
 			problem += " The last answer was: " + last.Error() + "."
 		}
 	}
-	problem += r.pullingNote(ctx)
+	problem += r.notReadyNote(ctx)
 	return fmt.Errorf("%s Raise the wait with %s if the machine is slow. To look closer: %s. The cluster is left as it is, for you to inspect; kmctl uninstall --context %s removes it",
 		problem, w.flag, w.look, r.target.Context)
 }
@@ -93,7 +97,7 @@ func (r *run) podsReady(ctx context.Context, ns string) (Measure, bool) {
 	for i := range pods {
 		conds, _, _ := unstructured.NestedSlice(pods[i].Object, "status", "conditions")
 		for _, c := range conds {
-			if m, ok := c.(map[string]any); ok && m["type"] == "Ready" && m["status"] == "True" {
+			if m, ok := c.(map[string]any); ok && m["type"] == condReady && m["status"] == condTrue {
 				ready++
 			}
 		}
@@ -121,7 +125,7 @@ func (r *run) modelPull(ctx context.Context) (Measure, bool) {
 var installNamespaces = []string{operatorNS, natsNS, cnpgNS, ollamaNS, crewNamespace}
 
 // pullingStates are the waiting reasons of a container whose image is not there yet.
-var pullingStates = []string{"ErrImagePull", "ImagePullBackOff", "ContainerCreating", "PodInitializing"}
+var pullingStates = []string{"ErrImagePull", "ImagePullBackOff", "ContainerCreating", reasonPodInit}
 
 // pullingNote names each pod of the install that is still pulling its image and for how long, read from the
 // pods' status, and says a slow network and --readiness-timeout are the usual cause. It is empty when no pod

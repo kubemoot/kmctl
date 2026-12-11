@@ -86,3 +86,11 @@ const (
 	fieldMetadata   = "metadata"
 	fieldNamespace  = "namespace"
 )
+
+// Pod condition and waiting-reason words.
+const (
+	condReady        = "Ready"
+	condTrue         = "True"
+	reasonPodInit    = "PodInitializing"
+	verbDeleteOllama = "delete-ollama-model"
+)

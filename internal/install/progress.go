@@ -35,6 +35,8 @@ type stepState struct {
 	label       string
 	start       time.Time
 	reading     *Measure
+	detail      string // the live detail of the wait: which pod it waits on, and why
+	lastDetail  string // the detail last printed in plain mode
 	lastPct     int
 	lastPrinted time.Time
 	printed     bool
@@ -83,6 +85,26 @@ func (st *stepState) title() string {
 		return st.label
 	}
 	return fmt.Sprintf("Step %d of %d: %s", st.n, st.total, st.label)
+}
+
+// Detail puts a short live detail on the step in progress ("4 of 6 pods ready; waiting on the dashboard (missing
+// Secret x)"); an empty text clears it. On a terminal it joins the step's words; in plain mode it is printed
+// as a line only when it changes. A call outside a step is ignored.
+func (u *UI) Detail(text string) {
+	u.mu.Lock()
+	st := u.cur
+	u.mu.Unlock()
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.detail = text
+	if !u.Plain || text == "" || text == st.lastDetail {
+		return
+	}
+	st.lastDetail = text
+	u.Printf("  %s\n", text)
 }
 
 // Report puts a reading on the step in progress; a call outside a step is ignored.
@@ -207,7 +229,6 @@ func (u *UI) frame(st *stepState, glyph string, bar progress.Model) string {
 func fitFrame(width int, glyph string, st *stepState, elapsed time.Duration, bar progress.Model) string {
 	budget := width - 1
 	head := glyph
-	words := st.label
 	if st.total > 0 {
 		head += fmt.Sprintf(" Step %d of %d", st.n, st.total)
 	}
@@ -216,28 +237,45 @@ func fitFrame(width int, glyph string, st *stepState, elapsed time.Duration, bar
 	if m := st.reading; m != nil {
 		tails = measureTails(*m, elapsed, bar, width)
 	}
-	tails = append(tails, "")
-	tail := tails[len(tails)-1]
-	for _, t := range tails {
-		if ansi.StringWidth(head+t) <= budget {
-			tail = t
-			break
-		}
-	}
+	tail := fitTail(head, tails, budget)
 	line := head + tail
 	extra := 1 // the space before the words; a step counter adds its colon
 	if st.total > 0 {
 		extra = 2
 	}
-	if room := budget - ansi.StringWidth(line) - extra; room >= 2 && words != "" {
-		// the words go between the step counter and the clock: rebuild with them
-		lead := glyph
-		if st.total > 0 {
-			lead += fmt.Sprintf(" Step %d of %d:", st.n, st.total)
+	if room := budget - ansi.StringWidth(line) - extra; room >= 2 {
+		if words := stepWords(st, room); words != "" {
+			// the words go between the step counter and the clock: rebuild with them
+			lead := glyph
+			if st.total > 0 {
+				lead += fmt.Sprintf(" Step %d of %d:", st.n, st.total)
+			}
+			line = lead + " " + ansi.Truncate(words, room, ellipsis) + "  " + clock(elapsed) + tail
 		}
-		line = lead + " " + ansi.Truncate(words, room, ellipsis) + "  " + clock(elapsed) + tail
 	}
 	return ansi.Truncate(line, budget, "")
+}
+
+// fitTail is the richest of the tails that fits after the head, or none.
+func fitTail(head string, tails []string, budget int) string {
+	for _, t := range tails {
+		if ansi.StringWidth(head+t) <= budget {
+			return t
+		}
+	}
+	return ""
+}
+
+// stepWords are the step's words with the live detail after them; when both do not fit in room, the detail,
+// which is the telling part, stays alone.
+func stepWords(st *stepState, room int) string {
+	if st.detail == "" {
+		return st.label
+	}
+	if both := st.label + " - " + st.detail; ansi.StringWidth(both) <= room {
+		return both
+	}
+	return st.detail
 }
 
 // measureTails are the ways to show a reading, richest first: the bar with its detail, the bar with the
