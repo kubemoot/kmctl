@@ -34,7 +34,7 @@ func TestFailedStepShowsTheCauseAndDetailsNotTheCommandLine(t *testing.T) {
 	expectContains(t, text, registering, "Details for a bug report:", "PromptModule", "/home/u/.config/kubemoot/logs/kmctl-1.log", "at step 4 of 6")
 	expectAbsent(t, text, "helm upgrade", "--set", "/tmp/kmctl-install-123", "...a1", "exit status")
 	var step *StepError
-	expect(t, errors.As(err, &step) && step.N == 4 && step.Total == 6 && step.Summary() == "Stopped at step 4 of 6 (Installing Kubemoot).", "step error: %v", err)
+	expect(t, errors.As(err, &step) && step.N == 4 && step.Total == 6 && step.Summary() == "The install did not finish: the cause is shown above.", "step error: %v", err)
 	var ce *CommandError
 	expect(t, errors.As(err, &ce), "the command error is still reachable")
 }

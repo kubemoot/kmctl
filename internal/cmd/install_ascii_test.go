@@ -43,7 +43,7 @@ func TestUseASCIIByOSConsoleAndEnvironment(t *testing.T) {
 func TestInstallErrorSummarisesAStepFailure(t *testing.T) {
 	err := installError(fmt.Errorf("wrapped: %w", &install.StepError{N: 4, Total: 6, Label: "Installing Kubemoot", Err: errors.New("helm upgrade --install x: exit status 1")}))
 	e, ok := clierr.As(err)
-	if !ok || e.Message != "Stopped at step 4 of 6 (Installing Kubemoot)." || strings.Contains(e.Message, "helm") {
+	if !ok || e.Message != "The install did not finish: the cause is shown above." || strings.Contains(e.Message, "helm") {
 		t.Fatalf("got %v", err)
 	}
 	if installError(errors.New("plain")).Error() != "plain" {
