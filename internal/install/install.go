@@ -47,6 +47,7 @@ type Installer struct {
 	embed     string            // the embedding model the chart names, "" until read or when it cannot be
 	embedRead bool              // embed was looked for
 	noModels  []string          // model servers found that serve no models
+	checked   *machine          // what the first checks found, "" until they ran
 }
 
 // Run is the whole install, in the order the shell quickstart does it: look, check memory, ask,
@@ -55,6 +56,7 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err := in.checkFlags(); err != nil {
 		return err
 	}
+	in.UI.Title("Kubemoot Installer", "kmctl "+version.Version, "Installs Kubemoot, its message bus and a starter crew. kmctl uninstall removes everything it adds.")
 	if err := in.needTools(in.O.NewKind); err != nil {
 		return err
 	}
@@ -67,6 +69,7 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	in.preflight(ctx, res)
 	f := &flow{res: res}
 	if err := in.runFlow(ctx, f); err != nil || f.dryRun {
 		return err

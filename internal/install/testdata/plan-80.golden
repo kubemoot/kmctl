@@ -1,15 +1,27 @@
 
+── Kubemoot Installer ──────────────────────────────────────────── kmctl dev ──
+
+  Installs Kubemoot, its message bus and a starter crew. kmctl uninstall
+  removes everything it adds.
+
 ── Checking this machine ──────────────────────────────────────────────────────
 
   ┌  kmctl dev, installing Kubemoot 0.99.0
   │
   ◇  Installer files: downloaded and verified
-  ◇  Clusters: a new kind cluster named kubemoot will be made
+  ◇  Clusters: 2 in your kubeconfig
   ◇  Accelerator: NVIDIA GeForce RTX 5070 Laptop GPU, 8 GB
   ◇  Model server: Ollama at http://localhost:11434
   │  models: qwen3:8b, nomic-embed-text:latest
   │
-  └  Ready to plan
+  └  Ready to ask
+
+── Your choices ───────────────────────────────────────────────────────────────
+
+  Where         a new kind cluster named kubemoot (context kind-kubemoot)
+  Model server  Ollama on this machine (http://localhost:11434)
+  Model         qwen3:8b, 16k context, no download; the crew uses
+                qwen3:8b-kubemoot
 
 ── What the install will do ───────────────────────────────────────────────────
 

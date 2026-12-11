@@ -205,7 +205,7 @@ func TestEverySectionOpensWithATitledRuleAndOneBlankLineSeparatesThem(t *testing
 			expect(t, utf8.RuneCountInString(l) == 99, "the rule is the width of the terminal, less one: %d %q", utf8.RuneCountInString(l), l)
 		}
 	}
-	titles := []string{"Checking this machine", "What the install will do", "Installing", "Kubemoot 0.99.0 is installed (kind-kubemoot)", "Next steps"}
+	titles := []string{"Kubemoot Installer", "Checking this machine", "Your choices", "What the install will do", "Installing", "Kubemoot 0.99.0 is installed (kind-kubemoot)", "Next steps"}
 	expect(t, len(rules) == len(titles), "%d rules for %d sections:\n%s", len(rules), len(titles), rig.out)
 	for i, at := range rules {
 		expectContains(t, lines[at], "\u2500\u2500 "+titles[i])
@@ -276,4 +276,31 @@ func TestTrailTimesShareOneColumnAndFailureIsFramed(t *testing.T) {
 // isHelmInstall is a call that installs or upgrades a Helm release.
 func isHelmInstall(c call) bool {
 	return c.Name == "helm" && len(c.Args) > 0 && (c.Args[0] == "install" || c.Args[0] == "upgrade")
+}
+
+func TestTitleRuleHoldsTheVersionAtItsRightEnd(t *testing.T) {
+	for _, ascii := range []bool{false, true} {
+		var buf strings.Builder
+		u := &UI{Out: &buf, Plain: true, ASCII: ascii, width: 100}
+		u.Title("Kubemoot Installer", "kmctl dev", "Installs Kubemoot.")
+		lines := strings.Split(buf.String(), "\n")
+		rule := lines[1]
+		expect(t, utf8.RuneCountInString(rule) == 99, "rule width %d: %q", utf8.RuneCountInString(rule), rule)
+		dash := map[bool]string{false: "─", true: "-"}[ascii]
+		expect(t, strings.HasPrefix(rule, strings.Repeat(dash, 2)+" Kubemoot Installer "+dash) && strings.HasSuffix(rule, " kmctl dev "+strings.Repeat(dash, 2)), "rule: %q", rule)
+		expect(t, lines[2] == "" && lines[3] == "  Installs Kubemoot.", "one blank line, then the summary: %q", lines)
+	}
+}
+
+// A flag answers a question: its answer shows as an aligned row in the choices section, and no question is shown.
+func TestChoicesSectionShowsFlagAnswersAsAlignedRows(t *testing.T) {
+	rig := screenRig(t, 100, readyObjects("ollama-host"))
+	expect(t, rig.install("", screenOptions(func(o *Options) { o.DryRun = true })) == nil, "dry run failed")
+	out := rig.out.String()
+	section := out[strings.Index(out, "Your choices"):]
+	section = section[:strings.Index(section, "What the install will do")]
+	for _, label := range []string{"Where         ", "Model server  ", "Model         "} {
+		expectContains(t, section, "\n  "+label)
+	}
+	expectAbsent(t, section, "?")
 }

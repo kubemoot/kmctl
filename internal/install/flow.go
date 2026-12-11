@@ -28,11 +28,15 @@ var steps = []step{(*Installer).stepWhere, (*Installer).stepServer, (*Installer)
 func (in *Installer) runFlow(ctx context.Context, f *flow) error {
 	f.asked = make([]bool, len(steps))
 	defer func() { in.UI.AllowBack = false }()
+	in.UI.heading(choicesTitle)
 	for i := 0; i < len(steps); {
 		in.UI.AllowBack = f.askedBefore(i) >= 0
 		before := in.UI.asks
 		err := steps[i](in, ctx, f)
 		f.asked[i] = in.UI.asks > before
+		if err == nil && !f.asked[i] {
+			in.answerRow(i, f)
+		}
 		switch {
 		case errors.Is(err, ErrBack):
 			i = max(f.askedBefore(i), 0)
@@ -74,9 +78,8 @@ func (in *Installer) stepWhere(ctx context.Context, f *flow) error {
 	return nil
 }
 
-func (in *Installer) stepServer(ctx context.Context, f *flow) error {
-	in.acc = in.detectAccelerator(ctx)
-	model, err := in.chooseModelServer(in.detect(ctx), f.reading)
+func (in *Installer) stepServer(_ context.Context, f *flow) error {
+	model, err := in.chooseModelServer(in.checked.hosts, f.reading)
 	f.model = model
 	return err
 }
@@ -93,7 +96,6 @@ func (in *Installer) stepProceed(ctx context.Context, f *flow) error {
 	if err != nil {
 		return err
 	}
-	in.reportChecks(f)
 	in.summarize(ctx, f.target, f.model, f.res, f.reading, f.cluster)
 	if in.O.DryRun {
 		in.dryRun(f.target, f.model, route)

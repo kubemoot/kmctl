@@ -1,10 +1,10 @@
 ┃ Where should Kubemoot be installed?
 ┃ Your current kubectl context: prod
-┃ Every install can be removed with kmctl uninstall --context NAME: it removes what the install
-┃ added, and for a new kind cluster it deletes the cluster.
 ┃ > A new kind cluster named kubemoot (the default)
 ┃   Install into the existing context prod (your current kubectl context)
 ┃   Install into the existing context staging
+
+
 
 
 

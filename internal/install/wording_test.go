@@ -176,7 +176,8 @@ func TestMenuWording(t *testing.T) {
 		}
 	}
 	note := targetNote("")
-	expectContains(t, note, "Your current kubectl context: (none)", "kmctl uninstall --context NAME", "deletes the cluster")
+	expectContains(t, note, "Your current kubectl context: (none)")
+	expectAbsent(t, note, "uninstall")
 }
 
 func TestModelServerLabels(t *testing.T) {
@@ -217,7 +218,7 @@ func TestModelServerLabels(t *testing.T) {
 func TestPlainPromptsPrintTheirNotesAndModelFileNote(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	_ = rig.install("1\ny\n", Options{ModelServer: "cpu"})
-	expectContains(t, rig.out.String(), "Your current kubectl context:", "Every install can be removed with kmctl uninstall --context NAME",
+	expectContains(t, rig.out.String(), "Your current kubectl context:", "kmctl uninstall removes everything it adds",
 		"Change the model or add a model server: edit")
 	if strings.Contains(flatten(rig.out.String()), "deleted again by kmctl uninstall") {
 		t.Error("old kind wording")

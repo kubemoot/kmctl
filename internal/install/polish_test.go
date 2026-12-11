@@ -348,7 +348,8 @@ func TestEndingNamesTheContextAndTheNextCommand(t *testing.T) {
 	out := rig.out.String()
 	expectContains(t, flatten(out), "Context kind-kubemoot (your current context is unchanged)", "Next steps", "kmctl --context kind-kubemoot conversation ask hello")
 	expectContains(t, out, "installing Kubemoot 0.99.0")
-	expect(t, strings.HasPrefix(out, "\n\u2500\u2500 Checking this machine "), "nothing comes before the first rule:\n%s", out)
+	expect(t, strings.HasPrefix(out, "\n\u2500\u2500 Kubemoot Installer "), "nothing comes before the first rule:\n%s", out)
+	expectContains(t, out, "\n\u2500\u2500 Checking this machine ")
 }
 
 // With no terminal a box wraps at 100 columns instead of growing to its longest line.
