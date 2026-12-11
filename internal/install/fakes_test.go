@@ -196,7 +196,7 @@ func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
 		crdObjs = append(crdObjs, &apiextv1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: name}})
 	}
 	kinds := map[schema.GroupVersionResource]string{
-		gvrCNPGCluster: "ClusterList", gvrModelServer: "ModelServerList", gvrModel: "ModelList", gvrMoot: "MootList", gvrCrew: "CrewList", gvrPod: "PodList", gvrEvent: "EventList",
+		gvrCNPGCluster: "ClusterList", gvrModelServer: "ModelServerList", gvrModel: "ModelList", gvrMoot: "MootList", gvrCrew: "CrewList", gvrPod: "PodList", gvrEvent: "EventList", gvrEmbeddingModel: "EmbeddingModelList",
 	}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, o.objects...)
 	return &KubeCluster{Core: core, Ext: apiextfake.NewClientset(crdObjs...), Dyn: dyn, Server: testServer}
@@ -254,7 +254,9 @@ type depsOpts struct {
 	helmInstalled bool
 	// busPhase and busLogs are the phase and logs of the bus-init pod (Succeeded and a Secret when empty).
 	busPhase, busLogs string
-	busLogsSet        bool // busLogs is what the pod printed, even when empty
+	// embedModel is the model the default EmbeddingModel of the chart names ("" has the chart name none).
+	embedModel string
+	busLogsSet bool // busLogs is what the pod printed, even when empty
 	// accel maps an nvidia-smi or sysctl command name to what it prints; a name missing from it is not found.
 	accel map[string]string
 }
@@ -423,14 +425,28 @@ func (o depsOpts) helmRule(c call) reply {
 	switch {
 	case c.Name != "helm":
 		return reply{}
-	case len(c.Args) > 1 && c.Args[0] == "show" && c.Args[1] == "chart":
-		return say("apiVersion: v2\nname: kubemoot-operator\nversion: 9.8.7\n")
+	case len(c.Args) > 1 && c.Args[0] == "show":
+		return o.showReply(c.Args[1])
 	case len(c.Args) > 0 && c.Args[0] == "template":
 		return say("kind: Deployment\n        image: \"ghcr.io/kubemoot/operator:9.8.7\"\n")
 	case slices.Contains(c.Args, "status"):
 		return o.helmStatus(c)
 	}
 	return reply{}
+}
+
+// showReply is `helm show chart` and `helm show values`; the chart names an embedding model only when the test says so.
+func (o depsOpts) showReply(what string) reply {
+	if what == "chart" {
+		return say("apiVersion: v2\nname: kubemoot-operator\nversion: 9.8.7\n")
+	}
+	if what != "values" {
+		return reply{}
+	}
+	if o.embedModel == "" {
+		return say("{}\n")
+	}
+	return say("kubemootConfig:\n  defaultEmbeddingModel:\n    name: nomic-embed\n    model: " + o.embedModel + "\n")
 }
 
 // helmStatus finds the releases that exist before the install (or all of them with helmInstalled).
@@ -450,12 +466,14 @@ func (o depsOpts) helmStatus(c call) reply {
 
 // isBusCall is a read of the bus-init pod: its logs, or its phase.
 func isBusCall(c call) bool {
-	return c.Args[0] == "logs" || (c.Args[0] == "get" && len(c.Args) > 1 && c.Args[1] == "pod" && slices.Contains(c.Args, "-o"))
+	return c.Args[0] == "logs" || (c.Args[0] == "get" && len(c.Args) > 1 && slices.Contains([]string{"pod", "deployments,statefulsets"}, c.Args[1]) && slices.Contains(c.Args, "-o"))
 }
 
 // busRule answers the bus-init pod: its phase, and what it printed.
 func (o depsOpts) busRule(c call) reply {
 	switch {
+	case c.Args[0] == "get" && c.Args[1] == "deployments,statefulsets":
+		return say("deployment.apps/kubemoot-operator\n")
 	case c.Args[0] != "logs":
 		return say(cmp.Or(o.busPhase, podSucceeded))
 	case o.busLogsSet:

@@ -3,7 +3,10 @@ package install
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
+
+	"github.com/kubemoot/kmctl/internal/version"
 )
 
 // ObservabilityDocs says how to add Grafana, Prometheus and Tempo, which the install leaves out.
@@ -32,12 +35,14 @@ func (o Options) registryText(t Target) string {
 // summarize shows, before anything changes, what will happen in plain words: where Kubemoot goes, the
 // accelerator found, the model server, the model and its download, the memory, and what is and is not
 // installed.
-func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res Resolved, mem MemoryReading) {
+func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res Resolved, mem MemoryReading, cluster Cluster) {
+	in.embeddingModel(ctx, res)
 	lines := []string{
+		row("kmctl", version.Version),
 		row("Where", t.Where()),
 		row("Accelerator", acceleratorLine(in)),
 		row("Model server", serverLine(m)),
-		row("Model", modelLine(m)),
+		row("Model", in.modelRow(m)),
 		row("Cluster memory", memoryLine(m, mem)),
 		row("Model file", in.D.ModelFilePath()+modelFileNote(in.D.ModelFilePath())+". "+moreServersNote),
 		row("Installs", in.kubemootText(res)+", NATS (the message bus the agents talk over, always installed) and the starter crew "+crewName+
@@ -45,7 +50,10 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 		row("Left out", "Observability (Grafana, Prometheus, Tempo) is not installed; see "+ObservabilityDocs+" to add it."),
 	}
 	if t.New {
-		lines = append(lines[:1], append([]string{row("Kind node", in.D.KindNodeImage(ctx))}, lines[1:]...)...)
+		node := in.D.KindNodeImage(ctx)
+		lines = append(lines[:2], append([]string{row("Kind node", node), row("Kubernetes", kubernetesOfImage(node))}, lines[2:]...)...)
+	} else if k := kubernetesOfCluster(ctx, cluster); k != "" {
+		lines = append(lines[:2], append([]string{row("Kubernetes", k)}, lines[2:]...)...)
 	}
 	if reg := in.O.registryText(t); reg != "" {
 		lines = append(lines, row("Registry", reg))
@@ -160,3 +168,36 @@ func plural(n int, word string) string {
 
 // row is one "Label:  text" line of the summary, the texts lined up.
 func row(label, text string) string { return fmt.Sprintf("%-17s%s", label+":", text) }
+
+// modelRow is the Model row: the chat model, then the embedding model the chart names.
+func (in *Installer) modelRow(m ModelChoice) string {
+	line := modelLine(m)
+	if e := in.embeddingRow(m); e != "" {
+		line += "; " + e
+	}
+	return line
+}
+
+var k8sVersionRe = regexp.MustCompile(`v\d+\.\d+\.\d+`)
+
+// kubernetesOfImage is the Kubernetes version of a kind node image ("kindest/node:v1.35.0"), or what is known
+// when the image is only named as kind's default.
+func kubernetesOfImage(image string) string {
+	if v := k8sVersionRe.FindString(image); v != "" {
+		return v + " (the kind node image)"
+	}
+	return "the version of kind's default node image"
+}
+
+// kubernetesOfCluster is the server version of an existing cluster (major and minor, which the discovery API
+// gives), or "" when it cannot be read.
+func kubernetesOfCluster(ctx context.Context, c Cluster) string {
+	if c == nil {
+		return ""
+	}
+	major, minor, err := c.ServerVersion(ctx)
+	if err != nil || major == 0 {
+		return ""
+	}
+	return fmt.Sprintf("v%d.%d (the cluster's server)", major, minor)
+}

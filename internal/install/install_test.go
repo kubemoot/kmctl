@@ -99,6 +99,9 @@ func TestInstallPinsEveryCommandToAPrivateKubeconfig(t *testing.T) {
 	for _, c := range *rig.runner.calls {
 		switch c.Name {
 		case "kubectl", "helm":
+			if c.Name == "helm" && c.Args[0] == "show" {
+				continue // reads a chart, no cluster: the plan reads the embedding model's name this way
+			}
 			if c.Kubeconfig == "" && !strings.Contains(strings.Join(c.Args, " "), "--kube-context prod") {
 				t.Errorf("unpinned command: %s", c)
 			}
