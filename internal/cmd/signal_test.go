@@ -64,21 +64,7 @@ func TestSIGINTStopsAnInstallStepAndExits130(t *testing.T) {
 		}
 		close(lines)
 	}()
-	var seen []string
-	ready := false
-	for !ready {
-		select {
-		case l, ok := <-lines:
-			if !ok {
-				t.Fatalf("child ended before the step started:\n%s", strings.Join(seen, "\n"))
-			}
-			seen = append(seen, l)
-			ready = l == "READY"
-		case <-time.After(30 * time.Second):
-			_ = c.Process.Kill()
-			t.Fatal("the child never reached its step")
-		}
-	}
+	seen := waitForReady(t, c, lines)
 	_ = c.Process.Signal(syscall.SIGINT)
 	for l := range lines {
 		seen = append(seen, l)
@@ -92,6 +78,27 @@ func TestSIGINTStopsAnInstallStepAndExits130(t *testing.T) {
 	for _, want := range []string{"Stopped during Installing Kubemoot (you pressed Ctrl-C)", "kmctl install --context kind-kubemoot --rerun", "kmctl uninstall --context kind-kubemoot"} {
 		if !strings.Contains(strings.Join(strings.Fields(out), " "), want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// waitForReady reads the child's lines up to READY and returns them.
+func waitForReady(t *testing.T, c *exec.Cmd, lines <-chan string) []string {
+	t.Helper()
+	var seen []string
+	for {
+		select {
+		case l, ok := <-lines:
+			if !ok {
+				t.Fatalf("child ended before the step started:\n%s", strings.Join(seen, "\n"))
+			}
+			seen = append(seen, l)
+			if l == "READY" {
+				return seen
+			}
+		case <-time.After(30 * time.Second):
+			_ = c.Process.Kill()
+			t.Fatal("the child never reached its step")
 		}
 	}
 }
