@@ -206,12 +206,12 @@ func (r *run) createCopy(ctx context.Context) error {
 	if err == nil {
 		return nil
 	}
-	return clierr.New(fmt.Sprintf("Ollama could not create %s from %s with a context window of %d tokens: %v. Nothing was changed in the cluster.", p.Primary(), p.Base, p.Context, err),
+	return clierr.New(fmt.Sprintf("Ollama could not configure %s from %s with a context window of %d tokens: %v. Nothing was changed in the cluster.", p.Primary(), p.Base, p.Context, err),
 		fmt.Sprintf("Check that Ollama is running and has %s (ollama pull %s), then run kmctl install again.", p.Base, p.Base), err)
 }
 
 // copyLabel is the words of the step that creates the copy.
 func (r *run) copyLabel() string {
 	p := r.model.Pick
-	return fmt.Sprintf("%s the model %s in Ollama with a context window of %d tokens", p.copyVerb(true), p.Primary(), p.Context)
+	return fmt.Sprintf("%s %s in Ollama for Kubemoot as %s, with a context window of %d tokens", p.copyVerb(true), p.Base, p.Primary(), p.Context)
 }

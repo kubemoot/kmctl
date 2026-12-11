@@ -223,15 +223,15 @@ func (u *Uninstaller) Run(ctx context.Context) error {
 	return nil
 }
 
-// deleteCopy deletes the copy from the Ollama it was made on. Ollama not answering is said, not fatal: the
+// deleteCopy removes the configured model (never its base) from the Ollama it was made on. Ollama not answering is said, not fatal: the
 // rest of the uninstall goes on.
 func (u *Uninstaller) deleteCopy(ctx context.Context, name, host string) error {
 	if host == "" {
-		u.UI.Printf("   cannot say which Ollama holds %s: delete it with: ollama rm %s\n", name, name)
+		u.UI.Printf("   cannot say which Ollama holds the configured model %s: remove it with: ollama rm %s\n", name, name)
 		return nil
 	}
 	if err := u.D.DeleteOllamaModel(ctx, host, name); err != nil {
-		u.UI.Printf("   could not delete %s from Ollama at %s (%v): delete it with: ollama rm %s\n", name, host, err, name)
+		u.UI.Printf("   could not remove the configured model %s from Ollama at %s (%v): remove it with: ollama rm %s\n", name, host, err, name)
 	}
 	return nil
 }
@@ -259,6 +259,9 @@ func (u *Uninstaller) showAndConfirm(rec *Record, plan []Action) error {
 	u.UI.Printf("Uninstall plan for context %s:\n", contextName)
 	for _, a := range plan {
 		u.UI.Printf("  %s\n", a)
+		if a.Verb == "delete-ollama-model" {
+			u.UI.Printf("    (removes only the configured model %s; the base model it was made from stays in Ollama)\n", a.Args[0])
+		}
 	}
 	if u.O.PlanOnly || (u.O.discovered && len(plan) == 1) {
 		return nil

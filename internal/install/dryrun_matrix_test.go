@@ -93,7 +93,7 @@ func dryRows(t *testing.T, manifests string) []dryRow {
 			want: []string{"Using 24 GB of accelerator memory", "qwen3:32b  recommended, uses about 24.8 GB with a 16k context, already on your server", "uses about 24.8 GB with a 16k context, no download"}},
 		{name: "plain/accelerator memory 0", stdin: "1\n1\n1\n", smi: smi5070, contexts: matrixContexts,
 			opts: Options{AcceleratorMemory: 0, AcceleratorMemorySet: true},
-			want: []string{"Using CPU only, as --accelerator-memory 0 asks.", "qwen2.5:1.5b  recommended, small, uses about 1.7 GB with a 8k context", "the crew uses a copy"}},
+			want: []string{"Using CPU only, as --accelerator-memory 0 asks.", "qwen2.5:1.5b  recommended, small, uses about 1.7 GB with a 8k context", "the crew uses qwen2.5:1.5b-kubemoot, qwen2.5:1.5b configured with an 8k context window"}},
 		{name: "plain/--model given", stdin: "1\n1\n", smi: smi5070, tags: []string{"qwen3:14b"}, contexts: matrixContexts,
 			opts: Options{Model: "qwen3:14b", Version: "0.99.0"},
 			want: []string{"Model: qwen3:14b (set by --model)", "Warning: qwen3:14b needs about 12.5 GB at a 16k context, your accelerator has 8 GB", "uses about 12.5 GB with a 16k context"}},
