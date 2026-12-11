@@ -264,6 +264,8 @@ func (r *run) execute(ctx context.Context) error {
 	if asking {
 		total++
 	}
+	r.in.UI.heading("Installing")
+	r.in.UI.TrailOpen(strings.TrimSpace(productName+" "+r.res.Version) + " into " + r.target.Context)
 	for n, s := range steps {
 		if err := r.in.UI.Step(ctx, n+1, total, s.label, s.fn); err != nil {
 			return fmt.Errorf("%s: %w", s.label, err)
@@ -271,8 +273,9 @@ func (r *run) execute(ctx context.Context) error {
 	}
 	var askErr error
 	if asking {
-		askErr = r.in.UI.Step(ctx, total, total, r.askLabel(), r.ask)
+		askErr = r.in.UI.StepSoft(ctx, total, total, r.askLabel(), r.ask)
 	}
+	r.in.UI.TrailClose(r.in.D.Now().Sub(r.started))
 	r.summary(ctx)
 	if askErr != nil {
 		return fmt.Errorf("the install finished, but the crew did not answer: %w", askErr)
@@ -286,7 +289,7 @@ func (r *run) waitLabel() string {
 	if r.model.Host != nil {
 		return "Starting the document store and connecting the model server"
 	}
-	return "Starting the document store and the model server, and downloading the model"
+	return "Downloading the model and starting the model server"
 }
 
 // askLabel is the words of the last step, with the note for the model that will answer: a model on the
@@ -520,7 +523,6 @@ func (r *run) resolveChart(ctx context.Context) error {
 	for _, line := range strings.Split(out, "\n") {
 		if v, ok := strings.CutPrefix(line, "version:"); ok {
 			r.version = strings.TrimSpace(v)
-			r.in.UI.Printf("operator chart %s version %s\n", r.chart, r.version)
 			return nil
 		}
 	}

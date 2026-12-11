@@ -58,6 +58,7 @@ func newUI(cmd *cobra.Command, plain bool, command string) *install.UI {
 		In: in, Out: out, Plain: plain || !tty,
 		Styled:  tty && os.Getenv("NO_COLOR") == "",
 		Environ: os.Environ(), Command: command,
+		ASCII: !consoleUTF8() || os.Getenv("TERM") == "dumb",
 	}
 }
 

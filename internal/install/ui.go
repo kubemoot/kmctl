@@ -31,6 +31,8 @@ type UI struct {
 	Styled bool // colour and borders: a terminal and NO_COLOR unset
 	// Environ is the environment the output's colour profile is read from (os.Environ()).
 	Environ []string
+	// ASCII draws the rules and the trail with ASCII marks, for a console that cannot show Unicode.
+	ASCII bool
 	// Command is what to say can be run in a terminal ("kmctl install").
 	Command string
 
@@ -45,6 +47,7 @@ type UI struct {
 	asks      int // forms shown so far
 
 	lines     *lineReader
+	softNext  bool              // the next step is a soft one (StepSoft)
 	decisions map[string]string // how each decision nobody was asked about was made, by label
 	mu        sync.Mutex
 	cur       *stepState

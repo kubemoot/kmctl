@@ -1,11 +1,11 @@
 Installing Kubemoot 0.99.0 with kmctl dev
 Downloading and verifying its installer manifests
 
-Found a model server on this machine
+── Found a model server on this machine ───────────────────────────────────────
   Ollama at http://localhost:11434 with 2 models
     models: qwen3:8b, nomic-embed-text:latest
 
-What the install will do
+── What the install will do ───────────────────────────────────────────────────
   kmctl           dev
   Where           a new kind cluster named kubemoot (context kind-kubemoot)
                   (set by --new-kind)
@@ -24,7 +24,7 @@ What the install will do
   Left out        Observability (Grafana, Prometheus, Tempo); see
                   https://kubemoot.org/docs/introduction/install/#add-observability
 
-Dry run: nothing was changed
+── Dry run: nothing was changed ───────────────────────────────────────────────
   It would create: the namespaces kubemoot, nats, cnpg-system and hello, the
   releases nats, cnpg and kubemoot-operator, the hello Moot and its crew, and a
   record under STATE_DIR.

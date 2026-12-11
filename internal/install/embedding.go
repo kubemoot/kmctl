@@ -74,7 +74,7 @@ func (in *Installer) embeddingRow(m ModelChoice) string {
 
 // embeddingLabel is the words of the step that downloads the embedding model.
 func (r *run) embeddingLabel() string {
-	return fmt.Sprintf("Downloading the embedding model %s to Ollama on this machine (%s)", r.in.embed, embeddingSizeNote)
+	return fmt.Sprintf("Downloading the embedding model %s (%s)", r.in.embed, embeddingSizeNote)
 }
 
 // pullEmbedding downloads the embedding model to the host Ollama, as the chat model is, before the cluster changes.

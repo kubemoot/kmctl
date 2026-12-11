@@ -21,3 +21,11 @@ func enableVirtualTerminal(f *os.File) bool {
 	}
 	return windows.SetConsoleMode(h, mode|windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING) == nil
 }
+
+// consoleUTF8 is true when the console's output code page is UTF-8 (65001), so the box-drawing line of a
+// section rule renders; with another code page the rule falls back to hyphens.
+func consoleUTF8() bool {
+	proc := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetConsoleOutputCP")
+	cp, _, _ := proc.Call()
+	return cp == 65001
+}

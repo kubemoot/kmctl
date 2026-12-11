@@ -1,0 +1,10 @@
+Installing ─────────────────────────────────────────────────────────────────────────────────────
+
+  ┌  Kubemoot 0.99.0 into kind-kubemoot
+  │
+  ◇  Configuring qwen3:8b for Kubemoot (16k context)                                          0:00
+  ◇  Preparing the cluster                                                                    0:00
+  ▲  Setting up the message bus                                                               0:00
+  │  Error: INSTALLATION FAILED: the server could not find the requested resource
+  │
+  └  Install stopped at step 3 of 8 (Setting up the message bus)

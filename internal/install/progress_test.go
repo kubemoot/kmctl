@@ -54,7 +54,7 @@ func TestPlainBarLinesFromAProgressStream(t *testing.T) {
 	text := out.String()
 	bars := strings.Count(text, "[")
 	expect(t, bars >= 10 && bars <= 12, "%d bar lines for 51 readings:\n%s", bars, text)
-	expectContains(t, text, "Step 5 of 7: Downloading the model, about 2 GB", "[##########] 100%", "Step 5 of 7 done in 0:51")
+	expectContains(t, text, "Downloading the model, about 2 GB", "[##########] 100%", "0:51")
 	expect(t, !strings.ContainsRune(text, 0x1b) && !strings.Contains(text, "\r"), "escape codes in plain output: %q", text)
 
 	// A stalled reading still reports every 15 seconds.
@@ -81,13 +81,11 @@ func TestStepCounterCountsEveryStepAndTheQuestion(t *testing.T) {
 	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Ask: testQuestion})
 	expect(t, err == nil, "install: %v", err)
 	out := rig.out.String()
-	for n := 1; n <= 8; n++ {
-		expectContains(t, out, "Step "+string(rune('0'+n))+" of 8:")
-	}
+	expect(t, strings.Count(out, "\u25c7  ") == 8, "eight finished steps:\n%s", out)
 	expectAbsent(t, out, "CloudNativePG", "CNPG", "kubemoot-vectors", "NATS JetStream")
 	no := newRig(t, "ollama-local", depsOpts{})
 	_ = no.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
-	expectContains(t, no.out.String(), "Step 7 of 7:")
+	expect(t, strings.Count(no.out.String(), "\u25c7  ") == 7, "seven finished steps:\n%s", no.out)
 }
 
 // The model's download shows as a bar, from the status the operator keeps.

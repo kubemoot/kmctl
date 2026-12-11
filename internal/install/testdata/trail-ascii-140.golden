@@ -1,0 +1,34 @@
+-- Installing --------------------------------------------------------------------------------------
+
+  +  Kubemoot 0.99.0 into kind-kubemoot
+  |
+  o  Configuring qwen3:8b for Kubemoot (16k context)                                          0:00
+  o  Preparing the cluster                                                                    0:00
+  o  Setting up the message bus                                                               0:00
+  o  Installing the document store                                                            0:00
+  o  Installing Kubemoot                                                                      0:00
+  o  Starting the document store and connecting the model server                              0:00
+  o  Creating your first crew                                                                 0:00
+  o  Checking that the crew is ready                                                          0:00
+  |
+  +  Installed in 0:10
+
+-- Kubemoot 0.99.0 is installed (kind-kubemoot) ----------------------------------------------------
+  Context  kind-kubemoot (your current context is unchanged)
+  Models   chat qwen3:8b-kubemoot, embeddings nomic-embed-text
+  Record   STATE_DIR/kind-kubemoot.state
+
+-- Next steps --------------------------------------------------------------------------------------
+  1. Ask the crew a question. The first answer loads the model and can take a minute or two; later answers are faster.
+       kmctl --context kind-kubemoot conversation ask hello '<your question>' -n hello
+
+  2. Watch the crew discuss it in the dashboard (http://localhost:8080).
+       kubectl --context kind-kubemoot port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80
+
+  3. Change the model or add a model server: edit CONFIG_DIR/model.yaml, then apply it.
+       kubectl --context kind-kubemoot apply -f CONFIG_DIR/model.yaml
+
+  4. Remove it. The model file and Ollama's models stay.
+       kmctl uninstall --context kind-kubemoot
+
+  More: https://kubemoot.org/docs/introduction/next-steps/

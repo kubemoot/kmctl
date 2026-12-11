@@ -1,6 +1,7 @@
 package install
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -16,12 +17,15 @@ var updateGolden = flag.Bool("update-install", false, "rewrite the golden files 
 
 // screenRig is an install onto a new kind cluster with the host Ollama, with a fixed command name and question
 // order, drawn at a width. The Crew carries the example questions of the second test.
-func screenRig(t *testing.T, width int, objs []runtime.Object) *installRig {
+func screenRig(t *testing.T, width int, objs []runtime.Object, failHelm ...bool) *installRig {
 	t.Helper()
 	o := &ollamaFake{tags: []string{"qwen3:8b", "nomic-embed-text:latest"}}
 	rig := newRig(t, "ollama-host", depsOpts{http: o, respond: func(c call) (string, error) {
 		if c.Name == "kind" && len(c.Args) > 0 && c.Args[0] == "version" {
 			return "kind v0.33.0 go1.26 linux/amd64", nil
+		}
+		if len(failHelm) > 0 && failHelm[0] && isHelmInstall(c) {
+			return "", errors.New("Error: INSTALLATION FAILED: the server could not find the requested resource")
 		}
 		return "", nil
 	}, accel: map[string]string{"nvidia-smi": smi5070}, embedModel: "nomic-embed-text",
@@ -87,10 +91,10 @@ func endScreen(t *testing.T, width int) string {
 	rig := screenRig(t, width, annotateCrew(readyObjects("ollama-host"), annotation))
 	expect(t, rig.install("", screenOptions(nil)) == nil, "install failed\n%s", rig.out)
 	out := rig.out.String()
-	if !strings.Contains(out, "\nKubemoot 0.99.0 is installed") {
+	if !strings.Contains(out, "\n\u2500\u2500 Kubemoot 0.99.0 is installed") {
 		t.Fatalf("no end screen:\n%s", out)
 	}
-	return rig.fixed(out[strings.Index(out, "\nKubemoot 0.99.0 is installed"):])
+	return rig.fixed(out[strings.Index(out, "\n\u2500\u2500 Kubemoot 0.99.0 is installed"):])
 }
 
 func TestEndScreenGolden(t *testing.T) {
@@ -160,7 +164,7 @@ func TestInstallOutputHasNoBoxesAndNoWarningLines(t *testing.T) {
 		rig := screenRig(t, 100, readyObjects("ollama-host"))
 		err := rig.install("", opts)
 		expect(t, err == nil, "%s failed: %v", name, err)
-		expectAbsent(t, rig.out.String(), "\u256d", "\u2502", "\u2570", "+---", "WARNING", "\x1b[")
+		expectAbsent(t, rig.out.String(), "\u256d", "\u2570", "+---", "WARNING", "\x1b[")
 	}
 }
 
@@ -186,4 +190,89 @@ func mustAbs(t *testing.T, p string) string {
 // fixed replaces the temporary directories of a run with fixed names, so a golden file does not change.
 func (r *installRig) fixed(out string) string {
 	return strings.NewReplacer(r.StateDir, "STATE_DIR", r.ConfigDir, "CONFIG_DIR").Replace(out)
+}
+
+// sectionRules are the titles of the sections of a whole install, in order; each opens with a rule.
+func TestEverySectionOpensWithATitledRuleAndOneBlankLineSeparatesThem(t *testing.T) {
+	rig := screenRig(t, 100, readyObjects("ollama-host"))
+	expect(t, rig.install("", screenOptions(nil)) == nil, "install failed")
+	lines := strings.Split(rig.out.String(), "\n")
+	var rules []int
+	for i, l := range lines {
+		if strings.HasPrefix(l, "\u2500\u2500 ") {
+			rules = append(rules, i)
+			expect(t, utf8.RuneCountInString(l) == 99, "the rule is the width of the terminal, less one: %d %q", utf8.RuneCountInString(l), l)
+		}
+	}
+	titles := []string{"Found a model server on this machine", "What the install will do", "Installing", "Kubemoot 0.99.0 is installed (kind-kubemoot)", "Next steps"}
+	expect(t, len(rules) == len(titles), "%d rules for %d sections:\n%s", len(rules), len(titles), rig.out)
+	for i, at := range rules {
+		expectContains(t, lines[at], "\u2500\u2500 "+titles[i])
+		expect(t, at > 0 && lines[at-1] == "" && (at < 2 || lines[at-2] != ""), "one blank line before %q", lines[at])
+	}
+	expectAbsent(t, rig.out.String(), "\n\n\n")
+}
+
+func TestRulesFallBackToHyphensAndPlainOutputUsesEightyColumns(t *testing.T) {
+	rig := screenRig(t, 0, readyObjects("ollama-host"))
+	expect(t, rig.install("", screenOptions(func(o *Options) { o.DryRun = true })) == nil, "dry run failed")
+	for _, l := range strings.Split(rig.out.String(), "\n") {
+		if strings.HasPrefix(l, "\u2500\u2500 ") {
+			expect(t, utf8.RuneCountInString(l) == 80, "a rule is 80 columns without a terminal: %d", utf8.RuneCountInString(l))
+		}
+	}
+	u := &UI{Out: rig.out, ASCII: true, width: 50}
+	rule := u.rule("Next steps")
+	expect(t, strings.HasPrefix(rule, "-- Next steps -") && utf8.RuneCountInString(rule) == 49 && !strings.Contains(rule, "\u2500"), "ascii rule: %q", rule)
+}
+
+// installTrail is the part of the output from the "Installing" rule on, with the paths made stable.
+func installTrail(t *testing.T, width int, ascii bool, failAt string) string {
+	t.Helper()
+	rig := screenRig(t, width, readyObjects("ollama-host"), failAt != "")
+	rig.ascii = ascii
+	err := rig.install("", screenOptions(nil))
+	expect(t, (err != nil) == (failAt != ""), "install error %v for failAt %q", err, failAt)
+	out := rig.out.String()
+	at := strings.Index(out, "Installing "+strings.Repeat("\u2500", 3))
+	if ascii {
+		at = strings.Index(out, "-- Installing ---")
+	}
+	if at < 0 {
+		t.Fatalf("no Installing section:\n%s", out)
+	}
+	return rig.fixed(out[at:])
+}
+
+func TestTrailGolden(t *testing.T) {
+	for _, width := range []int{80, 100, 140} {
+		checkGolden(t, fmt.Sprintf("trail-%d.golden", width), installTrail(t, width, false, ""))
+		checkGolden(t, fmt.Sprintf("trail-ascii-%d.golden", width), installTrail(t, width, true, ""))
+		checkGolden(t, fmt.Sprintf("trail-failed-%d.golden", width), installTrail(t, width, false, "helm"))
+	}
+}
+
+// Every finished step ends with its time in the same column: two columns short of the rule's end.
+func TestTrailTimesShareOneColumnAndFailureIsFramed(t *testing.T) {
+	for _, width := range []int{80, 100, 140} {
+		out := installTrail(t, width, false, "")
+		end := min(width, ruleMax) - 2
+		done := 0
+		for _, l := range strings.Split(out, "\n") {
+			if strings.HasPrefix(l, "  \u25c7  ") {
+				done++
+				expect(t, utf8.RuneCountInString(l) == end, "width %d: time ends at column %d, got %d: %q", width, end, utf8.RuneCountInString(l), l)
+			}
+		}
+		expect(t, done >= 5, "finished steps: %d", done)
+		expectContains(t, out, "  \u250c  Kubemoot 0.99.0 into kind-kubemoot\n  \u2502\n", "\n  \u2502\n  \u2514  Installed in ")
+	}
+	failed := installTrail(t, 100, false, "helm")
+	expectContains(t, failed, "  \u25b2  ", "\n  \u2502  ", "\n  \u2514  Install stopped at step ")
+	expectAbsent(t, failed, "Installed in", "Step ")
+}
+
+// isHelmInstall is a call that installs or upgrades a Helm release.
+func isHelmInstall(c call) bool {
+	return c.Name == "helm" && len(c.Args) > 0 && (c.Args[0] == "install" || c.Args[0] == "upgrade")
 }

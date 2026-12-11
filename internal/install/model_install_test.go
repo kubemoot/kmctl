@@ -163,7 +163,7 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	expect(t, len(o.pulls) == 1 && strings.Contains(o.pulls[0], `"qwen3:8b"`) && strings.Contains(o.pulls[0], `"stream":true`), "pulls: %v", o.pulls)
 	text := rig.out.String()
 	expectContains(t, flatten(text), "Accelerator NVIDIA GeForce RTX 5070 Laptop GPU, 8 GB", "Model qwen3:8b, 16k context, download about 5.2 GB; the crew uses qwen3:8b-kubemoot (suggested; set with --model)",
-		"Downloading the model qwen3:8b to Ollama on this machine (download about 5.2 GB)", "What the install will do",
+		"Downloading qwen3:8b (about 5.2 GB)", "What the install will do",
 		"Cluster memory needs 3.0 GiB; 16.0 GiB free", "Left out Observability (Grafana, Prometheus, Tempo); see", "https://kubemoot.org/docs/introduction/install/#add-observability",
 		"NATS (the message bus)", "with its Moot")
 	expectAbsent(t, text, "Which model should the crew use?", "Other: type a model name")
@@ -171,7 +171,7 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	expectContains(t, file, "kubectl --context kind-kubemoot apply -f "+rig.ModelFilePath(), "ollama pull NEW_TAG",
 		"kind: ModelServer", "name: ollama-host", "kind: Model\n", "model: qwen3:8b", "serverRef: ollama-host", "contextLength: 16384", "namespace: kubemoot")
 	expect(t, rig.runner.has("kubectl", "apply", "-f", rig.ModelFilePath()), "the file was not applied: %v", rig.runner.ran())
-	pullAt := strings.Index(text, "Step 1 of 9: Downloading the model")
+	pullAt := strings.Index(text, "Downloading qwen3:8b")
 	expect(t, pullAt >= 0 && rig.runner.firstIndex("kind create") >= 0, "the download is the first step:\n%s", text)
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Has(keyModelFile, rig.ModelFilePath()) && rec.Has(keyModelServer, "ollama-host") && rec.Has(keyModel, "ollama-host-qwen3-8b-kubemoot"), "record: %v", rec.lines)
@@ -193,7 +193,7 @@ func TestInstallTagAlreadyPulledDoesNotPull(t *testing.T) {
 	expect(t, rig.install("", hostYes) == nil, "install failed")
 	expect(t, len(o.pulls) == 0, "pulled: %v", o.pulls)
 	expectAbsent(t, rig.out.String(), "Downloading the model")
-	expectContains(t, rig.out.String(), "Step 1 of 8: Configuring qwen3:8b in Ollama for Kubemoot as qwen3:8b-kubemoot, with a context window of 16384 tokens")
+	expectContains(t, rig.out.String(), "Configuring qwen3:8b for Kubemoot (16k context)")
 	expectContains(t, flatten(rig.out.String()), "Model qwen3:8b, 16k context, no download")
 }
 
@@ -523,7 +523,7 @@ func TestContextCopyIsCreatedAfterThePullAndRegistered(t *testing.T) {
 		expect(t, strings.Contains(o.creates[0], want), "create lacks %s: %s", want, o.creates[0])
 	}
 	text := rig.out.String()
-	expect(t, strings.Index(text, "Downloading the model") < strings.Index(text, "Configuring qwen3:8b in Ollama"), "pull before create:\n%s", text)
+	expect(t, strings.Index(text, "Downloading qwen3:8b") < strings.Index(text, "Configuring qwen3:8b for Kubemoot"), "pull before create:\n%s", text)
 	file := rig.modelFile(t)
 	expectContains(t, file, "model: qwen3:8b-kubemoot", "contextLength: 16384", "the Ollama model qwen3:8b configured with its context window set to 16384 tokens",
 		"/api/create", `"from":"qwen3:8b"`, "set contextLength below")
@@ -647,7 +647,7 @@ func TestExistingCopyWithAnotherWindowIsSaidToBeReplaced(t *testing.T) {
 	expectAbsent(t, fresh.out.String(), "replaces the existing configured model")
 	second := modelRig(t, &ollamaFake{tags: []string{"qwen3:8b", "qwen3:8b-kubemoot"}, params: map[string]string{"qwen3:8b-kubemoot": "num_ctx 4096"}}, smi5070)
 	expect(t, second.install("", hostYes) == nil, "install failed")
-	expectContains(t, second.out.String(), "Reconfiguring qwen3:8b in Ollama for Kubemoot as qwen3:8b-kubemoot, with a context window of 16384 tokens")
+	expectContains(t, second.out.String(), "Reconfiguring qwen3:8b for Kubemoot (16k context)")
 }
 
 func TestWindowForFree(t *testing.T) {

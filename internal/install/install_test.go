@@ -12,6 +12,7 @@ import (
 // installRig is a fake machine with a fake cluster, and a record of every command and values file.
 type installRig struct {
 	*testDeps
+	ascii  bool              // draw the marks of the trail in ASCII
 	width  int               // the terminal width the UI draws at, 0 for none
 	values map[string]string // the content of each --values file, by base name, as the command saw it
 }
@@ -61,6 +62,7 @@ func (r *installRig) install(stdin string, o Options) error {
 	}
 	in := &Installer{D: r.Deps, UI: plainUI(r.testDeps, stdin), O: o}
 	in.UI.width = r.width
+	in.UI.ASCII = r.ascii
 	return in.Run(context.Background())
 }
 
@@ -89,7 +91,7 @@ func TestInstallFullyFlaggedAsksNothing(t *testing.T) {
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Get("cluster_created") == "true" && rec.Get("kind_name") == "kubemoot" && rec.Get("fingerprint_uid") == testUID, "record: %v", rec.lines)
 	expect(t, !rec.Has("namespace", "ollama") && !rec.Has("manifest", "ollama.yaml"), "the host install did not make the Ollama manifest: %v", rec.lines)
-	expectContains(t, rig.out.String(), "is installed (kind-kubemoot,", "Ollama", "kmctl uninstall --context kind-kubemoot")
+	expectContains(t, rig.out.String(), "is installed (kind-kubemoot)", "Ollama", "kmctl uninstall --context kind-kubemoot")
 }
 
 // Every command after the cluster exists talks to a private kubeconfig, never the user's.

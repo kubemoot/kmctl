@@ -169,7 +169,7 @@ func TestStepWordsFollowTheModelChoice(t *testing.T) {
 	host := &run{model: ModelChoice{Host: &HostServer{Engine: EngineOllama}}}
 	hostAcc := &run{model: host.model, in: &Installer{acc: accel.Result{Kind: accel.NVIDIA}}}
 	hostNone := &run{model: host.model, in: &Installer{}}
-	expect(t, cpu.waitLabel() == "Starting the document store and the model server, and downloading the model", "cpu wait: %q", cpu.waitLabel())
+	expect(t, cpu.waitLabel() == "Downloading the model and starting the model server", "cpu wait: %q", cpu.waitLabel())
 	expect(t, host.waitLabel() == "Starting the document store and connecting the model server", "host wait: %q", host.waitLabel())
 	expectAbsent(t, host.waitLabel(), "download")
 	expect(t, cpu.askLabel() == "Asking the crew a question (a small CPU model can take a minute or two)", "cpu ask: %q", cpu.askLabel())
