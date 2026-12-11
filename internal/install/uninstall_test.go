@@ -32,12 +32,7 @@ var existingInstall = []string{"context=prod", "cluster_created=false", "fingerp
 
 // Uninstall removes what the record names in the order it names it, and nothing else.
 func TestUninstallRemovesExactlyTheRecord(t *testing.T) {
-	rig := newRig(t, "ollama-local", depsOpts{helmInstalled: true, respond: func(c call) (string, error) {
-		if c.Name == "kubectl" && len(c.Args) > 2 && c.Args[0] == "get" && c.Args[1] == "crd" && c.Args[2] == "-o" {
-			return "customresourcedefinition.apiextensions.k8s.io/crews.kubemoot.ai\ncustomresourcedefinition.apiextensions.k8s.io/certificates.cert-manager.io\n", nil
-		}
-		return "", nil
-	}})
+	rig := newRig(t, "ollama-local", depsOpts{helmInstalled: true, respond: crdsUntilDeleted("customresourcedefinition.apiextensions.k8s.io/crews.kubemoot.ai\ncustomresourcedefinition.apiextensions.k8s.io/certificates.cert-manager.io\n")})
 	path := writeRecord(t, rig, "prod", existingInstall...)
 	err := rig.uninstall("", UninstallOptions{Yes: true})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
@@ -211,12 +206,7 @@ func TestUninstallRunsKindDeleteAgainstTheUsersKubeconfig(t *testing.T) {
 // The chart ships Kubemoot objects with finalizers only the operator removes: they go first, while it runs, and the
 // chart after.
 func TestUninstallDeletesKubemootObjectsBeforeTheOperatorChart(t *testing.T) {
-	rig := newRig(t, "ollama-local", depsOpts{helmInstalled: true, respond: func(c call) (string, error) {
-		if c.Name == "kubectl" && len(c.Args) > 2 && c.Args[0] == "get" && c.Args[1] == "crd" && c.Args[2] == "-o" {
-			return "customresourcedefinition.apiextensions.k8s.io/embeddingmodels.kubemoot.ai\ncustomresourcedefinition.apiextensions.k8s.io/crews.kubemoot.ai\ncustomresourcedefinition.apiextensions.k8s.io/certificates.cert-manager.io\n", nil
-		}
-		return "", nil
-	}})
+	rig := newRig(t, "ollama-local", depsOpts{helmInstalled: true, respond: crdsUntilDeleted("customresourcedefinition.apiextensions.k8s.io/embeddingmodels.kubemoot.ai\ncustomresourcedefinition.apiextensions.k8s.io/crews.kubemoot.ai\ncustomresourcedefinition.apiextensions.k8s.io/certificates.cert-manager.io\n")})
 	writeRecord(t, rig, "prod", existingInstall...)
 	err := rig.uninstall("", UninstallOptions{Yes: true})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
@@ -249,4 +239,25 @@ func TestUninstallNamesAnObjectTheOperatorCannotFinish(t *testing.T) {
 	expectContains(t, text, "embeddingmodel.kubemoot.ai/nomic-embed did not go away", "the operator could not finish removing it")
 	ran := strings.Join(rig.runner.ran(), "\n")
 	expectAbsent(t, ran, "helm uninstall kubemoot-operator", "patch", "finalizers")
+}
+
+// crdsUntilDeleted answers `get crd -o name` with the given list until a CRD delete has been seen, then with the one
+// CRD that is not Kubemoot's: the cluster as the uninstall leaves it.
+func crdsUntilDeleted(list string) func(call) (string, error) {
+	deleted := false
+	return func(c call) (string, error) {
+		if c.Name != "kubectl" || len(c.Args) < 2 {
+			return "", nil
+		}
+		if c.Args[0] == "delete" && strings.HasPrefix(c.Args[1], "customresourcedefinition") {
+			deleted = true
+		}
+		if isCRDList(c) && !deleted {
+			return list, nil
+		}
+		if isCRDList(c) {
+			return "customresourcedefinition.apiextensions.k8s.io/certificates.cert-manager.io\n", nil
+		}
+		return "", nil
+	}
 }

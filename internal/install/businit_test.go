@@ -350,29 +350,30 @@ func TestInstallWaitsForTheCRDsOfAnEarlierUninstall(t *testing.T) {
 	expect(t, err != nil && strings.Contains(err.Error(), "mootarchetypes.kubemoot.ai") && !strings.Contains(err.Error(), "cert-manager"), "a CRD that never goes: %v", err)
 }
 
-// The uninstall returns only when the CRDs it deleted are gone from the cluster.
+// The uninstall returns only when the CRDs it deleted are gone from the cluster. Asking for a CRD by name that is
+// no longer there is NotFound, and kubectl refuses several type/name arguments: the poll reads the list instead, so
+// neither can keep it waiting.
 func TestUninstallWaitsUntilTheDefinitionsAreGone(t *testing.T) {
-	left := 1
+	lists := 0
 	rig := newRig(t, "x", depsOpts{respond: func(c call) (string, error) {
 		switch {
 		case isCRDList(c):
-			return crewsCRD, nil
-		case isCRDGet(c) && left > 0:
-			left--
-			return crewsCRD, nil
+			lists++
+			if lists <= 2 { // the plan's own look, then one poll with the CRD still there
+				return crewsCRD, nil
+			}
+			return "", nil
+		case c.Name == "kubectl" && len(c.Args) > 2 && c.Args[0] == "get" && c.Args[1] == "crd":
+			return "", errors.New(`Error from server (NotFound): customresourcedefinitions.apiextensions.k8s.io "crews.kubemoot.ai" not found`)
 		}
 		return "", nil
 	}})
 	err := deleteCRDs(t.Context(), rig.Run, "kubemoot.ai", "30s")
-	expect(t, err == nil && left == 0, "err=%v left=%d: it looked until the CRD was gone", err, left)
+	expect(t, err == nil && lists == 3, "err=%v lists=%d: it looked until the CRD was gone", err, lists)
 }
 
 const crewsCRD = "customresourcedefinition.apiextensions.k8s.io/crews.kubemoot.ai\n"
 
 func isCRDList(c call) bool {
 	return c.Name == "kubectl" && len(c.Args) > 3 && c.Args[0] == "get" && c.Args[1] == "crd" && c.Args[2] == "-o"
-}
-
-func isCRDGet(c call) bool {
-	return c.Name == "kubectl" && len(c.Args) > 2 && c.Args[0] == "get" && c.Args[1] == "crd" && strings.HasSuffix(c.Args[2], "/crews.kubemoot.ai")
 }
