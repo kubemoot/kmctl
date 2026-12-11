@@ -200,10 +200,11 @@ func (in *Installer) release(ctx context.Context, tmp string) (Resolved, map[str
 		}
 		files[f] = string(data)
 	}
-	if in.models, err = loadKnownModels(files); err != nil {
+	var downloads []downloadSize
+	if in.models, downloads, err = loadKnownList(files); err != nil {
 		return res, nil, err
 	}
-	in.cpu = loadCPUFacts(files)
+	in.cpu = loadCPUFacts(files, downloads)
 	markCPU(in.models, in.cpu.Model)
 	return res, files, nil
 }

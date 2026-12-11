@@ -1,6 +1,8 @@
 package install
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -20,12 +22,14 @@ func TestCPUFactsComeFromTheInstallerFiles(t *testing.T) {
 
 // Files that predate the modelServers entry fall back; a missing or empty download list is "size not known".
 func TestCPUFactsWithMissingPieces(t *testing.T) {
-	f := loadCPUFacts(map[string]string{"operator-values.yaml": "nats:\n  enabled: true\n", "ollama.yaml": "kind: Deployment\n", modelsFile: "overheadGB: 0.5\n"})
-	expect(t, f.Model == fallbackCPUModel && f.Image == "" && f.imageGB() == 0 && f.modelGB("x") == 0, "%+v", f)
-	garbage := loadCPUFacts(map[string]string{"operator-values.yaml": ":\n- [", modelsFile: "downloads: nope"})
-	expect(t, garbage.Model == fallbackCPUModel && len(garbage.Downloads) == 0, "%+v", garbage)
-	other := loadCPUFacts(map[string]string{"operator-values.yaml": "modelServers:\n- type: vllm\n  models:\n  - model: x\n"})
+	f := loadCPUFacts(map[string]string{"operator-values.yaml": "nats:\n  enabled: true\n", "ollama.yaml": "kind: Deployment\n"}, nil)
+	expect(t, f.Model == fallbackCPUModel && f.Endpoint == fallbackCPUEndpoint && f.MemoryMiB == fallbackCPUMemory && f.Image == "" && f.imageGB() == 0 && f.modelGB("x") == 0, "%+v", f)
+	garbage := loadCPUFacts(map[string]string{"operator-values.yaml": ":\n- ["}, nil)
+	expect(t, garbage.Model == fallbackCPUModel, "%+v", garbage)
+	other := loadCPUFacts(map[string]string{"operator-values.yaml": "modelServers:\n- type: vllm\n  models:\n  - model: x\n"}, nil)
 	expect(t, other.Model == fallbackCPUModel, "only an Ollama server names the CPU model: %q", other.Model)
+	rel := testCPUFacts(t, "testdata/manifests-granite")
+	expect(t, rel.Endpoint == "http://ollama.ollama:11434" && rel.MemoryMiB == 6144, "the release's endpoint and memory: %+v", rel)
 }
 
 func TestImageRepoDropsTagAndDigest(t *testing.T) {
@@ -45,16 +49,23 @@ func TestMalformedDownloadsAreRefused(t *testing.T) {
 	files[modelsFile] = strings.Replace(files[modelsFile], "sizeGB: 3.47", "sizeGB: big", 1)
 	_, err := loadKnownModels(files)
 	expect(t, err != nil && strings.Contains(err.Error(), "model list"), "err = %v", err)
+	for _, bad := range []string{"downloads:\n  - sizeGB: 1\n", "downloads:\n  - image: a\n    model: b\n    sizeGB: 1\n", "downloads:\n  - image: a\n    sizeGB: 0\n"} {
+		files[modelsFile] = strings.Split(testFiles(t, "testdata/manifests")[modelsFile], "downloads:")[0] + bad
+		_, err = loadKnownModels(files)
+		expect(t, err != nil, "an incomplete downloads entry is refused: %q", bad)
+	}
 }
 
 func granitePlan(t *testing.T) *Installer {
 	t.Helper()
 	files := testFiles(t, "testdata/manifests-granite")
-	in := &Installer{embed: "nomic-embed-text", cpu: loadCPUFacts(files)}
+	in := &Installer{embed: "nomic-embed-text"}
+	var downloads []downloadSize
 	var err error
-	if in.models, err = loadKnownModels(files); err != nil {
+	if in.models, downloads, err = loadKnownList(files); err != nil {
 		t.Fatal(err)
 	}
+	in.cpu = loadCPUFacts(files, downloads)
 	markCPU(in.models, in.cpu.Model)
 	return in
 }
@@ -116,4 +127,77 @@ func TestTheOllamaImageIsDeployedWithItsDigest(t *testing.T) {
 		}
 	}
 	expect(t, applied, "no kubectl apply carried %s", granitePins)
+}
+
+// The image is the ollama container of the Deployment, whatever else the file holds.
+func TestOllamaImageIsReadAsYAML(t *testing.T) {
+	const pin = "ollama/ollama:0.40.21@sha256:aa"
+	for name, file := range map[string]string{
+		"init container first": "kind: Deployment\nspec:\n  template:\n    spec:\n      initContainers:\n        - name: init\n          image: busybox:1\n      containers:\n        - name: sidecar\n          image: other:1\n        - name: ollama\n          image: " + pin + "\n",
+		"list form":            "kind: Deployment\nspec:\n  template:\n    spec:\n      containers:\n        - image: " + pin + "\n          name: ollama\n",
+		"several documents":    "kind: Namespace\nmetadata:\n  name: ollama\n---\nkind: Deployment\nspec:\n  template:\n    spec:\n      containers:\n        - name: ollama\n          image: " + pin + "\n---\nkind: Service\n",
+	} {
+		expect(t, ollamaImageOf(file) == pin, "%s: %q", name, ollamaImageOf(file))
+	}
+	for name, file := range map[string]string{
+		"only a sidecar":   "kind: Deployment\nspec:\n  template:\n    spec:\n      containers:\n        - name: other\n          image: x:1\n",
+		"not a Deployment": "kind: Pod\nspec:\n  containers:\n    - name: ollama\n      image: x:1\n",
+		"garbage":          ":\n- [",
+		"empty":            "",
+	} {
+		expect(t, ollamaImageOf(file) == "", "%s: %q", name, ollamaImageOf(file))
+	}
+}
+
+// A registry-qualified image matches its downloads entry by repository.
+func TestRegistryQualifiedImagesMatchTheirDownloadsEntry(t *testing.T) {
+	for _, image := range []string{"docker.io/ollama/ollama:0.40.21@sha256:aa", "harbor.test:8080/proj/ollama/ollama:1", "ollama/ollama:0.40.21"} {
+		f := CPUFacts{Image: image, Downloads: []downloadSize{{Image: "ollama/ollama", SizeGB: 3.47}}}
+		expect(t, f.imageGB() == 3.47, "%s", image)
+	}
+	for _, image := range []string{"ollama/ollama-extra:1", "myollama/ollama:1", ""} {
+		f := CPUFacts{Image: image, Downloads: []downloadSize{{Image: "ollama/ollama", SizeGB: 3.47}}}
+		expect(t, f.imageGB() == 0, "%s must not match", image)
+	}
+}
+
+// --model is checked against the release's list before anything is probed.
+func TestModelFlagIsRefusedBeforeAnyProbe(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{})
+	abs := mustAbs(t, "testdata/manifests-granite")
+	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Model: "qwen3:32b", Yes: true, Manifests: abs, DryRun: true})
+	expect(t, err != nil && strings.Contains(err.Error(), "--model qwen3:32b is not a model the small model server"), "err = %v", err)
+	expect(t, len(rig.runner.ran()) == 0, "nothing probed: %v", rig.runner.ran())
+}
+
+// A release whose CPU model has no models.yaml entry takes its size from the downloads list and sends no empty entry.
+func TestCPUModelWithoutAListEntryUsesTheDownloadsSize(t *testing.T) {
+	in := granitePlan(t)
+	in.cpu.Model = "newmodel:7b"
+	in.cpu.Downloads = append(in.cpu.Downloads, downloadSize{Model: "newmodel:7b", SizeGB: 4.4})
+	pick, err := in.cpuPick()
+	expect(t, err == nil && pick.Known == nil && pick.Primary() == "newmodel:7b", "pick %+v %v", pick, err)
+	expectContains(t, in.downloadsRow(ModelChoice{Pick: pick}), "the model 4.4 GB")
+}
+
+// An old layout (modelServers present, no downloads, an image with no digest) falls back and says what it does not know.
+func TestOldLayoutManifestsDryRun(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range testFiles(t, "testdata/manifests") {
+		if name == modelsFile {
+			text = strings.Split(text, "# downloads:")[0]
+		}
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rig := newRig(t, "ollama-local", depsOpts{})
+	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, Manifests: dir, DryRun: true})
+	expect(t, err == nil, "dry run: %v\n%s", err, rig.out)
+	out := flatten(rig.out.String())
+	expectContains(t, out, "qwen2.5:1.5b", "size not known")
+	expectAbsent(t, out, "0 MB", "granite")
 }

@@ -85,39 +85,64 @@ const modelsFile = "models.yaml"
 // parseKnownModels reads the list strictly: an unknown key, a wrong type or an incomplete entry is an error
 // that names the file.
 func parseKnownModels(data []byte) ([]KnownModel, error) {
+	models, _, err := parseKnownList(data)
+	return models, err
+}
+
+// parseKnownList is the one strict read of models.yaml: the models, and the optional downloads list.
+func parseKnownList(data []byte) ([]KnownModel, []downloadSize, error) {
 	var doc struct {
 		OverheadGB *float64       `json:"overheadGB"`
 		Models     []KnownModel   `json:"models"`
 		Downloads  []downloadSize `json:"downloads"`
 	}
 	if err := yaml.UnmarshalStrict(data, &doc); err != nil {
-		return nil, fmt.Errorf("%s: %w", modelsFile, err)
+		return nil, nil, fmt.Errorf("%s: %w", modelsFile, err)
 	}
 	if len(doc.Models) == 0 {
-		return nil, fmt.Errorf("%s: the list holds no models", modelsFile)
+		return nil, nil, fmt.Errorf("%s: the list holds no models", modelsFile)
 	}
 	if doc.OverheadGB == nil || *doc.OverheadGB < 0 {
-		return nil, fmt.Errorf("%s: overheadGB is missing or negative", modelsFile)
+		return nil, nil, fmt.Errorf("%s: overheadGB is missing or negative", modelsFile)
 	}
-	for i, m := range doc.Models {
-		if m.Ollama == "" || m.ContextLength <= 0 || m.SizeGB <= 0 || m.ContextGBPer16k <= 0 {
-			return nil, fmt.Errorf("%s: entry %+v is incomplete", modelsFile, m)
-		}
-		doc.Models[i].OverheadGB = *doc.OverheadGB
+	if err := checkEntries(doc.Models, *doc.OverheadGB, doc.Downloads); err != nil {
+		return nil, nil, err
 	}
 	// the largest download first, so the largest model that fits is the first that fits
 	slices.SortStableFunc(doc.Models, func(a, b KnownModel) int { return int(math.Round((b.SizeGB - a.SizeGB) * 100)) })
-	return doc.Models, nil
+	return doc.Models, doc.Downloads, nil
 }
 
-// loadKnownModels reads the list from the verified manifests, or refuses naming the file.
-func loadKnownModels(files map[string]string) ([]KnownModel, error) {
-	models, err := parseKnownModels([]byte(files[modelsFile]))
+// checkEntries refuses an incomplete model or downloads entry, and gives each model the list's overhead.
+func checkEntries(models []KnownModel, overhead float64, downloads []downloadSize) error {
+	for i, m := range models {
+		if m.Ollama == "" || m.ContextLength <= 0 || m.SizeGB <= 0 || m.ContextGBPer16k <= 0 {
+			return fmt.Errorf("%s: entry %+v is incomplete", modelsFile, m)
+		}
+		models[i].OverheadGB = overhead
+	}
+	for _, d := range downloads {
+		if (d.Image == "") == (d.Model == "") || d.SizeGB <= 0 {
+			return fmt.Errorf("%s: downloads entry %+v needs an image or a model, and a size", modelsFile, d)
+		}
+	}
+	return nil
+}
+
+// loadKnownList reads the list from the verified manifests, or refuses naming the file.
+func loadKnownList(files map[string]string) ([]KnownModel, []downloadSize, error) {
+	models, downloads, err := parseKnownList([]byte(files[modelsFile]))
 	if err != nil {
-		return nil, stop("The model list in the Kubemoot manifests is not valid ("+err.Error()+"). Nothing was changed.",
+		return nil, nil, stop("The model list in the Kubemoot manifests is not valid ("+err.Error()+"). Nothing was changed.",
 			"Use another --version, or fix the --manifests directory.")
 	}
-	return models, nil
+	return models, downloads, nil
+}
+
+// loadKnownModels is loadKnownList without the downloads.
+func loadKnownModels(files map[string]string) ([]KnownModel, error) {
+	models, _, err := loadKnownList(files)
+	return models, err
 }
 
 // findKnown is the entry for an Ollama tag or a Hugging Face repository.

@@ -452,7 +452,12 @@ func TestARerunStartsTheModelServerDownloadWithTheCluster(t *testing.T) {
 // testCPUFacts reads the CPU facts from a directory of installer files.
 func testCPUFacts(t *testing.T, dir string) CPUFacts {
 	t.Helper()
-	return loadCPUFacts(testFiles(t, dir))
+	files := testFiles(t, dir)
+	_, downloads, err := loadKnownList(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loadCPUFacts(files, downloads)
 }
 
 func testFiles(t *testing.T, dir string) map[string]string {

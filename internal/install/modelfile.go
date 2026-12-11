@@ -53,8 +53,8 @@ func modelObjectNames(m ModelChoice) []string {
 
 // modelServerObject is the ModelServer for a choice, from the entry that describes it. url is the address
 // the cluster reaches a host server at; memoryMiB is the host memory the fit gate may spend (0 leaves it out).
-func modelServerObject(m ModelChoice, url string, memoryMiB int64) map[string]any {
-	entry := cpuModelServer()
+func modelServerObject(m ModelChoice, url string, memoryMiB int64, cpu CPUFacts) map[string]any {
+	entry := cpu.server()
 	if h := m.Host; h != nil {
 		served := *h
 		served.Models = m.Pick.Names
@@ -95,10 +95,10 @@ func object(kind, name string, spec map[string]any) map[string]any {
 
 // modelFileText is the whole file: a comment that says what to edit and how to apply it, the ModelServer
 // and the Models.
-func modelFileText(m ModelChoice, contextName, path, url, goos string, memoryMiB int64) (string, error) {
+func modelFileText(m ModelChoice, contextName, path, url, goos string, memoryMiB int64, cpu CPUFacts) (string, error) {
 	var b strings.Builder
 	b.WriteString(modelFileHeader(m, contextName, path, goos))
-	docs := append([]map[string]any{modelServerObject(m, url, memoryMiB)}, modelObjects(m)...)
+	docs := append([]map[string]any{modelServerObject(m, url, memoryMiB, cpu)}, modelObjects(m)...)
 	for _, d := range docs {
 		text, err := asYAML(d)
 		if err != nil {
@@ -157,7 +157,7 @@ func (r *run) writeModelFile(ctx context.Context) (string, error) {
 		return "", err
 	}
 	path := r.in.D.ModelFilePath()
-	text, err := modelFileText(r.model, r.target.Context, path, url, r.in.D.GOOS, memoryMiB)
+	text, err := modelFileText(r.model, r.target.Context, path, url, r.in.D.GOOS, memoryMiB, r.in.cpu)
 	if err != nil {
 		return "", err
 	}
