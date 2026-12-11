@@ -327,24 +327,28 @@ func (r *run) askLabel() string {
 	return "Asking the crew a question (the first answer loads the model, which can take a minute)"
 }
 
+// loadRecord reads the context's record. A new kind cluster is made only when kind lists none of that name (check
+// refused otherwise), so a record for this context describes a cluster that is gone: an uninstall that was cut short,
+// or a cluster deleted by hand. It would tie this install to the old cluster's fingerprint, so it is replaced.
+func (r *run) loadRecord() (*Record, error) {
+	path := RecordPath(r.in.D.StateDir, r.target.Context)
+	rec, err := LoadRecord(path)
+	if err != nil || !r.target.New || !rec.Exists() {
+		return rec, err
+	}
+	if err := rec.Forget(); err != nil {
+		return nil, err
+	}
+	return LoadRecord(path)
+}
+
 // prepare records the install before the first change, makes the kind cluster when asked, and pins
 // every later command to a private kubeconfig, so the user's own current context never changes.
 func (r *run) prepare(ctx context.Context) error {
 	d := r.in.D
-	rec, err := LoadRecord(RecordPath(d.StateDir, r.target.Context))
+	rec, err := r.loadRecord()
 	if err != nil {
 		return err
-	}
-	if r.target.New && rec.Exists() {
-		// A new kind cluster is made only when kind lists none of that name (check refused otherwise), so a record
-		// for this context describes a cluster that is gone: an uninstall that was cut short, or a cluster deleted
-		// by hand. It would tie this install to the old cluster's fingerprint, so it is replaced.
-		if err := rec.Forget(); err != nil {
-			return err
-		}
-		if rec, err = LoadRecord(RecordPath(d.StateDir, r.target.Context)); err != nil {
-			return err
-		}
 	}
 	r.rec = rec
 	if err := r.recordTarget(); err != nil {
