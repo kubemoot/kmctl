@@ -7,8 +7,8 @@
 
 ── Next steps ─────────────────────────────────────────────────────────────────
 
-  1. Ask the crew a question. The first answer loads the model and can take a
-     minute or two; later answers are faster.
+  1. Ask the crew a question. The first answer loads the model, so allow a
+     minute or two.
        kmctl --context kind-kubemoot conversation ask hello 'Why does chilling chocolate chip cookie dough overnight make better cookies?' -n hello
      Other questions to try:
        If a ship has every plank replaced over time, is it still the same ship?

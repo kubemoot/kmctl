@@ -314,7 +314,7 @@ func TestExistingModelFileIsShownThenReplacedAndRecorded(t *testing.T) {
 	old := "---\nkind: ModelServer\nmetadata:\n  name: ollama-host\n---\nkind: Model\nspec:\n  model: qwen3:14b\n  serverRef: ollama-host\n"
 	writeFile(t, rig.ModelFilePath(), old)
 	expect(t, rig.install("", hostYes) == nil, "install failed")
-	expectContains(t, rig.out.String(), "exists, holds qwen3:14b; will be replaced")
+	expectContains(t, rig.out.String(), "(will be replaced)")
 	expectAbsent(t, rig.modelFile(t), "qwen3:14b")
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Has(keyModelReplaced, "qwen3:14b"), "the replaced model is recorded: %v", rec.lines)
@@ -392,7 +392,8 @@ func TestUninstallRemovesTheModelObjectsAndKeepsTheFile(t *testing.T) {
 	expect(t, err == nil, "%v\n%s", err, rig.out)
 	ran := strings.Join(rig.runner.ran(), "\n")
 	expectInOrder(t, ran, "delete moot hello", "delete model ollama-host-qwen3-8b -n kubemoot", "delete modelserver ollama-host -n kubemoot", "helm uninstall kubemoot-operator")
-	expectContains(t, rig.out.String(), "keep-file "+file, file+" stays")
+	expectContains(t, flatten(rig.out.String()), "Model file keep "+file+" (yours to delete)", "Delete the model file when you no longer need it")
+	expectAbsent(t, rig.out.String(), "keep-file", "forget-record")
 	_, statErr := os.Stat(file)
 	expect(t, statErr == nil, "the model file must stay")
 }
@@ -403,7 +404,7 @@ func TestUninstallOfAKindClusterListsTheKeptFile(t *testing.T) {
 	writeRecord(t, rig, "kind-kubemoot", "kind_name=kubemoot", "context=kind-kubemoot", "cluster_created=true",
 		"fingerprint_uid="+testUID, "fingerprint_server="+testServer, "model_file="+file)
 	expect(t, rig.uninstall("", UninstallOptions{PlanOnly: true}) == nil, "plan failed")
-	expectInOrder(t, rig.out.String(), "delete-kind-cluster kubemoot", "keep-file "+file, "forget-record")
+	expectInOrder(t, flatten(rig.out.String()), "Cluster delete the kind cluster kubemoot, and everything in it", "Model file keep "+file, "Record forget the install record")
 }
 
 func TestRecordAcceptsOnlyTheModelNamesTheInstallMakes(t *testing.T) {
@@ -592,7 +593,7 @@ func TestUninstallDeletesTheRecordedCopyAndNeverTheBase(t *testing.T) {
 		"model_copy=qwen3:8b-kubemoot", "model_copy_host=http://localhost:11434")...)
 	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) == nil, "uninstall failed\n%s", rig.out)
 	expect(t, len(o.deletes) == 1 && strings.Contains(o.deletes[0], `"qwen3:8b-kubemoot"`) && !strings.Contains(o.deletes[0], `"qwen3:8b"`), "deletes: %v", o.deletes)
-	expectContains(t, rig.out.String(), "removes only the configured model qwen3:8b-kubemoot; the base model it was made from stays in Ollama")
+	expectContains(t, rig.out.String(), "Ollama remove qwen3:8b-kubemoot; the model it was made from stays")
 }
 
 func TestUninstallWithoutARecordedCopyDeletesNothingFromOllama(t *testing.T) {
@@ -607,7 +608,7 @@ func TestUninstallSaysHowWhenOllamaDoesNotAnswer(t *testing.T) {
 	rig := newRig(t, "ollama-host", depsOpts{helmInstalled: true})
 	writeRecord(t, rig, "prod", append(append([]string{}, existingInstall...), "model_copy=qwen3:8b-kubemoot", "model_copy_host=http://localhost:11434")...)
 	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) == nil, "an Ollama that is down must not stop the uninstall")
-	expectContains(t, rig.out.String(), "ollama rm qwen3:8b-kubemoot", "configured model qwen3:8b-kubemoot")
+	expectContains(t, rig.out.String(), "ollama rm qwen3:8b-kubemoot", "Ollama did not remove qwen3:8b-kubemoot")
 }
 
 func TestUninstallOfAKindClusterAlsoDeletesTheCopy(t *testing.T) {

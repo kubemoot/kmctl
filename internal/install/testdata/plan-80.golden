@@ -25,7 +25,6 @@
 
 ── What the install will do ───────────────────────────────────────────────────
 
-  kmctl           dev
   Where           a new kind cluster named kubemoot (context kind-kubemoot)
                   (set by --new-kind)
   Kubernetes      v1.37.0 (kind 0.33, kindest/node:v1.37.0)

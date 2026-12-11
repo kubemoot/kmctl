@@ -91,7 +91,7 @@ func (in *Installer) answerRow(i int, f *flow) {
 	case 0:
 		row = Row{rowWhere, f.target.Where()}
 	case 1:
-		row = Row{"Model server", serverLine(f.model)}
+		row = Row{rowServer, serverLine(f.model)}
 	case 2:
 		row = Row{rowModel, modelLine(f.model)}
 	default:

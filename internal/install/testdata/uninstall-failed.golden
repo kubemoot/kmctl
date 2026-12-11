@@ -1,0 +1,21 @@
+
+── Kubemoot Uninstaller ────────────────────────────────────────────────────────────── kmctl dev ──
+
+  Removes what kmctl install added to kind-kubemoot.
+
+── What the uninstall will do ─────────────────────────────────────────────────────────────────────
+
+  Cluster     delete the kind cluster kubemoot, and everything in it, including anything added
+              since the install
+  Ollama      remove qwen3:8b-kubemoot; the model it was made from stays
+  Model file  keep CONFIG_DIR/model.yaml (yours to delete)
+  Record      forget the install record
+
+── Removing ───────────────────────────────────────────────────────────────────────────────────────
+
+  ┌  Kubemoot from kind-kubemoot
+  │
+  ▲  Deleting the kind cluster kubemoot                                                       0:01
+  │  docker: cannot connect to the daemon
+  │
+  └  Uninstall stopped at step 1 of 3 (Deleting the kind cluster kubemoot)
