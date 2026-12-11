@@ -2,7 +2,9 @@
 package cmd
 
 import (
+	"context"
 	"os"
+	"os/signal"
 
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/clierr"
@@ -79,8 +81,21 @@ kmctl is early. Commands are added as the tool grows.`,
 
 // Execute runs the root command and returns a process exit code. A failure is
 // printed as what went wrong and what to do next, styled when stderr is a
-// terminal and NO_COLOR is unset.
+// terminal and NO_COLOR is unset. Ctrl-C and SIGTERM cancel the command's context, so a run ends where it is and
+// says so; a second one ends the process at once.
 func Execute() int {
 	f := client.NewFactory()
-	return report(newRootCommand(f), f, os.Stderr, clierr.Styled(os.Stderr, os.Getenv), os.Getenv)
+	return executeWith(newRootCommand(f), f)
+}
+
+// executeWith is Execute for a given root: it hands the command a context that a signal cancels.
+func executeWith(root *cobra.Command, f *client.Factory) int {
+	ctx, stop := signal.NotifyContext(context.Background(), interruptSignals...)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		stop() // the default action returns: the next signal ends the process
+	}()
+	root.SetContext(ctx)
+	return report(root, f, os.Stderr, clierr.Styled(os.Stderr, os.Getenv), os.Getenv)
 }
