@@ -35,19 +35,6 @@ func (o Options) OptIns() []string {
 	return out
 }
 
-// optWarning is the one line that names what an opt-in leaves unchecked.
-func (o Options) optWarning(name string) string {
-	switch name {
-	case optSource:
-		return "WARNING: --source " + o.Source + ": the charts and images come from there, not from the public Kubemoot release; they were not verified."
-	case optManifestsDir:
-		return "WARNING: --manifests " + o.Manifests + ": the manifests were not checked against a Kubemoot release (no checksum, no signature)."
-	case optUnsigned:
-		return "WARNING: --allow-unsigned: the signature of the downloaded manifests was not verified."
-	}
-	return "WARNING: --insecure-registry: the registry connection is plain HTTP or not verified; the images and charts it serves are unauthenticated."
-}
-
 // Resolved is where the release's pieces come from.
 type Resolved struct {
 	Version      string // the Kubemoot release; "" only with --manifests and a local chart
@@ -199,8 +186,7 @@ func versionQuestion(all []Release, choice *string) Question {
 	}
 }
 
-// release resolves the version, gets and verifies its manifests, reads them into memory, and prints one
-// warning line for each opt-in in effect.
+// release resolves the version, gets and verifies its manifests, and reads them into memory.
 func (in *Installer) release(ctx context.Context, tmp string) (Resolved, map[string]string, error) {
 	res, err := in.resolve(ctx, tmp)
 	if err != nil {
@@ -217,48 +203,43 @@ func (in *Installer) release(ctx context.Context, tmp string) (Resolved, map[str
 	if in.models, err = loadKnownModels(files); err != nil {
 		return res, nil, err
 	}
-	for _, name := range in.O.OptIns() {
-		in.UI.Printf("%s\n", in.O.optWarning(name))
-	}
 	return res, files, nil
 }
 
-// optInText says the opt-ins in effect in words, or "" when there are none.
+// optInText says what each opt-in in effect leaves unverified, one short line per item, or "" when there are none.
 func (o Options) optInText() string {
 	var parts []string
 	for _, name := range o.OptIns() {
 		switch name {
 		case optSource:
-			parts = append(parts, "you passed --source: the charts and images are not the public release")
+			parts = append(parts, "--source: charts and images from "+registryHost(o.Source)+", not the public release")
 		case optManifestsDir:
-			parts = append(parts, "you passed --manifests: unsigned manifests, not checked against a release")
+			parts = append(parts, "--manifests: "+o.Manifests+" is not checked against a release (no checksum, no signature)")
 		case optUnsigned:
-			parts = append(parts, "you passed --allow-unsigned: the manifests' signature was not verified")
+			parts = append(parts, "--allow-unsigned: the manifests' signature is not verified")
 		case optInsecure:
-			parts = append(parts, "you passed --insecure-registry: the registry is plain HTTP or not verified")
+			parts = append(parts, "--insecure-registry: the registry is plain HTTP or not verified")
 		}
 	}
-	return strings.Join(parts, "; ")
+	return strings.Join(parts, "\n")
 }
 
 // dryRun prints what the install would do, after every check, and stops.
 func (in *Installer) dryRun(t Target, m ModelChoice, route HostRoute) {
 	lines := []string{
-		"It would create: the namespaces kubemoot, nats, cnpg-system and hello, the releases nats,",
-		"cnpg and kubemoot-operator, the hello Moot and its crew, and a record under " + in.D.StateDir + ".",
+		"It would create: the namespaces kubemoot, nats, cnpg-system and hello, the releases nats, cnpg and kubemoot-operator, the hello Moot and its crew, and a record under " + in.D.StateDir + ".",
 		"It would " + in.modelDryRun(m) + ".",
 	}
 	if m.Host != nil {
 		lines = append(lines, "The cluster would reach the model server at: "+route.Line()+".")
 	}
 	lines = append(lines, in.O.registryPlan(t)...)
-	end := "To install for real, run: "
+	end := "To install for real, run:"
 	if len(in.missing) > 0 {
-		end = "Install these, then run: "
+		end = "Install these, then run:"
 	}
-	lines = append(lines, "",
-		end+cmp.Or(in.O.RealCommand, "kmctl install (with the same flags, without --dry-run)"))
-	in.UI.Box("Dry run: nothing was changed", lines...)
+	in.UI.Block("Dry run: nothing was changed", append(lines, end)...)
+	in.UI.PrintCommandAt(sectionIndent, cmp.Or(in.O.RealCommand, "kmctl install (with the same flags, without --dry-run)"))
 }
 
 // modelDryRun says what the install would do with the model: download it, and write the model file.

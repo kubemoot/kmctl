@@ -1,0 +1,20 @@
+
+Kubemoot 0.99.0 is installed (kind-kubemoot, 0:10)
+  Context  kind-kubemoot (your current context is unchanged)
+  Models   chat qwen3:8b-kubemoot, embeddings nomic-embed-text
+  Record   STATE_DIR/kind-kubemoot.state
+
+Next steps
+  1. Ask the crew a question. The first answer loads the model and can take a minute or two; later answers are faster.
+       kmctl --context kind-kubemoot conversation ask hello 'Why does chilling chocolate chip cookie dough overnight make better cookies?' -n hello
+     Other questions to try:
+       If a ship has every plank replaced over time, is it still the same ship?
+       A third question?
+  2. Watch the crew discuss it in the dashboard (http://localhost:8080).
+       kubectl --context kind-kubemoot port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80
+  3. Change the model or add a model server: edit CONFIG_DIR/model.yaml, then apply it.
+       kubectl --context kind-kubemoot apply -f CONFIG_DIR/model.yaml
+  4. Remove it. The model file and Ollama's models stay.
+       kmctl uninstall --context kind-kubemoot
+
+More: https://kubemoot.org/docs/introduction/next-steps/

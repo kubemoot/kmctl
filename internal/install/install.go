@@ -230,10 +230,12 @@ type run struct {
 	manifests map[string]string // the installer manifests by path
 	msName    string            // the model server's name
 	hostURL   string            // the address the cluster reaches the host model server at
+	started   time.Time         // when the steps began, for the total time on the last screen
 	answer    string            // the crew's answer to the first question
 }
 
 func (r *run) execute(ctx context.Context) error {
+	r.started = r.in.D.Now()
 	type step struct {
 		label string
 		fn    func(context.Context) error

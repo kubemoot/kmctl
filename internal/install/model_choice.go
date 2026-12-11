@@ -440,20 +440,12 @@ func (in *Installer) resolveName(h *HostServer, name string, announce bool) Mode
 	return pick
 }
 
-// detectAccelerator says what accelerator this machine has, or uses the memory --accelerator-memory gives.
+// detectAccelerator finds the accelerator this machine has (the plan names it), or uses the memory --accelerator-memory gives.
 func (in *Installer) detectAccelerator(ctx context.Context) accel.Result {
 	if in.O.AcceleratorMemorySet {
-		res := accel.Override(in.O.AcceleratorMemory)
-		if res.FitGiB() == 0 {
-			in.UI.Printf("Using CPU only, as --accelerator-memory 0 asks.\n")
-		} else {
-			in.UI.Printf("Using %d GB of accelerator memory, as --accelerator-memory asks.\n", res.FitGiB())
-		}
-		return res
+		return accel.Override(in.O.AcceleratorMemory)
 	}
-	res := accel.Detect(ctx, in.D.Accel, in.D.GOOS)
-	in.UI.Printf("%s\n", res.Describe())
-	return res
+	return accel.Detect(ctx, in.D.Accel, in.D.GOOS)
 }
 
 // freeOf is the accelerator memory free now in GiB, or 0 when it is not known.

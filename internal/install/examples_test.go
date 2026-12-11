@@ -15,7 +15,11 @@ const (
 
 // crewWithQuestions is the objects of a healthy install whose Crew carries the example-questions annotation.
 func crewWithQuestions(annotation string) []runtime.Object {
-	objs := readyObjects("ollama-local")
+	return annotateCrew(readyObjects("ollama-local"), annotation)
+}
+
+// annotateCrew puts the example-questions annotation on the Crew among the objects.
+func annotateCrew(objs []runtime.Object, annotation string) []runtime.Object {
 	for _, o := range objs {
 		if u, ok := o.(*unstructuredPod); ok && u.GetKind() == "Crew" {
 			u.SetAnnotations(map[string]string{annotationExampleQuestions: annotation})
@@ -97,6 +101,6 @@ func TestFinalScreenEndsWithTheNextStepsLink(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	expect(t, rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}) == nil, "install failed")
 	out := strings.TrimSpace(rig.out.String())
-	expect(t, strings.HasSuffix(out, "What to do next: https://kubemoot.org/docs/introduction/next-steps/"), "the last line:\n%s", out)
+	expect(t, strings.HasSuffix(out, "More: https://kubemoot.org/docs/introduction/next-steps/"), "the last line:\n%s", out)
 	expect(t, strings.HasPrefix(ObservabilityDocs, DocsBase) && strings.HasPrefix(NextStepsDocs, DocsBase), "one base address")
 }

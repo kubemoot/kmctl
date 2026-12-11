@@ -50,7 +50,7 @@ func TestDryRunWithMissingToolsShowsThePlan(t *testing.T) {
 	rig := toolsRig(t, "darwin", "helm", "docker", "kind")
 	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, DryRun: true, RealCommand: "kmctl install --new-kind"})
 	expect(t, err == nil, "a dry run goes on: %v\n%s", err, rig.out)
-	expectContains(t, rig.out.String(), "Missing tools:", "helm: brew install helm", "Install these, then run: kmctl install --new-kind", "Dry run: nothing was changed")
+	expectContains(t, flatten(rig.out.String()), "Missing tools ", "helm: brew install helm", "Install these, then run: kmctl install --new-kind", "Dry run: nothing was changed")
 	expectAbsent(t, rig.out.String(), "To install for real")
 }
 
@@ -66,6 +66,6 @@ func TestGoingBackFromANewKindClusterDropsItsMissingTools(t *testing.T) {
 	err := (&Installer{D: rig.Deps, UI: plainUI(rig.testDeps, "1\nb\n2\n1\n1\n"), O: o}).Run(t.Context())
 	expect(t, err == nil, "install: %v\n%s", err, rig.out)
 	out := rig.out.String()
-	expectContains(t, out, "Where: the existing context prod")
+	expectContains(t, flatten(out), "Where the existing context prod")
 	expectAbsent(t, out[strings.LastIndex(out, "What the install will do"):], "Missing tools", "Install these")
 }

@@ -44,9 +44,10 @@ type UI struct {
 	AllowBack bool
 	asks      int // forms shown so far
 
-	lines *lineReader
-	mu    sync.Mutex
-	cur   *stepState
+	lines     *lineReader
+	decisions map[string]string // how each decision nobody was asked about was made, by label
+	mu        sync.Mutex
+	cur       *stepState
 }
 
 // ErrCancelled is returned when the person declines the confirmation: nothing was changed.
@@ -198,11 +199,6 @@ func (u *UI) writer() io.Writer {
 	return colorprofile.NewWriter(u.Out, u.Environ)
 }
 
-// PrintCommand prints a command on a line of its own, never wrapped, so it can be copied as printed.
-func (u *UI) PrintCommand(cmd string) {
-	_, _ = fmt.Fprintf(u.Out, "  %s\n", cmd)
-}
-
 // Printf writes a line of progress or result to the output. On a terminal each line wraps on word
 // boundaries to the terminal's width, the continuation lines indented.
 func (u *UI) Printf(format string, args ...any) {
@@ -213,10 +209,22 @@ func (u *UI) Printf(format string, args ...any) {
 	_, _ = fmt.Fprint(u.Out, text)
 }
 
-// Decided prints one decision nobody was asked about, and how it was made: "Model: qwen3:8b (suggested;
-// set with --model)".
-func (u *UI) Decided(label, value, how string) {
-	u.Printf("%s: %s (%s)\n", label, value, how)
+// Decided keeps how a decision nobody was asked about was made ("set by --model"); the plan names it in the
+// row of that label.
+func (u *UI) Decided(label, _, how string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.decisions == nil {
+		u.decisions = map[string]string{}
+	}
+	u.decisions[label] = how
+}
+
+// how says how the decision of a label was made, or "".
+func (u *UI) how(label string) string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.decisions[label]
 }
 
 // continuationIndent is how far the continuation lines of a wrapped message are indented.

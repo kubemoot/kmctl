@@ -98,11 +98,11 @@ func mustLoad(t *testing.T, dir string) []KnownModel {
 	return models
 }
 
-func TestFinalInstructionsPointToOllamaPsOnlyForAHostOllama(t *testing.T) {
+func TestFinalScreenLeavesTheOllamaPsTipToTheNextStepsPage(t *testing.T) {
 	o := &ollamaFake{}
 	rig := modelRig(t, o, smi5070)
 	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
-	expectContains(t, rig.out.String(), "`ollama ps` shows whether the model runs fully on the GPU", "100% GPU", "partly on the CPU (slower)")
+	expectAbsent(t, rig.out.String(), "ollama ps")
 	cpu := newRig(t, "ollama-local", depsOpts{})
 	expect(t, cpu.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true}) == nil, "cpu install failed")
 	expectAbsent(t, cpu.out.String(), "ollama ps")
@@ -112,5 +112,5 @@ func TestFinalInstructionsPointToOllamaPsOnlyForAHostOllama(t *testing.T) {
 func TestAcceleratorLineNamesFreeMemoryInTheInstall(t *testing.T) {
 	rig := modelRig(t, &ollamaFake{}, "NVIDIA GeForce RTX 5070 Laptop GPU, 8151, 7578\n")
 	expect(t, rig.install("", hostYes) == nil, "install failed")
-	expectContains(t, rig.out.String(), "Found an NVIDIA GeForce RTX 5070 Laptop GPU with 8 GB (7.4 GB free).")
+	expectContains(t, flatten(rig.out.String()), "Accelerator NVIDIA GeForce RTX 5070 Laptop GPU, 8 GB (7.4 GB free)")
 }

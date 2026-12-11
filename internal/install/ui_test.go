@@ -228,5 +228,5 @@ func TestTheBannerIsTheFirstLine(t *testing.T) {
 	first, _, _ := strings.Cut(rig.out.String(), "\n")
 	expectContains(t, first, "Installing Kubemoot 0.99.0 with kmctl")
 	expectAbsent(t, rig.out.String(), "needed with a model server on this machine", "downloading and verifying")
-	expectContains(t, rig.out.String(), "Cluster memory: ")
+	expectContains(t, flatten(rig.out.String()), "Cluster memory ")
 }

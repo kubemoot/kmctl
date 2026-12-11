@@ -56,18 +56,18 @@ func embeddingMissing(m ModelChoice, name string) bool {
 	return name != "" && m.Host != nil && m.Host.Engine == EngineOllama && !hasTag(m.Host.Models, name)
 }
 
-// embeddingRow is the words of the summary's Model row for the embedding model, or "" when there is none.
+// embeddingRow is the words of the summary's Embeddings row, or "" when there is none.
 func (in *Installer) embeddingRow(m ModelChoice) string {
 	name := in.embed
 	switch {
 	case name == "":
 		return ""
 	case m.Host == nil:
-		return "embedding model " + name + " (downloaded by the model server in the cluster, " + embeddingSizeNote + ")"
+		return name + " (downloaded by the model server in the cluster, " + embeddingSizeNote + ")"
 	case embeddingMissing(m, name):
-		return "embedding model " + name + " (download " + embeddingSizeNote + ")"
+		return name + " (download " + embeddingSizeNote + ")"
 	case m.Host.Engine == EngineOllama:
-		return "embedding model " + name + " (already in Ollama)"
+		return name + " (already in Ollama)"
 	}
 	return ""
 }

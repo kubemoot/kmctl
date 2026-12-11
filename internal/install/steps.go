@@ -340,49 +340,6 @@ func (r *run) markOurMoot(ctx context.Context, args ...string) error {
 	return r.mark(ctx, args...)
 }
 
-// summary is the end of the install: the command to try first, a box with what was made, and the other
-// commands. Commands are printed outside the box, on lines that never wrap, so they can be copied.
-func (r *run) summary(ctx context.Context) {
-	model := "a CPU model (small, so answers will be slow)"
-	if h := r.model.Host; h != nil {
-		model = h.Name() + " on this machine"
-	}
-	if r.answer != "" {
-		r.in.UI.Box("The crew answered", r.in.O.Ask, "", r.answer)
-	}
-	ctxName, self := r.target.Context, r.in.D.Self()
-	u := r.in.UI
-	u.Printf("\nNext, ask the crew a question of your own:\n")
-	questions := r.exampleQuestions(ctx)
-	first, questions := shownQuestions(questions, r.in.D.perm())
-	u.PrintCommand(r.askCommand(first))
-	u.Printf("The first answer loads the model and can take a minute or two; later answers are faster.\n")
-	if len(questions) > 0 {
-		u.Printf("Other questions to try:\n")
-		for _, q := range questions {
-			u.Printf("  %s\n", q)
-		}
-	}
-	u.Printf("\n")
-	lines := []string{
-		"kubectl context: " + ctxName + " (your current context is unchanged; pass --context " + ctxName + " to kmctl and kubectl)",
-		"Model server: " + model,
-		"Models:       " + r.modelsText(),
-		"Record:       " + r.rec.Path,
-	}
-	if h := r.model.Host; h != nil && h.Engine == EngineOllama {
-		lines = append(lines, "After the first answer, `ollama ps` shows whether the model runs fully on the GPU (\"100% GPU\") or partly on the CPU (slower).")
-	}
-	u.Box("Kubemoot is installed", lines...)
-	u.Printf("\nChange the model, or add more model servers (Kubemoot picks one per call): edit %s, then\n", r.in.D.ModelFilePath())
-	u.PrintCommand(fmt.Sprintf("kubectl --context %s apply -f %s", ctxName, r.in.D.ModelFilePath()))
-	u.Printf("Open the dashboard:\n")
-	u.PrintCommand(fmt.Sprintf("kubectl --context %s port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80", ctxName))
-	u.Printf("Remove it again (the model file stays):\n")
-	u.PrintCommand(fmt.Sprintf("%s uninstall --context %s", self, ctxName))
-	u.Printf("\nWhat to do next: %s\n", NextStepsDocs)
-}
-
 // busInitError explains a failed bus-init: a pod that did not finish within the readiness timeout points at the
 // network (the error already names the image when it is still being pulled), anything else at a Kubemoot that
 // predates bus-init.

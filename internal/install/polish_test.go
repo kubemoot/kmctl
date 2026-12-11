@@ -61,7 +61,7 @@ func TestSummaryNamesTheKubemootAndTheKindNode(t *testing.T) {
 	}})
 	expect(t, rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, Manifests: abs, DryRun: true}) == nil, "dry run failed\n%s", rig.out)
 	out := rig.out.String()
-	expectContains(t, out, "Installs:      Kubemoot from "+abs, "Kind node:     kindest/node:v1.36.1")
+	expectContains(t, flatten(out), "Installs Kubemoot from "+abs, "Kubernetes v1.36.1 (kind 0.32, kindest/node:v1.36.1)")
 	expectAbsent(t, out, "(none)")
 }
 
@@ -160,7 +160,7 @@ func TestPickingATooBigModelFromTheMenuWarnsAndProceeds(t *testing.T) {
 func TestYesNeverPicksATooBigModelAndTypedNamesAreNotRefused(t *testing.T) {
 	rig := modelRig(t, &ollamaFake{}, smi5070)
 	expect(t, rig.install("", hostYes) == nil, "install failed")
-	expectContains(t, rig.out.String(), "Model: qwen3:8b (suggested; set with --model)")
+	expectContains(t, flatten(rig.out.String()), "Model qwen3:8b,", "(suggested; set with --model)")
 	expectAbsent(t, rig.out.String(), "Warning:")
 	// a typed --model that is too big is honoured with the warning
 	big := modelRig(t, &ollamaFake{}, smi5070)
@@ -173,7 +173,7 @@ func TestYesNeverPicksATooBigModelAndTypedNamesAreNotRefused(t *testing.T) {
 	// no accelerator: --yes takes the CPU model, never a listed GPU model
 	none := modelRig(t, &ollamaFake{}, "")
 	expect(t, none.install("", hostYes) == nil, "install failed")
-	expectContains(t, none.out.String(), "Model: qwen2.5:1.5b (suggested; set with --model)")
+	expectContains(t, flatten(none.out.String()), "Model qwen2.5:1.5b,", "(suggested; set with --model)")
 }
 
 // Item 6: --yes draws no menu and prints one line per decision.
@@ -182,11 +182,11 @@ func TestYesPrintsOneLinePerDecision(t *testing.T) {
 	err := rig.install("", Options{Yes: true})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
 	out := rig.out.String()
-	expectContains(t, out,
-		"Where: a new kind cluster named kubemoot (context kind-kubemoot) (suggested; set with --context or --new-kind)",
-		"Model server: Ollama", "(suggested; set with --model-server)",
-		"Model: qwen3:8b (suggested; set with --model)",
-		"Proceed: yes (set by --yes)", "Kubemoot version: 0.99.0 (the newest release; set with --version)")
+	expectContains(t, flatten(out),
+		"Where a new kind cluster named kubemoot (context kind-kubemoot) (suggested; set with --context or --new-kind)",
+		"Model server Ollama", "(suggested; set with --model-server)",
+		"Model qwen3:8b,", "(suggested; set with --model)",
+		"(the newest release; set with --version)")
 	expectAbsent(t, out, "Where should Kubemoot be installed?", "Which model", "Which model server", "Enter a number")
 }
 
@@ -194,8 +194,8 @@ func TestFlagsPrintTheirDecisionToo(t *testing.T) {
 	rig := modelRig(t, &ollamaFake{}, smi5070)
 	err := rig.install("", Options{NewKind: true, ModelServer: "host", Model: "qwen3:8b", Yes: true, Version: "0.99.0"})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
-	expectContains(t, rig.out.String(), "Where: a new kind cluster named kubemoot (context kind-kubemoot) (set by --new-kind)",
-		"(set by --model-server)", "Model: qwen3:8b (set by --model)", "Kubemoot version: 0.99.0 (set by --version)")
+	expectContains(t, flatten(rig.out.String()), "Where a new kind cluster named kubemoot (context kind-kubemoot) (set by --new-kind)",
+		"(set by --model-server)", "Model qwen3:8b,", "(set by --model)", "(set by --version)")
 }
 
 // Item 7: --model-server cpu looks for no server and shows no box.
@@ -211,7 +211,8 @@ func TestModelServerCPUShowsNoFoundBox(t *testing.T) {
 func TestOptInsAreSaidInWords(t *testing.T) {
 	expect(t, Options{}.optInText() == "", "none")
 	got := Options{Manifests: "m", AllowUnsigned: true, Source: "s", InsecureRegistry: true}.optInText()
-	expectContains(t, got, "you passed --manifests: unsigned manifests", "you passed --allow-unsigned", "you passed --source", "you passed --insecure-registry")
+	expectContains(t, got, "--manifests: m is not checked against a release", "--allow-unsigned: the manifests' signature is not verified", "--insecure-registry:")
+	expect(t, strings.Count(got, "\n") == 3, "one line per item: %q", got)
 	rig := newRig(t, "ollama-local", depsOpts{})
 	abs, _ := filepath.Abs("testdata/manifests")
 	expect(t, rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Manifests: abs, DryRun: true}) == nil, "dry run failed")
@@ -345,8 +346,7 @@ func TestEndingNamesTheContextAndTheNextCommand(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	expect(t, rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true}) == nil, "install failed")
 	out := rig.out.String()
-	expectContains(t, out, "kubectl context: kind-kubemoot (your current context is unchanged; pass --context kind-kubemoot to kmctl and kubectl)",
-		"Next, ask the crew a question of your own:", "kmctl --context kind-kubemoot conversation ask hello")
+	expectContains(t, flatten(out), "Context kind-kubemoot (your current context is unchanged)", "Next steps", "kmctl --context kind-kubemoot conversation ask hello")
 	expect(t, strings.HasPrefix(out, "Installing Kubemoot 0.99.0 with kmctl "), "the banner names both versions:\n%s", out)
 }
 

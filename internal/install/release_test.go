@@ -75,7 +75,7 @@ func TestMissingSignatureRefusesUnlessAllowed(t *testing.T) {
 	v := &fakeVerifier{}
 	rig, err := installWith(t, gh2, v, Options{AllowUnsigned: true})
 	expect(t, err == nil && v.called == 0, "err=%v called=%d", err, v.called)
-	expectContains(t, rig.out.String(), "WARNING: --allow-unsigned")
+	expectContains(t, flatten(rig.out.String()), "Not verified --allow-unsigned: the manifests' signature is not verified")
 }
 
 func TestReleaseWithoutTheAssetNamesTheOldestSupported(t *testing.T) {
@@ -106,7 +106,7 @@ func TestManifestsDirNeedsNoNetworkAndIsNotVerified(t *testing.T) {
 	abs, _ := filepath.Abs("testdata/manifests")
 	rig, err := installWith(t, gh, v, Options{Manifests: abs})
 	expect(t, err == nil && v.called == 0, "err=%v", err)
-	expectContains(t, rig.out.String(), "WARNING: --manifests", "not checked against a Kubemoot release")
+	expectContains(t, flatten(rig.out.String()), "Not verified --manifests: ", "is not checked against a release")
 	rec := rig.record(t, "prod")
 	expect(t, rec.Has("optin", "manifests-dir"), "record: %v", rec.lines)
 	_, err = installWith(t, nil, nil, Options{Manifests: t.TempDir()})
@@ -136,7 +136,7 @@ func TestPublishedCandidateIsDownloadedVerifiedAndInstalled(t *testing.T) {
 	expect(t, err == nil, "install: %v", err)
 	expect(t, v.called == 1, "the signature was checked %d times", v.called)
 	expect(t, rig.runner.has("helm", "oci://ghcr.io/kubemoot/charts/kubemoot-operator", "--version 0.98.0-rc.66"), "ran %v", rig.runner.ran())
-	expectContains(t, rig.out.String(), "Installing Kubemoot 0.98.0-rc.66 (a release candidate, for testing)", "Kubemoot version: 0.98.0-rc.66 (set by --version)")
+	expectContains(t, rig.out.String(), "Installing Kubemoot 0.98.0-rc.66 (a release candidate, for testing)", "(set by --version)")
 	expectAbsent(t, rig.out.String(), "WARNING")
 	expect(t, len(rig.record(t, "prod").All("optin")) == 0, "a candidate is an opt-in")
 }
@@ -199,7 +199,8 @@ func TestReleaseCandidateWithSourceAndOptInsWarnsAndProceeds(t *testing.T) {
 	rig, err := installWith(t, nil, nil, Options{Version: "0.98.0-rc.5", Source: "oci://harbor.test/kubemoot", Manifests: abs, AllowUnsigned: true})
 	expect(t, err == nil, "install: %v", err)
 	out := rig.out.String()
-	expectContains(t, out, "WARNING: --source oci://harbor.test/kubemoot", "WARNING: --manifests", "WARNING: --allow-unsigned")
+	expectContains(t, flatten(out), "--source: charts and images from harbor.test, not the public release", "--manifests: ", "--allow-unsigned: the manifests' signature is not verified")
+	expectAbsent(t, out, "WARNING")
 	expect(t, rig.runner.has("helm", "oci://harbor.test/kubemoot/charts/kubemoot-operator", "--version 0.98.0-rc.5", "global.imageRegistry=harbor.test/kubemoot"), "ran %v", rig.runner.ran())
 	rec := rig.record(t, "prod")
 	expect(t, rec.Has("optin", "source") && rec.Has("optin", "allow-unsigned") && rec.Has("optin", "manifests-dir") && rec.Get("version") == "0.98.0-rc.5", "record: %v", rec.lines)
@@ -214,7 +215,7 @@ func TestPlainHTTPNeedsInsecureRegistry(t *testing.T) {
 	rig, err := installWith(t, nil, nil, o)
 	expect(t, err == nil, "install: %v", err)
 	expect(t, rig.runner.has("helm", "oci://harbor.test/kubemoot/charts/kubemoot-operator", "--plain-http", "--insecure-skip-tls-verify"), "ran %v", rig.runner.ran())
-	expectContains(t, rig.out.String(), "WARNING: --insecure-registry")
+	expectContains(t, flatten(rig.out.String()), "--insecure-registry: the registry is plain HTTP or not verified")
 	expect(t, rig.record(t, "prod").Has("optin", "insecure-registry"), "record")
 	_, err = installWith(t, nil, nil, Options{Source: "https://x"})
 	expectContains(t, message(err), "not an OCI registry address")
@@ -229,7 +230,8 @@ func TestDryRunChangesNothingAndListsOptIns(t *testing.T) {
 	abs, _ := filepath.Abs("testdata/manifests")
 	rig, err := installWith(t, nil, nil, Options{Version: "0.98.0-rc.5", Source: "oci://harbor.test/kubemoot", Manifests: abs, DryRun: true})
 	expect(t, err == nil, "dry run: %v", err)
-	expectContains(t, rig.out.String(), "Dry run: nothing was changed", "0.98.0-rc.5", "Not verified: you passed --source", "you passed --manifests: unsigned manifests", "existing context prod")
+	expectContains(t, rig.out.String(), "Dry run: nothing was changed", "0.98.0-rc.5", "existing context prod")
+	expectContains(t, flatten(rig.out.String()), "Not verified --source: charts and images from harbor.test, not the public release", "--manifests: ")
 	expect(t, !rig.runner.has("kind create", "helm upgrade", "kubectl apply"), "a dry run changed something: %v", rig.runner.ran())
 	_, statErr := os.Stat(rig.StateDir + "/kind-kubemoot.state")
 	expect(t, statErr != nil, "a dry run wrote a record")
