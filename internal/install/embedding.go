@@ -11,8 +11,14 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// embeddingSizeNote is the size said for the embedding model's download, which the plan and the step both show.
-const embeddingSizeNote = "about 274 MB"
+// embeddingSizeNote is the size said for the embedding model's download, which the plan and the step both show:
+// "about 274 MB" when the installer files give it, else "size not known".
+func (in *Installer) embeddingSizeNote() string {
+	if gb := in.cpu.modelGB(in.embed); gb > 0 {
+		return "about " + sizeWords(gb)
+	}
+	return "size not known"
+}
 
 // embeddingSetKey is the chart value that names the embedding model; --set can change it.
 const embeddingSetKey = "kubemootConfig.defaultEmbeddingModel.model="
@@ -63,9 +69,9 @@ func (in *Installer) embeddingRow(m ModelChoice) string {
 	case name == "":
 		return ""
 	case m.Host == nil:
-		return name + " (downloaded by the model server in the cluster, " + embeddingSizeNote + ")"
+		return name + " (downloaded by the model server in the cluster, " + in.embeddingSizeNote() + ")"
 	case embeddingMissing(m, name):
-		return name + " (download " + embeddingSizeNote + ")"
+		return name + " (download " + in.embeddingSizeNote() + ")"
 	case m.Host.Engine == EngineOllama:
 		return name + " (already in Ollama)"
 	}
@@ -74,7 +80,7 @@ func (in *Installer) embeddingRow(m ModelChoice) string {
 
 // embeddingLabel is the words of the step that downloads the embedding model.
 func (r *run) embeddingLabel() string {
-	return fmt.Sprintf("Downloading the embedding model %s (%s)", r.in.embed, embeddingSizeNote)
+	return fmt.Sprintf("Downloading the embedding model %s (%s)", r.in.embed, r.in.embeddingSizeNote())
 }
 
 // pullEmbedding downloads the embedding model to the host Ollama, as the chat model is, before the cluster changes.

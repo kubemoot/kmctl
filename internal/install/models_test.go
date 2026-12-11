@@ -17,8 +17,12 @@ func KnownModels() []KnownModel {
 	if err != nil {
 		panic(err)
 	}
+	markCPU(models, cpuTestModel)
 	return models
 }
+
+// cpuTestModel is the CPU chat model of the test manifests (operator-values.yaml).
+const cpuTestModel = "qwen2.5:1.5b"
 
 func TestKnownModelsAreTheAgreedList(t *testing.T) {
 	models := KnownModels()
@@ -32,7 +36,7 @@ func TestKnownModelsAreTheAgreedList(t *testing.T) {
 		{"qwen3:32b", "Qwen/Qwen3-32B-AWQ", true},
 		{"qwen3:14b", "Qwen/Qwen3-14B-AWQ", true},
 		{"qwen3:8b", "Qwen/Qwen3-8B-AWQ", false},
-		{CPUModel, "", false},
+		{cpuTestModel, "", false},
 	}
 	for i, w := range want {
 		m := models[i]
@@ -84,7 +88,7 @@ func TestEstimateAddsWeightsContextAndOverhead(t *testing.T) {
 	expect(t, m.FitNote(7) == "needs about 8.1 GB at a 16k context, your accelerator has 7 GB", "note: %q", m.FitNote(7))
 	expect(t, m.FitNote(0) == "needs about 8.1 GB at a 16k context, you have no accelerator", "no accelerator: %q", m.FitNote(0))
 	expect(t, !m.Fits(7) && m.Fits(8) && !m.Fits(0), "fits at 7, 8, 0")
-	cpu, _ := findKnown(KnownModels(), CPUModel)
+	cpu, _ := findKnown(KnownModels(), cpuTestModel)
 	expect(t, cpu.CPUOnly() && cpu.Fits(0) && cpu.Fits(80) && !m.CPUOnly(), "the CPU model fits any machine")
 }
 
@@ -103,7 +107,7 @@ func TestMenuOrdersByFitAndRecommendsTheLargest(t *testing.T) {
 		rec  string
 		fits int
 	}{
-		{0, CPUModel, 1}, {4, CPUModel, 1}, {7, CPUModel, 1},
+		{0, cpuTestModel, 1}, {4, cpuTestModel, 1}, {7, cpuTestModel, 1},
 		{8, "qwen3:8b", 2}, {11, "qwen3:8b", 2}, {12, "qwen3:14b", 3}, {15, "qwen3:14b", 3},
 		{23, "qwen3:14b", 3}, {24, "qwen3:32b", 4}, {80, "qwen3:32b", 4},
 	}
@@ -162,9 +166,9 @@ func TestMenuNotesMemoryThatIsNotFreeNow(t *testing.T) {
 	// a model too large for the total says needs, never "free"
 	expectAbsent(t, label(Budget{TotalGiB: 8, FreeGiB: 5}, "qwen3:14b"), "free now")
 	// the CPU model never carries the GPU note
-	expectAbsent(t, label(Budget{TotalGiB: 12, FreeGiB: 1}, CPUModel), "free now")
+	expectAbsent(t, label(Budget{TotalGiB: 12, FreeGiB: 1}, cpuTestModel), "free now")
 	// with no accelerator only the CPU model fits, at an 8k context
-	expectContains(t, label(Budget{}, CPUModel), "uses about 1.7 GB with a 8k context")
+	expectContains(t, label(Budget{}, cpuTestModel), "uses about 1.7 GB with a 8k context")
 	expectContains(t, label(Budget{}, "qwen3:8b"), "needs about 8.1 GB at a 16k context")
 }
 
@@ -210,7 +214,7 @@ func TestContextIsChosenPerModel(t *testing.T) {
 		expectContains(t, e.Label(true), fmt.Sprintf("with a %dk context", c.context/1024))
 	}
 	for gib, want := range map[int]int{0: 8192, 1: 8192, 4: 32768, 80: 32768} {
-		cpu, _ := findKnown(KnownModels(), CPUModel)
+		cpu, _ := findKnown(KnownModels(), cpuTestModel)
 		expect(t, cpu.ContextFor(gib) == want, "CPU model at %d GiB: %d, want %d", gib, cpu.ContextFor(gib), want)
 	}
 	big, _ := findKnown(KnownModels(), "qwen3:32b")
@@ -227,7 +231,7 @@ func TestContextIsCappedAtTheModelsContextLength(t *testing.T) {
 	expect(t, m.ContextFor(32) == 8192 && m.capWindow(contextHalf) == 8192, "an 8k model: %d", m.ContextFor(32))
 	m.ContextLength = 32768
 	expect(t, m.ContextFor(32) == 32768 && m.ContextFor(0) == 0, "a 32k model: %d", m.ContextFor(32))
-	cpu := KnownModel{Ollama: CPUModel, SizeGB: 1, ContextGBPer16k: 0.5, OverheadGB: 0.5, ContextLength: 4096}
+	cpu := KnownModel{Ollama: cpuTestModel, CPU: true, SizeGB: 1, ContextGBPer16k: 0.5, OverheadGB: 0.5, ContextLength: 4096}
 	expect(t, cpu.ContextFor(0) == 4096, "the CPU model with no accelerator is capped too: %d", cpu.ContextFor(0))
 	// the typed-name tier and the listed rule go through one helper and the same constants
 	for gib, want := range map[int]int{0: contextNoAccelerator, 1: contextHalf, 11: contextHalf, 12: contextFull, 80: contextFull} {

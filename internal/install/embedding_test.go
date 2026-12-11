@@ -66,7 +66,7 @@ func TestEmbeddingModelIsPulledToTheHostOllamaWhenMissing(t *testing.T) {
 	err := rig.install("", hostYes)
 	expect(t, err == nil, "install: %v\n%s", err, rig.out)
 	expect(t, slices.ContainsFunc(o.pulls, func(p string) bool { return strings.Contains(p, `"`+testEmbed+`"`) }), "pulls: %v", o.pulls)
-	expectContains(t, rig.out.String(), "Embeddings "+testEmbed+" (download about 274 MB)", "Downloading the embedding model "+testEmbed)
+	expectContains(t, rig.out.String(), "Embeddings "+testEmbed+" (download size not known)", "Downloading the embedding model "+testEmbed)
 	expectAbsent(t, rig.out.String(), "nomic")
 	// the chat model is pulled first, the embedding model before the cluster changes
 	expect(t, strings.Index(rig.out.String(), "Downloading qwen3") < strings.Index(rig.out.String(), "Downloading the embedding model"), "order")

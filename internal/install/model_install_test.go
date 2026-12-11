@@ -352,9 +352,9 @@ func TestModelFlagNeedsAHostServerForTheCPUModel(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Model: "qwen3:8b"})
 	ce, ok := clierr.As(err)
-	expect(t, ok && strings.Contains(ce.Message, "--model qwen3:8b needs a model server on this machine"), "err = %v", err)
+	expect(t, ok && strings.Contains(ce.Message, "--model qwen3:8b is not a model the small model server in the cluster can run"), "err = %v", err)
 	expect(t, !rig.runner.has("helm upgrade"), "changed something")
-	expect(t, rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Model: CPUModel}) == nil, "naming the CPU model itself is fine")
+	expect(t, rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Model: cpuTestModel}) == nil, "naming the CPU model itself is fine")
 }
 
 func TestModelFlagOnAnOpenAIServer(t *testing.T) {
@@ -442,7 +442,7 @@ func TestRecommendedPrefersAModelAlreadyOnTheServerOverTheCPUModel(t *testing.T)
 	cpuOnly := Menu(KnownModels(), 0, nil)
 	expect(t, recommended(cpuOnly, nil) == pickKnown+"0", "no extras: the CPU entry, got %s", recommended(cpuOnly, nil))
 	expect(t, recommended(cpuOnly, []string{"mine:1b"}) == pickServer+"mine:1b", "with a model of its own")
-	onServer := Menu(KnownModels(), 0, []string{CPUModel})
+	onServer := Menu(KnownModels(), 0, []string{cpuTestModel})
 	expect(t, recommended(onServer, []string{"mine:1b"}) == pickKnown+"0", "the CPU model is already there: keep it")
 	big := Menu(KnownModels(), 24, nil)
 	expect(t, recommended(big, []string{"mine:1b"}) == pickKnown+"0", "a fitting known model wins")
@@ -673,7 +673,7 @@ func TestWindowForFree(t *testing.T) {
 		got, spills := windowForFree(m, r.window, r.free)
 		expect(t, got == r.want && spills == r.spills, "%s: got %d %v, want %d %v", r.name, got, spills, r.want, r.spills)
 	}
-	cpu, _ := windowForFree(KnownModel{Ollama: CPUModel, SizeGB: 1}, contextNoAccelerator, 0.5)
+	cpu, _ := windowForFree(KnownModel{Ollama: cpuTestModel, CPU: true, SizeGB: 1}, contextNoAccelerator, 0.5)
 	expect(t, cpu == contextNoAccelerator, "the CPU model keeps its window")
 }
 

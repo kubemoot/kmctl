@@ -36,3 +36,9 @@ models:
     sizeGB: 1
     contextGBPer16k: 0.47
     tested: false
+# downloads: what an image (by repository) or a model weighs, for the plan's Downloads row
+downloads:
+  - image: ollama/ollama
+    sizeGB: 3.8
+  - model: nomic-embed-text
+    sizeGB: 0.2676

@@ -1,0 +1,20 @@
+# The hello crew: a coordinator and one specialist, no tools, no RAG. Enough to hold
+# a real consensus discussion and show every moving part. Started from
+# `kmctl create hello --members 1`, then trimmed for a CPU-only cluster. The scaffold
+# templates live in the kmctl repo (internal/scaffold/templates.go); when they change,
+# re-diff these manifests against a fresh `kmctl create` so the two do not drift apart.
+#
+# The namespace is made by the hello Moot (crew/moot.yaml), and deleting this crew never
+# deletes it: only deleting the Moot does.
+apiVersion: kubemoot.ai/v1alpha1
+kind: Crew
+metadata:
+  name: hello
+  labels:
+    kubemoot.ai/crew: hello
+spec:
+  description: "Quickstart crew: a coordinator and one general-knowledge specialist."
+  discussion:
+    enabled: true
+    # Who may ask is the namespace's Moot, in moot.yaml: the quickstart's allows anyone who can
+    # reach the door. A crew can only narrow it (restrictTo), never widen it.

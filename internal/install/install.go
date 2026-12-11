@@ -46,6 +46,7 @@ type Installer struct {
 	acc       accel.Result      // what Run found on this machine
 	last      map[string]string // the last answer of each question, preselected when the person goes back to it
 	models    []KnownModel      // the suggested models, read from the verified manifests
+	cpu       CPUFacts          // what the installer files say about the CPU model server
 	embed     string            // the embedding model the chart names, "" until read or when it cannot be
 	embedRead bool              // embed was looked for
 	noModels  []string          // model servers found that serve no models
