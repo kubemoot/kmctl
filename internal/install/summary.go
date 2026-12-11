@@ -3,6 +3,9 @@ package install
 import (
 	"context"
 	"fmt"
+	"strings"
+
+	"github.com/kubemoot/kmctl/internal/accel"
 )
 
 // ObservabilityDocs says how to add Grafana, Prometheus and Tempo, which the install leaves out.
@@ -48,12 +51,20 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 	if e := in.embeddingRow(m); e != "" {
 		rows = append(rows, Row{"Embeddings", e})
 	}
+	if d := in.downloadsRow(m); d != "" {
+		rows = append(rows, Row{"Downloads", d})
+	}
 	rows = append(rows,
 		Row{"Cluster memory", memoryLine(m, mem)},
 		Row{"Model file", in.D.ModelFilePath() + modelFileNote(in.D.ModelFilePath())},
 		Row{rowInstalls, in.kubemootText(res) + ", NATS (the message bus), and the crew " + crewName + " with its Moot"},
 		Row{"Left out", "Observability (Grafana, Prometheus, Tempo); see " + ObservabilityDocs})
 	rows = append(rows, in.noticeRows()...)
+	if t.Context == contextDockerDesktop {
+		if note := in.O.dockerDesktopNote(); note != "" {
+			rows = append(rows, Row{"Warning", note})
+		}
+	}
 	in.UI.Section("What the install will do", in.withDecisions(rows)...)
 }
 
@@ -96,10 +107,19 @@ func (in *Installer) withDecisions(rows []Row) []Row {
 			label = "Kubemoot version"
 		}
 		if how := in.UI.how(label); how != "" {
-			rows[i].Value += " (" + how + ")"
+			rows[i].Value = withHow(rows[i].Value, how)
 		}
 	}
 	return rows
+}
+
+// withHow adds how a decision was made to a row's value, inside the value's own closing bracket when it has one:
+// "a model (answers will be slow; set by --model-server)".
+func withHow(value, how string) string {
+	if v, ok := strings.CutSuffix(value, ")"); ok {
+		return v + "; " + how + ")"
+	}
+	return value + " (" + how + ")"
 }
 
 func acceleratorLine(in *Installer) string {
@@ -109,7 +129,11 @@ func acceleratorLine(in *Installer) string {
 		}
 		return fmt.Sprintf("%d GB, as --accelerator-memory says", in.acc.FitGiB())
 	}
-	return in.acc.Field()
+	line := in.acc.Field()
+	if in.O.ModelServer == flagCPU && in.acc.Kind != accel.None && in.acc.Kind != "" {
+		line += " (not used: --model-server cpu runs the model on the CPU)"
+	}
+	return line
 }
 
 func serverLine(m ModelChoice) string {
@@ -122,7 +146,11 @@ func serverLine(m ModelChoice) string {
 func modelLine(m ModelChoice) string {
 	p := m.Pick
 	if m.Host == nil {
-		return p.Primary() + ", downloaded by the model server in the cluster"
+		line := p.Primary()
+		if p.Known != nil {
+			line += ", about " + sizeWords(p.Known.SizeGB)
+		}
+		return line + ", downloaded by the model server in the cluster"
 	}
 	line := p.PullName()
 	if p.Base != "" {

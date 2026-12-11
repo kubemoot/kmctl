@@ -47,7 +47,6 @@ type Installer struct {
 	embed     string            // the embedding model the chart names, "" until read or when it cannot be
 	embedRead bool              // embed was looked for
 	noModels  []string          // model servers found that serve no models
-	loggedIn  bool              // kmctl logged Docker in to the source registry, and Docker holds the login
 	checked   *machine          // what the first checks found, "" until they ran
 }
 
@@ -236,9 +235,14 @@ type run struct {
 	hostURL      string            // the address the cluster reaches the host model server at
 	started      time.Time         // when the steps began, for the total time on the last screen
 	answer       string            // the crew's answer to the first question
+	runCtx       context.Context   // the install's own context, which the background downloads run on
+	job          *downloadJob      // the CPU model server's downloads, nil with a host server
 }
 
 func (r *run) execute(ctx context.Context) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop() // the background downloads end with the install
+	r.runCtx = ctx
 	r.started = r.in.D.Now()
 	type step struct {
 		label string
@@ -247,10 +251,14 @@ func (r *run) execute(ctx context.Context) error {
 	steps := []step{
 		{"Preparing the cluster", r.prepare},
 		{"Setting up the message bus", r.nats},
-		{r.addonsLabel(), r.addons},
+		{"Installing the document store", r.addons},
 		{"Installing Kubemoot", r.operator},
 		{r.waitLabel(), r.waitOperator},
 		{"Creating your first crew", r.crew},
+	}
+	if r.model.Host == nil {
+		at := slices.IndexFunc(steps, func(s step) bool { return s.label == "Installing Kubemoot" }) + 1
+		steps = slices.Insert(steps, at, step{r.downloadLabel(), r.downloadModelServer})
 	}
 	// the download and the copy come first: when one fails nothing in the cluster has changed yet
 	if r.model.Pick.CopyCreate {
@@ -308,13 +316,6 @@ func (r *run) askLabel() string {
 	return "Asking the crew a question (the first answer loads the model, which can take a minute)"
 }
 
-func (r *run) addonsLabel() string {
-	if r.model.Host != nil {
-		return "Installing the document store"
-	}
-	return "Installing the document store and a small model server"
-}
-
 // prepare records the install before the first change, makes the kind cluster when asked, and pins
 // every later command to a private kubeconfig, so the user's own current context never changes.
 func (r *run) prepare(ctx context.Context) error {
@@ -341,16 +342,41 @@ func (r *run) prepare(ctx context.Context) error {
 		return err
 	}
 	r.noteExistingRegistry(ctx)
+	if err := r.recordCluster(ctx); err != nil {
+		return err
+	}
+	if err := r.resolveChart(ctx); err != nil {
+		return err
+	}
+	return r.startWithCluster()
+}
+
+// recordCluster records the cluster's fingerprint, what the install creates in it, and the release.
+func (r *run) recordCluster(ctx context.Context) error {
 	if err := r.recordFingerprint(ctx); err != nil {
 		return err
 	}
 	if err := r.recordWhatItCreates(ctx); err != nil {
 		return err
 	}
-	if err := r.recordRelease(); err != nil {
-		return err
+	return r.recordRelease()
+}
+
+// startWithCluster starts the model server's downloads with a new kind cluster, which pulls images in parallel.
+func (r *run) startWithCluster() error {
+	if !r.target.New {
+		return nil
 	}
-	return r.resolveChart(ctx)
+	return r.startModelServer()
+}
+
+// startAfterKubemoot starts them on a cluster kmctl did not make, which pulls images one at a time (the kubelet's
+// default): the model server's large image waits behind the images of the bus, the document store and Kubemoot.
+func (r *run) startAfterKubemoot() error {
+	if r.target.New {
+		return nil
+	}
+	return r.startModelServer()
 }
 
 // recordRelease records the Kubemoot version and each opt-in in effect, so the record says what was not verified.

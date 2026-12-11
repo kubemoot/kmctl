@@ -25,11 +25,11 @@
 
 ── What the install will do ───────────────────────────────────────────────────
 
-  Where           a new kind cluster named kubemoot (context kind-kubemoot)
-                  (set by --new-kind)
+  Where           a new kind cluster named kubemoot (context kind-kubemoot; set
+                  by --new-kind)
   Kubernetes      v1.37.0 (kind 0.33, kindest/node:v1.37.0)
   Accelerator     NVIDIA GeForce RTX 5070 Laptop GPU, 8 GB
-  Model server    Ollama on this machine (http://localhost:11434) (set by
+  Model server    Ollama on this machine (http://localhost:11434; set by
                   --model-server)
   Model           qwen3:8b, 16k context, no download; the crew uses
                   qwen3:8b-kubemoot (set by --model)
