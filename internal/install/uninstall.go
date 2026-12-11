@@ -528,7 +528,35 @@ func deleteCRDs(ctx context.Context, r Runner, group, wait string) error {
 	if len(names) == 0 {
 		return nil
 	}
-	return kubectl(ctx, r, append([]string{wordDelete}, append(names, "--ignore-not-found", "--wait", "--timeout="+wait)...)...)
+	if err := kubectl(ctx, r, append([]string{wordDelete}, append(names, "--ignore-not-found", "--wait", "--timeout="+wait)...)...); err != nil {
+		return err
+	}
+	return waitCRDsDeleted(ctx, r, names, wait)
+}
+
+// waitCRDsDeleted returns when none of the CRDs is left in the cluster: the uninstall has finished only then, and a
+// rerun of the install would otherwise meet definitions that are still going away. The wait is on that state; the
+// uninstall's timeout is its safety net.
+func waitCRDsDeleted(ctx context.Context, r Runner, names []string, wait string) error {
+	limit, err := time.ParseDuration(wait)
+	if err != nil {
+		limit = DefaultUninstallTimeout
+	}
+	deadline := time.Now().Add(limit)
+	for {
+		out, err := r.Run(ctx, "", toolKubectl, append(append([]string{"get", "crd"}, names...), "--ignore-not-found", "-o", outputName)...)
+		left := strings.Fields(out)
+		if err == nil && len(left) == 0 {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the definitions are still being deleted: %s", strings.Join(left, ", "))
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 // marked lists the names of the objects of kind (with extra kubectl args) that carry the install's label.

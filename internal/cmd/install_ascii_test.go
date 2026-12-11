@@ -1,6 +1,14 @@
 package cmd
 
-import "testing"
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmctl/internal/install"
+)
 
 func TestUseASCIIByOSConsoleAndEnvironment(t *testing.T) {
 	for _, tc := range []struct {
@@ -28,5 +36,17 @@ func TestUseASCIIByOSConsoleAndEnvironment(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s: useASCII = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A failure the trail already showed prints as one short line, with the error under it only in verbose mode.
+func TestInstallErrorSummarisesAStepFailure(t *testing.T) {
+	err := installError(fmt.Errorf("wrapped: %w", &install.StepError{N: 4, Total: 6, Label: "Installing Kubemoot", Err: errors.New("helm upgrade --install x: exit status 1")}))
+	e, ok := clierr.As(err)
+	if !ok || e.Message != "Stopped at step 4 of 6 (Installing Kubemoot)." || strings.Contains(e.Message, "helm") {
+		t.Fatalf("got %v", err)
+	}
+	if installError(errors.New("plain")).Error() != "plain" {
+		t.Fatal("an error outside the trail is untouched")
 	}
 }

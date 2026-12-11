@@ -36,6 +36,9 @@ type UI struct {
 	// Command is what to say can be run in a terminal ("kmctl install").
 	Command string
 
+	// LogPath, when set, says where the full output of failed commands was written ("" before any failed).
+	LogPath func() string
+
 	// Now is the clock the elapsed times read (time.Now when nil).
 	Now func() time.Time
 

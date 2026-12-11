@@ -321,3 +321,58 @@ func TestDockerLoggedInUserAsksTheCredentialHelper(t *testing.T) {
 	d.DockerConfig = ""
 	expect(t, d.dockerLoggedInUser(t.Context(), "harbor.test") == "", "no config, no login")
 }
+
+// A CRD an earlier uninstall is still deleting is waited out before the chart, on the cluster's state.
+func TestInstallWaitsForTheCRDsOfAnEarlierUninstall(t *testing.T) {
+	polls := 0
+	rig := newRig(t, "x", depsOpts{respond: func(c call) (string, error) {
+		if isCRDList(c) {
+			polls++
+			if polls < 3 {
+				return "mootarchetypes.kubemoot.ai 2026-12-10T04:44:00Z\ncertificates.cert-manager.io 2026-12-10T04:44:00Z\ncrews.kubemoot.ai \n", nil
+			}
+			return "crews.kubemoot.ai \n", nil
+		}
+		return "", nil
+	}})
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	rig.Now = func() time.Time { return now }
+	sleeps := 0
+	rig.Sleep = func(time.Duration) { sleeps++; now = now.Add(time.Second) }
+	var out strings.Builder
+	r := &run{in: &Installer{D: rig.Deps, UI: &UI{Plain: true, Out: &out}, O: Options{}}, kubectl: rig.Run}
+	err := r.waitPreviousUninstall(t.Context())
+	expect(t, err == nil && polls == 3 && sleeps == 2, "err=%v polls=%d sleeps=%d", err, polls, sleeps)
+	expect(t, rig.runner.has("jsonpath"), "asked the cluster")
+	r.in.O.ReadinessTimeout = 3 * time.Second
+	polls = -100
+	err = r.waitPreviousUninstall(t.Context())
+	expect(t, err != nil && strings.Contains(err.Error(), "mootarchetypes.kubemoot.ai") && !strings.Contains(err.Error(), "cert-manager"), "a CRD that never goes: %v", err)
+}
+
+// The uninstall returns only when the CRDs it deleted are gone from the cluster.
+func TestUninstallWaitsUntilTheDefinitionsAreGone(t *testing.T) {
+	left := 1
+	rig := newRig(t, "x", depsOpts{respond: func(c call) (string, error) {
+		switch {
+		case isCRDList(c):
+			return crewsCRD, nil
+		case isCRDGet(c) && left > 0:
+			left--
+			return crewsCRD, nil
+		}
+		return "", nil
+	}})
+	err := deleteCRDs(t.Context(), rig.Run, "kubemoot.ai", "30s")
+	expect(t, err == nil && left == 0, "err=%v left=%d: it looked until the CRD was gone", err, left)
+}
+
+const crewsCRD = "customresourcedefinition.apiextensions.k8s.io/crews.kubemoot.ai\n"
+
+func isCRDList(c call) bool {
+	return c.Name == "kubectl" && len(c.Args) > 3 && c.Args[0] == "get" && c.Args[1] == "crd" && c.Args[2] == "-o"
+}
+
+func isCRDGet(c call) bool {
+	return c.Name == "kubectl" && len(c.Args) > 2 && c.Args[0] == "get" && c.Args[1] == "crd" && strings.HasSuffix(c.Args[2], "/crews.kubemoot.ai")
+}

@@ -43,6 +43,8 @@ func (e *CommandError) Unwrap() error { return e.Err }
 // ExecRunner runs real commands.
 type ExecRunner struct {
 	kubeconfig string
+	// Log, when set, gets every command that fails, with its whole output.
+	Log *CommandLog
 }
 
 // Run implements Runner.
@@ -58,17 +60,17 @@ func (r *ExecRunner) Run(ctx context.Context, stdin, name string, args ...string
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return stdout.String(), &CommandError{
-			Command: redactSets(strings.Join(append([]string{name}, args...), " ")),
-			Stderr:  tail(stderr.String(), 600),
-			Err:     err,
-		}
+		command := redactSets(strings.Join(append([]string{name}, args...), " "))
+		r.Log.Failed(command, stdout.String(), stderr.String(), err)
+		return stdout.String(), &CommandError{Command: command, Stderr: tail(stderr.String(), 600), Err: err}
 	}
 	return stdout.String(), nil
 }
 
 // WithKubeconfig implements Runner.
-func (r *ExecRunner) WithKubeconfig(path string) Runner { return &ExecRunner{kubeconfig: path} }
+func (r *ExecRunner) WithKubeconfig(path string) Runner {
+	return &ExecRunner{kubeconfig: path, Log: r.Log}
+}
 
 // tail is the last max bytes of s, trimmed.
 func tail(s string, limit int) string {

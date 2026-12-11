@@ -16,6 +16,8 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 	"k8s.io/client-go/tools/clientcmd"
+
+	"github.com/kubemoot/kmctl/internal/clierr"
 )
 
 // newInstallDeps builds what the install touches. A variable, so a test swaps in fakes.
@@ -90,6 +92,11 @@ func installError(err error) error {
 	case errors.Is(err, install.ErrCancelled):
 		return errors.Join(errCancelled, errNothingChanged)
 	}
+	var step *install.StepError
+	if errors.As(err, &step) {
+		// The trail showed the failure in full: one short line, not the error again.
+		return clierr.New(step.Summary(), "", err)
+	}
 	return err
 }
 
@@ -144,6 +151,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 			o.ModelSet = cmd.Flags().Changed(flagModel)
 			o.RealCommand = realCommand(os.Args)
 			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, "kmctl install"), O: o}
+			in.UI.LogPath = in.D.Log.Path
 			return installError(in.Run(signalContext(cmd)))
 		},
 	}
@@ -197,6 +205,7 @@ the record. It shows the plan and asks before deleting; --plan shows it and stop
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			o.Context = stringValue(f.ConfigFlags.Context)
 			u := &install.Uninstaller{D: newInstallDeps(f), UI: newUI(cmd, plain, "kmctl uninstall"), O: o}
+			u.UI.LogPath = u.D.Log.Path
 			return installError(u.Run(signalContext(cmd)))
 		},
 	}
