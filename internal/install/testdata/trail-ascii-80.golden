@@ -32,7 +32,7 @@
      CONFIG_DIR/model.yaml, then apply it.
        kubectl --context kind-kubemoot apply -f CONFIG_DIR/model.yaml
 
-  4. Remove it. The model file and Ollama's models stay.
+  4. Remove it. The model file stays.
        kmctl uninstall --context kind-kubemoot
 
   More: https://kubemoot.org/docs/introduction/next-steps/
