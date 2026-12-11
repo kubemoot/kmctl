@@ -258,3 +258,18 @@ func TestRender_JSONKeepsTheArtifactOfAStandAside(t *testing.T) {
 		}
 	}
 }
+
+// Piped (no terminal), the output is the terminal's without color: each progress line shows once per state change
+// however often the stream repeats it, and the answer is whole on its own line.
+func TestRender_PipedStreamShowsEachStateOnce(t *testing.T) {
+	out := renderFile(t, "piped-repeats.sse", testOptions(ModePlain))
+	for _, once := range []string{"] subcommittee\n", "busy: hello-coordinator waiting for agents", "[ADVISORY from hello-coordinator]"} {
+		if n := strings.Count(out, once); n != 1 {
+			t.Errorf("%q shown %d times:\n%s", once, n, out)
+		}
+	}
+	if !strings.Contains(out, "pve2 hosts the GPU workers. pve1 hosts") || strings.Contains(out, "...\n\nHow") {
+		t.Errorf("the answer is cut or wrapped:\n%s", out)
+	}
+	assertGolden(t, "piped-repeats.plain.golden", out)
+}

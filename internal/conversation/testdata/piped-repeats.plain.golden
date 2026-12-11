@@ -1,0 +1,21 @@
+conversation 6733c361-aa0c-4bde-85c6-e143af23b251
+[   1.0s] connected
+[   2.0s] thread t-9
+[   3.0s] hello-coordinator      triaging
+[   4.0s] subcommittee
+[   5.0s] busy: hello-coordinator waiting for agents
+[  10.0s] hello-coordinator      evaluating (triage 7.0s)
+[  11.0s] hello-coordinator      agree (evaluation 1.0s): [ADVISORY from hello-coordinator] use the compute agent
+[  12.0s] answer ready
+[  13.0s] done
+
+ANSWER:
+A long answer on one line that must come out whole and unwrapped, past the width of any terminal: pve1 hosts the control plane VMs and pve2 hosts the GPU workers. pve1 hosts the control plane VMs and pve2 hosts the GPU workers. pve1 hosts the control plane VMs and pve2 hosts the GPU workers. pve1 hosts the control plane VMs and pve2 hosts the GPU workers. pve1 hosts the control plane VMs and pve2 hosts the GPU workers. pve1 hosts the control plane VMs and pve2 hosts the GPU workers. 
+
+**How this answer was made**
+
+- Total time (as received by kmctl): 13.0s; first signal after 11.0s
+- Agents: 1 took part (hello-coordinator)
+- Signals: 1 agree (the agent agrees with the answer)
+
+Next: kmctl conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251
