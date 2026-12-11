@@ -74,7 +74,7 @@ func (u *UI) Step(ctx context.Context, n, total int, label string, run func(cont
 		err := run(ctx)
 		if err != nil {
 			u.stepFailed(st, err)
-			return err
+			return st.failure(err)
 		}
 		u.stepDone(st)
 		return nil
@@ -311,4 +311,12 @@ func barDetail(m Measure, elapsed time.Duration) string {
 	line := barLine(m, elapsed)
 	_, after, _ := strings.Cut(line, "] ")
 	return strings.TrimSuffix(after, " "+clock(elapsed))
+}
+
+// failure is the error a failed step returns: the underlying one, marked as already shown by the trail.
+func (st *stepState) failure(err error) error {
+	if st.soft {
+		return err
+	}
+	return &StepError{N: st.n, Total: st.total, Label: st.label, Err: err}
 }

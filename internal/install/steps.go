@@ -155,6 +155,9 @@ func (r *run) addons(ctx context.Context) error {
 	}
 	// --wait is safe here too: the CloudNativePG chart holds the operator Deployment and its CRDs, and no custom
 	// resource with a condition of its own.
+	if err := r.waitPreviousUninstall(ctx); err != nil {
+		return err
+	}
 	if err := r.helm(ctx, "upgrade", "--install", "cnpg", "cloudnative-pg", "--repo", cnpgRepo, "--version", CNPGChartVersion,
 		flagNamespace, cnpgNS, "--create-namespace", "--wait", "--timeout", r.timeoutSeconds()); err != nil {
 		return err
@@ -189,6 +192,9 @@ func (r *run) operator(ctx context.Context) error {
 	}
 	servers, err := r.writeTmp("model-servers-values.yaml", noChartModelServers)
 	if err != nil {
+		return err
+	}
+	if err := r.waitPreviousUninstall(ctx); err != nil {
 		return err
 	}
 	crds, err := r.kubectl.Run(ctx, "", toolHelm, append([]string{verbHelmShow, "crds", r.chart}, r.chartArgs()...)...)

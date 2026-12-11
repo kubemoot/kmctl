@@ -19,6 +19,8 @@ type Deps struct {
 	Kube     Kube
 	GOOS     string
 	ReadFile func(string) ([]byte, error)
+	// Log records failed commands with their whole output; nil when nothing is recorded.
+	Log *CommandLog
 	// DockerConfig is the path of Docker's config.json, where its credential helper is named ("" when unknown).
 	DockerConfig string
 	Have         func(tool string) bool
@@ -61,8 +63,11 @@ func (d *Deps) ModelFilePath() string { return filepath.Join(d.ConfigDir, ModelF
 
 // RealDeps wires the real machine. kube is the kubeconfig source (the --kubeconfig flag).
 func RealDeps(kube Kube) *Deps {
+	configDir := filepath.Dir(DefaultStateDir(os.Getenv, os.UserHomeDir))
+	log := NewCommandLog(filepath.Join(configDir, "logs"), time.Now)
 	return &Deps{
-		Run:          &ExecRunner{},
+		Log:          log,
+		Run:          &ExecRunner{Log: log},
 		Kube:         kube,
 		GOOS:         runtime.GOOS,
 		ReadFile:     os.ReadFile,
