@@ -129,7 +129,7 @@ func (r *run) podDetail(ctx context.Context, namespaces ...string) string {
 	}
 	subject := subjectOf(namespaces)
 	if p, ok := firstOf(problems, probPullFail); ok {
-		return "Can't download images from " + imageHost(p.image) + ". " + strings.TrimSuffix(firstLine(r.pullAction(p.image)), ":")
+		return "Can't download images from " + imageHost(p.image)
 	}
 	if _, ok := firstOf(problems, probNoRoom); ok {
 		return "waiting for room on the cluster"
@@ -289,12 +289,6 @@ func (r *run) pullAction(image string) string {
 	return action + ":\n  " + o.dockerLoginCommand(r.in.D.GOOS)
 }
 
-// firstLine is the text up to its first line break.
-func firstLine(s string) string {
-	line, _, _ := strings.Cut(s, "\n")
-	return line
-}
-
 // pullStuck is the error of a pod whose image cannot be downloaded and keeps failing: back-off seen on two polls
 // running, with the cluster's own words. It is nil while the pull may still heal.
 type pullStuck struct{ host, action, said string }
@@ -307,10 +301,15 @@ func (e *pullStuck) Error() string {
 	return msg
 }
 
-// checkPullStuck counts, for each pod in back-off to pull an image, the polls it was seen in; at the second it
-// returns the error to stop with.
-func (r *run) checkPullStuck(ctx context.Context, namespaces []string, seen map[string]int) error {
+// pullStuckAfter is how long an image must keep failing to download, in back-off, before a wait gives up on it: long
+// enough for a registry that is being fixed (a login made in another window) to heal.
+var pullStuckAfter = time.Minute
+
+// checkPullStuck remembers since when each pod has been in back-off to pull an image; once one has been for
+// pullStuckAfter, it returns the error to stop with.
+func (r *run) checkPullStuck(ctx context.Context, namespaces []string, since map[string]time.Time) error {
 	problems, _ := r.notReady(ctx, namespaces...)
+	now := r.in.D.Now()
 	current := map[string]bool{}
 	for _, p := range problems {
 		if p.kind != probPullFail || !p.backoff {
@@ -318,14 +317,16 @@ func (r *run) checkPullStuck(ctx context.Context, namespaces []string, seen map[
 		}
 		key := p.ns + "/" + p.name + "|" + p.image
 		current[key] = true
-		seen[key]++
-		if seen[key] >= 2 {
+		if _, ok := since[key]; !ok {
+			since[key] = now
+		}
+		if now.Sub(since[key]) >= pullStuckAfter {
 			return &pullStuck{host: imageHost(p.image), action: r.pullAction(p.image), said: p.detail}
 		}
 	}
-	for k := range seen {
+	for k := range since {
 		if !current[k] {
-			delete(seen, k)
+			delete(since, k)
 		}
 	}
 	return nil

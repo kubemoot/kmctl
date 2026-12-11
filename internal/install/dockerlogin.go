@@ -60,7 +60,7 @@ func (in *Installer) wantsDockerLogin(t Target) bool {
 // stepDockerLogin offers to log Docker in to the source registry, because Docker Desktop's nodes pull through its
 // own mirror, which uses that login. The question defaults to yes; --yes answers it.
 func (in *Installer) stepDockerLogin(ctx context.Context, f *flow) error {
-	f.login = ""
+	f.login, in.loggedIn = "", false
 	if !in.wantsDockerLogin(f.target) {
 		return nil
 	}
@@ -71,7 +71,7 @@ func (in *Installer) stepDockerLogin(ctx context.Context, f *flow) error {
 		return err
 	}
 	if !yes {
-		f.login = "not done: run the command below if the images cannot be downloaded"
+		f.login = "not done: run the command printed below if the images cannot be downloaded"
 		return nil
 	}
 	user, password, err := in.loginCredentials()
@@ -82,6 +82,64 @@ func (in *Installer) stepDockerLogin(ctx context.Context, f *flow) error {
 		return stop(fmt.Sprintf("docker login %s failed: %s", host, tail(strings.ReplaceAll(out+" "+err.Error(), password, "***"), 300)),
 			"Run it yourself:\n  "+in.O.dockerLoginCommand(in.D.GOOS))
 	}
+	in.loggedIn = in.D.dockerLoggedInUser(ctx, host) != ""
+	if !in.loggedIn {
+		f.login = "docker login ran, but Docker holds no login for " + host + ": run the command printed below"
+		return nil
+	}
 	f.login = "Docker is logged in to " + host
 	return nil
+}
+
+// dockerLoggedInUser is the user Docker holds a login for at host, or "". It asks the credential helper the config
+// names (on Docker Desktop for Windows, "desktop"), because an "auths" entry alone proves nothing: a logout can leave
+// an empty one. With no helper, the entry's own auth value counts.
+func (d *Deps) dockerLoggedInUser(ctx context.Context, host string) string {
+	if d.DockerConfig == "" {
+		return ""
+	}
+	data, err := d.ReadFile(d.DockerConfig)
+	if err != nil {
+		return ""
+	}
+	var cfg struct {
+		CredsStore  string                `json:"credsStore"`
+		CredHelpers map[string]string     `json:"credHelpers"`
+		Auths       map[string]dockerAuth `json:"auths"`
+	}
+	if json.Unmarshal(data, &cfg) != nil {
+		return ""
+	}
+	helper := cfg.CredHelpers[host]
+	if helper == "" {
+		helper = cfg.CredsStore
+	}
+	if helper == "" {
+		return userOfAuth(cfg.Auths[host])
+	}
+	out, err := d.Run.Run(ctx, host, "docker-credential-"+helper, "get")
+	if err != nil {
+		return ""
+	}
+	var cred struct{ Username string }
+	if json.Unmarshal([]byte(out), &cred) != nil {
+		return ""
+	}
+	return cred.Username
+}
+
+// userOfAuth is the user in an "auths" entry that holds a login, or "".
+func userOfAuth(a dockerAuth) string {
+	if a.Username != "" && a.Password != "" {
+		return a.Username
+	}
+	raw, err := base64.StdEncoding.DecodeString(a.Auth)
+	if err != nil {
+		return ""
+	}
+	user, pass, ok := strings.Cut(string(raw), ":")
+	if !ok || pass == "" {
+		return ""
+	}
+	return user
 }

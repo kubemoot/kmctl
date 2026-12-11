@@ -94,7 +94,7 @@ func TestUninstallWithNoRecord(t *testing.T) {
 	t.Run("unlabelled namesakes are left alone", func(t *testing.T) {
 		rig := newRig(t, "x", depsOpts{})
 		err := rig.uninstall("", UninstallOptions{Yes: true, Context: "prod"})
-		expect(t, err == nil && strings.Contains(rig.out.String(), "nothing to delete"), "err=%v\n%s", err, rig.out)
+		expect(t, err == nil && strings.Contains(rig.out.String(), "Nothing to remove: kmctl has not installed Kubemoot in prod."), "err=%v\n%s", err, rig.out)
 		expect(t, !rig.runner.has("delete"), "deleted: %v", rig.runner.ran())
 	})
 	t.Run("an unknown context", func(t *testing.T) {

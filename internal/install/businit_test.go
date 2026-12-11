@@ -2,8 +2,11 @@ package install
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -233,7 +236,7 @@ func TestBusInitStopsWhenTheImageCannotBeDownloadedTwice(t *testing.T) {
 		_, err := r.waitBusInit(t.Context(), "bus-init-1")
 		var stuck *pullStuck
 		expect(t, errors.As(err, &stuck), "%s: want the pull error, got %v", ctxName, err)
-		expect(t, sleeps <= 2, "%s: stopped after %d polls, not at the second back-off", ctxName, sleeps)
+		expect(t, sleeps >= 12 && sleeps <= 14, "%s: stopped after %d polls: about a minute of back-off, not the readiness timeout", ctxName, sleeps)
 		expectContains(t, err.Error(), "Can't download images from harbor-homelab.dijure.com.")
 		if ctxName == contextDockerDesktop {
 			expectContains(t, err.Error(), "docker login harbor-homelab.dijure.com")
@@ -241,18 +244,18 @@ func TestBusInitStopsWhenTheImageCannotBeDownloadedTwice(t *testing.T) {
 			expectContains(t, err.Error(), "--registry-auth")
 		}
 		expectAbsent(t, r.busInitError(err).Error(), "bus-init failed")
-		expectContains(t, r.podDetail(t.Context(), "kubemoot"), "Can't download images from harbor-homelab.dijure.com.")
+		expect(t, r.podDetail(t.Context(), "kubemoot") == "Can't download images from harbor-homelab.dijure.com", "the live line is the cause only: %q", r.podDetail(t.Context(), "kubemoot"))
 	}
 }
 
 func TestDockerDesktopRegistryNoteIsOnlyForARegistryThatNeedsIt(t *testing.T) {
-	expect(t, (Options{}).dockerDesktopNote("linux") == "", "no --source, no note")
-	expect(t, (Options{Source: "oci://harbor.test/kubemoot"}).dockerDesktopNote("linux") == "", "a verified registry with no credentials needs nothing")
-	note := (Options{Source: "oci+http://harbor.test/kubemoot", InsecureRegistry: true, RegistryAuth: "/x/auth.json"}).dockerDesktopNote("linux")
-	expectContains(t, note, "registry mirror", `add harbor.test to "insecure-registries"`, "docker login harbor.test")
+	expect(t, (Options{}).dockerDesktopNote("linux", false) == "", "no --source, no note")
+	expect(t, (Options{Source: "oci://harbor.test/kubemoot"}).dockerDesktopNote("linux", false) == "", "a verified registry with no credentials needs nothing")
+	note := (Options{Source: "oci+http://harbor.test/kubemoot", InsecureRegistry: true, RegistryAuth: "/x/auth.json"}).dockerDesktopNote("linux", false)
+	expectContains(t, note, "Docker's own settings and login", `add harbor.test to "insecure-registries"`, "log Docker in to harbor.test")
 	expectContains(t, note, "--password-stdin")
-	auth := (Options{Source: "oci://harbor.test/kubemoot", RegistryAuth: "/x/auth.json"}).dockerDesktopNote("linux")
-	expectContains(t, auth, "docker login harbor.test")
+	auth := (Options{Source: "oci://harbor.test/kubemoot", RegistryAuth: "/x/auth.json"}).dockerDesktopNote("linux", false)
+	expectContains(t, auth, "log Docker in to harbor.test", "docker login harbor.test")
 	expectAbsent(t, auth, "insecure-registries")
 }
 
@@ -269,4 +272,52 @@ func TestANoteDuringAStepSitsUnderItOnABarLine(t *testing.T) {
 	for _, l := range lines {
 		expect(t, strings.HasPrefix(l, "  "), "a loose line at column 0: %q", l)
 	}
+}
+
+// Once Docker holds the login, the note drops its login half; a registry that is not plain HTTP drops the other.
+func TestDockerDesktopNoteDropsTheLoginHalfOnceLoggedIn(t *testing.T) {
+	o := Options{Source: "oci+http://harbor.test/kubemoot", InsecureRegistry: true, RegistryAuth: "/x/auth.json"}
+	note := o.dockerDesktopNote("linux", true)
+	expectContains(t, note, `add harbor.test to "insecure-registries"`)
+	expectAbsent(t, note, "log Docker in", "--password-stdin")
+	expect(t, (Options{Source: "oci://harbor.test/kubemoot", RegistryAuth: "/x/auth.json"}).dockerDesktopNote("linux", true) == "", "logged in and verified: nothing to say")
+	expect(t, strings.Count(o.dockerDesktopNote("linux", false), "\n") == 1, "a sentence and the command only")
+}
+
+// A logout can leave an empty "auths" entry, and Docker Desktop keeps the real login in its credential helper: the
+// helper decides whether Docker is logged in.
+func TestDockerLoggedInUserAsksTheCredentialHelper(t *testing.T) {
+	dir := t.TempDir()
+	write := func(body string) string {
+		p := filepath.Join(dir, "config.json")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	helperSays := func(out string, err error) *Deps {
+		rig := newRig(t, "x", depsOpts{respond: func(c call) (string, error) {
+			if c.Name == "docker-credential-desktop" && c.Stdin == "harbor.test" {
+				return out, err
+			}
+			return "", errors.New("unexpected " + c.Name)
+		}})
+		rig.ReadFile = os.ReadFile
+		return rig.Deps
+	}
+	logout := write(`{"auths":{"harbor.test":{}},"credsStore":"desktop"}`)
+	d := helperSays("", errors.New("credentials not found in native keychain"))
+	d.DockerConfig = logout
+	expect(t, d.dockerLoggedInUser(t.Context(), "harbor.test") == "", "an empty auths entry after a logout is not a login")
+	d = helperSays(`{"ServerURL":"harbor.test","Username":"robot$pull","Secret":"x"}`, nil)
+	d.DockerConfig = logout
+	expect(t, d.dockerLoggedInUser(t.Context(), "harbor.test") == "robot$pull", "the helper holds a login")
+	plain := write(`{"auths":{"harbor.test":{"auth":"` + base64.StdEncoding.EncodeToString([]byte("robot:pw")) + `"}}}`)
+	d.DockerConfig = plain
+	expect(t, d.dockerLoggedInUser(t.Context(), "harbor.test") == "robot", "no helper: the entry's own auth counts")
+	empty := write(`{"auths":{"harbor.test":{}}}`)
+	d.DockerConfig = empty
+	expect(t, d.dockerLoggedInUser(t.Context(), "harbor.test") == "", "an empty entry with no helper is no login")
+	d.DockerConfig = ""
+	expect(t, d.dockerLoggedInUser(t.Context(), "harbor.test") == "", "no config, no login")
 }

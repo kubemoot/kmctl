@@ -45,8 +45,8 @@ func TestPodDetailForEachReason(t *testing.T) {
 		{"a missing Secret is starting, not an error", newPod("kubemoot", "kubemoot-operator-dashboard-7d9-abc", "Pending", "False", "ContainerCreating", "dash:1", "kubemoot-operator-dashboard-7d9"),
 			[]runtime.Object{secretEvent}, "starting Kubemoot (1 of 2 ready)", []string{"Secret", "nats.k.observer", "dashboard", "ContainerCreating"}},
 		{"pulling", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ContainerCreating", "harbor/op:1", "op-7d9"), nil, "downloading Kubemoot images (1 of 2)", []string{"op-7d9"}},
-		{"image pull backoff shows at once", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ImagePullBackOff", "harbor/op:1", "op-7d9"), nil, "Can't download images from the registry. Check access to the registry and the --registry-auth credentials.", nil},
-		{"err image pull shows at once", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ErrImagePull", "harbor/op:1", "op-7d9"), nil, "Can't download images from the registry. Check access to the registry and the --registry-auth credentials.", nil},
+		{"image pull backoff shows at once", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ImagePullBackOff", "harbor/op:1", "op-7d9"), nil, "Can't download images from the registry", nil},
+		{"err image pull shows at once", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ErrImagePull", "harbor/op:1", "op-7d9"), nil, "Can't download images from the registry", nil},
 		{"crash loop waits for the timeout to be reported", newPod("kubemoot", "op-7d9-abc", "Running", "False", "CrashLoopBackOff", "op:1", "op-7d9"), nil, "starting Kubemoot (1 of 2 ready)", []string{"Crash"}},
 		{"readiness probe not yet passing", newPod("kubemoot", "op-7d9-abc", "Running", "False", "", "", "op-7d9"), nil, "starting Kubemoot (1 of 2 ready)", nil},
 		{"unschedulable shows at once", unschedulablePod(), []runtime.Object{warning("u", "FailedScheduling", "0/1 nodes are available: 1 Insufficient memory.")}, "waiting for room on the cluster", []string{"Insufficient"}},
@@ -157,7 +157,7 @@ func TestWithDetailRefreshesWhileTheCommandRuns(t *testing.T) {
 	var out strings.Builder
 	r.in.UI = &UI{Plain: true, Out: &out}
 	err := r.in.UI.Step(t.Context(), 1, 1, "Installing", func(ctx context.Context) error {
-		return r.withDetail(ctx, []string{"kubemoot"}, func() error { time.Sleep(60 * time.Millisecond); return nil })
+		return r.withDetail(ctx, []string{"kubemoot"}, func(context.Context) error { time.Sleep(60 * time.Millisecond); return nil })
 	})
 	expect(t, err == nil, "step: %v", err)
 	expect(t, strings.Count(out.String(), "downloading Kubemoot images (0 of 1)") == 1, "detail lines:\n%s", out.String())
