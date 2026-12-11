@@ -44,6 +44,16 @@ func TestUninstallRemovesExactlyTheRecord(t *testing.T) {
 	expect(t, statErr != nil, "the record was not forgotten")
 }
 
+// The Ollama objects go with their models volume, after the Deployment that mounts it; the namespace goes last.
+func TestUninstallRemovesTheOllamaModelsVolume(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{helmInstalled: true, respond: crdsUntilDeleted("customresourcedefinition.apiextensions.k8s.io/crews.kubemoot.ai\n")})
+	writeRecord(t, rig, "prod", append([]string{"namespace=ollama", "manifest=ollama.yaml"}, existingInstall...)...)
+	err := rig.uninstall("", UninstallOptions{Yes: true})
+	expect(t, err == nil, "%v\n%s", err, rig.out)
+	ran := strings.Join(rig.runner.ran(), "\n")
+	expectInOrder(t, ran, "delete deployment,service ollama -n ollama", "delete pvc ollama-models -n ollama", "delete namespace ollama")
+}
+
 func expectInOrder(t *testing.T, text string, parts ...string) {
 	t.Helper()
 	last := -1

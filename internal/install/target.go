@@ -190,7 +190,7 @@ func missingFeatures(ctx context.Context, c Cluster, major, minor int) []string 
 		missing = append(missing, fmt.Sprintf("Kubernetes %d.%d or later (the cluster runs %d.%d; CloudNativePG mounts pgvector as an image volume)", minKubeMajor, minKubeMinor, major, minor))
 	}
 	if ok, err := c.HasDefaultStorageClass(ctx); err != nil || !ok {
-		missing = append(missing, "a default StorageClass (NATS and the vector store keep data on PersistentVolumeClaims)")
+		missing = append(missing, "a default StorageClass (NATS, the vector store and the in-cluster Ollama keep their data on PersistentVolumeClaims)")
 	}
 	for _, need := range []struct{ group, resource string }{
 		{"apiextensions.k8s.io", "customresourcedefinitions"}, {"", "namespaces"},

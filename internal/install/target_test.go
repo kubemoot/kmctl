@@ -19,7 +19,7 @@ func TestPreflightRefusals(t *testing.T) {
 		{"fine", newTestCluster(t, clusterOpts{}), false, nil},
 		{"old Kubernetes", newTestCluster(t, clusterOpts{minor: "33+"}), false, []string{"Kubernetes 1.35 or later", "1.33"}},
 		{"newer major", newTestCluster(t, clusterOpts{major: "2", minor: "0"}), false, nil},
-		{"no default storage class", newTestCluster(t, clusterOpts{noStorage: true}), false, []string{"default StorageClass"}},
+		{"no default storage class", newTestCluster(t, clusterOpts{noStorage: true}), false, []string{"default StorageClass", "in-cluster Ollama"}},
 		{"cannot create CRDs", newTestCluster(t, clusterOpts{deny: "customresourcedefinitions"}), false, []string{"create customresourcedefinitions"}},
 		{"already installed (CRDs)", newTestCluster(t, clusterOpts{crds: []string{"crews.kubemoot.ai"}}), false, []string{"already installed", "kmctl uninstall"}},
 		{"already installed (release)", newTestCluster(t, clusterOpts{}), true, []string{"already installed"}},

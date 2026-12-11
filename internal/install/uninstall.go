@@ -443,7 +443,11 @@ var actions = map[string]func(ctx context.Context, r Runner, args []string, wait
 		return deleteModelObject(ctx, r, "modelserver", a[0], wait)
 	},
 	"delete-manifest": func(ctx context.Context, r Runner, _ []string, wait string) error {
-		return kubectl(ctx, r, "delete", "deployment,service", "ollama", "-n", ollamaNS, flagIgnoreNotFound, flagWait, flagTimeoutEq+wait)
+		if err := kubectl(ctx, r, "delete", "deployment,service", "ollama", "-n", ollamaNS, flagIgnoreNotFound, flagWait, flagTimeoutEq+wait); err != nil {
+			return err
+		}
+		// the models volume goes with the server (a release before it had one has none: ignore-not-found)
+		return kubectl(ctx, r, "delete", "pvc", ollamaClaim, "-n", ollamaNS, flagIgnoreNotFound, flagWait, flagTimeoutEq+wait)
 	},
 	"delete-secret": func(ctx context.Context, r Runner, a []string, _ string) error {
 		return kubectl(ctx, r, "delete", "secret", a[1], "-n", a[0], flagIgnoreNotFound)
