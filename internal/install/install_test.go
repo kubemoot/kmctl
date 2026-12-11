@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -362,16 +363,48 @@ func TestInstallRerun(t *testing.T) {
 // that is not made by this install is still held to its fingerprint (TestInstallRerun, TestUninstallRefusals).
 func TestInstallIntoANewKindReplacesAStaleRecord(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{"kind-kubemoot"}, helmInstalled: true, respond: crdsUntilDeleted("customresourcedefinition.apiextensions.k8s.io/crews.kubemoot.ai\n")})
-	stale := writeRecord(t, rig, "kind-kubemoot", "context=kind-kubemoot", "cluster_created=true", "kind_name=kubemoot", "namespace=hello",
+	stale := writeRecord(t, rig, "kind-kubemoot", "context=kind-kubemoot", "cluster_created=true", "kind_name=kubemoot", "model=left-by-the-old-cluster",
 		"fingerprint_uid=uid-of-a-cluster-that-is-gone", "fingerprint_server=https://127.0.0.1:1")
 	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Path == stale && rec.Get("fingerprint_uid") == testUID && rec.Get("cluster_created") == "true",
 		"the record still ties the install to the old cluster: uid %q created %q", rec.Get("fingerprint_uid"), rec.Get("cluster_created"))
-	expect(t, !rec.Has("namespace", "hello") || rec.Get("fingerprint_server") == testServer, "the old record's fingerprint server survived: %q", rec.Get("fingerprint_server"))
+	expect(t, rec.Get("fingerprint_server") == testServer, "the old record's fingerprint server survived: %q", rec.Get("fingerprint_server"))
+	expect(t, rec.Get("model") != "left-by-the-old-cluster", "a model of the old cluster survived: %q", rec.Get("model"))
 	err = rig.uninstall("", UninstallOptions{Yes: true, KeepCluster: true})
 	expect(t, err == nil, "uninstall after it: %v\n%s", err, rig.out)
+}
+
+// The old record goes only once kind made the cluster: when the create fails, the record is exactly as it was.
+func TestAFailedKindCreateLeavesTheOldRecordInPlace(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{respond: func(c call) (string, error) {
+		if c.Name == "kind" && len(c.Args) > 0 && c.Args[0] == "create" {
+			return "", errors.New("docker: no space left on device")
+		}
+		return "", nil
+	}})
+	path := writeRecord(t, rig, "kind-kubemoot", "context=kind-kubemoot", "cluster_created=true", "kind_name=kubemoot",
+		"fingerprint_uid=uid-of-a-cluster-that-is-gone", "fingerprint_server=https://127.0.0.1:1")
+	before, _ := os.ReadFile(path)
+	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true})
+	expect(t, err != nil, "the install went on after kind failed")
+	after, readErr := os.ReadFile(path)
+	expect(t, readErr == nil && string(after) == string(before), "the record changed though kind made no cluster:\n%s\nwas:\n%s", after, before)
+}
+
+// kind that cannot list its clusters is reported, never read as "no cluster of that name".
+func TestKindThatCannotListIsReported(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{respond: func(c call) (string, error) {
+		if c.Name == "kind" && len(c.Args) > 0 && c.Args[0] == "get" {
+			return "", errors.New("Cannot connect to the Docker daemon")
+		}
+		return "", nil
+	}})
+	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true})
+	ce, ok := clierr.As(err)
+	expect(t, ok && strings.Contains(ce.Message, "could not list"), "err = %v", err)
+	expect(t, !rig.runner.has("kind create"), "kind create ran: %v", rig.runner.ran())
 }
 
 // A model server that never becomes ready ends in a safety-net error that says what to look at; the

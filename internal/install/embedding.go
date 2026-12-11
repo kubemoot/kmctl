@@ -120,10 +120,17 @@ func (r *run) embeddingsReady(ctx context.Context) (bool, error) {
 }
 
 // conditionIsTrue reads the Ready condition of an object.
-func conditionIsTrue(obj *unstructured.Unstructured) bool {
+func conditionIsTrue(obj *unstructured.Unstructured) bool { return conditionHolds(obj, condReady) }
+
+// crdEstablished reads the Established condition of a CustomResourceDefinition: the API server serves its kind.
+func crdEstablished(obj *unstructured.Unstructured) bool { return conditionHolds(obj, "Established") }
+
+// conditionHolds is true when the object's status has a condition of the type whose status is True. A missing status,
+// a missing condition and a condition that is not a map all read as false.
+func conditionHolds(obj *unstructured.Unstructured, condType string) bool {
 	conds, _, _ := unstructured.NestedSlice(obj.Object, "status", "conditions")
 	for _, c := range conds {
-		if m, ok := c.(map[string]any); ok && m["type"] == condReady {
+		if m, ok := c.(map[string]any); ok && m["type"] == condType {
 			return m["status"] == condTrue
 		}
 	}

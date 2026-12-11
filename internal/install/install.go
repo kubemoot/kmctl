@@ -184,7 +184,11 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if _, refuse := in.D.kindArch(ctx); refuse {
 		return nil, reading, refuseARM("the Docker engine here and a new kind cluster's nodes")
 	}
-	if in.D.kindClusterExists(ctx, t.KindName) {
+	exists, err := in.D.kindClusterExists(ctx, t.KindName)
+	if err != nil {
+		return nil, reading, err
+	}
+	if exists {
 		return nil, reading, stop(fmt.Sprintf("A kind cluster named %s already exists. Nothing was changed.", t.KindName),
 			fmt.Sprintf("To use it, choose its context (kind-%s); for another cluster pass --kind-name.", t.KindName))
 	}
@@ -207,9 +211,12 @@ func (d *Deps) needDockerRunning(ctx context.Context) error {
 }
 
 // kindClusterExists asks kind whether it lists a cluster of that name.
-func (d *Deps) kindClusterExists(ctx context.Context, name string) bool {
-	out, _ := d.Run.Run(ctx, "", toolKind, "get", "clusters")
-	return slices.Contains(strings.Fields(out), name)
+func (d *Deps) kindClusterExists(ctx context.Context, name string) (bool, error) {
+	out, err := d.Run.Run(ctx, "", toolKind, "get", "clusters")
+	if err != nil {
+		return false, clierr.New("kind could not list its clusters. Nothing was changed.", "Check that Docker answers and that kind works: kind get clusters", err)
+	}
+	return slices.Contains(strings.Fields(out), name), nil
 }
 
 func (in *Installer) mayRerun(ctx context.Context, contextName string) func(Cluster) error {
@@ -327,37 +334,53 @@ func (r *run) askLabel() string {
 	return "Asking the crew a question (the first answer loads the model, which can take a minute)"
 }
 
-// loadRecord reads the context's record. A new kind cluster is made only when kind lists none of that name (check
-// refused otherwise), so a record for this context describes a cluster that is gone: an uninstall that was cut short,
-// or a cluster deleted by hand. It would tie this install to the old cluster's fingerprint, so it is replaced.
-func (r *run) loadRecord() (*Record, error) {
-	path := RecordPath(r.in.D.StateDir, r.target.Context)
-	rec, err := LoadRecord(path)
-	if err != nil || !r.target.New || !rec.Exists() {
-		return rec, err
+// replaceStaleRecord drops the record of an earlier cluster of this context's name once the new kind cluster exists.
+// A new kind cluster is made only when kind lists none of that name (check refused otherwise), so such a record
+// describes a cluster that is gone: an uninstall cut short, or a cluster deleted by hand. It would tie this install to
+// the old cluster's fingerprint. It is replaced only after kind made the cluster, so a failed create leaves it as it was.
+func (r *run) replaceStaleRecord() error {
+	if err := r.rec.Forget(); err != nil {
+		return err
 	}
-	if err := rec.Forget(); err != nil {
-		return nil, err
+	rec, err := LoadRecord(RecordPath(r.in.D.StateDir, r.target.Context))
+	if err != nil {
+		return err
 	}
-	return LoadRecord(path)
+	r.rec = rec
+	return r.recordTarget()
+}
+
+// recordAndCreate writes the record before the first change and makes the kind cluster when asked. When a record of
+// an earlier cluster of the name exists, it stays as it was until kind has made the new cluster, then it is replaced.
+func (r *run) recordAndCreate(ctx context.Context) error {
+	rec, err := LoadRecord(RecordPath(r.in.D.StateDir, r.target.Context))
+	if err != nil {
+		return err
+	}
+	r.rec = rec
+	stale := r.target.New && rec.Exists()
+	if !stale {
+		if err := r.recordTarget(); err != nil {
+			return err
+		}
+	}
+	if r.target.New {
+		if err := r.createKind(ctx); err != nil {
+			return err
+		}
+	}
+	if stale {
+		return r.replaceStaleRecord()
+	}
+	return nil
 }
 
 // prepare records the install before the first change, makes the kind cluster when asked, and pins
 // every later command to a private kubeconfig, so the user's own current context never changes.
 func (r *run) prepare(ctx context.Context) error {
 	d := r.in.D
-	rec, err := r.loadRecord()
-	if err != nil {
+	if err := r.recordAndCreate(ctx); err != nil {
 		return err
-	}
-	r.rec = rec
-	if err := r.recordTarget(); err != nil {
-		return err
-	}
-	if r.target.New {
-		if err := r.createKind(ctx); err != nil {
-			return err
-		}
 	}
 	path, err := d.Kube.Pin(r.target.Context, r.tmp)
 	if err != nil {
