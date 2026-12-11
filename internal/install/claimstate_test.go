@@ -1,6 +1,7 @@
 package install
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -13,49 +14,84 @@ import (
 	kubefake "k8s.io/client-go/kubernetes/fake"
 )
 
+var claimMade = time.Date(2026, 12, 11, 11, 0, 0, 0, time.UTC)
+
 func claim(phase string) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "PersistentVolumeClaim",
-		"metadata": map[string]any{"name": ollamaClaim, "namespace": ollamaNS},
+		"metadata": map[string]any{"name": ollamaClaim, "namespace": ollamaNS, "uid": "uid-1", "creationTimestamp": claimMade.Format(time.RFC3339)},
 		"status":   map[string]any{"phase": phase},
 	}}
 }
 
-func claimEvent(kind, message string) *unstructured.Unstructured {
+// claimEvent is an event of the claim at the time given; "" is a moment after the claim was made.
+func claimEvent(kind, message string, at ...time.Time) *unstructured.Unstructured {
+	when := claimMade.Add(time.Minute)
+	if len(at) > 0 {
+		when = at[0]
+	}
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Event",
-		"metadata":       map[string]any{"name": "ev-" + kind, "namespace": ollamaNS},
+		"metadata":       map[string]any{"name": "ev-" + kind + when.Format("150405"), "namespace": ollamaNS},
 		"involvedObject": map[string]any{"kind": "PersistentVolumeClaim", "name": ollamaClaim},
-		"type":           kind, "lastTimestamp": "2026-12-11T12:00:00Z", "message": message,
+		"type":           kind, "lastTimestamp": when.Format(time.RFC3339), "message": message,
 	}}
 }
 
-// The claim's own state decides: Pending with a warning that says why stops the install with that reason; Pending
-// with only a normal event (a class that binds when the pod is scheduled), Bound, absent, or no cluster read does not.
-func TestCheckClaimStuckReadsTheClaimAndItsWarning(t *testing.T) {
+// polls reads the claim's state n times; the rig's clock moves 30 s on every read of the time, and the claim check
+// reads it once, so two polls are a warning seen and half a minute later, and pullStuckAfter is a minute.
+func polls(r *run, n int) (since map[string]time.Time, err error) {
+	since = map[string]time.Time{}
+	for i := 0; i < n && err == nil; i++ {
+		err = r.checkClaimStuck(context.Background(), since)
+	}
+	return since, err
+}
+
+// The claim's own state decides, and only a warning that lasts: Pending with a Warning that persists stops the
+// install with that reason; a normal event, no event, a bound claim, no claim, a warning from an earlier claim of
+// the same name, and a warning that clears do not.
+func TestCheckClaimStuckReadsTheClaimAndAWarningThatLasts(t *testing.T) {
 	why := "no persistent volumes available for this claim and no storage class is set"
+	stuck := func(t *testing.T, name string, err error) {
+		t.Helper()
+		var cs *claimStuck
+		expect(t, errors.As(err, &cs), "%s: err = %v", name, err)
+		expectContains(t, err.Error(), why, "the volume claim ollama-models is Pending", "default StorageClass", "--model-server host")
+	}
+	r := cpuRun(t, nil, claim("Pending"), claimEvent("Warning", why))
+	_, err := polls(r, 1)
+	expect(t, err == nil, "a warning seen once does not fail: %v", err)
+	_, err = polls(r, 5)
+	stuck(t, "a persistent warning", err)
+
 	for _, tc := range []struct {
 		name string
 		objs []runtime.Object
-		want string
 	}{
-		{"pending with a warning", []runtime.Object{claim("Pending"), claimEvent("Warning", why)}, why},
-		{"pending, only a normal event", []runtime.Object{claim("Pending"), claimEvent("Normal", "waiting for first consumer to be created before binding")}, ""},
-		{"pending, no event yet", []runtime.Object{claim("Pending")}, ""},
-		{"bound, an old warning", []runtime.Object{claim("Bound"), claimEvent("Warning", why)}, ""},
-		{"an older release has no claim", nil, ""},
+		{"pending, only a normal event", []runtime.Object{claim("Pending"), claimEvent("Normal", "waiting for first consumer to be created before binding")}},
+		{"pending, no event yet", []runtime.Object{claim("Pending")}},
+		{"bound, an old warning", []runtime.Object{claim("Bound"), claimEvent("Warning", why)}},
+		{"an older release has no claim", nil},
+		{"a warning left by an earlier claim of the same name", []runtime.Object{claim("Pending"), claimEvent("Warning", why, claimMade.Add(-time.Hour))}},
 	} {
-		r := cpuRun(t, nil, tc.objs...)
-		err := r.checkClaimStuck(t.Context())
-		if tc.want == "" {
-			expect(t, err == nil, "%s: err = %v", tc.name, err)
-			continue
-		}
-		var stuck *claimStuck
-		expect(t, errors.As(err, &stuck), "%s: err = %v", tc.name, err)
-		expectContains(t, err.Error(), tc.want, "the volume claim ollama-models is Pending", "default StorageClass", "--model-server host")
+		since, err := polls(cpuRun(t, nil, tc.objs...), 6)
+		expect(t, err == nil && len(since) == 0, "%s: err = %v, remembered = %v", tc.name, err, since)
 	}
-	expect(t, (&run{}).checkClaimStuck(t.Context()) == nil, "no cluster, no check")
+	expect(t, (&run{}).checkClaimStuck(t.Context(), map[string]time.Time{}) == nil, "no cluster, no check")
+}
+
+// A warning that is seen and then clears (the provisioner succeeded) is forgotten and never fails the install.
+func TestCheckClaimStuckForgetsAWarningThatClears(t *testing.T) {
+	r := cpuRun(t, nil, claim("Pending"), claimEvent("Warning", "provisioning failed, retrying"))
+	since, err := polls(r, 1)
+	expect(t, err == nil && len(since) == 1, "first sight: err = %v, since = %v", err, since)
+	bound := cpuRun(t, nil, claim("Bound"), claimEvent("Warning", "provisioning failed, retrying"))
+	err = bound.checkClaimStuck(t.Context(), since)
+	expect(t, err == nil && len(since) == 0, "the claim bound: err = %v, remembered = %v", err, since)
+	for i := 0; i < 6; i++ {
+		expect(t, bound.checkClaimStuck(t.Context(), since) == nil, "poll %d", i)
+	}
 }
 
 // The download wait ends on the claim, though the job is still going, and says why.
