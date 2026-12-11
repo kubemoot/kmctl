@@ -137,7 +137,7 @@ func (r *run) downloadModelServer(ctx context.Context) error {
 	if r.job == nil {
 		return nil
 	}
-	since := map[string]time.Time{}
+	since, claimSince := map[string]time.Time{}, map[string]time.Time{}
 	tick := time.NewTicker(detailEvery)
 	defer tick.Stop()
 	for {
@@ -157,7 +157,7 @@ func (r *run) downloadModelServer(ctx context.Context) error {
 			if err := r.checkPullStuck(ctx, []string{ollamaNS}, since); err != nil {
 				return err
 			}
-			if err := r.checkClaimStuck(ctx); err != nil {
+			if err := r.checkClaimStuck(ctx, claimSince); err != nil {
 				return err
 			}
 		}
