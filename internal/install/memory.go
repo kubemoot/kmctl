@@ -115,14 +115,14 @@ func (d *Deps) HostMemory(ctx context.Context) (MemoryReading, error) {
 	case goosLinux:
 		data, err := d.ReadFile("/proc/meminfo")
 		if err != nil {
-			return MemoryReading{}, fmt.Errorf("%w: %v", ErrMemoryUnknown, err)
+			return MemoryReading{}, fmt.Errorf(memoryUnknownFormat, ErrMemoryUnknown, err)
 		}
 		mib, err := ParseMeminfo(string(data))
 		return MemoryReading{FreeMiB: mib, Source: d.linuxSource()}, err
 	case goosDarwin:
 		out, err := d.Run.Run(ctx, "", "vm_stat")
 		if err != nil {
-			return MemoryReading{}, fmt.Errorf("%w: %v", ErrMemoryUnknown, err)
+			return MemoryReading{}, fmt.Errorf(memoryUnknownFormat, ErrMemoryUnknown, err)
 		}
 		mib, err := ParseVMStat(out)
 		return MemoryReading{FreeMiB: mib, Source: "macos"}, err
@@ -141,7 +141,7 @@ func (d *Deps) windowsMemory() (MemoryReading, error) {
 	}
 	free, _, err := read()
 	if err != nil {
-		return MemoryReading{}, fmt.Errorf("%w: %v", ErrMemoryUnknown, err)
+		return MemoryReading{}, fmt.Errorf(memoryUnknownFormat, ErrMemoryUnknown, err)
 	}
 	return MemoryReading{FreeMiB: free, Source: "windows"}, nil
 }
@@ -249,3 +249,6 @@ func CheckClusterMemory(ctx context.Context, c Cluster, need int64) (MemoryReadi
 	}
 	return reading, nil
 }
+
+// memoryUnknownFormat wraps the reason a memory reading could not be taken.
+const memoryUnknownFormat = "%w: %v"

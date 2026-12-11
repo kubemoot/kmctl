@@ -82,10 +82,10 @@ func podsReady(agents, deployments, pods []unstructured.Unstructured) (bool, str
 // its pods is Ready.
 func agentWaiting(name string, dep *unstructured.Unstructured, pods []unstructured.Unstructured) string {
 	if dep == nil {
-		return "waiting for agent " + name + ": no deployment yet"
+		return waitingForAgent(name) + ": no deployment yet"
 	}
 	if why := rolloutWaiting(dep); why != "" {
-		return "waiting for agent " + name + ": " + why
+		return waitingForAgent(name) + ": " + why
 	}
 	live := pods[:0:0]
 	for i := range pods {
@@ -94,7 +94,7 @@ func agentWaiting(name string, dep *unstructured.Unstructured, pods []unstructur
 		}
 	}
 	if len(live) == 0 {
-		return "waiting for agent " + name + ": no pod yet"
+		return waitingForAgent(name) + ": no pod yet"
 	}
 	sort.Slice(live, func(i, j int) bool { return live[i].GetName() < live[j].GetName() })
 	for i := range live {
@@ -106,7 +106,7 @@ func agentWaiting(name string, dep *unstructured.Unstructured, pods []unstructur
 	if phase == "" {
 		phase = "Pending"
 	}
-	return "waiting for agent " + name + ": pod " + live[0].GetName() + " is not Ready (" + phase + ")"
+	return waitingForAgent(name) + ": pod " + live[0].GetName() + " is not Ready (" + phase + ")"
 }
 
 // rolloutWaiting says what a Deployment's rollout still waits for, or "" when it is
@@ -142,3 +142,6 @@ func podReady(p *unstructured.Unstructured) bool {
 	}
 	return false
 }
+
+// waitingForAgent starts the reason an agent is not up.
+func waitingForAgent(name string) string { return "waiting for agent " + name }

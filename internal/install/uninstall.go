@@ -44,7 +44,7 @@ func (a Action) String() string { return strings.TrimSpace(a.Verb + " " + string
 // the record does not name: deleting the CRDs would delete them, so they stop the plan unless includeOthers.
 func (r *Record) Plan(o UninstallOptions, otherMoots []string) ([]Action, error) {
 	if r.Get(keyClusterCreated) == recordTrue && r.Get(keyKindName) == "" {
-		return nil, stop("the record says kmctl created a kind cluster but names none. Nothing was changed.", "Delete the record "+r.Path+" if it is stale.")
+		return nil, stop("the record says kmctl created a kind cluster but names none. Nothing was changed.", staleRecordHint(r.Path))
 	}
 	if r.Get(keyClusterCreated) == recordTrue && !o.KeepCluster {
 		plan := append([]Action{{verbDeleteKindCluster, []string{r.Get(keyKindName)}}}, r.copyActions()...)
@@ -334,13 +334,13 @@ func (u *Uninstaller) noRecordNoContext(ctx context.Context, rec *Record, contex
 func (u *Uninstaller) goneCluster(ctx context.Context, rec *Record, contextName string) (Runner, []string, error) {
 	kind := rec.Get(keyKindName)
 	if kind == "" || rec.Get(keyClusterCreated) != recordTrue {
-		return nil, nil, stop(fmt.Sprintf("context %s is not in your kubeconfig, and the record names no kind cluster kmctl created, so there is nothing to remove without it.", contextName), "Delete the record "+rec.Path+" if it is stale.")
+		return nil, nil, stop(fmt.Sprintf("context %s is not in your kubeconfig, and the record names no kind cluster kmctl created, so there is nothing to remove without it.", contextName), staleRecordHint(rec.Path))
 	}
 	if !u.D.Have(toolKind) {
 		return nil, nil, stop("Removing the kind cluster needs kind, which is not installed.", "Install kind and run kmctl uninstall again.")
 	}
 	if !u.D.kindClusterExists(ctx, kind) {
-		return nil, nil, stop(fmt.Sprintf("context %s is not in your kubeconfig and kind does not list a cluster named %s.", contextName, kind), "Delete the record "+rec.Path+" if it is stale.")
+		return nil, nil, stop(fmt.Sprintf("context %s is not in your kubeconfig and kind does not list a cluster named %s.", contextName, kind), staleRecordHint(rec.Path))
 	}
 	u.UI.blank()
 	u.UI.Text(sectionIndent, fmt.Sprintf("Context %s is gone from your kubeconfig; kind lists the cluster %s.", contextName, kind))
@@ -422,7 +422,7 @@ var actions = map[string]func(ctx context.Context, r Runner, args []string, wait
 		if !crdExists(ctx, r, "moots."+crdGroup) {
 			return nil
 		}
-		return kubectl(ctx, r, "delete", "moot", a[0], "--ignore-not-found", "--wait", "--timeout="+wait)
+		return kubectl(ctx, r, "delete", "moot", a[0], flagIgnoreNotFound, flagWait, flagTimeoutEq+wait)
 	},
 	"uninstall-release": func(ctx context.Context, r Runner, a []string, wait string) error {
 		if !releaseExists(ctx, r, a[0], a[1]) {
@@ -433,7 +433,7 @@ var actions = map[string]func(ctx context.Context, r Runner, args []string, wait
 				return err
 			}
 		}
-		_, err := r.Run(ctx, "", toolHelm, "uninstall", a[0], "-n", a[1], "--wait", "--timeout", wait)
+		_, err := r.Run(ctx, "", toolHelm, "uninstall", a[0], "-n", a[1], flagWait, flagTimeout, wait)
 		return err
 	},
 	"delete-model": func(ctx context.Context, r Runner, a []string, wait string) error {
@@ -443,13 +443,13 @@ var actions = map[string]func(ctx context.Context, r Runner, args []string, wait
 		return deleteModelObject(ctx, r, "modelserver", a[0], wait)
 	},
 	"delete-manifest": func(ctx context.Context, r Runner, _ []string, wait string) error {
-		return kubectl(ctx, r, "delete", "deployment,service", "ollama", "-n", ollamaNS, "--ignore-not-found", "--wait", "--timeout="+wait)
+		return kubectl(ctx, r, "delete", "deployment,service", "ollama", "-n", ollamaNS, flagIgnoreNotFound, flagWait, flagTimeoutEq+wait)
 	},
 	"delete-secret": func(ctx context.Context, r Runner, a []string, _ string) error {
-		return kubectl(ctx, r, "delete", "secret", a[1], "-n", a[0], "--ignore-not-found")
+		return kubectl(ctx, r, "delete", "secret", a[1], "-n", a[0], flagIgnoreNotFound)
 	},
 	"delete-namespace": func(ctx context.Context, r Runner, a []string, wait string) error {
-		return kubectl(ctx, r, "delete", "namespace", a[0], "--ignore-not-found", "--wait", "--timeout="+wait)
+		return kubectl(ctx, r, "delete", "namespace", a[0], flagIgnoreNotFound, flagWait, flagTimeoutEq+wait)
 	},
 	verbDeleteKindCluster: func(ctx context.Context, r Runner, a []string, _ string) error {
 		_, err := r.Run(ctx, "", toolKind, "delete", "cluster", "--name", a[0])
@@ -462,7 +462,7 @@ func deleteModelObject(ctx context.Context, r Runner, kind, name, wait string) e
 	if !crdExists(ctx, r, kind+"s."+crdGroup) {
 		return nil
 	}
-	return kubectl(ctx, r, "delete", kind, name, "-n", operatorNS, "--ignore-not-found", "--wait", "--timeout="+wait)
+	return kubectl(ctx, r, "delete", kind, name, "-n", operatorNS, flagIgnoreNotFound, flagWait, flagTimeoutEq+wait)
 }
 
 func kubectl(ctx context.Context, r Runner, args ...string) error {
@@ -476,7 +476,7 @@ func deleteCrew(ctx context.Context, r Runner, ns, wait string) error {
 		return nil
 	}
 	return kubectl(ctx, r, "delete", "crews."+crdGroup+",agents."+crdGroup+",promptmodules."+crdGroup,
-		"--all", "-n", ns, "--ignore-not-found", "--wait", "--timeout="+wait)
+		"--all", "-n", ns, flagIgnoreNotFound, flagWait, flagTimeoutEq+wait)
 }
 
 // objectsWait bounds the wait for the operator to finish removing its objects: a safety net, since the wait ends when
@@ -503,8 +503,8 @@ func deleteKubemootObjects(ctx context.Context, r Runner) error {
 		return nil
 	}
 	list := strings.Join(kinds, ",")
-	if err := kubectl(ctx, r, wordDelete, list, "--all", "-A", "--ignore-not-found", "--wait", "--timeout="+objectsWait); err != nil {
-		left, _ := r.Run(ctx, "", toolKubectl, "get", list, "-A", "-o", outputName, "--ignore-not-found")
+	if err := kubectl(ctx, r, wordDelete, list, "--all", "-A", flagIgnoreNotFound, flagWait, flagTimeoutEq+objectsWait); err != nil {
+		left, _ := r.Run(ctx, "", toolKubectl, "get", list, "-A", "-o", outputName, flagIgnoreNotFound)
 		names := strings.Fields(left)
 		if len(names) == 0 {
 			return err
@@ -529,7 +529,7 @@ func (u *Uninstaller) deleteCRDs(ctx context.Context, r Runner, group, wait stri
 	if len(names) == 0 {
 		return nil
 	}
-	if err := kubectl(ctx, r, append([]string{wordDelete}, append(names, "--ignore-not-found", "--wait", "--timeout="+wait)...)...); err != nil {
+	if err := kubectl(ctx, r, append([]string{wordDelete}, append(names, flagIgnoreNotFound, flagWait, flagTimeoutEq+wait)...)...); err != nil {
 		return err
 	}
 	return u.waitCRDsDeleted(ctx, r, names, wait)
@@ -641,4 +641,9 @@ func bases(names []string) []string {
 		out[i] = n[strings.LastIndex(n, "/")+1:]
 	}
 	return out
+}
+
+// staleRecordHint is what to do about a record that no longer matches the cluster.
+func staleRecordHint(path string) string {
+	return "Delete the record " + path + " if it is stale."
 }

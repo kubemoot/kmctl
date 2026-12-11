@@ -190,7 +190,7 @@ func refuseExisting(root, path, full string) error {
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("%w: file %q already exists; choose another agent name or remove it", ErrAgentExists, path)
 	}
-	taken := map[objectID]bool{{"Agent", full}: true, {"PromptModule", full + "-system"}: true}
+	taken := map[objectID]bool{{"Agent", full}: true, {"PromptModule", full + systemSuffix}: true}
 	var clash error
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		switch {
@@ -337,14 +337,14 @@ func renderAgent(o AgentOptions, crew crewDir, full string) string {
 	if o.Role == RoleResearcher {
 		b.WriteString("  discussKeywords: [\"*\"]   # a researcher takes part in every question\n")
 	}
-	b.WriteString("  promptRefs: [" + strings.Join(append(sharedModuleNames(crew.Name), full+"-system"), ", ") + "]\n")
+	b.WriteString("  promptRefs: [" + strings.Join(append(sharedModuleNames(crew.Name), full+systemSuffix), ", ") + "]\n")
 	b.WriteString("  temperature: \"" + spec.temperature + "\"\n  maxTokens: 4096\n")
 	b.WriteString("  deployment:\n    replicas: 1\n    port: 8080\n")
 	if o.Role == RoleTooler {
 		b.WriteString(toolerNote)
 	}
 	b.WriteString("---\napiVersion: kubemoot.ai/v1alpha1\nkind: PromptModule\n")
-	meta(full + "-system")
+	meta(full + systemSuffix)
 	b.WriteString("  labels:\n    kubemoot.ai/crew: " + crew.Name + "\nspec:\n  order: 30\n  content: |\n")
 	b.WriteString(indent(promptIndent, systemPrompt(o.Name, o.Role, purpose)))
 	b.WriteString("\n")
@@ -387,3 +387,6 @@ func roleRules(role, purpose string) []string {
 		"NEVER report anything the tools did not return",
 	}
 }
+
+// systemSuffix ends the name of an agent's system PromptModule.
+const systemSuffix = "-system"

@@ -175,7 +175,7 @@ func (d *Deps) CreateContextCopy(ctx context.Context, base, from, name string, n
 		text, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 		return fmt.Errorf("the Ollama server answered %s: %s", resp.Status, strings.TrimSpace(string(text)))
 	}
-	return readPullStream(resp.Body, func(Measure) {})
+	return readPullStream(resp.Body, func(Measure) { /* a pull nobody watches reports nothing */ })
 }
 
 // DeleteOllamaModel asks the Ollama at base to delete a model (DELETE /api/delete).

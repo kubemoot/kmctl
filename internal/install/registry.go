@@ -45,8 +45,8 @@ type ociSource struct {
 func parseSource(source string) ociSource {
 	s := ociSource{rest: source}
 	switch {
-	case strings.HasPrefix(source, "oci+http://"):
-		s.oci, s.plain, s.rest = true, true, strings.TrimPrefix(source, "oci+http://")
+	case strings.HasPrefix(source, schemeOCIHTTP):
+		s.oci, s.plain, s.rest = true, true, strings.TrimPrefix(source, schemeOCIHTTP)
 	case strings.HasPrefix(source, "oci://"):
 		s.oci, s.rest = true, strings.TrimPrefix(source, "oci://")
 	}
@@ -354,3 +354,6 @@ func (r *run) checkNodeRegistry(ctx context.Context) {
 		}
 	}
 }
+
+// schemeOCIHTTP is the source prefix of an OCI registry reached over plain HTTP.
+const schemeOCIHTTP = "oci+http://"

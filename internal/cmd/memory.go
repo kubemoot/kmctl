@@ -380,7 +380,7 @@ func checkExportFile(name string, content []byte) (bool, error) {
 func writeMemoryExport(stdout io.Writer, files map[string][]byte, o memoryOptions) error {
 	count, err := checkMemoryFiles(files)
 	if err != nil {
-		return clierr.New("the memory export is not a valid OMPI export", "Nothing was written.", err)
+		return clierr.New("the memory export is not a valid OMPI export", nothingWritten, err)
 	}
 	if err := ompi.Write(o.out, files); err != nil {
 		return clierr.New(fmt.Sprintf("could not write the memory export to %s", o.out),
@@ -429,10 +429,10 @@ func exportPerson(ctx context.Context, stdout io.Writer, f *client.Factory, o me
 	defer func() { _ = body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(body, personMemoryLimit+1))
 	if err != nil {
-		return clierr.New("could not read the door's answer", "Nothing was written.", err)
+		return clierr.New("could not read the door's answer", nothingWritten, err)
 	}
 	if len(raw) > personMemoryLimit {
-		return clierr.New("the door's answer is too large to read", "Nothing was written.", nil)
+		return clierr.New("the door's answer is too large to read", nothingWritten, nil)
 	}
 	var got personMemory
 	if err := json.Unmarshal(raw, &got); err != nil {
@@ -442,7 +442,7 @@ func exportPerson(ctx context.Context, stdout io.Writer, f *client.Factory, o me
 	res := crewmemory.FromStore(o.namespace, scopePerson, personRef, storeFacts(got.Facts))
 	exp, files, err := ompi.ExportFiles(res, scope, false, ompi.Options{ExportedAt: now, Origin: o.origin})
 	if err != nil {
-		return clierr.New("could not build the memory export", "Nothing was written.", err)
+		return clierr.New("could not build the memory export", nothingWritten, err)
 	}
 	for _, s := range exp.Skipped {
 		if _, err := fmt.Fprintf(stdout, "left out %q: %s\n", clean(s.Key), clean(s.Reason)); err != nil {
@@ -484,3 +484,6 @@ func explainPersonMemory(ctx context.Context, f *client.Factory, err error, o me
 	}
 	return explainGateway(ctx, f, err, o.crew, o.namespace)
 }
+
+// nothingWritten is the hint of a memory command that stopped before it wrote.
+const nothingWritten = "Nothing was written."

@@ -63,19 +63,19 @@ func readPrivate(p string) ([]byte, error) {
 		return nil, ErrNotSignedIn
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read the saved sign-in: %w", err)
+		return nil, fmt.Errorf(readSignInFormat, err)
 	}
 	if !link.Mode().IsRegular() {
 		return nil, fmt.Errorf("the saved sign-in %s is not a plain file; run kmctl logout and sign in again", p)
 	}
 	f, err := os.Open(p)
 	if err != nil {
-		return nil, fmt.Errorf("read the saved sign-in: %w", err)
+		return nil, fmt.Errorf(readSignInFormat, err)
 	}
 	defer func() { _ = f.Close() }()
 	st, err := f.Stat()
 	if err != nil {
-		return nil, fmt.Errorf("read the saved sign-in: %w", err)
+		return nil, fmt.Errorf(readSignInFormat, err)
 	}
 	if !os.SameFile(link, st) {
 		return nil, fmt.Errorf("the saved sign-in %s is not a plain file; run kmctl logout and sign in again", p)
@@ -85,7 +85,7 @@ func readPrivate(p string) ([]byte, error) {
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, 1<<20))
 	if err != nil {
-		return nil, fmt.Errorf("read the saved sign-in: %w", err)
+		return nil, fmt.Errorf(readSignInFormat, err)
 	}
 	return raw, nil
 }
@@ -99,10 +99,10 @@ func NewEntry(iss *Issuer, idToken, refreshToken string, expiry time.Time) *Entr
 // file whole so a reader never sees half of it.
 func (c *Cache) Save(i *Issuer, e *Entry) error {
 	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
-		return fmt.Errorf("save the sign-in: %w", err)
+		return fmt.Errorf(saveSignInFormat, err)
 	}
 	if err := os.Chmod(c.Dir, 0o700); err != nil {
-		return fmt.Errorf("save the sign-in: %w", err)
+		return fmt.Errorf(saveSignInFormat, err)
 	}
 	raw, err := json.Marshal(e)
 	if err != nil {
@@ -110,22 +110,22 @@ func (c *Cache) Save(i *Issuer, e *Entry) error {
 	}
 	tmp, err := os.CreateTemp(c.Dir, ".tmp-*")
 	if err != nil {
-		return fmt.Errorf("save the sign-in: %w", err)
+		return fmt.Errorf(saveSignInFormat, err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
 	if err := tmp.Chmod(0o600); err != nil {
 		_ = tmp.Close()
-		return fmt.Errorf("save the sign-in: %w", err)
+		return fmt.Errorf(saveSignInFormat, err)
 	}
 	if _, err := tmp.Write(raw); err != nil {
 		_ = tmp.Close()
-		return fmt.Errorf("save the sign-in: %w", err)
+		return fmt.Errorf(saveSignInFormat, err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("save the sign-in: %w", err)
+		return fmt.Errorf(saveSignInFormat, err)
 	}
 	if err := os.Rename(tmp.Name(), c.path(i)); err != nil {
-		return fmt.Errorf("save the sign-in: %w", err)
+		return fmt.Errorf(saveSignInFormat, err)
 	}
 	return nil
 }
@@ -160,3 +160,9 @@ func (c *Cache) DeleteAll() (int, error) {
 	}
 	return n, nil
 }
+
+// The messages of a saved sign-in that could not be read or written.
+const (
+	readSignInFormat = "read the saved sign-in: %w"
+	saveSignInFormat = "save the sign-in: %w"
+)

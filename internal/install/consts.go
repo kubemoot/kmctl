@@ -104,3 +104,14 @@ const productName = "Kubemoot"
 func isDockerDesktop(contextName string, desktopNodes bool) bool {
 	return contextName == contextDockerDesktop || desktopNodes
 }
+
+// The flags helm and kubectl take in the install and the uninstall.
+const (
+	flagInstall        = "--install"
+	flagCreateNS       = "--create-namespace"
+	flagWait           = "--wait"
+	flagTimeout        = "--timeout"
+	flagTimeoutEq      = "--timeout="
+	flagIgnoreNotFound = "--ignore-not-found"
+	secretNATSTrust    = "kubemoot-nats-trust"
+)
