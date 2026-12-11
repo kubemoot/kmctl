@@ -20,7 +20,7 @@ func (r *run) summary(ctx context.Context) {
 		u.Section("The crew answered", Row{"Question", r.in.O.Ask}, Row{"Answer", r.answer})
 	}
 	ctxName := r.target.Context
-	u.heading(fmt.Sprintf("%s is installed (%s, %s)", r.kubemootName(), ctxName, clock(r.in.D.Now().Sub(r.started))))
+	u.heading(fmt.Sprintf("%s is installed (%s)", r.kubemootName(), ctxName))
 	u.rows([]Row{{"Context", ctxName + " (your current context is unchanged)"}, {"Models", r.modelsText()}, {"Record", r.rec.Path}})
 	u.heading("Next steps")
 	r.askStep(ctx)
@@ -29,7 +29,8 @@ func (r *run) summary(ctx context.Context) {
 	r.nextStep(3, "Change the model or add a model server: edit "+r.in.D.ModelFilePath()+", then apply it.",
 		fmt.Sprintf("kubectl --context %s apply -f %s", ctxName, r.in.D.ModelFilePath()))
 	r.nextStep(4, "Remove it. The model file and Ollama's models stay.", fmt.Sprintf("%s uninstall --context %s", r.in.D.Self(), ctxName))
-	_, _ = fmt.Fprintf(u.Out, "\nMore: %s\n", NextStepsDocs)
+	u.blank()
+	u.Text(sectionIndent, "More: "+NextStepsDocs)
 }
 
 // kubemootName is "Kubemoot 0.99.0", or "Kubemoot" when the version is not known.
@@ -47,6 +48,7 @@ func (r *run) step(text string) {
 
 // nextStep prints a numbered sentence and its command, indented under it.
 func (r *run) nextStep(n int, sentence, command string) {
+	r.in.UI.blank()
 	r.step(fmt.Sprintf("%d. %s", n, sentence))
 	r.in.UI.PrintCommandAt(stepIndent, command)
 }

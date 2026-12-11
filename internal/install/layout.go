@@ -18,19 +18,42 @@ const (
 )
 
 var (
-	styleHeading = lipgloss.NewStyle().Bold(true)
+	styleRule    = lipgloss.NewStyle().Foreground(lipgloss.Color("63"))
 	styleCommand = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
 )
 
 // Row is one label and value of a section. A value of several lines ("\n") lines up under its first.
 type Row struct{ Label, Value string }
 
-// heading prints a blank line, then the heading in bold on a terminal.
+// A section's rule is the terminal's width less one (so a full line does not wrap by itself), up to 100
+// columns; 80 when the output is not a terminal.
+const (
+	ruleDefault = 80
+	ruleMax     = 100
+)
+
+// heading prints a blank line and then the section's rule: "── Title " and a line to the width, in the accent
+// color on a terminal. The same characters are used in plain mode.
 func (u *UI) heading(text string) {
-	if u.Styled {
-		text = styleHeading.Render(text)
+	_, _ = fmt.Fprintf(u.writer(), "\n%s\n", u.rule(text))
+}
+
+// rule is the titled line of a section.
+func (u *UI) rule(title string) string {
+	dash := "\u2500"
+	if u.ASCII {
+		dash = "-"
 	}
-	_, _ = fmt.Fprintf(u.writer(), "\n%s\n", text)
+	width := ruleDefault
+	if w := u.termWidth(); w > 0 {
+		width = min(w-1, ruleMax)
+	}
+	line := strings.Repeat(dash, 2) + " " + title + " "
+	line += strings.Repeat(dash, max(3, width-utf8.RuneCountInString(line)))
+	if u.Styled {
+		line = styleRule.Render(line)
+	}
+	return line
 }
 
 // textWidth is the width lines wrap at, one less than the terminal's so a full line does not wrap by itself;
@@ -114,3 +137,6 @@ func (u *UI) PrintCommandAt(indent int, cmd string) {
 	}
 	_, _ = fmt.Fprintf(u.writer(), "%s%s\n", strings.Repeat(" ", indent), cmd)
 }
+
+// blank prints the one blank line that sets a group apart from the one before it.
+func (u *UI) blank() { _, _ = fmt.Fprintln(u.Out) }

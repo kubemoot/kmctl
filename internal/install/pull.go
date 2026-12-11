@@ -116,7 +116,7 @@ func (r *run) pull(ctx context.Context) error {
 
 // pullLabel is the words of the download step.
 func (r *run) pullLabel() string {
-	return fmt.Sprintf("Downloading the model %s to Ollama on this machine (%s)", r.model.Pick.PullName(), r.model.Pick.DownloadText())
+	return fmt.Sprintf("Downloading %s (%s)", r.model.Pick.PullName(), strings.TrimPrefix(r.model.Pick.DownloadText(), "download "))
 }
 
 // ollamaNumCtx reads the num_ctx of a model on the Ollama at base (POST /api/show, "parameters"). exists is
@@ -213,5 +213,5 @@ func (r *run) createCopy(ctx context.Context) error {
 // copyLabel is the words of the step that creates the copy.
 func (r *run) copyLabel() string {
 	p := r.model.Pick
-	return fmt.Sprintf("%s %s in Ollama for Kubemoot as %s, with a context window of %d tokens", p.copyVerb(true), p.Base, p.Primary(), p.Context)
+	return fmt.Sprintf("%s %s for Kubemoot (%dk context)", p.copyVerb(true), p.Base, p.Context/1024)
 }

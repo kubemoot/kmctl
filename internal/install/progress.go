@@ -40,6 +40,7 @@ type stepState struct {
 	lastPct     int
 	lastPrinted time.Time
 	printed     bool
+	soft        bool // its failure does not stop the install
 }
 
 func (u *UI) now() time.Time {
@@ -55,6 +56,9 @@ func (u *UI) now() time.Time {
 func (u *UI) Step(ctx context.Context, n, total int, label string, run func(context.Context) error) error {
 	st := &stepState{n: n, total: total, label: label, start: u.now(), lastPct: -plainBarStep}
 	u.mu.Lock()
+	st.soft, u.softNext = u.softNext, false
+	u.mu.Unlock()
+	u.mu.Lock()
 	u.cur = st
 	u.mu.Unlock()
 	defer func() {
@@ -62,15 +66,35 @@ func (u *UI) Step(ctx context.Context, n, total int, label string, run func(cont
 		u.cur = nil
 		u.mu.Unlock()
 	}()
+	if total == 0 {
+		return u.work(ctx, st, run)
+	}
 	if u.Plain {
-		u.Printf("\n%s\n", st.title())
 		err := run(ctx)
-		if err == nil && total > 0 {
-			u.Printf("Step %d of %d done in %s\n", n, total, clock(u.now().Sub(st.start)))
+		if err != nil {
+			u.stepFailed(st, err)
+			return err
 		}
-		return err
+		u.stepDone(st)
+		return nil
+	}
+	return u.animateTrail(ctx, st, run)
+}
+
+// work runs a job that is not a numbered step (checking the clusters): a line, or a spinner on a terminal.
+func (u *UI) work(ctx context.Context, st *stepState, run func(context.Context) error) error {
+	if u.Plain {
+		u.Printf("%s\n", st.label)
+		return run(ctx)
 	}
 	return u.animate(ctx, st, run)
+}
+
+// StepSoft is a step whose failure does not stop the install (the question put to the crew): the trail shows
+// it failed, and goes on to its closer.
+func (u *UI) StepSoft(ctx context.Context, n, total int, label string, run func(context.Context) error) error {
+	u.softNext = true
+	return u.Step(ctx, n, total, label, run)
 }
 
 // Work runs a quick job that is not one of the numbered steps (checking the clusters): a spinner on a
@@ -104,7 +128,7 @@ func (u *UI) Detail(text string) {
 		return
 	}
 	st.lastDetail = text
-	u.Printf("  %s\n", text)
+	u.printDetail(text)
 }
 
 // Report puts a reading on the step in progress; a call outside a step is ignored.
@@ -131,7 +155,7 @@ func (u *UI) Report(m Measure) {
 		return
 	}
 	st.printed, st.lastPct, st.lastPrinted = true, pct, now
-	u.Printf("  %s\n", barLine(m, now.Sub(st.start)))
+	u.printDetail(barLine(m, now.Sub(st.start)))
 }
 
 // barLine is "[#####.....] 52% 1.1/2.1 GB 18 MB/s 0:42" for bytes, "[######....] 3 of 5 pods ready 0:42" for a count.

@@ -153,7 +153,7 @@ func TestPlainOutputHasNoEscapeCodes(t *testing.T) {
 	if strings.ContainsRune(out.String(), 0x1b) {
 		t.Errorf("escape code in piped output: %q", out.String())
 	}
-	if choice != prefixCtx+"prod" || !strings.Contains(out.String(), "Step 2 of 7: NATS") {
+	if choice != prefixCtx+"prod" || !strings.Contains(out.String(), "NATS") {
 		t.Errorf("choice %q, output %q", choice, out.String())
 	}
 }
