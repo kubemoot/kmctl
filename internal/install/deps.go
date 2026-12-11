@@ -20,11 +20,9 @@ type Deps struct {
 	GOOS     string
 	ReadFile func(string) ([]byte, error)
 	// Log records failed commands with their whole output; nil when nothing is recorded.
-	Log *CommandLog
-	// DockerConfig is the path of Docker's config.json, where its credential helper is named ("" when unknown).
-	DockerConfig string
-	Have         func(tool string) bool
-	HTTP         *http.Client
+	Log  *CommandLog
+	Have func(tool string) bool
+	HTTP *http.Client
 	// Releases reads the Kubemoot releases and downloads their assets; Verifier checks their signature.
 	Releases *Releases
 	Verifier Verifier
@@ -66,35 +64,22 @@ func RealDeps(kube Kube) *Deps {
 	configDir := filepath.Dir(DefaultStateDir(os.Getenv, os.UserHomeDir))
 	log := NewCommandLog(filepath.Join(configDir, "logs"), time.Now)
 	return &Deps{
-		Log:          log,
-		Run:          &ExecRunner{Log: log},
-		Kube:         kube,
-		GOOS:         runtime.GOOS,
-		ReadFile:     os.ReadFile,
-		Have:         func(tool string) bool { _, err := exec.LookPath(tool); return err == nil },
-		HTTP:         &http.Client{Timeout: 3 * time.Second},
-		Releases:     NewReleases(),
-		Verifier:     &SigstoreVerifier{},
-		Sleep:        time.Sleep,
-		Now:          time.Now,
-		StateDir:     DefaultStateDir(os.Getenv, os.UserHomeDir),
-		TempDir:      func() (string, error) { return os.MkdirTemp("", "kmctl-install-") },
-		Accel:        accel.ExecRunner{},
-		ConfigDir:    filepath.Dir(DefaultStateDir(os.Getenv, os.UserHomeDir)),
-		DockerConfig: dockerConfigPath(os.Getenv, os.UserHomeDir),
+		Log:       log,
+		Run:       &ExecRunner{Log: log},
+		Kube:      kube,
+		GOOS:      runtime.GOOS,
+		ReadFile:  os.ReadFile,
+		Have:      func(tool string) bool { _, err := exec.LookPath(tool); return err == nil },
+		HTTP:      &http.Client{Timeout: 3 * time.Second},
+		Releases:  NewReleases(),
+		Verifier:  &SigstoreVerifier{},
+		Sleep:     time.Sleep,
+		Now:       time.Now,
+		StateDir:  DefaultStateDir(os.Getenv, os.UserHomeDir),
+		TempDir:   func() (string, error) { return os.MkdirTemp("", "kmctl-install-") },
+		Accel:     accel.ExecRunner{},
+		ConfigDir: filepath.Dir(DefaultStateDir(os.Getenv, os.UserHomeDir)),
 	}
-}
-
-// dockerConfigPath is Docker's config.json: under DOCKER_CONFIG, else ~/.docker.
-func dockerConfigPath(getenv func(string) string, home func() (string, error)) string {
-	if dir := getenv("DOCKER_CONFIG"); dir != "" {
-		return filepath.Join(dir, "config.json")
-	}
-	h, err := home()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(h, ".docker", "config.json")
 }
 
 // DefaultStateDir is the directory the shell quickstart also records into, so the two read each

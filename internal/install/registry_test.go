@@ -187,7 +187,8 @@ func TestNewKindWithoutInsecureRegistryKeepsThePlainKindCreate(t *testing.T) {
 		o.NewKind, o.ModelServer, o.Yes, o.Source, o.InsecureRegistry = true, "cpu", true, "oci://harbor.test/kubemoot", false
 	})
 	expect(t, rig.install("", o) == nil, "install")
-	expect(t, !rig.runner.has("--config") && !rig.runner.has("docker exec"), "ran %v", rig.runner.ran())
+	// the config is always passed now (parallel image pulls) but without the registry's containerd patch and hosts.toml
+	expect(t, rig.runner.has("--config") && !rig.runner.has("docker exec"), "ran %v", rig.runner.ran())
 	expect(t, rig.runner.has("kind create cluster --name kubemoot --wait"), "ran %v", rig.runner.ran())
 }
 
@@ -201,7 +202,7 @@ func TestKindWithNoNodesFails(t *testing.T) {
 func TestExistingClusterNotes(t *testing.T) {
 	o := Options{Source: testRegistrySource, InsecureRegistry: true}
 	dd := o.existingRegistryNote(Target{Context: contextDockerDesktop})
-	expectContains(t, dd, "Docker Desktop", `add harbor.test to "insecure-registries"`)
+	expectContains(t, dd, "Docker Desktop's Kubernetes cannot download images from harbor.test")
 	other := o.existingRegistryNote(Target{Context: "prod"})
 	expectContains(t, other, "WARNING", "prod", "harbor.test")
 	rig, err := installWith(t, nil, nil, registryOptions(t, nil))
@@ -214,7 +215,7 @@ func TestDockerDesktopNoteInARealRun(t *testing.T) {
 	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = contextDockerDesktop, "cpu", true })
 	err := rig.install("", o)
 	expect(t, err == nil, "install: %v", err)
-	expectContains(t, flatten(rig.out.String()), `add harbor.test to "insecure-registries"`)
+	expectContains(t, flatten(rig.out.String()), "Docker Desktop's Kubernetes cannot download images from harbor.test")
 }
 
 func TestRegistryPlanLines(t *testing.T) {
@@ -247,36 +248,17 @@ func checkNodeExecs(t *testing.T, rig *installRig, o Options) {
 	}
 }
 
-func TestDockerLoginCommandsReadThePasswordFromTheFileAndNeverPrintIt(t *testing.T) {
-	o := Options{Source: "oci://harbor.test/kubemoot", RegistryAuth: "/x/auth.json"}
-	ps := o.dockerLoginCommand("windows")
-	expectContains(t, ps, "ConvertFrom-Json", "FromBase64String", "docker login harbor.test", "--password-stdin", "'/x/auth.json'")
-	posix := o.dockerLoginCommand("linux")
-	expectContains(t, posix, "jq -r", `.auths["harbor.test"].auth`, "base64 -d", "--password-stdin", "'/x/auth.json'")
-	expectAbsent(t, ps+posix, "-p ", "--password ")
-}
-
-func TestDockerLoginIsOfferedOnDockerDesktopAndRunsWithThePasswordOnStdin(t *testing.T) {
+// kmctl never logs Docker in: on Docker Desktop with a private source the plan carries a Warning row, and other
+// contexts carry none.
+func TestDockerDesktopPrivateSourceIsAWarningRowNotALogin(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{contextDockerDesktop}})
 	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = contextDockerDesktop, "cpu", true })
-	rig.ReadFile = os.ReadFile
-	rig.DockerConfig = filepath.Join(t.TempDir(), "config.json")
-	expect(t, os.WriteFile(rig.DockerConfig, []byte(`{"auths":{"harbor.test":{"auth":"`+base64.StdEncoding.EncodeToString([]byte("robot:pw"))+`"}}}`), 0o600) == nil, "config")
 	expect(t, rig.install("", o) == nil, "install failed\n%s", rig.out)
-	var login *call
-	for i, c := range rig.runner.snapshot() {
-		if c.Name == "docker" && len(c.Args) > 0 && c.Args[0] == "login" {
-			login = &rig.runner.snapshot()[i]
-		}
-	}
-	expect(t, login != nil, "docker login did not run: %v", rig.runner.ran())
-	expectContains(t, strings.Join(login.Args, " "), "login harbor.test", "--password-stdin")
-	expect(t, login.Stdin != "" && !strings.Contains(strings.Join(login.Args, " "), login.Stdin), "the password goes on stdin, not in the arguments")
-	expectContains(t, flatten(rig.out.String()), "Docker login Docker is logged in to harbor.test")
-	expectAbsent(t, rig.out.String(), login.Stdin)
+	expect(t, !rig.runner.has("docker", "login"), "kmctl does not log Docker in: %v", rig.runner.ran())
+	expectContains(t, flatten(rig.out.String()), "Warning Docker Desktop's Kubernetes cannot download images from harbor.test")
 
 	other := newRig(t, "ollama-local", depsOpts{contexts: []string{"prod"}})
 	o2 := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = "prod", "cpu", true })
 	expect(t, other.install("", o2) == nil, "install on another context failed")
-	expect(t, !other.runner.has("docker", "login"), "docker login is for Docker Desktop only")
+	expectAbsent(t, flatten(other.out.String()), "Warning Docker Desktop")
 }

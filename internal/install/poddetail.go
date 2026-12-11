@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -59,9 +60,13 @@ func latestWarning(events []unstructured.Unstructured, pod string) string {
 		if last == "" {
 			last = e.GetCreationTimestamp().UTC().Format(time.RFC3339)
 		}
-		if last >= stamp {
+		m, _, _ := unstructured.NestedString(e.Object, "message")
+		if strings.HasPrefix(m, "Error: ") && msg != "" {
+			continue // "Error: ImagePullBackOff" repeats the reason; the message before it says why
+		}
+		if last >= stamp || strings.HasPrefix(msg, "Error: ") {
 			stamp = last
-			msg, _, _ = unstructured.NestedString(e.Object, "message")
+			msg = m
 		}
 	}
 	return msg
@@ -97,7 +102,7 @@ func (r *run) withDetail(ctx context.Context, namespaces []string, fn func(conte
 			case <-done:
 				return
 			case <-tick.C:
-				r.in.UI.Detail(r.podDetail(inner, namespaces...))
+				r.in.UI.Detail(r.liveDetail(inner, namespaces...))
 				if stuck = r.checkPullStuck(inner, namespaces, since); stuck != nil {
 					cancel()
 					return

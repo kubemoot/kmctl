@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,20 +80,26 @@ func TestWhereMenuLabelsAndSortsContexts(t *testing.T) {
 	_ = rig.install("1\ny\n", Options{ModelServer: "cpu"})
 	out := rig.out.String()
 	expectContains(t, out, "2. Install into the existing context ok\n",
-		"Install into the existing context gone - not reachable", "Install into the existing context has (your current kubectl context) - already has Kubemoot",
-		"Install into the existing context noMem - too little memory (1.0 GiB free, 3.0 GiB needed)",
-		"Install into the existing context dead - did not answer in 300ms")
-	expect(t, strings.Index(out, "context ok\n") < strings.Index(out, "context gone"), "usable first:\n%s", out)
+		"Install into the existing context has (your current kubectl context) - already has Kubemoot",
+		"Install into the existing context noMem - too little memory (1.0 GiB free, 3.0 GiB needed)")
+	// a context that did not answer is named by the checks above the menu and left out of the menu: nobody can install into it
+	expectAbsent(t, out, "Install into the existing context gone", "Install into the existing context dead")
+	expect(t, strings.Index(out, "context ok\n") < strings.Index(out, "context has"), "usable first:\n%s", out)
 	expect(t, strings.Index(out, "A new kind cluster") < strings.Index(out, "context ok"), "kind first")
 }
 
 func TestLabelledContextsAreStillRefusedOnPick(t *testing.T) {
-	for name, want := range map[string]string{"has": "already installed", "noMem": "Not enough memory", "gone": "unreachable"} {
+	for name, want := range map[string]string{"has": "already installed", "noMem": "Not enough memory"} {
 		rig := mixedRig(t)
 		var pick int
-		for i, n := range sortUsableFirst(rig.kube.names, map[string]string{"gone": "x", "has": "x", "noMem": "x", "dead": "x"}) {
+		for i, n := range sortUsableFirst(rig.kube.names, map[string]string{"gone": "not reachable", "has": "x", "noMem": "x", "dead": "did not answer in 300ms"}) {
 			if n == name {
 				pick = i + 2 // the kind entry is 1
+			}
+		}
+		for _, left := range []string{"gone", "dead"} { // not in the menu: they take no number
+			if slices.Index(sortUsableFirst(rig.kube.names, map[string]string{"gone": "not reachable", "has": "x", "noMem": "x", "dead": "did not answer in 300ms"}), left) < pick-2 {
+				pick--
 			}
 		}
 		err := rig.install(string(rune('0'+pick))+"\ny\n", Options{ModelServer: "cpu"})
@@ -102,12 +109,21 @@ func TestLabelledContextsAreStillRefusedOnPick(t *testing.T) {
 	}
 }
 
+// --context names a context the menu leaves out, and the install still refuses it by its own words.
+func TestAnUnreachableContextIsRefusedByFlag(t *testing.T) {
+	rig := mixedRig(t)
+	err := rig.install("", Options{Context: "gone", ModelServer: "cpu", Yes: true})
+	ce, ok := clierr.As(err)
+	expect(t, ok && strings.Contains(ce.Message, "unreachable"), "err = %v", err)
+}
+
 func TestEveryContextUnusableStillOffersKind(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{"a", "b"}})
 	rig.kube.clusters = map[string]Cluster{}
 	err := rig.install("1\ny\n", Options{ModelServer: "cpu"})
 	out := rig.out.String()
-	expectContains(t, out, "1. A new kind cluster named kubemoot", "context a - not reachable", "context b - not reachable")
+	expectContains(t, out, "1. A new kind cluster named kubemoot")
+	expectAbsent(t, out, "Install into the existing context a", "Install into the existing context b") // unreachable: left out of the menu
 	expect(t, err == nil && rig.runner.has("kind create cluster"), "kind must still install: %v\n%s", err, out)
 }
 

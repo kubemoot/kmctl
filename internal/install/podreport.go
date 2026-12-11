@@ -275,18 +275,12 @@ func imageHost(image string) string {
 // exact command, on a paragraph of its own and indented.
 func (r *run) pullAction(image string) string {
 	host := imageHost(image)
-	if r.target.Context != contextDockerDesktop && !r.desktopNodes {
-		return "Check access to " + host + " and the --registry-auth credentials."
+	if r.target.Context == contextDockerDesktop || r.desktopNodes {
+		if note := r.in.O.dockerDesktopNote(); note != "" && host == registryHost(r.in.O.Source) {
+			return note
+		}
 	}
-	o := r.in.O
-	action := "Run docker login " + host + " with the pull credentials"
-	if o.InsecureRegistry {
-		action += ", and add " + host + " to \"insecure-registries\" in Docker Desktop (Settings, Docker Engine)"
-	}
-	if o.RegistryAuth == "" || o.Source == "" {
-		return action + "."
-	}
-	return action + ":\n  " + o.dockerLoginCommand(r.in.D.GOOS)
+	return "Check access to " + host + " and the --registry-auth credentials."
 }
 
 // pullStuck is the error of a pod whose image cannot be downloaded and keeps failing: back-off seen on two polls
