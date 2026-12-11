@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 )
 
@@ -154,9 +153,13 @@ func (o Options) pullSecretArgs() []string {
 	return []string{"--set", "global.imagePullSecrets[0].name=" + registrySecretName, "--set", "imagePullSecrets[0].name=" + registrySecretName}
 }
 
-// kindRegistryConfig is the kind cluster config that makes containerd read hosts.toml files.
+// kindBaseConfig is the kind cluster config every new cluster gets: the kubelet pulls images in parallel, so the
+// model server's large image does not hold the small ones of the bus and the document store behind it.
+const kindBaseConfig = "kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nkubeadmConfigPatches:\n- |\n  kind: KubeletConfiguration\n  serializeImagePulls: false\n"
+
+// kindRegistryConfig is the kind cluster config that also makes containerd read hosts.toml files.
 func kindRegistryConfig() string {
-	return "kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\ncontainerdConfigPatches:\n- |-\n" +
+	return kindBaseConfig + "containerdConfigPatches:\n- |-\n" +
 		"  [plugins.\"io.containerd.grpc.v1.cri\".registry]\n    config_path = \"" + containerdCertsDir + "\"\n"
 }
 
@@ -194,10 +197,11 @@ func (r *run) writeNodeRegistry(ctx context.Context) error {
 // config that turns on containerd's certs.d.
 func (r *run) kindCreateArgs() ([]string, error) {
 	args := []string{verbCreate, "cluster", "--name", r.target.KindName, "--wait", r.timeoutSeconds()}
-	if !r.in.O.needsNodeRegistry() {
-		return args, nil
+	config := kindBaseConfig
+	if r.in.O.needsNodeRegistry() {
+		config = kindRegistryConfig()
 	}
-	path, err := r.writeTmp(kindConfigFile, kindRegistryConfig())
+	path, err := r.writeTmp(kindConfigFile, config)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +233,7 @@ func (o Options) registryPlan(t Target) []string {
 func (o Options) existingRegistryNote(t Target) string {
 	host := registryHost(o.Source)
 	if t.Context == contextDockerDesktop {
-		if note := o.dockerDesktopNote(runtime.GOOS, false); note != "" {
+		if note := o.dockerDesktopNote(); note != "" {
 			return note
 		}
 		return "Docker Desktop: nothing to set up for " + host + "."
@@ -245,7 +249,7 @@ func (r *run) noteExistingRegistry(ctx context.Context) {
 	}
 	r.desktopNodes = r.dockerDesktop(ctx)
 	if r.desktopNodes {
-		if note := o.dockerDesktopNote(r.in.D.GOOS, r.in.loggedIn); note != "" {
+		if note := o.dockerDesktopNote(); note != "" {
 			r.in.UI.Note(note)
 		}
 		return
@@ -275,25 +279,18 @@ func (r *run) dockerDesktop(ctx context.Context) bool {
 	return true
 }
 
-// dockerDesktopNote says what Docker Desktop's nodes need for the registry: they pull through Docker's own settings
-// and login, not the pull secret, and kmctl cannot set those. The login half is left out once Docker holds the login;
-// the insecure-registries half is for a plain-HTTP registry only. It is empty when nothing is left to say.
-func (o Options) dockerDesktopNote(goos string, loggedIn bool) string {
-	host := registryHost(o.Source)
-	var needs []string
-	if o.needsNodeRegistry() {
-		needs = append(needs, "add "+host+` to "insecure-registries" (Settings, Docker Engine)`)
-	}
-	login := o.RegistryAuth != "" && !loggedIn
-	if login {
-		needs = append(needs, "log Docker in to "+host)
-	}
-	if len(needs) == 0 {
+// dockerDesktopNote says that Docker Desktop's Kubernetes cannot download from a private --source registry: its nodes
+// pull through Docker's registry mirror, which fails for such a registry even when Docker is logged in to it, and
+// kmctl cannot change it. It is empty for a public registry (no credentials, verified TLS).
+func (o Options) dockerDesktopNote() string {
+	if !o.privateSource() {
 		return ""
 	}
-	note := "Docker Desktop's nodes pull through Docker's own settings and login, which kmctl cannot set: " + strings.Join(needs, " and ") + "."
-	if login {
-		note += "\n  " + o.dockerLoginCommand(goos)
-	}
-	return note
+	return "Docker Desktop's Kubernetes cannot download images from " + registryHost(o.Source) +
+		": its nodes pull through Docker's registry mirror, which kmctl cannot set up. Install into a new kind cluster instead."
+}
+
+// privateSource is true when the images come from a registry that needs credentials or is not verified.
+func (o Options) privateSource() bool {
+	return o.Source != "" && (o.RegistryAuth != "" || o.needsNodeRegistry())
 }

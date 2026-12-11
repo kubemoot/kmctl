@@ -165,8 +165,7 @@ func TestMenuWording(t *testing.T) {
 	want := []string{
 		"A new kind cluster named kubemoot (the default)",
 		"Install into the existing context prod (your current kubectl context)",
-		"Install into the existing context staging - not reachable",
-	}
+	} // staging did not answer: the checks above the menu name it, and the menu leaves it out
 	if strings.Join(labels, "|") != strings.Join(want, "|") {
 		t.Errorf("labels = %q", labels)
 	}
