@@ -238,6 +238,7 @@ type run struct {
 	started      time.Time         // when the steps began, for the total time on the last screen
 	answer       string            // the crew's answer to the first question
 	runCtx       context.Context   // the install's own context, which the background downloads run on
+	noted        bool              // the background download was announced in plain output
 	rx           *rxWatch          // the bytes the nodes have received, for the waits on downloads
 	job          *downloadJob      // the CPU model server's downloads, nil with a host server
 }

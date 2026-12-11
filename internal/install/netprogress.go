@@ -193,28 +193,28 @@ func (r *run) pullingWords(problems []podProblem) string {
 			}
 		}
 	}
+	// the byte counter is the nodes' total: with another download running (the model server's), it belongs to no
+	// one image, so no image is named
 	text := "downloading " + strings.Join(names, " and ")
-	if len(names) == 0 {
+	if len(names) == 0 || r.backgroundRunning() {
 		text = "downloading images"
 	}
 	bytes, rate := r.watch().soFar()
 	if r.rx == nil || bytes <= 0 {
 		return text
 	}
-	text += ": " + bytesWords(bytes) + " so far"
+	count := "this machine has received " + bytesWords(bytes) + " so far"
 	if rw := rateWords(rate); rw != "" {
-		text += ", " + rw
+		count += ", " + rw
 	}
-	return text
+	return text + " (" + count + ")"
 }
 
-// shortImage is an image's name without its registry: "ollama/ollama:0.34.4", "kubemoot-operator:0.98.0".
+// shortImage is an image's name as the person reads it, repository:tag: no registry host, no digest.
 func shortImage(image string) string {
-	if host := imageHost(image); host != "" && strings.HasPrefix(image, host+"/") {
+	image, _, _ = strings.Cut(image, "@")
+	if host := imageHost(image); host != "the registry" {
 		image = strings.TrimPrefix(image, host+"/")
-	}
-	if i := strings.LastIndex(image, "/"); i >= 0 && strings.Count(image, "/") > 1 {
-		image = image[i+1:]
 	}
 	return image
 }

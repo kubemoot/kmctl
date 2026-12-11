@@ -168,7 +168,7 @@ func TestPullingNoteNamesThePodImageAndTime(t *testing.T) {
 	rig.Now = func() time.Time { return now }
 	r := &run{in: &Installer{D: rig.Deps, O: Options{}}, cluster: cluster}
 	note := r.pullingNote(t.Context())
-	expectContains(t, note, "ghcr.io/cloudnative-pg/cloudnative-pg:1.2 is still downloading after 4:10",
+	expectContains(t, note, "cloudnative-pg/cloudnative-pg:1.2 is still downloading after 4:10",
 		"harbor/op:1 is still downloading after 2:00", "Check your network, or rerun with a longer --readiness-timeout")
 	expectAbsent(t, note, "waiting-on-quota")
 	expect(t, (&run{in: r.in, cluster: newTestCluster(t, clusterOpts{})}).pullingNote(t.Context()) == "", "no pulling pod, no note")
