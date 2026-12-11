@@ -218,22 +218,23 @@ func (in *Installer) mayRerun(ctx context.Context, contextName string) func(Clus
 
 // run is one install in progress.
 type run struct {
-	in        *Installer
-	tmp       string
-	target    Target
-	model     ModelChoice
-	cluster   Cluster
-	memoryMiB int64
-	rec       *Record
-	kubectl   Runner // pinned to the target's kubeconfig
-	chart     string
-	version   string
-	res       Resolved
-	manifests map[string]string // the installer manifests by path
-	msName    string            // the model server's name
-	hostURL   string            // the address the cluster reaches the host model server at
-	started   time.Time         // when the steps began, for the total time on the last screen
-	answer    string            // the crew's answer to the first question
+	desktopNodes bool // the target is Docker Desktop's Kubernetes
+	in           *Installer
+	tmp          string
+	target       Target
+	model        ModelChoice
+	cluster      Cluster
+	memoryMiB    int64
+	rec          *Record
+	kubectl      Runner // pinned to the target's kubeconfig
+	chart        string
+	version      string
+	res          Resolved
+	manifests    map[string]string // the installer manifests by path
+	msName       string            // the model server's name
+	hostURL      string            // the address the cluster reaches the host model server at
+	started      time.Time         // when the steps began, for the total time on the last screen
+	answer       string            // the crew's answer to the first question
 }
 
 func (r *run) execute(ctx context.Context) error {
@@ -330,7 +331,6 @@ func (r *run) prepare(ctx context.Context) error {
 			return err
 		}
 	}
-	r.noteExistingRegistry()
 	path, err := d.Kube.Pin(r.target.Context, r.tmp)
 	if err != nil {
 		return err
@@ -339,6 +339,7 @@ func (r *run) prepare(ctx context.Context) error {
 	if r.cluster, err = d.Kube.Cluster("", path); err != nil {
 		return err
 	}
+	r.noteExistingRegistry(ctx)
 	if err := r.recordFingerprint(ctx); err != nil {
 		return err
 	}

@@ -64,7 +64,7 @@ func TestUninstallPlanOnlyChangesNothing(t *testing.T) {
 	if err := rig.uninstall("", UninstallOptions{PlanOnly: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(rig.out.String(), "Removes what kmctl install added to prod") || !strings.Contains(flatten(rig.out.String()), "Namespaces delete") {
+	if !strings.Contains(rig.out.String(), "Removes what kmctl install added to prod") || !strings.Contains(flatten(rig.out.String()), "Kubemoot the operator and the message bus (NATS), with their definitions and namespaces") {
 		t.Errorf("plan not shown:\n%s", rig.out)
 	}
 	for _, line := range rig.runner.ran() {

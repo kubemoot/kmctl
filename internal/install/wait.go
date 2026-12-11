@@ -18,13 +18,14 @@ const (
 
 // wait is one thing the install waits to become ready.
 type wait struct {
-	what    string // in plain words: "the model server"
-	look    string // the command that looks closer, with the real names
-	timeout time.Duration
-	flag    string // the flag that raises the timeout
-	ready   func(context.Context) (bool, error)
-	measure func(context.Context) (Measure, bool) // optional: progress for the bar
-	pods    []string                              // optional: the namespaces whose pods give the live detail
+	what     string // in plain words: "the model server"
+	look     string // the command that looks closer, with the real names
+	timeout  time.Duration
+	flag     string // the flag that raises the timeout
+	ready    func(context.Context) (bool, error)
+	measure  func(context.Context) (Measure, bool) // optional: progress for the bar
+	pods     []string                              // optional: the namespaces whose pods give the live detail
+	pullFast bool                                  // stop when an image cannot be downloaded and the back-off repeats
 }
 
 // waitFor polls until the state holds. A timeout says in plain words what did not become ready (or never
@@ -37,6 +38,7 @@ func (r *run) waitFor(ctx context.Context, w wait) error {
 	}
 	deadline := r.in.D.Now().Add(w.timeout)
 	seen := false
+	pulls := map[string]int{}
 	for {
 		ok, err := w.ready(ctx)
 		if err == nil {
@@ -46,6 +48,9 @@ func (r *run) waitFor(ctx context.Context, w wait) error {
 			return nil
 		}
 		r.reportProgress(ctx, w)
+		if stuck := r.pullStopsWait(ctx, w, pulls); stuck != nil {
+			return stuck
+		}
 		if r.in.D.Now().After(deadline) {
 			return r.timedOut(ctx, w, seen, err)
 		}
@@ -56,6 +61,17 @@ func (r *run) waitFor(ctx context.Context, w wait) error {
 		}
 		r.in.D.Sleep(pollEvery)
 	}
+}
+
+// pullStopsWait is the error that ends a wait whose pod cannot download its image, for a wait that asks for it.
+func (r *run) pullStopsWait(ctx context.Context, w wait, seen map[string]int) error {
+	if !w.pullFast {
+		return nil
+	}
+	if err := r.checkPullStuck(ctx, w.pods, seen); err != nil {
+		return err
+	}
+	return nil
 }
 
 // reportProgress shows the progress bar of a wait that measures one.

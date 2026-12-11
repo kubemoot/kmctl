@@ -95,6 +95,7 @@ func (u *UI) TrailClose(total time.Duration) {
 // stepDone prints the line of a finished step.
 func (u *UI) stepDone(st *stepState) {
 	_, _ = fmt.Fprintln(u.writer(), u.trailLine(u.color("2", u.glyphs().done), st.label, clock(u.now().Sub(st.start))))
+	u.printNotes(st)
 }
 
 // stepFailed prints the line of a failed step, the cause and what to do under it on bar lines, and the closer
@@ -103,13 +104,9 @@ func (u *UI) stepFailed(st *stepState, err error) {
 	g := u.glyphs()
 	out := u.writer()
 	_, _ = fmt.Fprintln(out, u.trailLine(u.color("1", g.failed), st.label, clock(u.now().Sub(st.start))))
+	u.printNotes(st)
 	lead := "  " + u.color("63", g.bar) + "  "
-	width := u.textWidth()
-	for _, para := range strings.Split(strings.TrimSpace(err.Error()), "\n") {
-		for _, l := range wrapText(para, max(width-5, 20)) {
-			_, _ = fmt.Fprintln(out, lead+l)
-		}
-	}
+	u.printBarParagraphs(lead, strings.TrimSpace(err.Error()))
 	if st.soft {
 		return
 	}
@@ -189,6 +186,7 @@ func (u *UI) animateTrail(ctx context.Context, st *stepState, run func(context.C
 		return err
 	}
 	_, _ = fmt.Fprintln(out, u.trailLine(u.color("2", u.glyphs().done), st.label, clock(u.now().Sub(st.start))))
+	u.printNotes(st)
 	_, _ = fmt.Fprint(out, "\x1b[K")
 	return nil
 }
@@ -231,4 +229,51 @@ func (u *UI) stopWord() string {
 		return "Install stopped"
 	}
 	return u.stopped
+}
+
+// Note puts a note on the step in progress: it shows on a bar line under the step's own line, never loose between
+// steps. A call outside a step is ignored.
+func (u *UI) Note(text string) {
+	u.mu.Lock()
+	st := u.cur
+	u.mu.Unlock()
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	st.notes = append(st.notes, text)
+	st.mu.Unlock()
+}
+
+// printNotes shows the notes of a step on bar lines, wrapped, under its line.
+func (u *UI) printNotes(st *stepState) {
+	st.mu.Lock()
+	notes := st.notes
+	st.mu.Unlock()
+	lead := "  " + u.color("63", u.glyphs().bar) + "  "
+	for _, n := range notes {
+		u.printBarParagraphs(lead, n)
+	}
+}
+
+// trailWrap is the width of the words on a bar line; with no terminal width the lines are not wrapped.
+func (u *UI) trailWrap() int {
+	if w := u.textWidth(); w > 0 {
+		return max(w-5, 20)
+	}
+	return 1 << 20
+}
+
+// printBarParagraphs prints text on bar lines: each paragraph (a line of the text) wrapped, except one that starts
+// with two spaces, which is a command and stays whole so it copies cleanly.
+func (u *UI) printBarParagraphs(lead, text string) {
+	for _, para := range strings.Split(text, "\n") {
+		if strings.HasPrefix(para, "  ") {
+			_, _ = fmt.Fprintln(u.writer(), lead+para)
+			continue
+		}
+		for _, l := range wrapText(para, u.trailWrap()) {
+			_, _ = fmt.Fprintln(u.writer(), lead+l)
+		}
+	}
 }

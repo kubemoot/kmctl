@@ -94,6 +94,11 @@ func (in *Installer) answerRow(i int, f *flow) {
 		row = Row{rowServer, serverLine(f.model)}
 	case 2:
 		row = Row{rowModel, modelLine(f.model)}
+	case 3:
+		if f.login == "" {
+			return
+		}
+		row = Row{"Docker login", f.login}
 	default:
 		return
 	}

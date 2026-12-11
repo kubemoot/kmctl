@@ -33,6 +33,7 @@ type podProblem struct {
 	ns, name string
 	kind     problemKind
 	image    string
+	backoff  bool   // an image that cannot be downloaded is in back-off
 	detail   string // the missing object ("Secret x"), or the event's words for a pod with no room
 	age      time.Duration
 }
@@ -44,7 +45,7 @@ func classify(pod *unstructured.Unstructured, events []unstructured.Unstructured
 	phase, _, _ := unstructured.NestedString(pod.Object, "status", "phase")
 	switch {
 	case waiting == "ErrImagePull" || waiting == "ImagePullBackOff":
-		return probPullFail, image, ""
+		return probPullFail, image, warning
 	case phase == "Pending" && scheduleFailure(pod) != "":
 		return probNoRoom, image, warning
 	case waiting == "CrashLoopBackOff" || waiting == "CreateContainerConfigError":
@@ -81,6 +82,8 @@ func (r *run) notReady(ctx context.Context, namespaces ...string) (problems []po
 			}
 			p := podProblem{ns: ns, name: pods[i].GetName(), age: r.in.D.Now().Sub(pods[i].GetCreationTimestamp().Time)}
 			p.kind, p.image, p.detail = classify(&pods[i], events)
+			reason, _ := waitingReason(&pods[i])
+			p.backoff = reason == "ImagePullBackOff"
 			problems = append(problems, p)
 		}
 	}
@@ -126,7 +129,7 @@ func (r *run) podDetail(ctx context.Context, namespaces ...string) string {
 	}
 	subject := subjectOf(namespaces)
 	if p, ok := firstOf(problems, probPullFail); ok {
-		return fmt.Sprintf("cannot download %s: check access to the registry", p.image)
+		return "Can't download images from " + imageHost(p.image) + ". " + strings.TrimSuffix(firstLine(r.pullAction(p.image)), ":")
 	}
 	if _, ok := firstOf(problems, probNoRoom); ok {
 		return "waiting for room on the cluster"
@@ -202,7 +205,7 @@ func (r *run) notReadyNote(ctx context.Context) string {
 	problems, _ := r.notReady(ctx, installNamespaces...)
 	note := r.pullingNote(ctx)
 	if p, ok := firstOf(problems, probPullFail); ok {
-		note += fmt.Sprintf(" Cannot download %s: check access to the registry and the --registry-auth credentials.", p.image)
+		note += " Can't download images from " + imageHost(p.image) + ". " + r.pullAction(p.image)
 	}
 	if p, ok := firstOf(problems, probNoRoom); ok {
 		note += r.noRoomNote(p)
@@ -255,4 +258,75 @@ func (r *run) embeddingNote(ctx context.Context) string {
 		}
 	}
 	return out
+}
+
+// imageHost is the registry an image comes from: "harbor.example.com" in "harbor.example.com/kubemoot/x:1".
+func imageHost(image string) string {
+	host, rest, found := strings.Cut(image, "/")
+	if !found || (!strings.ContainsAny(host, ".:") && host != "localhost") {
+		_ = rest
+		return "the registry"
+	}
+	return host
+}
+
+// pullAction says what to do about an image that cannot be downloaded. Docker Desktop's nodes pull through its
+// registry mirror, which uses Docker's own login, so the action there is docker login: with --registry-auth, the
+// exact command, on a paragraph of its own and indented.
+func (r *run) pullAction(image string) string {
+	host := imageHost(image)
+	if r.target.Context != contextDockerDesktop && !r.desktopNodes {
+		return "Check access to " + host + " and the --registry-auth credentials."
+	}
+	o := r.in.O
+	action := "Run docker login " + host + " with the pull credentials"
+	if o.InsecureRegistry {
+		action += ", and add " + host + " to \"insecure-registries\" in Docker Desktop (Settings, Docker Engine)"
+	}
+	if o.RegistryAuth == "" || o.Source == "" {
+		return action + "."
+	}
+	return action + ":\n  " + o.dockerLoginCommand(r.in.D.GOOS)
+}
+
+// firstLine is the text up to its first line break.
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	return line
+}
+
+// pullStuck is the error of a pod whose image cannot be downloaded and keeps failing: back-off seen on two polls
+// running, with the cluster's own words. It is nil while the pull may still heal.
+type pullStuck struct{ host, action, said string }
+
+func (e *pullStuck) Error() string {
+	msg := "Can't download images from " + e.host + ".\n" + e.action
+	if e.said != "" {
+		msg += "\nThe cluster said: " + tail(e.said, 300)
+	}
+	return msg
+}
+
+// checkPullStuck counts, for each pod in back-off to pull an image, the polls it was seen in; at the second it
+// returns the error to stop with.
+func (r *run) checkPullStuck(ctx context.Context, namespaces []string, seen map[string]int) error {
+	problems, _ := r.notReady(ctx, namespaces...)
+	current := map[string]bool{}
+	for _, p := range problems {
+		if p.kind != probPullFail || !p.backoff {
+			continue
+		}
+		key := p.ns + "/" + p.name + "|" + p.image
+		current[key] = true
+		seen[key]++
+		if seen[key] >= 2 {
+			return &pullStuck{host: imageHost(p.image), action: r.pullAction(p.image), said: p.detail}
+		}
+	}
+	for k := range seen {
+		if !current[k] {
+			delete(seen, k)
+		}
+	}
+	return nil
 }

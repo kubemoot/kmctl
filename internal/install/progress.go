@@ -40,7 +40,8 @@ type stepState struct {
 	lastPct     int
 	lastPrinted time.Time
 	printed     bool
-	soft        bool // its failure does not stop the install
+	soft        bool     // its failure does not stop the install
+	notes       []string // notes made during the step, shown under its line
 }
 
 func (u *UI) now() time.Time {

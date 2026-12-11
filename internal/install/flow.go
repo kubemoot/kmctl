@@ -13,6 +13,7 @@ type flow struct {
 	reading MemoryReading
 	model   ModelChoice
 	asked   []bool // per step: it showed a question the last time it ran
+	login   string // what the docker login step did, "" when it was not offered
 	dryRun  bool   // the plan was printed and the install is over
 }
 
@@ -21,7 +22,7 @@ type step func(*Installer, context.Context, *flow) error
 
 // steps run in order. A step that returns ErrBack sends the flow to the nearest earlier step that asked, which asks
 // again with its last answer preselected and runs again whatever detection follows it.
-var steps = []step{(*Installer).stepWhere, (*Installer).stepServer, (*Installer).stepModel, (*Installer).stepProceed}
+var steps = []step{(*Installer).stepWhere, (*Installer).stepServer, (*Installer).stepModel, (*Installer).stepDockerLogin, (*Installer).stepProceed}
 
 // runFlow runs the steps, going back on request. Esc on the first question that was asked does nothing: no menu
 // before it is allowed to go back.

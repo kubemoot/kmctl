@@ -74,6 +74,13 @@ func (f *fakeRunner) WithKubeconfig(path string) Runner {
 }
 
 // ran lists the commands as text, in order.
+// snapshot is the calls so far.
+func (f *fakeRunner) snapshot() []call {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]call(nil), *f.calls...)
+}
+
 func (f *fakeRunner) ran() []string {
 	var out []string
 	for _, c := range *f.calls {
@@ -416,7 +423,7 @@ func (o depsOpts) dockerInfo(c call) reply {
 	switch {
 	case len(c.Args) > 2 && c.Args[0] == "info" && c.Args[2] == "{{.Architecture}}":
 		return say(o.dockerArch)
-	case len(c.Args) > 0 && c.Args[0] == "info":
+	case len(c.Args) > 0 && (c.Args[0] == "info" || c.Args[0] == "login"):
 		return say("") // Docker answers
 	}
 	return fail("no docker")

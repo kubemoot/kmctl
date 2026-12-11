@@ -17,7 +17,8 @@
 
   ┌  Kubemoot from kind-kubemoot
   │
+  │  deleting the kind cluster kubemoot
   ▲  Deleting the kind cluster kubemoot                                                       0:01
-  │  docker: cannot connect to the daemon
+  │  Deleting the kind cluster kubemoot: docker: cannot connect to the daemon
   │
   └  Uninstall stopped at step 1 of 3 (Deleting the kind cluster kubemoot)
