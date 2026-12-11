@@ -133,7 +133,7 @@ Needs kubectl and helm, and docker and kind for a new kind cluster.`,
 	fl.Float64Var(&o.AcceleratorMemory, "accelerator-memory", 0, "Accelerator memory in GiB to suggest a model for, instead of detecting it; 0 means CPU only. Use it for a card whose memory detection reads wrong, such as a modded card")
 	fl.BoolVar(&o.Rerun, "rerun", false, "Go on into an install kmctl recorded")
 	fl.BoolVar(&plain, "plain", false, "Plain line-by-line prompts from stdin; no screen drawing")
-	fl.BoolVar(&o.NoAsk, "no-ask", false, "Do not ask the crew a question at the end")
+	fl.StringVar(&o.Ask, "ask", "", "Ask the crew this question at the end and wait for the answer (for CI)")
 	fl.StringVar(&o.Chart, "chart", "", "Operator chart: a path or OCI reference (default: the published chart)")
 	fl.StringVar(&o.Version, "version", "", "Kubemoot release: its chart and installer manifests together (default: the newest final; a release candidate needs --source)")
 	fl.StringVar(&o.Version, "chart-version", "", "Old name of --version")

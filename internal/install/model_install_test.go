@@ -1,9 +1,12 @@
 package install
 
 import (
+	"cmp"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +22,7 @@ type ollamaFake struct {
 	pullCode   int
 	pulls      []string          // the bodies of the pulls it saw
 	params     map[string]string // /api/show parameters by tag, such as "num_ctx 16384"
+	made       []string          // the models a create or pull made, listed by /api/tags from then on
 	createCode int               // a status for /api/create; 0 is success
 	creates    []string          // the bodies of the creates it saw
 	deletes    []string          // the bodies of the deletes it saw
@@ -32,12 +36,20 @@ const pullOK = `{"status":"pulling manifest"}
 `
 
 // create records a create and answers success, or the status the test set.
+// nameIn is the model a create or pull request names.
+func nameIn(body []byte) string {
+	var req struct{ Model, Name string }
+	_ = json.Unmarshal(body, &req)
+	return cmp.Or(req.Model, req.Name)
+}
+
 func (o *ollamaFake) create(r *http.Request) (int, string) {
 	body, _ := io.ReadAll(r.Body)
 	o.creates = append(o.creates, string(body))
 	if o.createCode != 0 {
 		return o.createCode, "create refused"
 	}
+	o.made = append(o.made, nameIn(body))
 	return 200, `{"status":"creating new layer"}` + "\n" + `{"status":"success"}` + "\n"
 }
 
@@ -49,8 +61,10 @@ func (o *ollamaFake) pull(r *http.Request) (int, string) {
 	case o.pullCode != 0:
 		return o.pullCode, "pull refused"
 	case o.pullBody == "":
+		o.made = append(o.made, nameIn(body))
 		return 200, pullOK
 	}
+	o.made = append(o.made, nameIn(body))
 	return 200, o.pullBody
 }
 
@@ -108,7 +122,7 @@ func (o *ollamaFake) showVersion(*http.Request) (int, string) {
 
 func (o *ollamaFake) listTags(*http.Request) (int, string) {
 	items := make([]string, 0, len(o.tags))
-	for _, t := range o.tags {
+	for _, t := range append(slices.Clone(o.tags), o.made...) {
 		items = append(items, `{"name":"`+t+`"}`)
 	}
 	return 200, `{"models":[` + strings.Join(items, ",") + `]}`

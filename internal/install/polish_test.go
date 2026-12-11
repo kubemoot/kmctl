@@ -61,13 +61,15 @@ func TestSummaryNamesTheKubemootAndTheKindNode(t *testing.T) {
 	}})
 	expect(t, rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, Manifests: abs, DryRun: true}) == nil, "dry run failed\n%s", rig.out)
 	out := rig.out.String()
-	expectContains(t, out, "Installs:      Kubemoot from "+abs, "Kind node:     kindest/node:v1.35.0")
+	expectContains(t, out, "Installs:      Kubemoot from "+abs, "Kind node:     kindest/node:v1.36.1")
 	expectAbsent(t, out, "(none)")
 }
 
 func TestKindNodeImageByKindRelease(t *testing.T) {
 	for out, want := range map[string]string{
-		"kind v0.32.1 go1.25 linux/amd64": "kindest/node:v1.35.0",
+		"kind v0.32.1 go1.25 linux/amd64": "kindest/node:v1.36.1",
+		"kind v0.33.0 go1.26 linux/amd64": "kindest/node:v1.37.0",
+		"kind v0.31.0 go1.25 linux/amd64": "kindest/node:v1.35.0",
 		"kind v0.99.0 go1.40 linux/amd64": "kind's default node image (kindest/node) for kind 0.99",
 		"unexpected":                      "kind's default node image (kindest/node)",
 		"":                                "kind's default node image (kindest/node)",
@@ -343,7 +345,7 @@ func TestEndingNamesTheContextAndTheNextCommand(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	expect(t, rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true}) == nil, "install failed")
 	out := rig.out.String()
-	expectContains(t, out, "kubectl context: kind-kubemoot (your current context is unchanged; use kmctl --context kind-kubemoot or kubectl --context kind-kubemoot)",
+	expectContains(t, out, "kubectl context: kind-kubemoot (your current context is unchanged; pass --context kind-kubemoot to kmctl and kubectl)",
 		"Next, ask the crew a question of your own:", "kmctl --context kind-kubemoot conversation ask hello")
 	expect(t, strings.HasPrefix(out, "Installing Kubemoot 0.99.0 with kmctl "), "the banner names both versions:\n%s", out)
 }

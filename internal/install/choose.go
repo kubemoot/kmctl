@@ -24,7 +24,7 @@ type Options struct {
 	ModelEndpoint string // --model-endpoint: where this machine reaches the host model server
 	Rerun         bool   // --rerun: go on into an install kmctl recorded
 	Yes           bool   // --yes: do not ask for confirmation
-	NoAsk         bool   // --no-ask: do not ask the crew a question at the end
+	Ask           string // --ask: a question to put to the crew at the end (CI); none by default
 	Chart         string // --chart: a chart path or OCI reference
 	// Version is the Kubemoot release: the chart and its installer manifests together (--version).
 	Version string

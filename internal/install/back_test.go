@@ -59,7 +59,7 @@ func TestEscClearsAFilterBeforeItGoesBack(t *testing.T) {
 func backRig(t *testing.T, stdin string) (*installRig, string, error) {
 	t.Helper()
 	rig := modelRig(t, &ollamaFake{}, smi5070)
-	o := Options{DryRun: true, NoAsk: true, KindName: DefaultKindName, RealCommand: "kmctl install"}
+	o := Options{DryRun: true, KindName: DefaultKindName, RealCommand: "kmctl install"}
 	err := (&Installer{D: rig.Deps, UI: plainUI(rig.testDeps, stdin), O: o}).Run(t.Context())
 	return rig, flatten(rig.out.String()), err
 }

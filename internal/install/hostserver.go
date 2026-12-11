@@ -81,7 +81,7 @@ func upperFirst(s string) string {
 
 // Describe is one line a person reads.
 func (h HostServer) Describe() string {
-	return fmt.Sprintf("%s at %s with %d model(s)", h.Name(), h.URL, len(h.Models))
+	return fmt.Sprintf("%s at %s with %s", h.Name(), h.URL, modelCount(len(h.Models)))
 }
 
 // DetectHostServers looks for model servers on this machine: at override when it is given, else at

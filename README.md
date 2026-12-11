@@ -101,7 +101,7 @@ kmctl uninstall                    # remove exactly what the install recorded
 contexts, filterable with `/`), which model server, and one confirmation. Each has a flag, and a question
 a flag answers is not asked: `--context NAME` or `--new-kind` (`--kind-name`), `--model-server host|cpu`
 (`--model-endpoint URL` says where this machine reaches a host server), `--yes` (the confirmation),
-`--model NAME` and `--accelerator-memory GiB` (below), `--no-ask` (skip the question put to the crew at the end), `--rerun` (go on into an install kmctl recorded), `--chart`, and `--version` (below). On a terminal the questions are arrow-key menus and slow steps show
+`--model NAME` and `--accelerator-memory GiB` (below), `--ask "QUESTION"` (put a question to the crew at the end and wait for the answer, for CI), `--rerun` (go on into an install kmctl recorded), `--chart`, and `--version` (below). On a terminal the questions are arrow-key menus and slow steps show
 a spinner and, where progress can be measured, a bar. With `--plain`, or when stdin or stdout is not a terminal, they are plain prompts read from
 stdin, colour appears only on a terminal with `NO_COLOR` unset, and a question that cannot be asked stops
 the install and names its flag.

@@ -21,7 +21,7 @@ func installWith(t *testing.T, gh *fakeGitHub, v Verifier, o Options) (*installR
 	if o.Context == "" {
 		o.Context = "prod"
 	}
-	o.ModelServer, o.Yes, o.NoAsk = "cpu", true, true
+	o.ModelServer, o.Yes = "cpu", true
 	return rig, rig.install("", o)
 }
 
@@ -264,7 +264,7 @@ func TestModelDownloadTimeoutNamesItsFlag(t *testing.T) {
 	objs := readyObjects("ollama-local")
 	cluster := newTestCluster(t, clusterOpts{objects: objs[:2]}) // the store and the server, no model
 	rig := newRig(t, "ollama-local", depsOpts{cluster: cluster})
-	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true, DownloadTimeout: 2 * time.Minute})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, DownloadTimeout: 2 * time.Minute})
 	expectContains(t, message(err), "The model download did not", "--download-timeout", "kubectl get models -n kubemoot", "left as it is", "kmctl uninstall --context prod")
 }
 
@@ -272,7 +272,7 @@ func TestReadinessTimeoutMessageIsPlain(t *testing.T) {
 	objs := readyObjects("ollama-local")
 	cluster := newTestCluster(t, clusterOpts{objects: objs[:1]})
 	rig := newRig(t, "ollama-local", depsOpts{cluster: cluster})
-	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true, ReadinessTimeout: time.Minute})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, ReadinessTimeout: time.Minute})
 	expectContains(t, message(err), "The model server did not appear within 1m0s", "--readiness-timeout",
 		"kubectl describe modelserver ollama-local -n kubemoot", "left as it is", "kmctl uninstall --context prod")
 	expectAbsent(t, message(err), "kubemoot-vectors", "CNPG")
@@ -289,7 +289,7 @@ func TestWaitThatSeesItsObjectButNeverReadySaysNotReady(t *testing.T) {
 // label-mode uninstall never finds it.
 func TestPreexistingNATSReleaseIsNeitherRecordedNorLabelled(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{releases: []string{"nats"}})
-	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
 	expect(t, err == nil, "install: %v", err)
 	rec := rig.record(t, "prod")
 	expect(t, !rec.Has("release", "nats/nats") && rec.Has("release", "cnpg/cnpg-system"), "record: %v", rec.lines)
@@ -307,7 +307,7 @@ func TestPreexistingMootIsNeitherRecordedNorLabelled(t *testing.T) {
 		}
 		return "", nil
 	}})
-	_ = rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true})
+	_ = rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
 	rec := rig.record(t, "prod")
 	expect(t, !rec.Has("moot", crewName), "record: %v", rec.lines)
 	expect(t, !rig.runner.has("label moot hello"), "labelled the user's Moot")
@@ -315,7 +315,7 @@ func TestPreexistingMootIsNeitherRecordedNorLabelled(t *testing.T) {
 
 func TestKindCreateWaitIsTheReadinessTimeout(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
-	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, NoAsk: true, ReadinessTimeout: 9 * time.Minute})
+	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, ReadinessTimeout: 9 * time.Minute})
 	expect(t, err == nil, "install: %v", err)
 	expect(t, rig.runner.has("kind create cluster", "--wait 540s"), "ran %v", rig.runner.ran())
 }

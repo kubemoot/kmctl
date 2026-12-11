@@ -140,7 +140,7 @@ func (in *Installer) kubemootText(res Resolved) string {
 	case in.O.Manifests != "":
 		return "Kubemoot from " + in.O.Manifests
 	}
-	return "Kubemoot"
+	return productName
 }
 
 // memoryLine says what the install needs and which memory limits it: the nodes' allocatable memory for an
@@ -180,24 +180,27 @@ func (in *Installer) modelRow(m ModelChoice) string {
 
 var k8sVersionRe = regexp.MustCompile(`v\d+\.\d+\.\d+`)
 
-// kubernetesOfImage is the Kubernetes version of a kind node image ("kindest/node:v1.35.0"), or what is known
-// when the image is only named as kind's default.
+// kubernetesOfImage is the Kubernetes version of a kind node image ("kindest/node:v1.35.0"); when kmctl does not
+// know the image of the installed kind, it says whose default it is.
 func kubernetesOfImage(image string) string {
 	if v := k8sVersionRe.FindString(image); v != "" {
 		return v + " (the kind node image)"
 	}
-	return "the version of kind's default node image"
+	if _, kindVersion, ok := strings.Cut(image, " for kind "); ok {
+		return "kind's default for kind " + kindVersion
+	}
+	return "kind's default node image"
 }
 
-// kubernetesOfCluster is the server version of an existing cluster (major and minor, which the discovery API
-// gives), or "" when it cannot be read.
+// kubernetesOfCluster is the full version of an existing cluster's API server (v1.35.0), or "" when it cannot
+// be read.
 func kubernetesOfCluster(ctx context.Context, c Cluster) string {
 	if c == nil {
 		return ""
 	}
-	major, minor, err := c.ServerVersion(ctx)
-	if err != nil || major == 0 {
+	v, err := c.ServerGitVersion(ctx)
+	if err != nil || v == "" {
 		return ""
 	}
-	return fmt.Sprintf("v%d.%d (the cluster's server)", major, minor)
+	return v + " (the cluster's server)"
 }

@@ -2,7 +2,10 @@ package install
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -23,21 +26,52 @@ func TestDetectHostServers(t *testing.T) {
 
 // hostRoutes serves the table at localhost:11434 for /api/tags and localhost:8000 for /v1/models, the
 // addresses the install looks at.
-func hostRoutes(routes map[string]string) serveFunc {
-	return serveFunc(func(host, path string) (string, bool) {
-		if host == "localhost:11434" && path == "/api/create" {
-			return `{"status":"success"}` + "\n", true
-		}
-		if host == "localhost:11434" && path == "/api/version" {
-			body, ok := routes[path]
-			return body, ok
-		}
-		if (host == "localhost:11434" && path == "/api/tags") || (host == "localhost:8000" && path == "/v1/models") {
-			body, ok := routes[path]
-			return body, ok
-		}
-		return "", false
-	})
+func hostRoutes(routes map[string]string) http.RoundTripper {
+	h := &hostFake{routes: routes}
+	return h
+}
+
+// hostFake serves the routes, and lists from /api/tags the models a create or pull made.
+type hostFake struct {
+	routes map[string]string
+	made   []string
+}
+
+func (h *hostFake) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Host == "localhost:11434" && r.Method == http.MethodPost && (r.URL.Path == "/api/create" || r.URL.Path == "/api/pull") {
+		body, _ := io.ReadAll(r.Body)
+		h.made = append(h.made, nameIn(body))
+	}
+	return serveFunc(h.serve).RoundTrip(r)
+}
+
+func (h *hostFake) serve(host, path string) (string, bool) {
+	switch {
+	case host == "localhost:11434" && path == "/api/create":
+		return `{"status":"success"}` + "\n", true
+	case host == "localhost:11434" && path == "/api/tags":
+		return h.tags()
+	case (host == "localhost:11434" && path == "/api/version") || (host == "localhost:8000" && path == "/v1/models"):
+		body, ok := h.routes[path]
+		return body, ok
+	}
+	return "", false
+}
+
+// tags is the table's /api/tags with the models made since added.
+func (h *hostFake) tags() (string, bool) {
+	body, ok := h.routes["/api/tags"]
+	var tags struct {
+		Models []map[string]any `json:"models"`
+	}
+	if json.Unmarshal([]byte(body), &tags) != nil || len(h.made) == 0 {
+		return body, ok
+	}
+	for _, m := range h.made {
+		tags.Models = append(tags.Models, map[string]any{"name": m})
+	}
+	out, _ := json.Marshal(tags)
+	return string(out), ok
 }
 
 func TestDetectHostServersOverrideAndBoth(t *testing.T) {

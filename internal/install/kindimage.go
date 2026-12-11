@@ -7,7 +7,9 @@ import (
 
 // kindNodeImages is the node image each kind release boots by default (kind pins one per release).
 var kindNodeImages = map[string]string{
-	"0.32": "kindest/node:v1.35.0",
+	"0.31": "kindest/node:v1.35.0",
+	"0.32": "kindest/node:v1.36.1",
+	"0.33": "kindest/node:v1.37.0",
 }
 
 var kindVersionRe = regexp.MustCompile(`kind v?(\d+\.\d+)\.\d+`)

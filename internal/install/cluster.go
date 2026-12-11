@@ -35,6 +35,8 @@ type NodeInfo struct {
 type Cluster interface {
 	// ServerVersion is the Kubernetes major and minor.
 	ServerVersion(ctx context.Context) (major, minor int, err error)
+	// ServerGitVersion is the full version of the API server, such as v1.35.0.
+	ServerGitVersion(ctx context.Context) (string, error)
 	Nodes(ctx context.Context) ([]NodeInfo, error)
 	HasDefaultStorageClass(ctx context.Context) (bool, error)
 	// CanCreate asks whether the caller may create a resource ("namespaces", "customresourcedefinitions").
@@ -142,6 +144,15 @@ func (c *KubeCluster) ServerVersion(context.Context) (int, int, error) {
 		return 0, 0, err
 	}
 	return atoiDigits(v.Major), atoiDigits(v.Minor), nil
+}
+
+// ServerGitVersion implements Cluster.
+func (c *KubeCluster) ServerGitVersion(context.Context) (string, error) {
+	v, err := c.Core.Discovery().ServerVersion()
+	if err != nil {
+		return "", err
+	}
+	return v.GitVersion, nil
 }
 
 // atoiDigits reads the leading digits ("35+" is 35, as providers add a suffix to the minor).

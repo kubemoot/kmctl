@@ -3,8 +3,6 @@ package install
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -83,8 +81,8 @@ func (r *run) timedOut(ctx context.Context, w wait, seen bool, last error) error
 		}
 	}
 	problem += r.notReadyNote(ctx)
-	return fmt.Errorf("%s Raise the wait with %s if the machine is slow. To look closer: %s. The cluster is left as it is, for you to inspect; kmctl uninstall --context %s removes it",
-		problem, w.flag, w.look, r.target.Context)
+	return fmt.Errorf("%s Raise the wait with %s if the machine is slow. To look closer: %s. The cluster is left as it is, for you to inspect; %s uninstall --context %s removes it",
+		problem, w.flag, w.look, r.in.D.Self(), r.target.Context)
 }
 
 // podsReady counts the pods of a namespace that are Ready.
@@ -123,51 +121,3 @@ func (r *run) modelPull(ctx context.Context) (Measure, bool) {
 
 // installNamespaces are the namespaces whose pods the install waits on.
 var installNamespaces = []string{operatorNS, natsNS, cnpgNS, ollamaNS, crewNamespace}
-
-// pullingStates are the waiting reasons of a container whose image is not there yet.
-var pullingStates = []string{"ErrImagePull", "ImagePullBackOff", "ContainerCreating", reasonPodInit}
-
-// pullingNote names each pod of the install that is still pulling its image and for how long, read from the
-// pods' status, and says a slow network and --readiness-timeout are the usual cause. It is empty when no pod
-// is pulling, and it reads nothing it cannot (a cluster error gives no note).
-func (r *run) pullingNote(ctx context.Context) string {
-	if r.cluster == nil {
-		return ""
-	}
-	var found []string
-	for _, ns := range installNamespaces {
-		pods, err := r.cluster.List(ctx, gvrPod, ns)
-		if err != nil {
-			continue
-		}
-		for i := range pods {
-			if image, ok := pullingImage(&pods[i]); ok {
-				age := r.in.D.Now().Sub(pods[i].GetCreationTimestamp().Time)
-				found = append(found, fmt.Sprintf("pod %s/%s is still pulling %s after %s", ns, pods[i].GetName(), image, clock(age)))
-			}
-		}
-	}
-	if len(found) == 0 {
-		return ""
-	}
-	return " " + strings.Join(found, "; ") + ". A slow network is the usual cause: raise --readiness-timeout."
-}
-
-// pullingImage is the image of a pending pod's container that waits for it, and whether there is one.
-func pullingImage(pod *unstructured.Unstructured) (string, bool) {
-	if phase, _, _ := unstructured.NestedString(pod.Object, "status", "phase"); phase != "Pending" {
-		return "", false
-	}
-	for _, key := range []string{"initContainerStatuses", "containerStatuses"} {
-		statuses, _, _ := unstructured.NestedSlice(pod.Object, "status", key)
-		for _, st := range statuses {
-			m, _ := st.(map[string]any)
-			reason, _, _ := unstructured.NestedString(m, "state", "waiting", "reason")
-			if slices.Contains(pullingStates, reason) {
-				image, _, _ := unstructured.NestedString(m, "image")
-				return image, true
-			}
-		}
-	}
-	return "", false
-}

@@ -114,7 +114,7 @@ func (in *Installer) banner(res Resolved) string {
 	case in.O.Manifests != "":
 		what = "Kubemoot from " + in.O.Manifests
 	case res.Version == "":
-		what = "Kubemoot"
+		what = productName
 	case rcRe.MatchString(res.Version):
 		what += " (a release candidate, for testing)"
 	}
@@ -243,7 +243,7 @@ func (r *run) execute(ctx context.Context) error {
 		{"Setting up the message bus", r.nats},
 		{r.addonsLabel(), r.addons},
 		{"Installing Kubemoot", r.operator},
-		{"Starting the document store and the model server, and downloading the model", r.waitOperator},
+		{r.waitLabel(), r.waitOperator},
 		{"Creating your first crew", r.crew},
 	}
 	// the download and the copy come first: when one fails nothing in the cluster has changed yet
@@ -256,8 +256,10 @@ func (r *run) execute(ctx context.Context) error {
 	if r.model.Pick.Pull {
 		steps = append([]step{{r.pullLabel(), r.pull}}, steps...)
 	}
+	steps = append(steps, step{r.checkLabel(), r.check})
+	asking := r.in.O.Ask != ""
 	total := len(steps)
-	if !r.in.O.NoAsk {
+	if asking {
 		total++
 	}
 	for n, s := range steps {
@@ -266,14 +268,35 @@ func (r *run) execute(ctx context.Context) error {
 		}
 	}
 	var askErr error
-	if !r.in.O.NoAsk {
-		askErr = r.in.UI.Step(ctx, total, total, "Asking the crew a question (a small CPU model can take a minute or two)", r.ask)
+	if asking {
+		askErr = r.in.UI.Step(ctx, total, total, r.askLabel(), r.ask)
 	}
 	r.summary()
 	if askErr != nil {
 		return fmt.Errorf("the install finished, but the crew did not answer: %w", askErr)
 	}
 	return nil
+}
+
+// waitLabel is the words of the step that waits for the operator's parts: it claims a download only when the
+// model server in the cluster makes one.
+func (r *run) waitLabel() string {
+	if r.model.Host != nil {
+		return "Starting the document store and connecting the model server"
+	}
+	return "Starting the document store and the model server, and downloading the model"
+}
+
+// askLabel is the words of the last step, with the note for the model that will answer: a model on the
+// accelerator loads on the first call; the small CPU model is slow.
+func (r *run) askLabel() string {
+	switch {
+	case r.model.Host == nil:
+		return "Asking the crew a question (a small CPU model can take a minute or two)"
+	case r.in != nil && r.in.acc.Kind != accel.None && r.in.acc.Kind != "":
+		return "Asking the crew a question (the first answer loads the model into the accelerator's memory, which can take a minute)"
+	}
+	return "Asking the crew a question (the first answer loads the model, which can take a minute)"
 }
 
 func (r *run) addonsLabel() string {
@@ -549,7 +572,7 @@ func (r *run) helm(ctx context.Context, args ...string) error {
 		_, err = r.kubectl.Run(ctx, "", toolHelm, args...)
 	}
 	if err != nil {
-		if note := r.pullingNote(ctx); note != "" {
+		if note := r.notReadyNote(ctx); note != "" {
 			return fmt.Errorf("%w.%s", err, note)
 		}
 	}

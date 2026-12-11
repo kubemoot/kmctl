@@ -172,7 +172,7 @@ func TestNewKindClusterWithSourceGetsTheConfigAndHostsToml(t *testing.T) {
 		}
 		return "", nil
 	}})
-	o := registryOptions(t, func(o *Options) { o.NewKind, o.ModelServer, o.Yes, o.NoAsk = true, "cpu", true, true })
+	o := registryOptions(t, func(o *Options) { o.NewKind, o.ModelServer, o.Yes = true, "cpu", true })
 	err := rig.install("", o)
 	expect(t, err == nil, "install: %v", err)
 	expectContains(t, kindConfig, `config_path = "/etc/containerd/certs.d"`)
@@ -184,7 +184,7 @@ func TestNewKindClusterWithSourceGetsTheConfigAndHostsToml(t *testing.T) {
 func TestNewKindWithoutInsecureRegistryKeepsThePlainKindCreate(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	o := registryOptions(t, func(o *Options) {
-		o.NewKind, o.ModelServer, o.Yes, o.NoAsk, o.Source, o.InsecureRegistry = true, "cpu", true, true, "oci://harbor.test/kubemoot", false
+		o.NewKind, o.ModelServer, o.Yes, o.Source, o.InsecureRegistry = true, "cpu", true, "oci://harbor.test/kubemoot", false
 	})
 	expect(t, rig.install("", o) == nil, "install")
 	expect(t, !rig.runner.has("--config") && !rig.runner.has("docker exec"), "ran %v", rig.runner.ran())
@@ -193,7 +193,7 @@ func TestNewKindWithoutInsecureRegistryKeepsThePlainKindCreate(t *testing.T) {
 
 func TestKindWithNoNodesFails(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
-	o := registryOptions(t, func(o *Options) { o.NewKind, o.ModelServer, o.Yes, o.NoAsk = true, "cpu", true, true })
+	o := registryOptions(t, func(o *Options) { o.NewKind, o.ModelServer, o.Yes = true, "cpu", true })
 	err := rig.install("", o)
 	expectContains(t, message(err), "no nodes")
 }
@@ -211,7 +211,7 @@ func TestExistingClusterNotes(t *testing.T) {
 
 func TestDockerDesktopNoteInARealRun(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{contextDockerDesktop}})
-	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes, o.NoAsk = contextDockerDesktop, "cpu", true, true })
+	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = contextDockerDesktop, "cpu", true })
 	err := rig.install("", o)
 	expect(t, err == nil, "install: %v", err)
 	expectContains(t, rig.out.String(), `"insecure-registries": ["harbor.test"]`)

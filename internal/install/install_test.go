@@ -12,6 +12,7 @@ import (
 // installRig is a fake machine with a fake cluster, and a record of every command and values file.
 type installRig struct {
 	*testDeps
+	width  int               // the terminal width the UI draws at, 0 for none
 	values map[string]string // the content of each --values file, by base name, as the command saw it
 }
 
@@ -59,6 +60,7 @@ func (r *installRig) install(stdin string, o Options) error {
 		o.KindName = DefaultKindName
 	}
 	in := &Installer{D: r.Deps, UI: plainUI(r.testDeps, stdin), O: o}
+	in.UI.width = r.width
 	return in.Run(context.Background())
 }
 

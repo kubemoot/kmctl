@@ -17,6 +17,8 @@ type hangingCluster struct {
 	release chan struct{}
 }
 
+func (h hangingCluster) ServerGitVersion(context.Context) (string, error) { return "", nil }
+
 func (h hangingCluster) ServerVersion(context.Context) (int, int, error) {
 	<-h.release
 	return 0, 0, errors.New("released")

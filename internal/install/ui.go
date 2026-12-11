@@ -198,6 +198,11 @@ func (u *UI) writer() io.Writer {
 	return colorprofile.NewWriter(u.Out, u.Environ)
 }
 
+// PrintCommand prints a command on a line of its own, never wrapped, so it can be copied as printed.
+func (u *UI) PrintCommand(cmd string) {
+	_, _ = fmt.Fprintf(u.Out, "  %s\n", cmd)
+}
+
 // Printf writes a line of progress or result to the output. On a terminal each line wraps on word
 // boundaries to the terminal's width, the continuation lines indented.
 func (u *UI) Printf(format string, args ...any) {
