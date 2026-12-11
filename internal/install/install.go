@@ -271,7 +271,7 @@ func (r *run) execute(ctx context.Context) error {
 	if asking {
 		askErr = r.in.UI.Step(ctx, total, total, r.askLabel(), r.ask)
 	}
-	r.summary()
+	r.summary(ctx)
 	if askErr != nil {
 		return fmt.Errorf("the install finished, but the crew did not answer: %w", askErr)
 	}

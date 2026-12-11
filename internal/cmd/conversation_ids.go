@@ -14,6 +14,7 @@ import (
 	"github.com/kubemoot/kmctl/internal/discussion"
 	"github.com/kubemoot/kmctl/internal/output"
 	"github.com/kubemoot/kmctl/internal/resource"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 	"github.com/spf13/cobra"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/rest"
@@ -219,7 +220,7 @@ func newConversationArtifactAliasCommand(f *client.Factory) *cobra.Command {
 	cmd.Hidden = true
 	run := cmd.RunE
 	cmd.RunE = func(c *cobra.Command, args []string) error {
-		_, _ = fmt.Fprintln(c.ErrOrStderr(), "kmctl conversation artifact is deprecated and is removed in the next release; use kmctl conversation workspace")
+		_, _ = fmt.Fprintln(c.ErrOrStderr(), selfcmd.Rewrite("kmctl conversation artifact is deprecated and is removed in the next release; use kmctl conversation workspace"))
 		return run(c, args)
 	}
 	return cmd

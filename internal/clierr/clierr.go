@@ -14,6 +14,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"golang.org/x/term"
+
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 )
 
 // Error is a failure explained for a person: Message says what went wrong, Hint
@@ -60,9 +62,9 @@ var (
 // message.
 func Write(w io.Writer, e *Error, f Format) error {
 	var b strings.Builder
-	writeLine(&b, label(styleError, "Error:", f.Styled), e.Message)
+	writeLine(&b, label(styleError, "Error:", f.Styled), selfcmd.Rewrite(e.Message))
 	if e.Hint != "" {
-		writeLine(&b, label(styleHint, "Hint:", f.Styled), e.Hint)
+		writeLine(&b, label(styleHint, "Hint:", f.Styled), selfcmd.Rewrite(e.Hint))
 	}
 	if f.Verbose && e.Cause != nil && e.Cause.Error() != e.Message {
 		writeLine(&b, label(styleCause, "Cause:", f.Styled), e.Cause.Error())

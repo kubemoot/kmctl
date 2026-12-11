@@ -7,6 +7,7 @@ import (
 
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/scaffold"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 	"github.com/spf13/cobra"
 )
 
@@ -108,7 +109,7 @@ func runAgentAdd(cmd *cobra.Command, name string, in agentAddInputs, p prompter)
 	if _, err := fmt.Fprintf(out, "Added agent %s (%s) to the crew in %s:\n  %s\n", name, o.Role, o.Dir, path); err != nil {
 		return err
 	}
-	writeLine(cmd.ErrOrStderr(), fmt.Sprintf("\nNext: apply the crew again, for example: kmctl apply -f %s", o.Dir))
+	writeLine(cmd.ErrOrStderr(), fmt.Sprintf("\nNext: apply the crew again, for example: %s apply -f %s", selfcmd.Name(), o.Dir))
 	return nil
 }
 

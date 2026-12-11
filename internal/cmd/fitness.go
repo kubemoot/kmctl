@@ -13,6 +13,7 @@ import (
 	"github.com/kubemoot/kmctl/internal/manifest"
 	"github.com/kubemoot/kmctl/internal/output"
 	"github.com/kubemoot/kmctl/internal/resource"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 	"github.com/spf13/cobra"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -400,8 +401,8 @@ func printJudgeHint(w io.Writer, suite *unstructured.Unstructured) error {
 	if phase != "Pending" && phase != "Judging" {
 		return nil
 	}
-	_, err := fmt.Fprintf(w, "The judge is still scoring this run (judge %s); kmctl fitness get %s shows its progress and scores.\n",
-		phase, suite.GetName())
+	_, err := fmt.Fprintf(w, "The judge is still scoring this run (judge %s); %s fitness get %s shows its progress and scores.\n",
+		phase, selfcmd.Name(), suite.GetName())
 	return err
 }
 

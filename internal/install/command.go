@@ -3,23 +3,14 @@ package install
 import (
 	"os"
 	"os/exec"
-	"strings"
+
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 )
 
 // commandName is how a printed command starts: "kmctl" when the shell finds it on the PATH, else the path
 // kmctl was run from (quoted when it has spaces), so the command works as printed on this machine.
 func commandName(look func(string) (string, error), executable func() (string, error)) string {
-	if _, err := look("kmctl"); err == nil {
-		return "kmctl"
-	}
-	path, err := executable()
-	if err != nil || path == "" {
-		return "kmctl"
-	}
-	if strings.ContainsAny(path, " \t") {
-		return `"` + path + `"`
-	}
-	return path
+	return selfcmd.Resolve(look, executable)
 }
 
 // Self is the command name the printed commands start with.

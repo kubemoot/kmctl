@@ -23,6 +23,8 @@ ANSWER:
 | pve2 | GPU workers |
 | pve3 | storage |
 
+Legend: agree: the agent agrees with the answer; failure: the agent could not finish; stand_aside: the agent had nothing to add
+
 **How this answer was made**
 
 - Total time (as received by kmctl): 14.0s; first signal after 8.0s

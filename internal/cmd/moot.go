@@ -10,6 +10,7 @@ import (
 	"github.com/kubemoot/kmctl/internal/clierr"
 	"github.com/kubemoot/kmctl/internal/output"
 	"github.com/kubemoot/kmctl/internal/resource"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 	"github.com/spf13/cobra"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -224,7 +225,7 @@ store. Create refuses to replace a Moot that exists. Change a Moot's settings by
 			if dryRun {
 				return nil
 			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), "The operator creates its namespace; see it with: kmctl moot list")
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), selfcmd.Rewrite("The operator creates its namespace; see it with: kmctl moot list"))
 			return err
 		},
 	}
@@ -366,7 +367,7 @@ func deleteMootNotice(moot *unstructured.Unstructured) string {
 	}
 	b.WriteString(". There is no way back.")
 	if len(crews) > 0 && ns != "" {
-		fmt.Fprintf(&b, "\nTo keep its memory, export it first: kmctl memory export %s -n %s --scope moot", crews[0], ns)
+		fmt.Fprintf(&b, "\nTo keep its memory, export it first: %s memory export %s -n %s --scope moot", selfcmd.Name(), crews[0], ns)
 	}
 	return b.String()
 }
