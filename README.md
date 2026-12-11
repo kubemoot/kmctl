@@ -170,8 +170,8 @@ is recorded. `kmctl uninstall` deletes the objects the file made and leaves the 
 Before anything changes, the install shows what it will do: where, the accelerator, the model server, the
 model and its download, memory needed and free, what is installed (Kubemoot, NATS, the starter crew) and
 what is not (Observability: Grafana, Prometheus and Tempo). `--dry-run` shows the same and also what it would
-download and write, and changes nothing. The install ends by asking the starter crew a question and then
-prints how to ask again (`kmctl conversation ask`), where the model file is, and `kmctl uninstall`.
+download and write, and changes nothing. The install ends with a readiness check of the starter crew (it asks the
+crew a question only with `--ask "QUESTION"`) and then prints how to ask yourself (`kmctl conversation ask`), where the model file is, and `kmctl uninstall`.
 
 **Version and manifests.** `--version X.Y.Z` picks the Kubemoot release: its chart and the installer
 manifests of the same GitHub release, installed together. The default is the newest final release; the form
@@ -226,7 +226,7 @@ StorageClass or the permissions it needs. What it creates is recorded under
 `~/.config/kubemoot/quickstart/<context>.state` (the record the shell quickstart also writes), before the
 first change. `kmctl uninstall` reads only that record, acts only on the cluster whose fingerprint matches,
 stops at Moots it did not create (`--include-others`), and deletes a kind cluster only when the install made
-it (`--keep-cluster` empties it instead). A CRD group or Secret that existed before the install is never recorded, so never removed. With no record, `kmctl uninstall --context NAME` considers only objects labelled `kubemoot.ai/created-by=quickstart` (never CRDs or the cluster) and always asks. `--timeout` (default `UNINSTALL_TIMEOUT` seconds, else 600) bounds each deletion. After the install, the crew is asked one question and its answer shown. Your current kubectl context is not changed.
+it (`--keep-cluster` empties it instead). A CRD group or Secret that existed before the install is never recorded, so never removed. With no record, `kmctl uninstall --context NAME` considers only objects labelled `kubemoot.ai/created-by=quickstart` (never CRDs or the cluster) and always asks. `--timeout` (default `UNINSTALL_TIMEOUT` seconds, else 600) bounds each deletion. The install ends with a readiness check; the crew is asked a question only with `--ask`, and its answer is shown. Your current kubectl context is not changed.
 
 ## First use
 
