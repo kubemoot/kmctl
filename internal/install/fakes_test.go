@@ -150,13 +150,14 @@ const (
 
 // clusterOpts shapes a fake cluster.
 type clusterOpts struct {
-	major, minor string
-	memGiB       int64
-	noStorage    bool
-	deny         string // a resource the caller may not create
-	crds         []string
-	objects      []runtime.Object
-	archs        []string // one node each, with this .status.nodeInfo.architecture (one amd64 node when empty)
+	major, minor       string
+	memGiB             int64
+	noStorage          bool
+	deny               string // a resource the caller may not create
+	crds               []string
+	objects            []runtime.Object
+	cnpgNotEstablished bool     // the CloudNativePG Cluster definition exists but is not Established yet
+	archs              []string // one node each, with this .status.nodeInfo.architecture (one amd64 node when empty)
 }
 
 func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
@@ -197,8 +198,20 @@ func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
 	kinds := map[schema.GroupVersionResource]string{
 		gvrCNPGCluster: "ClusterList", gvrModelServer: "ModelServerList", gvrModel: "ModelList", gvrMoot: "MootList", gvrCrew: "CrewList", gvrPod: "PodList", gvrPVC: "PersistentVolumeClaimList", gvrEvent: "EventList", gvrEmbeddingModel: "EmbeddingModelList", gvrAgent: "AgentList",
 	}
+	o.objects = append(o.objects, cnpgClusterCRDObject(!o.cnpgNotEstablished))
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, o.objects...)
 	return &KubeCluster{Core: core, Ext: apiextfake.NewClientset(crdObjs...), Dyn: dyn, Server: testServer}
+}
+
+// cnpgClusterCRDObject is the CloudNativePG Cluster definition, Established or not yet.
+func cnpgClusterCRDObject(established bool) *unstructured.Unstructured {
+	status := map[string]any{}
+	if established {
+		status["conditions"] = []any{map[string]any{"type": "Established", "status": "True"}}
+	}
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition",
+		"metadata": map[string]any{"name": cnpgClusterCRD}, "status": status}}
 }
 
 // readyObjects is what a healthy install ends up with, so the waits finish at once.
