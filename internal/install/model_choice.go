@@ -188,12 +188,28 @@ func (in *Installer) withContextCopy(ctx context.Context, h *HostServer, pick Mo
 
 // cpuPick is the model of the CPU server in the cluster: its one model. --model cannot change it.
 func (in *Installer) cpuPick() (ModelPick, error) {
-	if name := in.O.Model; name != "" && name != CPUModel {
-		return ModelPick{}, stop(fmt.Sprintf("--model %s needs a model server on this machine: the small model server in the cluster runs only %s. Nothing was changed.", name, CPUModel),
-			"Install Ollama (https://ollama.com/download) and run kmctl install again, or leave out --model.")
+	name := in.cpu.Model
+	if want := in.O.Model; want != "" && withTag(want) != withTag(name) {
+		known, ok := findKnown(in.models, want)
+		if !ok || !cpuCapable(known) {
+			return ModelPick{}, stop(fmt.Sprintf("--model %s is not a model the small model server in the cluster can run. It runs %s. Nothing was changed.", want, in.cpuModelNames()),
+				"Choose one of those, or install Ollama (https://ollama.com/download) and run kmctl install again to use a larger model.")
+		}
+		name = known.Ollama
 	}
-	known, _ := findKnown(in.models, CPUModel)
-	return ModelPick{Names: []string{CPUModel}, Known: &known}, nil
+	known, _ := findKnown(in.models, name)
+	return ModelPick{Names: []string{name}, Known: &known}, nil
+}
+
+// cpuModelNames lists the models of the list the CPU server can run, the default first.
+func (in *Installer) cpuModelNames() string {
+	names := []string{in.cpu.Model}
+	for _, m := range in.models {
+		if !m.CPU && cpuCapable(m) {
+			names = append(names, m.Ollama)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // servedPick is the choice on a host OpenAI-compatible server (vLLM): it serves what it was started with,

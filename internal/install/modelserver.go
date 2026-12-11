@@ -9,16 +9,6 @@ import (
 	"time"
 )
 
-// imageSizesGB are the download sizes of the images that dominate an install, by repository, as they are
-// said before a download starts. An image not in the list is said without a size.
-var imageSizesGB = map[string]float64{"ollama/ollama": 3.8}
-
-// cpuModelGB is the size of the CPU model when the model list does not give it.
-const cpuModelGB = 1.0
-
-// modelServerSizeGB is the size of the CPU model server's image, 0 when it is not known.
-func modelServerSizeGB() float64 { return imageSizesGB["ollama/ollama"] }
-
 // sizeWords says a size the way the plan does: "3.8 GB", or "274 MB" under 1 GB.
 func sizeWords(gb float64) string {
 	if gb < 1 {
@@ -28,17 +18,18 @@ func sizeWords(gb float64) string {
 }
 
 // downloadsRow is the plan's Downloads row: what comes over the network, and how long that takes on a fast
-// connection. It is empty when nothing is downloaded or no size is known.
+// connection. It is empty when nothing is downloaded. A size the installer files do not give is said as "size not
+// known", never as 0, and then no total is given.
 func (in *Installer) downloadsRow(m ModelChoice) string {
-	parts, total := in.downloadParts(m)
-	if total == 0 {
+	parts, total, unknown := in.downloadParts(m)
+	switch {
+	case len(parts) == 0:
 		return ""
+	case unknown:
+		return strings.Join(parts, ", ") + "; a few minutes on a fast connection"
 	}
 	return fmt.Sprintf("about %s (%s); a few minutes on a fast connection", sizeWords(total), strings.Join(parts, ", "))
 }
-
-// embeddingGB is the embedding model's download in GB, the number behind embeddingSizeNote.
-const embeddingGB = 274.0 / 1024
 
 // Phases of the background download, in the words the live detail uses.
 const (
@@ -108,7 +99,7 @@ func (r *run) fetchModels(ctx context.Context, job *downloadJob) error {
 
 // downloadLabel is the words of the step that waits for the model server's downloads.
 func (r *run) downloadLabel() string {
-	if gb := modelServerSizeGB(); gb > 0 {
+	if gb := r.in.cpu.imageGB(); gb > 0 {
 		return "Downloading the model server (about " + sizeWords(gb) + ")"
 	}
 	return "Downloading the model server"
@@ -134,7 +125,7 @@ func (r *run) jobDetail(ctx context.Context) string {
 		return "downloading the model server image" + received
 	}
 	size := ""
-	if gb := modelServerSizeGB(); gb > 0 {
+	if gb := r.in.cpu.imageGB(); gb > 0 {
 		size = "about " + sizeWords(gb) + ", "
 	}
 	return "downloading the model server image (" + size + "this takes a few minutes)"
@@ -183,7 +174,7 @@ func (r *run) liveDetail(ctx context.Context, namespaces ...string) string {
 	default:
 	}
 	note := "the model server downloads in the background"
-	if gb := modelServerSizeGB(); gb > 0 {
+	if gb := r.in.cpu.imageGB(); gb > 0 {
 		note += " (" + sizeWords(gb) + ")"
 	}
 	if r.in.UI != nil && r.in.UI.Plain {
@@ -216,26 +207,25 @@ func (r *run) backgroundRunning() bool {
 }
 
 // downloadParts are the downloads of the install, each with its words and its size in GB, and their total.
-func (in *Installer) downloadParts(m ModelChoice) (parts []string, total float64) {
+func (in *Installer) downloadParts(m ModelChoice) (parts []string, total float64, unknown bool) {
 	add := func(what string, gb float64) {
-		if gb > 0 {
-			parts = append(parts, what+" "+sizeWords(gb))
-			total += gb
-		}
+		parts = append(parts, what+" "+sizeOrUnknown(gb))
+		total += gb
+		unknown = unknown || gb <= 0
 	}
 	if m.Host == nil {
-		add("the model server", modelServerSizeGB())
+		add("the model server", in.cpu.imageGB())
 	}
 	switch {
 	case m.Pick.Known != nil && (m.Host == nil || m.Pick.Pull):
 		add("the model", m.Pick.Known.SizeGB)
 	case m.Host == nil:
-		add("the model", cpuModelGB)
+		add("the model", in.cpu.modelGB(m.Pick.Primary()))
 	}
 	if in.embed != "" && (m.Host == nil || embeddingMissing(m, in.embed)) {
-		add("embeddings", embeddingGB)
+		add("embeddings", in.cpu.modelGB(in.embed))
 	}
-	return parts, total
+	return parts, total, unknown
 }
 
 // backgroundFailed is the error of the background download once it has ended in failure; nil while it runs, after

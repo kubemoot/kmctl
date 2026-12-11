@@ -3,6 +3,8 @@ package install
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,8 +20,8 @@ func cpuRun(t *testing.T, respond func(call) (string, error), objs ...runtime.Ob
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	rig.Now = func() time.Time { now = now.Add(30 * time.Second); return now }
 	return &run{
-		in:        &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), O: Options{ReadinessTimeout: 30 * time.Minute}, embed: "nomic-embed-text"},
-		model:     ModelChoice{Pick: ModelPick{Names: []string{CPUModel}}},
+		in:        &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), O: Options{ReadinessTimeout: 30 * time.Minute}, embed: "nomic-embed-text", cpu: testCPUFacts(t, "testdata/manifests")},
+		model:     ModelChoice{Pick: ModelPick{Names: []string{cpuTestModel}}},
 		manifests: map[string]string{"ollama.yaml": "kind: Deployment\n"},
 		kubectl:   rig.Run, runCtx: t.Context(),
 		cluster: newTestCluster(t, clusterOpts{objects: objs}),
@@ -98,14 +100,15 @@ func TestJobDetailNamesWhatIsDownloading(t *testing.T) {
 }
 
 func TestDownloadsRowSumsWhatComesOverTheNetwork(t *testing.T) {
-	in := &Installer{embed: "nomic-embed-text"}
-	cpu := ModelChoice{Pick: ModelPick{Names: []string{CPUModel}, Known: &KnownModel{SizeGB: 1}}}
+	in := &Installer{embed: "nomic-embed-text", cpu: testCPUFacts(t, "testdata/manifests")}
+	cpu := ModelChoice{Pick: ModelPick{Names: []string{cpuTestModel}, Known: &KnownModel{SizeGB: 1}}}
 	row := in.downloadsRow(cpu)
 	expectContains(t, row, "about 5.1 GB", "the model server 3.8 GB", "the model 1 GB", "embeddings 274 MB", "a few minutes on a fast connection")
 	expectAbsent(t, row, "MB/s")
 	// the chat model counts even when the list gave no size for it
-	noList := ModelChoice{Pick: ModelPick{Names: []string{CPUModel}}}
-	expectContains(t, in.downloadsRow(noList), "about 5.1 GB", "the model 1 GB")
+	noList := ModelChoice{Pick: ModelPick{Names: []string{cpuTestModel}}}
+	expectContains(t, in.downloadsRow(noList), "the model size not known")
+	expectAbsent(t, in.downloadsRow(noList), "0 MB", "about")
 	host := ModelChoice{Host: &HostServer{Engine: EngineOllama, Models: []string{"nomic-embed-text:latest"}}, Pick: ModelPick{Pull: true, Known: &KnownModel{SizeGB: 5.2}}}
 	row = in.downloadsRow(host)
 	expectContains(t, row, "the model 5.2 GB")
@@ -444,4 +447,23 @@ func TestARerunStartsTheModelServerDownloadWithTheCluster(t *testing.T) {
 	expect(t, r.startAfterKubemoot() == nil && r.job == nil, "not started late")
 	expect(t, r.startWithCluster() == nil && r.job != nil, "started with the cluster")
 	<-r.job.done
+}
+
+// testCPUFacts reads the CPU facts from a directory of installer files.
+func testCPUFacts(t *testing.T, dir string) CPUFacts {
+	t.Helper()
+	return loadCPUFacts(testFiles(t, dir))
+}
+
+func testFiles(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for _, f := range installerFiles {
+		data, err := os.ReadFile(filepath.Join(dir, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[f] = string(data)
+	}
+	return files
 }

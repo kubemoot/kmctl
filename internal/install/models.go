@@ -22,10 +22,12 @@ type KnownModel struct {
 	OverheadGB float64 `json:"-"`
 	// Tested is true once a Kubemoot crew has been tested on the model.
 	Tested bool `json:"tested"`
+	// CPU is true for the entry of the CPU server's chat model (set from operator-values.yaml, not read from the list).
+	CPU bool `json:"-"`
 }
 
 // CPUOnly is true for the small model the CPU server in the cluster runs: it needs no accelerator.
-func (m KnownModel) CPUOnly() bool { return m.Ollama == CPUModel }
+func (m KnownModel) CPUOnly() bool { return m.CPU }
 
 // Estimate is the memory the model uses at a context window of numCtx tokens, in GB: the weights, the
 // KV cache scaled from its size at 16k, and the runtime's overhead.
@@ -84,8 +86,9 @@ const modelsFile = "models.yaml"
 // that names the file.
 func parseKnownModels(data []byte) ([]KnownModel, error) {
 	var doc struct {
-		OverheadGB *float64     `json:"overheadGB"`
-		Models     []KnownModel `json:"models"`
+		OverheadGB *float64       `json:"overheadGB"`
+		Models     []KnownModel   `json:"models"`
+		Downloads  []downloadSize `json:"downloads"`
 	}
 	if err := yaml.UnmarshalStrict(data, &doc); err != nil {
 		return nil, fmt.Errorf("%s: %w", modelsFile, err)

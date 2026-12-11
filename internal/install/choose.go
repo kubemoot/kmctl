@@ -253,7 +253,7 @@ func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (M
 	cpuFits := mem.FreeMiB >= MemoryNeedMiB(true)
 	in.noteUnusedAccelerator(found)
 	if !cpuFits && cpuOnlyOption(in.O.ModelServer, found) {
-		return ModelChoice{}, noRoomForCPU(mem)
+		return ModelChoice{}, noRoomForCPU(mem, in.cpu.Model)
 	}
 	if choice, decided, err := in.serverWithoutAsking(found, cpuFits); decided || err != nil {
 		return choice, err
@@ -468,12 +468,12 @@ func (in *Installer) detect(ctx context.Context) []HostServer {
 
 // noRoomForCPU is the stop when the CPU model does not fit and no host server was found: it says how
 // much is free and needed, and points to Ollama on the host as the way in.
-func noRoomForCPU(mem MemoryReading) error {
+func noRoomForCPU(mem MemoryReading, cpuModel string) error {
 	need := MemoryNeedMiB(true)
 	short := shortfall(mem, need).(*clierr.Error)
 	return clierr.New(fmt.Sprintf("%s The CPU model needs %s; with a model server on this machine the install needs only %s, and none was found. Nothing was changed.",
 		strings.TrimSuffix(short.Message, " Nothing was changed."), gib(need), gib(BaseMemoryMiB)),
-		"Install Ollama on this machine (https://ollama.com/download), pull a model (ollama pull qwen2.5:1.5b), and run kmctl install again: it finds and uses it. "+short.Hint, nil)
+		"Install Ollama on this machine (https://ollama.com/download), pull a model (ollama pull "+cpuModel+"), and run kmctl install again: it finds and uses it. "+short.Hint, nil)
 }
 
 // noAnswer is true for the note of a context whose API server did not answer the check.

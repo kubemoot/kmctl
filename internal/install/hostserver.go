@@ -297,9 +297,5 @@ func cpuModelServer() map[string]any {
 		// A CPU Ollama has no VRAM to discover: declare the host RAM the fit gate may spend on
 		// models (the Deployment's memory limit in ollama.yaml).
 		"memoryMiB": 6144,
-		"models":    []map[string]any{{fieldModel: CPUModel}},
 	}
 }
-
-// CPUModel is the small model the CPU server downloads.
-const CPUModel = "qwen2.5:1.5b"

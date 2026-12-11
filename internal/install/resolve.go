@@ -203,6 +203,8 @@ func (in *Installer) release(ctx context.Context, tmp string) (Resolved, map[str
 	if in.models, err = loadKnownModels(files); err != nil {
 		return res, nil, err
 	}
+	in.cpu = loadCPUFacts(files)
+	markCPU(in.models, in.cpu.Model)
 	return res, files, nil
 }
 
