@@ -27,7 +27,7 @@ func (e *StepError) Unwrap() error { return e.Err }
 
 // Summary is the one line the command prints after the trail.
 func (e *StepError) Summary() string {
-	return fmt.Sprintf("Stopped at step %d of %d (%s).", e.N, e.Total, e.Label)
+	return "The install did not finish: the cause is shown above."
 }
 
 // detailLines is how many of a failed command's last lines go under "Details for a bug report".
@@ -109,9 +109,9 @@ func (u *UI) failureWords(err error, label string) string {
 		}
 	}
 	if u.Resume != "" {
-		text += "\n\nThe cluster is left in place. To go on: " + u.Resume + ". Images already downloaded stay on the cluster and are not fetched again."
+		text += "\n\nThe cluster is left in place.\n  To go on: " + u.Resume + "\n  Images already downloaded stay on the cluster."
 		if u.Remove != "" {
-			text += " To remove what the install made: " + u.Remove + "."
+			text += "\n  To remove it: " + u.Remove
 		}
 	}
 	if u.LogPath != nil {

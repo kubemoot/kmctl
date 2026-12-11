@@ -93,11 +93,8 @@ func installError(err error) error {
 		return errors.Join(errCancelled, errNothingChanged)
 	}
 	if errors.Is(err, install.ErrStopped) {
-		var step *install.StepError
-		if errors.As(err, &step) {
-			err = clierr.New("Stopped at step "+strconv.Itoa(step.N)+" of "+strconv.Itoa(step.Total)+" ("+step.Label+").", "", err)
-		}
-		return exitError{code: exitInterrupted, err: err}
+		// the trail said it all: no Error line, the exit code is enough
+		return exitError{code: exitInterrupted, err: errors.Join(errQuiet, err)}
 	}
 	var step *install.StepError
 	if errors.As(err, &step) {

@@ -28,6 +28,9 @@ const (
 	cancelledText   = "Cancelled."
 )
 
+// errQuiet marks an error whose screen was already shown: the exit code is all that is left to say.
+var errQuiet = errors.New("already shown")
+
 // errCancelled is a change the person declined at the confirmation: nothing was changed, and that
 // is the outcome they asked for, so it is not a failure.
 var errCancelled = errors.New("cancelled by the person at the confirmation")
@@ -66,6 +69,9 @@ func report(root *cobra.Command, f *client.Factory, stderr io.Writer, styled boo
 	cmd, err := root.ExecuteC()
 	if err == nil {
 		return 0
+	}
+	if errors.Is(err, errQuiet) {
+		return exitCode(err)
 	}
 	if errors.Is(err, errCancelled) {
 		text := cancelledText

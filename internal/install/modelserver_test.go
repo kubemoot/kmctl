@@ -306,7 +306,7 @@ func TestFailureScreenSaysWhatARerunKeeps(t *testing.T) {
 	expect(t, !strings.Contains(r.in.UI.failureText(errors.New("x")), "left in place"), "no cluster yet: no hint")
 	r.offerResume()
 	got := r.in.UI.failureText(errors.New("x"))
-	expectContains(t, got, "The cluster is left in place. To go on:", "install --context kind-kubemoot --rerun", "not fetched again")
+	expectContains(t, got, "The cluster is left in place.\n  To go on: ", "install --context kind-kubemoot --rerun", "\n  Images already downloaded stay on the cluster.")
 }
 
 func pullingPods(t *testing.T, image string) *KubeCluster {
@@ -383,8 +383,8 @@ func TestACancelledStepClosesTheTrailAndSaysWhatIsLeft(t *testing.T) {
 		return errors.New("signal: killed")
 	})
 	expect(t, errors.Is(err, ErrStopped), "err = %v", err)
-	expectContains(t, flatten(out.String()), "Stopped during Installing Kubemoot (you pressed Ctrl-C)", "The cluster is left in place. To go on: kmctl install --context kind-kubemoot --rerun",
-		"not fetched again", "To remove what the install made: kmctl uninstall --context kind-kubemoot", "kmctl-1.log", "Install stopped at step 4 of 8")
+	expectContains(t, flatten(out.String()), "Stopped during Installing Kubemoot (you pressed Ctrl-C)", "The cluster is left in place.", "To go on: kmctl install --context kind-kubemoot --rerun",
+		"Images already downloaded stay on the cluster.", "To remove it: kmctl uninstall --context kind-kubemoot", "kmctl-1.log", "Install stopped at step 4 of 8")
 	expectAbsent(t, out.String(), "signal: killed")
 }
 

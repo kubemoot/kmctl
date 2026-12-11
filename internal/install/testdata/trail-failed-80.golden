@@ -8,9 +8,9 @@ Installing ───────────────────────
   │  Error: INSTALLATION FAILED: the server could not find the requested
   │  resource
   │  
-  │  The cluster is left in place. To go on: kmctl install --context
-  │  kind-kubemoot --rerun. Images already downloaded stay on the cluster and
-  │  are not fetched again. To remove what the install made: kmctl uninstall
-  │  --context kind-kubemoot.
+  │  The cluster is left in place.
+  │    To go on: kmctl install --context kind-kubemoot --rerun
+  │    Images already downloaded stay on the cluster.
+  │    To remove it: kmctl uninstall --context kind-kubemoot
   │
   └  Install stopped at step 3 of 8 (Setting up the message bus)

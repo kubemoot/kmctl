@@ -250,7 +250,7 @@ func TestAStopBySignalExitsWith130(t *testing.T) {
 	if !errors.As(err, &x) || x.code != exitInterrupted {
 		t.Fatalf("err = %v, want exit 130", err)
 	}
-	if !strings.Contains(err.Error(), "Stopped at step 4 of 8") {
-		t.Fatalf("message = %q", err)
+	if !errors.Is(err, errQuiet) {
+		t.Fatalf("a stop by a signal prints no Error line: %v", err)
 	}
 }

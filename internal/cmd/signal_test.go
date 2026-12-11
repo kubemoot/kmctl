@@ -75,6 +75,9 @@ func TestSIGINTStopsAnInstallStepAndExits130(t *testing.T) {
 		t.Fatalf("exit = %v, want 130\n%s", err, strings.Join(seen, "\n"))
 	}
 	out := strings.Join(seen, "\n")
+	if strings.Contains(out, "Error:") {
+		t.Errorf("an interrupt prints no Error line:\n%s", out)
+	}
 	for _, want := range []string{"Stopped during Installing Kubemoot (you pressed Ctrl-C)", "kmctl install --context kind-kubemoot --rerun", "kmctl uninstall --context kind-kubemoot"} {
 		if !strings.Contains(strings.Join(strings.Fields(out), " "), want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
