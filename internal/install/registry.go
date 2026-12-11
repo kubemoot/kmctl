@@ -264,13 +264,17 @@ func (o Options) existingRegistryNote(t Target) string {
 		}
 		return "Docker Desktop: nothing to set up for " + host + "."
 	}
-	return "WARNING: kmctl did not make " + t.Context + ", so it cannot set up its nodes: they must allow " + host + " (plain HTTP or an untrusted certificate) themselves."
+	return "Warning: kmctl did not make " + t.Context + ", so it cannot set up its nodes: they must allow " + host + " (plain HTTP or an untrusted certificate) themselves."
 }
 
 // noteExistingRegistry puts the note about an existing cluster's registry on the step in progress.
 func (r *run) noteExistingRegistry(ctx context.Context) {
 	o := r.in.O
 	if r.target.New {
+		return
+	}
+	if r.madeByKmctl() {
+		r.checkNodeRegistry(ctx)
 		return
 	}
 	r.desktopNodes = r.dockerDesktop(ctx)
@@ -319,4 +323,34 @@ func (o Options) dockerDesktopNote() string {
 // privateSource is true when the images come from a registry that needs credentials or is not verified.
 func (o Options) privateSource() bool {
 	return o.Source != "" && (o.RegistryAuth != "" || o.needsNodeRegistry())
+}
+
+// madeByKmctl says the target is a kind cluster this install's record names as made by kmctl (a rerun into it): its
+// nodes are set up as a new one's, and the kubelet there pulls in parallel.
+func (r *run) madeByKmctl() bool {
+	return !r.target.New && r.rec != nil && r.rec.Get(keyClusterCreated) == recordTrue && r.rec.Get(keyKindName) != ""
+}
+
+// checkNodeRegistry makes sure the nodes of a cluster kmctl made still hold the registry's hosts.toml: it checks the
+// file on each node and writes it where it is missing, never assuming.
+func (r *run) checkNodeRegistry(ctx context.Context) {
+	o := r.in.O
+	if !o.needsNodeRegistry() {
+		return
+	}
+	name := r.rec.Get(keyKindName)
+	out, err := r.in.D.Run.Run(ctx, "", toolKind, "get", "nodes", "--name", name)
+	if err != nil {
+		r.in.UI.Note("Warning: kmctl could not list the nodes of " + r.target.Context + " to check that they allow " + registryHost(o.Source) + ".")
+		return
+	}
+	const script = `mkdir -p "$1" && cat > "$1/hosts.toml"`
+	for _, node := range strings.Fields(out) {
+		if _, err := r.in.D.Run.Run(ctx, "", toolDocker, "exec", node, "test", "-f", o.hostsDir()+"/hosts.toml"); err == nil {
+			continue
+		}
+		if _, err := r.in.D.Run.Run(ctx, o.hostsToml(), toolDocker, "exec", "-i", node, "sh", "-c", script, "sh", o.hostsDir()); err != nil {
+			r.in.UI.Note("Warning: the node " + node + " does not allow " + registryHost(o.Source) + " and kmctl could not set it up.")
+		}
+	}
 }

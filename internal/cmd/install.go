@@ -92,6 +92,13 @@ func installError(err error) error {
 	case errors.Is(err, install.ErrCancelled):
 		return errors.Join(errCancelled, errNothingChanged)
 	}
+	if errors.Is(err, install.ErrStopped) {
+		var step *install.StepError
+		if errors.As(err, &step) {
+			err = clierr.New("Stopped at step "+strconv.Itoa(step.N)+" of "+strconv.Itoa(step.Total)+" ("+step.Label+").", "", err)
+		}
+		return exitError{code: exitInterrupted, err: err}
+	}
 	var step *install.StepError
 	if errors.As(err, &step) {
 		// The trail showed the failure in full: one short line, not the error again.

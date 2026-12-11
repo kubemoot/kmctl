@@ -92,7 +92,15 @@ func lastLines(text string, n int) []string {
 // failureText is what the trail prints under a failed step: the cause with what to do, the details for a bug report,
 // and where the full command and output were written.
 func (u *UI) failureText(err error) string {
+	return u.failureWords(err, "")
+}
+
+// failureWords is failureText for the step with this label (the words of a stop by a signal name it).
+func (u *UI) failureWords(err error, label string) string {
 	cause, details := describeFailure(err)
+	if errors.Is(err, ErrStopped) {
+		cause, details = "Stopped during "+label+" (you pressed Ctrl-C)", nil
+	}
 	text := cause
 	if len(details) > 0 {
 		text += "\n\nDetails for a bug report:"
@@ -102,6 +110,9 @@ func (u *UI) failureText(err error) string {
 	}
 	if u.Resume != "" {
 		text += "\n\nThe cluster is left in place. To go on: " + u.Resume + ". Images already downloaded stay on the cluster and are not fetched again."
+		if u.Remove != "" {
+			text += " To remove what the install made: " + u.Remove + "."
+		}
 	}
 	if u.LogPath != nil {
 		if path := u.LogPath(); path != "" {

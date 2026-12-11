@@ -204,10 +204,10 @@ func TestExistingClusterNotes(t *testing.T) {
 	dd := o.existingRegistryNote(Target{Context: contextDockerDesktop})
 	expectContains(t, dd, "Docker Desktop's Kubernetes cannot download images from harbor.test")
 	other := o.existingRegistryNote(Target{Context: "prod"})
-	expectContains(t, other, "WARNING", "prod", "harbor.test")
+	expectContains(t, other, "Warning", "prod", "harbor.test")
 	rig, err := installWith(t, nil, nil, registryOptions(t, nil))
 	expect(t, err == nil, "install: %v", err)
-	expectContains(t, rig.out.String(), "WARNING: kmctl did not make prod")
+	expectContains(t, rig.out.String(), "Warning: kmctl did not make prod")
 }
 
 func TestDockerDesktopNoteInARealRun(t *testing.T) {
@@ -224,10 +224,10 @@ func TestRegistryPlanLines(t *testing.T) {
 	kind := strings.Join(o.registryPlan(Target{New: true, KindName: "k"}), "\n")
 	expectContains(t, kind, "/x/auth.json (never shown)", "--registry-config", registrySecretName, "certs.d", "hosts.toml", "http://harbor.test")
 	existing := strings.Join(o.registryPlan(Target{Context: "prod"}), "\n")
-	expectContains(t, existing, registrySecretName, "WARNING")
+	expectContains(t, existing, registrySecretName, "Warning")
 	expectAbsent(t, existing, "certs.d")
 	secure := strings.Join(Options{Source: "oci://harbor.test/p", RegistryAuth: "/x/a.json"}.registryPlan(Target{New: true}), "\n")
-	expectAbsent(t, secure, "certs.d", "WARNING")
+	expectAbsent(t, secure, "certs.d", "Warning")
 	expectContains(t, secure, registrySecretName)
 }
 

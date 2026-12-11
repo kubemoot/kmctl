@@ -107,7 +107,7 @@ func (u *UI) stepFailed(st *stepState, err error) {
 	_, _ = fmt.Fprintln(out, u.trailLine(u.color("1", g.failed), st.label, clock(u.now().Sub(st.start))))
 	u.printNotes(st)
 	lead := "  " + u.color("63", g.bar) + "  "
-	u.printBarParagraphs(lead, u.failureText(err))
+	u.printBarParagraphs(lead, u.failureWords(err, st.label))
 	if st.soft {
 		return
 	}
@@ -177,7 +177,7 @@ func (u *UI) animateTrail(ctx context.Context, st *stepState, run func(context.C
 			}
 		}
 	}()
-	err := run(ctx)
+	err := stoppedBy(ctx, run(ctx))
 	close(done)
 	<-stopped
 	_, _ = fmt.Fprint(out, "\r\x1b[K")

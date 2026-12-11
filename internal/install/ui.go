@@ -40,6 +40,8 @@ type UI struct {
 	LogPath func() string
 	// Resume, once the cluster exists and the install recorded it, is the command that goes on into it.
 	Resume string
+	// Remove is the command that removes what the install made in that cluster.
+	Remove string
 
 	// Now is the clock the elapsed times read (time.Now when nil).
 	Now func() time.Time
@@ -66,6 +68,9 @@ var ErrCancelled = errors.New("cancelled")
 // ErrInterrupted is returned when the person ends a question with Ctrl-C: nothing was changed, and the
 // command exits 130 as a program stopped by a signal does.
 var ErrInterrupted = errors.New("interrupted")
+
+// ErrStopped is a step ended by Ctrl-C or SIGTERM: the install stopped where it was and left what it made.
+var ErrStopped = errors.New("stopped by a signal")
 
 // Question is one thing the install can ask. Answered says whether a flag already answered it, so
 // the form leaves it out; Hint names the flag that answers it when it cannot be asked.
