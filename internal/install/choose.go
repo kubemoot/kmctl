@@ -97,6 +97,9 @@ func (o Options) validateModel() error {
 	return nil
 }
 
+// choicesTitle is the section of the questions: the form of each, or the answer a flag gave.
+const choicesTitle = "Your choices"
+
 // Answers of the two question phases.
 const (
 	choiceKind = "kind"
@@ -107,7 +110,7 @@ const (
 
 // chooseTarget decides where to install: from the flags, or by asking. A kubeconfig with no contexts
 // has nothing to choose, so it is a new kind cluster.
-func (in *Installer) chooseTarget(ctx context.Context) (Target, error) {
+func (in *Installer) chooseTarget(_ context.Context) (Target, error) {
 	names, current, err := in.D.ContextNames()
 	if err != nil {
 		return Target{}, clierr.New("cannot read your kubeconfig", "Check KUBECONFIG, or pass --new-kind to make a kind cluster.", err)
@@ -122,7 +125,7 @@ func (in *Installer) chooseTarget(ctx context.Context) (Target, error) {
 	}
 	var notes map[string]string
 	if !known && len(names) > 0 {
-		notes = in.checkContexts(ctx, names)
+		notes = in.checked.notes
 	}
 	choice = in.recall("where", choice)
 	q := Question{
@@ -204,11 +207,8 @@ func targetSelect(kindName string, names []string, current string, notes map[str
 
 // targetNote is the text under the "where" menu: the current context, and that every install can be removed.
 func targetNote(current string) string {
-	return "Your current kubectl context: " + orNone(current) + "\n" + uninstallNote
+	return "Your current kubectl context: " + orNone(current)
 }
-
-// uninstallNote is the line under the "where" menu: every install can be removed, whatever the target.
-const uninstallNote = "Every install can be removed with kmctl uninstall --context NAME: it removes what the install added, and for a new kind cluster it deletes the cluster."
 
 func orNone(s string) string {
 	if s == "" {

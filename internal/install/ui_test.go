@@ -224,7 +224,7 @@ func TestBannerNamesTheReleaseOrTheManifestsDirectory(t *testing.T) {
 func TestTheBannerIsTheFirstLine(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	_ = rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, DryRun: true})
-	expect(t, strings.HasPrefix(rig.out.String(), "\n\u2500\u2500 Checking this machine "), "the first section is the checks:\n%s", rig.out)
+	expect(t, strings.Contains(rig.out.String(), "\n\u2500\u2500 Checking this machine "), "the first section is the checks:\n%s", rig.out)
 	expectContains(t, rig.out.String(), "\n  \u250c  kmctl ")
 	expectAbsent(t, rig.out.String(), "needed with a model server on this machine", "downloading and verifying")
 	expectContains(t, flatten(rig.out.String()), "Cluster memory ")

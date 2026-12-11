@@ -134,7 +134,7 @@ func (u *UI) askPlain(groups []*huh.Group, pending []Question) error { // One re
 // form shows one line of keys of its own.
 func (u *UI) askForm(groups []*huh.Group) error {
 	back := false
-	form := huh.NewForm(groups...).WithInput(u.In).WithOutput(u.formOutput()).WithShowHelp(false)
+	form := huh.NewForm(groups...).WithInput(u.In).WithOutput(u.formOutput()).WithShowHelp(false).WithTheme(huh.ThemeFunc(accentTheme))
 	form.WithProgramOptions(tea.WithFilter(backFilter(form.GetFocusedField, u.AllowBack, &back)))
 	form.WithViewHook(func(v tea.View) tea.View {
 		v.SetContent(v.Content + "\n" + helpLine(u.AllowBack))

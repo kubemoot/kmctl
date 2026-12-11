@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"charm.land/lipgloss/v2"
 )
 
@@ -40,10 +42,7 @@ func (u *UI) heading(text string) {
 
 // rule is the titled line of a section.
 func (u *UI) rule(title string) string {
-	dash := "\u2500"
-	if u.ASCII {
-		dash = "-"
-	}
+	dash := u.dash()
 	width := ruleDefault
 	if w := u.termWidth(); w > 0 {
 		width = min(w-1, ruleMax)
@@ -55,6 +54,9 @@ func (u *UI) rule(title string) string {
 	}
 	return line
 }
+
+// ansiStrip is text without escape codes.
+func ansiStrip(s string) string { return ansi.Strip(s) }
 
 // textWidth is the width lines wrap at, one less than the terminal's so a full line does not wrap by itself;
 // 0 (no wrapping) when the output is not a terminal.
@@ -69,6 +71,14 @@ func (u *UI) textWidth() int {
 func (u *UI) Section(title string, rows ...Row) {
 	u.heading(title)
 	u.rows(rows)
+}
+
+// answered prints one answered question as a row of the choices section; the labels share one column so the rows
+// line up whichever of them appear.
+func (u *UI) answered(r Row) {
+	const column = 14
+	lead := strings.Repeat(" ", sectionIndent) + r.Label + strings.Repeat(" ", column-utf8.RuneCountInString(r.Label))
+	u.printWrapped(lead, strings.Repeat(" ", sectionIndent+column), r.Value)
 }
 
 // rows prints label and value rows at the section indent.
@@ -140,3 +150,32 @@ func (u *UI) PrintCommandAt(indent int, cmd string) {
 
 // blank prints the one blank line that sets a group apart from the one before it.
 func (u *UI) blank() { _, _ = fmt.Fprintln(u.Out) }
+
+// Title prints the first rule of the install, "── Title ───── right ──", with right (the kmctl version) at its end, and
+// the one-line summary under it.
+func (u *UI) Title(title, right, summary string) {
+	line := u.rule(title)
+	if right != "" {
+		cells := utf8.RuneCountInString(line)
+		tail := " " + right + " " + strings.Repeat(u.dash(), 2)
+		keep := max(cells-utf8.RuneCountInString(tail), utf8.RuneCountInString(title)+5)
+		runes := []rune(ansiStrip(line))
+		if keep < len(runes) {
+			runes = runes[:keep]
+		}
+		line = string(runes) + tail
+		if u.Styled {
+			line = styleRule.Render(line)
+		}
+	}
+	_, _ = fmt.Fprintf(u.writer(), "\n%s\n\n", line)
+	u.Text(sectionIndent, summary)
+}
+
+// dash is the character of a rule.
+func (u *UI) dash() string {
+	if u.ASCII {
+		return "-"
+	}
+	return "\u2500"
+}
