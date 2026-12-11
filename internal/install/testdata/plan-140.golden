@@ -5,7 +5,7 @@
 
 ── Checking this machine ───────────────────────────────────────────────────────────────────────────
 
-  ┌  kmctl dev, installing Kubemoot 0.99.0
+  ┌  Installing Kubemoot 0.99.0
   │
   ◇  Installer files: downloaded and verified
   ◇  Clusters: 2 in your kubeconfig
@@ -13,7 +13,7 @@
   ◇  Model server: Ollama at http://localhost:11434
   │  models: qwen3:8b, nomic-embed-text:latest
   │
-  └  Ready to ask
+  └  Ready to plan
 
 ── Your choices ────────────────────────────────────────────────────────────────────────────────────
 

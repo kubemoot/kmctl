@@ -120,7 +120,7 @@ func (in *Installer) banner(res Resolved) string {
 	case rcRe.MatchString(res.Version):
 		what += " (a release candidate, for testing)"
 	}
-	return fmt.Sprintf("kmctl %s, installing %s", version.Version, what)
+	return "Installing " + what
 }
 
 // needTools checks the tools the path needs, all at once. A real install refuses before it changes anything; a dry run
