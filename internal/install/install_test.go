@@ -372,7 +372,7 @@ func TestInstallModelServerNeverReady(t *testing.T) {
 func TestManifestFixturesAreComplete(t *testing.T) {
 	expect(t, CheckManifestsDir("testdata/manifests") == nil, "the fixtures lack a manifest")
 	data, _ := os.ReadFile("testdata/manifests/operator-values.yaml")
-	expect(t, cpuModelOf(string(data)) == cpuTestModel, "operator-values.yaml names the CPU model: %q", cpuModelOf(string(data)))
+	expect(t, cpuServerOf(string(data)).Model == cpuTestModel, "operator-values.yaml names the CPU model: %q", cpuServerOf(string(data)).Model)
 }
 
 // The CPU model needs 9 GiB (3 base and 6 for the model); with a host server only 3.

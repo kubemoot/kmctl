@@ -191,13 +191,17 @@ func (in *Installer) cpuPick() (ModelPick, error) {
 	name := in.cpu.Model
 	if want := in.O.Model; want != "" && withTag(want) != withTag(name) {
 		known, ok := findKnown(in.models, want)
-		if !ok || !cpuCapable(known) {
+		if !ok || !in.cpu.cpuCapable(known) {
 			return ModelPick{}, stop(fmt.Sprintf("--model %s is not a model the small model server in the cluster can run. It runs %s. Nothing was changed.", want, in.cpuModelNames()),
 				"Choose one of those, or install Ollama (https://ollama.com/download) and run kmctl install again to use a larger model.")
 		}
 		name = known.Ollama
 	}
-	known, _ := findKnown(in.models, name)
+	known, ok := findKnown(in.models, name)
+	if !ok {
+		// the release names a CPU model its list has no entry for: no figures, so no estimate, and no empty entry sent
+		return ModelPick{Names: []string{name}}, nil
+	}
 	return ModelPick{Names: []string{name}, Known: &known}, nil
 }
 
@@ -205,7 +209,7 @@ func (in *Installer) cpuPick() (ModelPick, error) {
 func (in *Installer) cpuModelNames() string {
 	names := []string{in.cpu.Model}
 	for _, m := range in.models {
-		if !m.CPU && cpuCapable(m) {
+		if !m.CPU && in.cpu.cpuCapable(m) {
 			names = append(names, m.Ollama)
 		}
 	}

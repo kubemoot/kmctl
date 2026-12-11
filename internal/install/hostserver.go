@@ -289,13 +289,3 @@ func hostModelServer(srv HostServer, clusterURL string, memoryMiB int64) map[str
 	entry["servers"] = servers
 	return entry
 }
-
-// cpuModelServer is the entry for the CPU Ollama the install runs in the cluster.
-func cpuModelServer() map[string]any {
-	return map[string]any{
-		fieldName: "ollama-local", "type": "ollama", fieldEndpoint: "http://ollama.ollama:11434",
-		// A CPU Ollama has no VRAM to discover: declare the host RAM the fit gate may spend on
-		// models (the Deployment's memory limit in ollama.yaml).
-		"memoryMiB": 6144,
-	}
-}

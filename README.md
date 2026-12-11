@@ -146,7 +146,7 @@ small CPU model in the cluster.
 | 24 GiB or more | `qwen3:32b` | `Qwen/Qwen3-32B-AWQ` |
 | 12 GiB or more | `qwen3:14b` | `Qwen/Qwen3-14B-AWQ` |
 | 6 GiB or more | `qwen3:8b` | `Qwen/Qwen3-8B-AWQ` |
-| CPU only | the quickstart's CPU model (`modelServers` in the release's `operator-values.yaml`) | |
+| CPU only | the quickstart's CPU model (`modelServers` in the release's `operator-values.yaml`; `qwen2.5:1.5b` for releases older than that entry) | |
 
 The list is `internal/install/models.yaml`; each entry also records the context length, the size of the
 Ollama download (the vLLM AWQ repositories are about 6, 10 and 19 GB) and whether a Kubemoot crew has been measured on the model. With `--model-server cpu`, `--model` takes the release's CPU model or any other entry small enough for the in-cluster Ollama. The Ollama image (tag and digest) comes from the release's `ollama.yaml`, and the sizes the plan shows from its `downloads:` list in `models.yaml`; a size the list lacks is shown as "size not known".

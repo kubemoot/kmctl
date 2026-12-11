@@ -72,6 +72,12 @@ func (in *Installer) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if in.O.ModelServer == flagCPU {
+		// --model is checked against the release's list now, before anything on this machine or the cluster is probed
+		if _, err := in.cpuPick(); err != nil {
+			return err
+		}
+	}
 	in.preflight(ctx, res)
 	f := &flow{res: res}
 	if err := in.runFlow(ctx, f); err != nil || f.dryRun {
