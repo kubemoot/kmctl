@@ -22,6 +22,9 @@ import (
 //	  │
 //	  └  Installed in 4:18
 
+// spinEvery is the time of one frame of the running mark.
+const spinEvery = 80 * time.Millisecond
+
 // trailGlyphs are the marks of the trail: Unicode, or ASCII for a console that cannot show them.
 type trailGlyphs struct {
 	open, bar, done, failed, closer string
@@ -29,8 +32,8 @@ type trailGlyphs struct {
 }
 
 var (
-	unicodeTrail = trailGlyphs{"┌", "│", "◇", "▲", "└", []string{"◒", "◐", "◓", "◑"}}
-	asciiTrail   = trailGlyphs{"+", "|", "o", "x", "+", []string{"*"}}
+	unicodeTrail = trailGlyphs{"┌", "│", "◇", "▲", "└", []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}}
+	asciiTrail   = trailGlyphs{"+", "|", "o", "x", "+", []string{"|", "/", "-", "\\"}}
 )
 
 // glyphs are the marks to draw with.
@@ -141,7 +144,7 @@ func (u *UI) trailFrame(st *stepState, glyph string, bar progress.Model) (line, 
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	elapsed := u.now().Sub(st.start)
-	line = u.trailLine(u.color("6", glyph), st.label, clock(elapsed))
+	line = u.trailLine(u.color("63", glyph), st.label, clock(elapsed))
 	under = "  " + u.color("63", u.glyphs().bar)
 	switch {
 	case st.reading != nil:
@@ -164,7 +167,7 @@ func (u *UI) animateTrail(ctx context.Context, st *stepState, run func(context.C
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
-		tick := time.NewTicker(120 * time.Millisecond)
+		tick := time.NewTicker(spinEvery)
 		defer tick.Stop()
 		for i := 0; ; i++ {
 			line, under := u.trailFrame(st, frames[i%len(frames)], bar)

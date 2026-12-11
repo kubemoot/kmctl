@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,25 @@ var newInstallDeps = func(f *client.Factory) *install.Deps {
 var isTerminalWriter = func(w io.Writer) bool {
 	f, ok := w.(*os.File)
 	return ok && term.IsTerminal(int(f.Fd()))
+}
+
+// useASCII says whether the marks of the install draw in ASCII. A Windows console takes Unicode whatever its
+// code page (Go writes it as UTF-16). Elsewhere Unicode is used unless TERM is dumb or the locale is set and
+// is not UTF-8. KMCTL_ASCII=1 forces ASCII.
+func useASCII(goos string, console bool, env func(string) string) bool {
+	if env("KMCTL_ASCII") == "1" || env("TERM") == "dumb" {
+		return true
+	}
+	if goos == "windows" && console {
+		return false
+	}
+	for _, k := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
+		if v := env(k); v != "" {
+			low := strings.ToLower(v)
+			return !strings.Contains(low, "utf-8") && !strings.Contains(low, "utf8")
+		}
+	}
+	return false
 }
 
 // terminalDraws turns on the escape processing menus and colour need. A variable, so a test can stand in for a console.
@@ -58,7 +78,7 @@ func newUI(cmd *cobra.Command, plain bool, command string) *install.UI {
 		In: in, Out: out, Plain: plain || !tty,
 		Styled:  tty && os.Getenv("NO_COLOR") == "",
 		Environ: os.Environ(), Command: command,
-		ASCII: !consoleUTF8() || os.Getenv("TERM") == "dumb",
+		ASCII: useASCII(runtime.GOOS, isTerminalWriter(out), os.Getenv),
 	}
 }
 
