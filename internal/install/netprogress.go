@@ -199,15 +199,10 @@ func (r *run) pullingWords(problems []podProblem) string {
 	if len(names) == 0 || r.backgroundRunning() {
 		text = "downloading images"
 	}
-	bytes, rate := r.watch().soFar()
-	if r.rx == nil || bytes <= 0 {
-		return text
+	if count := r.receivedWords(); count != "" {
+		return text + " " + count
 	}
-	count := "this machine has received " + bytesWords(bytes) + " so far"
-	if rw := rateWords(rate); rw != "" {
-		count += ", " + rw
-	}
-	return text + " (" + count + ")"
+	return text
 }
 
 // shortImage is an image's name as the person reads it, repository:tag: no registry host, no digest.
@@ -232,4 +227,20 @@ func withoutClock(args []string) []string {
 		}
 	}
 	return out
+}
+
+// receivedWords is "(this machine has received 2.1 GB so far, 13 MB/s)" once bytes were seen, else "".
+func (r *run) receivedWords() string {
+	if r.rx == nil {
+		return ""
+	}
+	bytes, rate := r.rx.soFar()
+	if bytes <= 0 {
+		return ""
+	}
+	count := "this machine has received " + bytesWords(bytes) + " so far"
+	if rw := rateWords(rate); rw != "" {
+		count += ", " + rw
+	}
+	return "(" + count + ")"
 }

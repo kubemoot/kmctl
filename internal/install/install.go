@@ -368,7 +368,7 @@ func (r *run) recordCluster(ctx context.Context) error {
 
 // startWithCluster starts the model server's downloads with a new kind cluster, which pulls images in parallel.
 func (r *run) startWithCluster() error {
-	if !r.target.New {
+	if !r.target.New && !r.madeByKmctl() {
 		return nil
 	}
 	return r.startModelServer()
@@ -377,7 +377,7 @@ func (r *run) startWithCluster() error {
 // startAfterKubemoot starts them on a cluster kmctl did not make, which pulls images one at a time (the kubelet's
 // default): the model server's large image waits behind the images of the bus, the document store and Kubemoot.
 func (r *run) startAfterKubemoot() error {
-	if r.target.New {
+	if r.target.New || r.madeByKmctl() {
 		return nil
 	}
 	return r.startModelServer()
@@ -445,7 +445,9 @@ func (r *run) recordTarget() error {
 // offerResume lets a failure screen say how to go on into the cluster the install recorded: a rerun into the same
 // context keeps what the nodes already hold, so images are not fetched again.
 func (r *run) offerResume() {
-	r.in.UI.Resume = r.in.D.Self() + " install --context " + selfcmd.Arg(r.target.Context, runtime.GOOS) + " --rerun"
+	ctxArg := selfcmd.Arg(r.target.Context, runtime.GOOS)
+	r.in.UI.Resume = r.in.D.Self() + " install --context " + ctxArg + " --rerun"
+	r.in.UI.Remove = r.in.D.Self() + " uninstall --context " + ctxArg
 }
 
 func (r *run) recordFingerprint(ctx context.Context) error {

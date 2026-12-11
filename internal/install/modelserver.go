@@ -120,11 +120,18 @@ func (r *run) jobDetail(ctx context.Context) string {
 	if d := r.podDetail(ctx, ollamaNS); d != "" {
 		return d
 	}
+	received := r.receivedWords()
+	if received != "" {
+		received = " " + received
+	}
 	switch r.job.current() {
 	case phaseEmbedding:
-		return "downloading the embedding model " + r.in.embed
+		return "downloading the embedding model " + r.in.embed + received
 	case phaseModel:
-		return "downloading " + r.model.Pick.Primary()
+		return "downloading " + r.model.Pick.Primary() + received
+	}
+	if received != "" {
+		return "downloading the model server image" + received
 	}
 	size := ""
 	if gb := modelServerSizeGB(); gb > 0 {
@@ -150,6 +157,11 @@ func (r *run) downloadModelServer(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-tick.C:
+			// the node's byte counter shows in every download wait, and a download that stopped ends this one
+			r.sample(ctx)
+			if _, err := r.downloadProgress(ctx, []string{ollamaNS}, time.Time{}, 0); err != nil {
+				return err
+			}
 			r.in.UI.Detail(r.jobDetail(ctx))
 			if err := r.checkPullStuck(ctx, []string{ollamaNS}, since); err != nil {
 				return err

@@ -243,3 +243,14 @@ func TestInstallHelpClosesWithTheNextStepsLink(t *testing.T) {
 		t.Errorf("help does not end with the link: %v", err)
 	}
 }
+
+func TestAStopBySignalExitsWith130(t *testing.T) {
+	err := installError(&install.StepError{N: 4, Total: 8, Label: "Installing Kubemoot", Err: errors.Join(install.ErrStopped, errors.New("signal: killed"))})
+	var x exitError
+	if !errors.As(err, &x) || x.code != exitInterrupted {
+		t.Fatalf("err = %v, want exit 130", err)
+	}
+	if !strings.Contains(err.Error(), "Stopped at step 4 of 8") {
+		t.Fatalf("message = %q", err)
+	}
+}

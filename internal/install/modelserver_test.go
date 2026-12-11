@@ -371,3 +371,77 @@ func TestPlainDetailLinesAreNotRepeated(t *testing.T) {
 	expect(t, strings.Count(out.String(), "downloading images (1 GB so far)") == 1, "repeated:\n%s", out.String())
 	expect(t, strings.Count(out.String(), "starting Kubemoot") == 1 && strings.Contains(out.String(), "2 GB so far"), "lines:\n%s", out.String())
 }
+
+// Ctrl-C ends the step with ErrStopped, the trail says who stopped it, and the left-in-place block follows.
+func TestACancelledStepClosesTheTrailAndSaysWhatIsLeft(t *testing.T) {
+	var out strings.Builder
+	ui := &UI{Plain: true, Out: &out, Resume: "kmctl install --context kind-kubemoot --rerun", Remove: "kmctl uninstall --context kind-kubemoot",
+		LogPath: func() string { return "/home/u/.config/kubemoot/logs/kmctl-1.log" }}
+	ctx, cancel := context.WithCancel(t.Context())
+	err := ui.Step(ctx, 4, 8, "Installing Kubemoot", func(context.Context) error {
+		cancel()
+		return errors.New("signal: killed")
+	})
+	expect(t, errors.Is(err, ErrStopped), "err = %v", err)
+	expectContains(t, flatten(out.String()), "Stopped during Installing Kubemoot (you pressed Ctrl-C)", "The cluster is left in place. To go on: kmctl install --context kind-kubemoot --rerun",
+		"not fetched again", "To remove what the install made: kmctl uninstall --context kind-kubemoot", "kmctl-1.log", "Install stopped at step 4 of 8")
+	expectAbsent(t, out.String(), "signal: killed")
+}
+
+// A rerun into a kind cluster the record says kmctl made: no warning, the nodes' hosts.toml is checked and written
+// where missing, and the model server download starts with the cluster.
+func TestARerunIntoAClusterKmctlMadeTrustsTheRecord(t *testing.T) {
+	var wrote []string
+	rig := newRig(t, "ollama-local", depsOpts{respond: func(c call) (string, error) {
+		line := c.String()
+		switch {
+		case strings.HasPrefix(line, "kind get nodes"):
+			return "kubemoot-control-plane\nkubemoot-worker\n", nil
+		case strings.Contains(line, "docker exec kubemoot-worker test -f"):
+			return "", errors.New("exit 1")
+		case strings.Contains(line, "docker exec -i"):
+			wrote = append(wrote, line)
+		}
+		return "ok", nil
+	}})
+	rec, err := LoadRecord(writeRecord(t, rig, "kind-kubemoot", "cluster_created=true", "kind_name=kubemoot", "context=kind-kubemoot"))
+	expect(t, err == nil, "record: %v", err)
+	var out strings.Builder
+	r := &run{in: &Installer{D: rig.Deps, UI: &UI{Plain: true, Out: &out}, O: Options{Source: "oci+http://harbor.test/p", InsecureRegistry: true}}, tmp: t.TempDir(),
+		target: Target{Context: "kind-kubemoot"}, rec: rec}
+	expect(t, r.madeByKmctl(), "the record says kmctl made it")
+	_ = r.in.UI.Step(t.Context(), 2, 8, "Preparing the cluster", func(ctx context.Context) error {
+		r.noteExistingRegistry(ctx)
+		return nil
+	})
+	expect(t, len(wrote) == 1 && strings.Contains(wrote[0], "kubemoot-worker"), "hosts.toml written only where missing: %v", wrote)
+	expectAbsent(t, out.String(), "Warning", "WARNING", "did not make")
+	other := &run{in: r.in, target: Target{Context: "prod"}}
+	expect(t, !other.madeByKmctl(), "a context the record does not name")
+}
+
+// The model server step shows the bytes the node has received, and the existing-cluster path shows them too.
+func TestTheDownloadStepShowsBytesAndRate(t *testing.T) {
+	r, now := pullingRun(t, 65<<20)
+	r.job = &downloadJob{done: make(chan struct{})}
+	r.cluster = pullingPods(t, "harbor.test/ollama/ollama:0.34.4")
+	for i := 0; i < 3; i++ {
+		r.sample(t.Context())
+		*now = now.Add(5 * time.Second)
+	}
+	expectContains(t, r.jobDetail(t.Context()), "(this machine has received", "so far, 13 MB/s)")
+	r.cluster = nil
+	r.job.setPhase(phaseModel)
+	expectContains(t, r.jobDetail(t.Context()), "downloading ", "(this machine has received")
+}
+
+// A rerun into a cluster kmctl made starts the model server download with the cluster, as a new kind cluster does.
+func TestARerunStartsTheModelServerDownloadWithTheCluster(t *testing.T) {
+	r := cpuRun(t, nil)
+	rec, err := LoadRecord(writeRecord(t, newRig(t, "ollama-local", depsOpts{}), "kind-kubemoot", "cluster_created=true", "kind_name=kubemoot", "context=kind-kubemoot"))
+	expect(t, err == nil, "record: %v", err)
+	r.rec, r.target = rec, Target{Context: "kind-kubemoot"}
+	expect(t, r.startAfterKubemoot() == nil && r.job == nil, "not started late")
+	expect(t, r.startWithCluster() == nil && r.job != nil, "started with the cluster")
+	<-r.job.done
+}

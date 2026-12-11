@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -72,7 +73,7 @@ func (u *UI) Step(ctx context.Context, n, total int, label string, run func(cont
 		return u.work(ctx, st, run)
 	}
 	if u.Plain {
-		err := run(ctx)
+		err := stoppedBy(ctx, run(ctx))
 		if err != nil {
 			u.stepFailed(st, err)
 			return st.failure(err)
@@ -319,4 +320,13 @@ func (st *stepState) failure(err error) error {
 		return err
 	}
 	return &StepError{N: st.n, Total: st.total, Label: st.label, Err: err}
+}
+
+// stoppedBy marks a step's error as a stop by a signal when the install's context was cancelled: whatever the
+// interrupted command reported ("signal: killed"), the cause is the person's.
+func stoppedBy(ctx context.Context, err error) error {
+	if err != nil && ctx.Err() != nil {
+		return errors.Join(ErrStopped, err)
+	}
+	return err
 }
