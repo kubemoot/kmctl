@@ -9,18 +9,12 @@ import (
 	"strings"
 )
 
-// The first question the installed crew is asked, and how long the install waits for the answer. The
-// timeout is a safety net: the stream ends on the crew's synthesis, not on the clock.
-const (
-	firstQuestion = "What is the capital of France? Answer in one sentence."
-)
-
 // ask puts one question to the installed crew through the namespace's door (the API server's service
 // proxy, so the only credential is the kubeconfig in use), waits for the discussion to reach its
 // synthesis, and keeps the answer for the summary.
 func (r *run) ask(ctx context.Context) error {
 	proxy := fmt.Sprintf("/api/v1/namespaces/%s/services/moot-door:80/proxy/api/v1/discussions/%s", crewNamespace, crewName)
-	body, err := json.Marshal(map[string]string{"message": firstQuestion})
+	body, err := json.Marshal(map[string]string{"message": r.in.O.Ask})
 	if err != nil {
 		return err
 	}

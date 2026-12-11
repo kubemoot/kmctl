@@ -104,7 +104,7 @@ func TestFinalInstructionsPointToOllamaPsOnlyForAHostOllama(t *testing.T) {
 	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
 	expectContains(t, rig.out.String(), "`ollama ps` shows whether the model runs fully on the GPU", "100% GPU", "partly on the CPU (slower)")
 	cpu := newRig(t, "ollama-local", depsOpts{})
-	expect(t, cpu.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, NoAsk: true}) == nil, "cpu install failed")
+	expect(t, cpu.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true}) == nil, "cpu install failed")
 	expectAbsent(t, cpu.out.String(), "ollama ps")
 	expect(t, !strings.Contains(rig.out.String(), "ollama run"), "the model was warmed")
 }

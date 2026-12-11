@@ -340,37 +340,37 @@ func (r *run) markOurMoot(ctx context.Context, args ...string) error {
 	return r.mark(ctx, args...)
 }
 
-// summary is the box at the end: what was made, and what to do next.
+// summary is the end of the install: the command to try first, a box with what was made, and the other
+// commands. Commands are printed outside the box, on lines that never wrap, so they can be copied.
 func (r *run) summary() {
 	model := "a CPU model (small, so answers will be slow)"
 	if h := r.model.Host; h != nil {
-		model = fmt.Sprintf("%s on this machine (%d model(s))", h.Name(), len(h.Models))
+		model = h.Name() + " on this machine"
 	}
 	if r.answer != "" {
-		r.in.UI.Box("The crew answered", firstQuestion, "", r.answer)
+		r.in.UI.Box("The crew answered", r.in.O.Ask, "", r.answer)
 	}
-	ctxName := r.target.Context
+	ctxName, self := r.target.Context, r.in.D.Self()
+	u := r.in.UI
+	u.Printf("\nNext, ask the crew a question of your own:\n")
+	u.PrintCommand(fmt.Sprintf("%s --context %s conversation ask %s \"What is the capital of France?\" -n %s", self, ctxName, crewName, crewNamespace))
+	u.Printf("The first answer loads the model and can take a minute or two; later answers are faster.\n\n")
 	lines := []string{
-		"kubectl context: " + ctxName + " (your current context is unchanged; use kmctl --context " + ctxName + " or kubectl --context " + ctxName + ")",
+		"kubectl context: " + ctxName + " (your current context is unchanged; pass --context " + ctxName + " to kmctl and kubectl)",
 		"Model server: " + model,
-		"Model:        " + r.model.Pick.Primary(),
+		"Models:       " + r.modelsText(),
 		"Record:       " + r.rec.Path,
-		"",
-		"Next, ask the crew a question of your own:",
-		fmt.Sprintf("  kmctl --context %s conversation ask %s \"What is the capital of France?\" -n %s", ctxName, crewName, crewNamespace),
-		"Change the model, or add more model servers (Kubemoot picks one per call): edit " + r.in.D.ModelFilePath() + ", then",
-		fmt.Sprintf("  kubectl --context %s apply -f %s", ctxName, r.in.D.ModelFilePath()),
 	}
 	if h := r.model.Host; h != nil && h.Engine == EngineOllama {
 		lines = append(lines, "After the first answer, `ollama ps` shows whether the model runs fully on the GPU (\"100% GPU\") or partly on the CPU (slower).")
 	}
-	lines = append(lines,
-		"Open the dashboard:",
-		fmt.Sprintf("  kubectl --context %s port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80", ctxName),
-		"Remove it again (the model file stays):",
-		"  kmctl uninstall --context "+ctxName,
-	)
-	r.in.UI.Box("Kubemoot is installed", lines...)
+	u.Box("Kubemoot is installed", lines...)
+	u.Printf("\nChange the model, or add more model servers (Kubemoot picks one per call): edit %s, then\n", r.in.D.ModelFilePath())
+	u.PrintCommand(fmt.Sprintf("kubectl --context %s apply -f %s", ctxName, r.in.D.ModelFilePath()))
+	u.Printf("Open the dashboard:\n")
+	u.PrintCommand(fmt.Sprintf("kubectl --context %s port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80", ctxName))
+	u.Printf("Remove it again (the model file stays):\n")
+	u.PrintCommand(fmt.Sprintf("%s uninstall --context %s", self, ctxName))
 }
 
 // busInitError explains a failed bus-init: a pod that did not finish within the readiness timeout points at the

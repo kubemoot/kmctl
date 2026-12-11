@@ -185,7 +185,7 @@ func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
 			Annotations: map[string]string{"storageclass.kubernetes.io/is-default-class": "true"}}})
 	}
 	core := kubefake.NewClientset(objs...)
-	core.Discovery().(*fakediscovery.FakeDiscovery).FakedServerVersion = &version.Info{Major: o.major, Minor: o.minor}
+	core.Discovery().(*fakediscovery.FakeDiscovery).FakedServerVersion = &version.Info{Major: o.major, Minor: o.minor, GitVersion: "v" + o.major + "." + o.minor + ".0"}
 	core.PrependReactor("create", "selfsubjectaccessreviews", func(a clienttesting.Action) (bool, runtime.Object, error) {
 		review := a.(clienttesting.CreateAction).GetObject().(*authv1.SelfSubjectAccessReview)
 		allowed := review.Spec.ResourceAttributes.Resource != o.deny
@@ -196,7 +196,7 @@ func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
 		crdObjs = append(crdObjs, &apiextv1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: name}})
 	}
 	kinds := map[schema.GroupVersionResource]string{
-		gvrCNPGCluster: "ClusterList", gvrModelServer: "ModelServerList", gvrModel: "ModelList", gvrMoot: "MootList", gvrCrew: "CrewList", gvrPod: "PodList", gvrEvent: "EventList", gvrEmbeddingModel: "EmbeddingModelList",
+		gvrCNPGCluster: "ClusterList", gvrModelServer: "ModelServerList", gvrModel: "ModelList", gvrMoot: "MootList", gvrCrew: "CrewList", gvrPod: "PodList", gvrEvent: "EventList", gvrEmbeddingModel: "EmbeddingModelList", gvrAgent: "AgentList",
 	}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, o.objects...)
 	return &KubeCluster{Core: core, Ext: apiextfake.NewClientset(crdObjs...), Dyn: dyn, Server: testServer}
@@ -220,7 +220,8 @@ func readyObjects(server string) []runtime.Object {
 		obj("kubemoot.ai/v1alpha1", "ModelServer", "kubemoot", server, map[string]any{"ready": true}, nil),
 		obj("kubemoot.ai/v1alpha1", "Model", "kubemoot", server+"-m", map[string]any{"ready": true}, map[string]any{"serverRef": server}),
 		obj("kubemoot.ai/v1alpha1", "Moot", "", "hello", map[string]any{"namespace": "hello"}, nil),
-		obj("kubemoot.ai/v1alpha1", "Crew", "hello", "hello", map[string]any{"ready": true}, nil),
+		obj("kubemoot.ai/v1alpha1", "Crew", "hello", "hello", map[string]any{"ready": true, "agentCount": int64(1)}, nil),
+		obj("kubemoot.ai/v1alpha1", "Agent", "hello", "hello-a", map[string]any{"ready": true}, nil),
 	}
 }
 

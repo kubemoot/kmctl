@@ -47,11 +47,11 @@ func TestOperatorChartIsInstalledWithoutHelmWaitAndRolledOutByState(t *testing.T
 
 func TestCustomResourceDetailNamesWhatIsStillNotReady(t *testing.T) {
 	r := podRun(t, readyPod("a"), embeddingModelObject("False", "NoServer"))
-	expect(t, r.podDetail(t.Context(), operatorNS) == "waiting on EmbeddingModel nomic-embed: NoServer", "got %q", r.podDetail(t.Context(), operatorNS))
+	expect(t, r.podDetail(t.Context(), operatorNS) == "waiting for the embedding model", "got %q", r.podDetail(t.Context(), operatorNS))
 	ready := podRun(t, readyPod("a"), embeddingModelObject("True", ""))
 	expect(t, ready.podDetail(t.Context(), operatorNS) == "", "everything ready, nothing to say")
 	bare := podRun(t, readyPod("a"), embeddingModelObject("False", ""))
-	expectContains(t, bare.podDetail(t.Context(), operatorNS), "not ready")
+	expectContains(t, bare.podDetail(t.Context(), operatorNS), "waiting for the embedding model")
 	ok, err := r.embeddingsReady(t.Context())
 	expect(t, err == nil && !ok, "an EmbeddingModel that is not Ready is not ready")
 	ok, _ = ready.embeddingsReady(t.Context())
@@ -85,12 +85,12 @@ func TestEmbeddingModelAlreadyInOllamaIsNotPulled(t *testing.T) {
 
 func TestEmbeddingModelNameFollowsSetAndIsPulledInTheClusterForCPU(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{embedModel: testEmbed})
-	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true, Sets: []string{embeddingSetKey + "set-embed"}})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Sets: []string{embeddingSetKey + "set-embed"}})
 	expect(t, err == nil, "install: %v", err)
 	expect(t, rig.runner.has("kubectl exec -n ollama deployment/ollama -- ollama pull set-embed"), "ran %v", rig.runner.ran())
 	expectContains(t, rig.out.String(), "embedding model set-embed (downloaded by the model server in the cluster")
 	plain := newRig(t, "ollama-local", depsOpts{embedModel: testEmbed})
-	expect(t, plain.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true}) == nil, "install")
+	expect(t, plain.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}) == nil, "install")
 	expect(t, plain.runner.has("ollama pull "+testEmbed), "the name comes from the chart: %v", plain.runner.ran())
 }
 
@@ -109,7 +109,7 @@ func TestTheEmbeddingWaitComesAfterTheModelServerAndTimesOutWithItsReason(t *tes
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	rig.Now = func() time.Time { return now }
 	rig.Sleep = func(time.Duration) { now = now.Add(time.Minute) }
-	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
 	expectContains(t, err.Error(), "The embedding model did not become ready", "--readiness-timeout")
 	expect(t, rig.runner.firstIndex("apply -f", "model.yaml") > -1, "the model server was added first")
 }
@@ -117,7 +117,7 @@ func TestTheEmbeddingWaitComesAfterTheModelServerAndTimesOutWithItsReason(t *tes
 func TestSummaryNamesKmctlAndKubernetes(t *testing.T) {
 	rig, err := installWith(t, nil, nil, Options{DryRun: true})
 	expect(t, err == nil, "dry run: %v", err)
-	expectContains(t, flatten(rig.out.String()), "kmctl: dev", "Kubernetes: v1.35 (the cluster's server)")
+	expectContains(t, flatten(rig.out.String()), "kmctl: dev", "Kubernetes: v1.35.0 (the cluster's server)")
 	kind := newRig(t, "ollama-local", depsOpts{})
 	expect(t, kind.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, DryRun: true}) == nil, "kind dry run")
 	expectContains(t, flatten(kind.out.String()), "Kind node:", "Kubernetes:")

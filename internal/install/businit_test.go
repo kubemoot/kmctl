@@ -98,7 +98,7 @@ func TestBusInitIsApplyWaitLogsDelete(t *testing.T) {
 
 func TestBusInitFailedPhaseReturnsTheLogsAndDeletesThePod(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{busPhase: "Failed", busLogs: "bus-init: unknown command", busLogsSet: true})
-	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
 	expectContains(t, message(err), "bus-init failed", "bus-init: unknown command", "predate bus-init")
 	expect(t, slices.Equal(kubectlSequence(rig), []string{"apply pod", "get phase", "logs", "delete pod"}), "sequence: %v", kubectlSequence(rig))
 }
@@ -112,7 +112,7 @@ func TestBusInitOutputIsCheckedBeforeItIsApplied(t *testing.T) {
 	}
 	for name, logs := range rows {
 		rig := newRig(t, "ollama-local", depsOpts{busLogs: logs, busLogsSet: true})
-		err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true})
+		err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
 		expectContains(t, message(err), "bus-init printed no Secret", "bytes of output", "marker found")
 		expectAbsent(t, message(err), "apiVersion", "just words")
 		expect(t, !rig.runner.has("label secret kubemoot-nats-trust"), "%s: went on to apply: %v", name, rig.runner.ran())
@@ -158,15 +158,15 @@ func TestPullingNoteNamesThePodImageAndTime(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	cluster := newTestCluster(t, clusterOpts{objects: []runtime.Object{
 		pendingPod("cnpg-system", "cnpg-1", "ghcr.io/cloudnative-pg/cloudnative-pg:1.2", "ContainerCreating", now.Add(-4*time.Minute-10*time.Second)),
-		pendingPod("kubemoot", "op-1", "harbor/op:1", "ImagePullBackOff", now.Add(-2*time.Minute)),
+		pendingPod("kubemoot", "op-1", "harbor/op:1", "ContainerCreating", now.Add(-2*time.Minute)),
 		pendingPod("kubemoot", "waiting-on-quota", "x:1", "CrashLoopBackOff", now.Add(-time.Hour)),
 	}})
 	rig := newRig(t, "ollama-local", depsOpts{})
 	rig.Now = func() time.Time { return now }
 	r := &run{in: &Installer{D: rig.Deps, O: Options{}}, cluster: cluster}
 	note := r.pullingNote(t.Context())
-	expectContains(t, note, "pod cnpg-system/cnpg-1 is still pulling ghcr.io/cloudnative-pg/cloudnative-pg:1.2 after 4:10",
-		"pod kubemoot/op-1 is still pulling harbor/op:1 after 2:00", "--readiness-timeout", "slow network")
+	expectContains(t, note, "ghcr.io/cloudnative-pg/cloudnative-pg:1.2 is still downloading after 4:10",
+		"harbor/op:1 is still downloading after 2:00", "Check your network, or rerun with a longer --readiness-timeout")
 	expectAbsent(t, note, "waiting-on-quota")
 	expect(t, (&run{in: r.in, cluster: newTestCluster(t, clusterOpts{})}).pullingNote(t.Context()) == "", "no pulling pod, no note")
 	expect(t, (&run{in: r.in}).pullingNote(t.Context()) == "", "no cluster, no note")
@@ -179,7 +179,7 @@ func TestAWaitThatTimesOutWhilePullingSaysSo(t *testing.T) {
 	rig.Now = func() time.Time { return now }
 	r := &run{in: &Installer{D: rig.Deps, O: Options{}}, cluster: cluster, target: Target{Context: "prod"}}
 	err := r.timedOut(t.Context(), wait{what: "The thing", timeout: time.Minute, flag: "--readiness-timeout"}, true, nil)
-	expectContains(t, err.Error(), "did not become ready within 1m0s", "pod cnpg-system/cnpg-1 is still pulling img:1 after 6:00")
+	expectContains(t, err.Error(), "did not become ready within 1m0s", "Cannot download img:1: check access to the registry and the --registry-auth credentials")
 }
 
 func TestHelmFailureWhilePullingNamesThePod(t *testing.T) {
@@ -194,7 +194,7 @@ func TestHelmFailureWhilePullingNamesThePod(t *testing.T) {
 	rig.Now = func() time.Time { return now }
 	r := &run{in: &Installer{D: rig.Deps, O: Options{}}, cluster: cluster, kubectl: rig.Run}
 	err := r.helm(t.Context(), "upgrade", "--install", "cnpg")
-	expectContains(t, err.Error(), "context deadline exceeded", "still pulling img:1 after 5:00", "--readiness-timeout")
+	expectContains(t, err.Error(), "context deadline exceeded", "img:1 is still downloading after 5:00", "--readiness-timeout")
 }
 
 func TestBusInitFailureHints(t *testing.T) {
@@ -213,5 +213,5 @@ func TestBusInitWaitTimeoutNamesThePullingPod(t *testing.T) {
 	rig.Sleep = func(time.Duration) { now = now.Add(time.Minute) }
 	r := &run{in: &Installer{D: rig.Deps, O: Options{ReadinessTimeout: 2 * time.Minute}}, cluster: cluster, kubectl: rig.Run, target: Target{Context: "prod"}}
 	_, err := r.waitBusInit(t.Context(), "bus-init-1")
-	expectContains(t, err.Error(), "did not become ready", "pod kubemoot/bus-init-1 is still pulling harbor/op:1 after", "--readiness-timeout")
+	expectContains(t, err.Error(), "did not become ready", "harbor/op:1 is still downloading after", "--readiness-timeout")
 }

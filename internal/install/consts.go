@@ -95,3 +95,6 @@ const (
 	verbDeleteOllama = "delete-ollama-model"
 	verbHelmShow     = "show"
 )
+
+// productName is what the person calls the thing being installed.
+const productName = "Kubemoot"

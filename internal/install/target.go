@@ -131,7 +131,7 @@ func (d *Deps) refuseInstalled(ctx context.Context, cluster Cluster, contextName
 		}
 	}
 	return clierr.New(fmt.Sprintf("Kubemoot is already installed in context %s (its CRDs or the kubemoot-operator release exist). Nothing was changed.", contextName),
-		fmt.Sprintf("To remove an install kmctl made: kmctl uninstall --context %s. To go on into one it recorded: --rerun.", contextName),
+		fmt.Sprintf("To remove an install kmctl made: %s uninstall --context %s. To go on into one it recorded: --rerun.", d.Self(), contextName),
 		&installedError{version: d.installedVersion(ctx, cluster, contextName)})
 }
 

@@ -53,7 +53,7 @@ func TestUninstallCommandWithNoRecord(t *testing.T) {
 func TestInstallFlagsAndHelp(t *testing.T) {
 	root := NewRootCommand()
 	for name, flags := range map[string][]string{
-		"install":   {"new-kind", "kind-name", "model-server", "model-endpoint", "rerun", "plain", "yes", "chart", "version", "chart-version", "no-ask", "dry-run", "set", "values", "manifests", "source", "insecure-registry", "allow-unsigned", "readiness-timeout", "download-timeout", "ask-timeout"},
+		"install":   {"new-kind", "kind-name", "model-server", "model-endpoint", "rerun", "plain", "yes", "chart", "version", "chart-version", "ask", "dry-run", "set", "values", "manifests", "source", "insecure-registry", "allow-unsigned", "readiness-timeout", "download-timeout", "ask-timeout"},
 		"uninstall": {"plan", "keep-cluster", "include-others", "plain", "yes", "timeout"},
 	} {
 		c, _, err := root.Find([]string{name})

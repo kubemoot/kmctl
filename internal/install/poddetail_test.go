@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/progress"
+	"github.com/kubemoot/kmctl/internal/accel"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
@@ -15,10 +16,10 @@ func readyPod(name string) *unstructuredPod {
 	return newPod("kubemoot", name, "Running", "True", "", "", "")
 }
 
-func warning(ns, pod, reason, message string) runtime.Object {
+func warning(pod, reason, message string) runtime.Object {
 	return &unstructuredPod{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Event",
-		"metadata":       map[string]any{"name": pod + "-" + reason, "namespace": ns},
+		"metadata":       map[string]any{"name": pod + "-" + reason, "namespace": "kubemoot"},
 		"involvedObject": map[string]any{"name": pod},
 		"type":           "Warning", "reason": reason, "message": message,
 		"lastTimestamp": "2026-12-10T12:00:00Z",
@@ -33,55 +34,90 @@ func podRun(t *testing.T, objs ...runtime.Object) *run {
 }
 
 func TestPodDetailForEachReason(t *testing.T) {
+	secretEvent := warning("kubemoot-operator-dashboard-7d9-abc", "FailedMount", `MountVolume.SetUp failed for volume "creds" : secret "nats.k.observer" not found`)
 	rows := []struct {
-		name string
-		pod  *unstructuredPod
-		more []runtime.Object
-		want string
+		name   string
+		pod    *unstructuredPod
+		more   []runtime.Object
+		want   string
+		absent []string
 	}{
-		{"missing Secret", newPod("kubemoot", "kubemoot-operator-dashboard-7d9-abc", "Pending", "False", "ContainerCreating", "dash:1", "kubemoot-operator-dashboard-7d9"),
-			[]runtime.Object{warning("kubemoot", "kubemoot-operator-dashboard-7d9-abc", "FailedMount", `MountVolume.SetUp failed for volume "creds" : secret "nats.k.observer" not found`)},
-			"1 of 2 pods ready; waiting on kubemoot-operator-dashboard (missing Secret nats.k.observer)"},
-		{"pulling", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ContainerCreating", "harbor/op:1", "op-7d9"), nil, "waiting on op (pulling harbor/op:1)"},
-		{"image pull backoff", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ImagePullBackOff", "harbor/op:1", "op-7d9"), nil, "waiting on op (ImagePullBackOff)"},
-		{"crash loop", newPod("kubemoot", "op-7d9-abc", "Running", "False", "CrashLoopBackOff", "op:1", "op-7d9"), nil, "waiting on op (CrashLoopBackOff)"},
-		{"no telling reason", newPod("kubemoot", "op-7d9-abc", "Running", "False", "", "", "op-7d9"), nil, "waiting on op and"},
+		{"a missing Secret is starting, not an error", newPod("kubemoot", "kubemoot-operator-dashboard-7d9-abc", "Pending", "False", "ContainerCreating", "dash:1", "kubemoot-operator-dashboard-7d9"),
+			[]runtime.Object{secretEvent}, "starting Kubemoot (1 of 2 ready)", []string{"Secret", "nats.k.observer", "dashboard", "ContainerCreating"}},
+		{"pulling", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ContainerCreating", "harbor/op:1", "op-7d9"), nil, "downloading Kubemoot images (1 of 2)", []string{"op-7d9"}},
+		{"image pull backoff shows at once", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ImagePullBackOff", "harbor/op:1", "op-7d9"), nil, "cannot download harbor/op:1: check access to the registry", nil},
+		{"err image pull shows at once", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ErrImagePull", "harbor/op:1", "op-7d9"), nil, "cannot download harbor/op:1: check access to the registry", nil},
+		{"crash loop waits for the timeout to be reported", newPod("kubemoot", "op-7d9-abc", "Running", "False", "CrashLoopBackOff", "op:1", "op-7d9"), nil, "starting Kubemoot (1 of 2 ready)", []string{"Crash"}},
+		{"readiness probe not yet passing", newPod("kubemoot", "op-7d9-abc", "Running", "False", "", "", "op-7d9"), nil, "starting Kubemoot (1 of 2 ready)", nil},
+		{"unschedulable shows at once", unschedulablePod(), []runtime.Object{warning("u", "FailedScheduling", "0/1 nodes are available: 1 Insufficient memory.")}, "waiting for room on the cluster", []string{"Insufficient"}},
 	}
 	for _, r := range rows {
 		objs := append([]runtime.Object{readyPod("other"), r.pod}, r.more...)
 		got := podRun(t, objs...).podDetail(t.Context(), "kubemoot")
-		if r.name == "no telling reason" {
-			expect(t, strings.Contains(got, "waiting on op") && !strings.Contains(got, "("), "%s: %q", r.name, got)
-			continue
-		}
-		expectContains(t, got, r.want)
+		expect(t, got == r.want, "%s: got %q, want %q", r.name, got, r.want)
+		expectAbsent(t, got, r.absent...)
 	}
+}
+
+func unschedulablePod() *unstructuredPod {
+	p := newPod("kubemoot", "u", "Pending", "False", "", "", "")
+	p.Object["status"].(map[string]any)["conditions"] = []any{map[string]any{"type": "PodScheduled", "status": "False", "reason": "Unschedulable"}}
+	return p
+}
+
+func TestPodDetailNamesTheNamespaceAsAPlainSubject(t *testing.T) {
+	r := podRun(t, newPod("nats", "n-0", "Running", "False", "", "", ""), newPod("cnpg-system", "c-1", "Running", "False", "", "", ""))
+	expect(t, r.podDetail(t.Context(), "nats") == "starting NATS (0 of 1 ready)", "%q", r.podDetail(t.Context(), "nats"))
+	expect(t, r.podDetail(t.Context(), "cnpg-system") == "starting the document store (0 of 1 ready)", "%q", r.podDetail(t.Context(), "cnpg-system"))
+	expect(t, subjectOf([]string{"ollama"}) == "the model server" && subjectOf([]string{"hello"}) == "the crew" && subjectOf([]string{"a", "b"}) == "Kubemoot", "subjects")
 }
 
 func TestPodDetailCountsByTheReadyConditionOnly(t *testing.T) {
 	r := podRun(t, readyPod("a"), readyPod("b"),
 		newPod("kubemoot", "job-1", "Succeeded", "False", "", "", ""),
 		newPod("kubemoot", "c", "Running", "False", "", "", ""))
-	got := r.podDetail(t.Context(), "kubemoot")
-	expectContains(t, got, "2 of 3 pods ready; waiting on c")
-	all := podRun(t, readyPod("a"))
-	expect(t, all.podDetail(t.Context(), "kubemoot") == "", "all ready, nothing to say")
+	expect(t, r.podDetail(t.Context(), "kubemoot") == "starting Kubemoot (2 of 3 ready)", "got %q", r.podDetail(t.Context(), "kubemoot"))
+	expect(t, podRun(t, readyPod("a")).podDetail(t.Context(), "kubemoot") == "", "all ready, nothing to say")
 	expect(t, podRun(t).podDetail(t.Context(), "kubemoot") == "", "no pods, nothing to say")
-	unsched := newPod("kubemoot", "u", "Pending", "False", "", "", "")
-	unsched.Object["status"].(map[string]any)["conditions"] = []any{map[string]any{"type": "PodScheduled", "status": "False", "reason": "Unschedulable"}}
-	expectContains(t, podRun(t, unsched).podDetail(t.Context(), "kubemoot"), "(Unschedulable)")
 }
 
-func TestTimeoutListsEachPodNotReadyWithItsReason(t *testing.T) {
+func TestTimeoutReportsEachCauseWithTheActionToTake(t *testing.T) {
 	r := podRun(t,
 		newPod("kubemoot", "dash-7-x", "Pending", "False", "ContainerCreating", "dash:1", "dash-7"),
-		warning("kubemoot", "dash-7-x", "FailedMount", `secret "nats.k.observer" not found`),
+		warning("dash-7-x", "FailedMount", `secret "nats.k.observer" not found`),
 		newPod("kubemoot", "plc-7-y", "Running", "False", "CrashLoopBackOff", "plc:1", "plc-7"),
 		newPod("nats", "pulling-0", "Pending", "False", "ContainerCreating", "nats:2", ""),
+		newPod("cnpg-system", "bad-0", "Pending", "False", "ImagePullBackOff", "private/pg:1", ""),
 		readyPod("fine"))
 	err := r.timedOut(t.Context(), wait{what: "Kubemoot", timeout: time.Minute, flag: "--readiness-timeout"}, true, nil)
-	expectContains(t, err.Error(), "pod kubemoot/dash-7-x is not ready: missing Secret nats.k.observer", "pod kubemoot/plc-7-y is not ready: CrashLoopBackOff", "pod nats/pulling-0 is still pulling nats:2")
-	expectAbsent(t, err.Error(), "kubemoot/fine")
+	msg := err.Error()
+	expectContains(t, msg, "nats:2 is still downloading after", "Check your network, or rerun with a longer --readiness-timeout",
+		"Cannot download private/pg:1: check access to the registry and the --registry-auth credentials",
+		"Kubemoot did not start; this is a problem in Kubemoot, not in your setup", "kubectl --context prod logs dash-7-x -n kubemoot --all-containers",
+		issuesURL, "Details for a bug report: pod kubemoot/dash-7-x: Secret nats.k.observer; pod kubemoot/plc-7-y: CrashLoopBackOff")
+	expectAbsent(t, msg, "kubemoot/fine")
+}
+
+func TestTimeoutReportsAMissingConfigMapAsAKubemootProblem(t *testing.T) {
+	r := podRun(t, newPod("kubemoot", "p-1", "Pending", "False", "ContainerCreating", "p:1", "p"), warning("p-1", "FailedMount", `configmap "kubemoot-ca" not found`))
+	expectContains(t, r.notReadyNote(t.Context()), "not in your setup", "Details for a bug report: pod kubemoot/p-1: Configmap kubemoot-ca")
+}
+
+func TestTimeoutReportsNoRoomWithTheShortfall(t *testing.T) {
+	objs := []runtime.Object{unschedulablePod(), warning("u", "FailedScheduling", "0/1 nodes are available: 1 Insufficient memory")}
+	generic := podRun(t, objs...)
+	expectContains(t, generic.notReadyNote(t.Context()), "The cluster needs more memory or CPU.", "The cluster says: 0/1 nodes are available: 1 Insufficient memory.")
+	dd := podRun(t, objs...)
+	dd.target = Target{Context: contextDockerDesktop}
+	expectContains(t, dd.notReadyNote(t.Context()), "Docker Desktop needs more memory or CPU (Settings, Resources).", "Insufficient memory")
+}
+
+func TestTimeoutNamesTheEmbeddingModelAndHowToPullIt(t *testing.T) {
+	em := embeddingModelObject("False", "NoServer")
+	em.(*unstructuredPod).Object["spec"] = map[string]any{"model": "nomic-embed-text"}
+	note := podRun(t, readyPod("a"), em).notReadyNote(t.Context())
+	expectContains(t, note, "No model server has the embedding model nomic-embed-text: pull it on your model server (ollama pull nomic-embed-text).")
+	expect(t, podRun(t, readyPod("a"), embeddingModelObject("False", "Other")).notReadyNote(t.Context()) == "", "another reason says nothing")
 }
 
 func TestDetailIsPrintedInPlainModeOnlyWhenItChanges(t *testing.T) {
@@ -124,6 +160,20 @@ func TestWithDetailRefreshesWhileTheCommandRuns(t *testing.T) {
 		return r.withDetail(ctx, []string{"kubemoot"}, func() error { time.Sleep(60 * time.Millisecond); return nil })
 	})
 	expect(t, err == nil, "step: %v", err)
-	expect(t, strings.Count(out.String(), "waiting on op (pulling op:1)") == 1, "detail lines:\n%s", out.String())
+	expect(t, strings.Count(out.String(), "downloading Kubemoot images (0 of 1)") == 1, "detail lines:\n%s", out.String())
 	expect(t, helmNamespace([]string{"upgrade", "-n", "x"}) == "x" && helmNamespace([]string{"upgrade", "--namespace", "y"}) == "y" && helmNamespace([]string{"show"}) == "", "helmNamespace")
+}
+
+func TestStepWordsFollowTheModelChoice(t *testing.T) {
+	cpu := &run{}
+	host := &run{model: ModelChoice{Host: &HostServer{Engine: EngineOllama}}}
+	hostAcc := &run{model: host.model, in: &Installer{acc: accel.Result{Kind: accel.NVIDIA}}}
+	hostNone := &run{model: host.model, in: &Installer{}}
+	expect(t, cpu.waitLabel() == "Starting the document store and the model server, and downloading the model", "cpu wait: %q", cpu.waitLabel())
+	expect(t, host.waitLabel() == "Starting the document store and connecting the model server", "host wait: %q", host.waitLabel())
+	expectAbsent(t, host.waitLabel(), "download")
+	expect(t, cpu.askLabel() == "Asking the crew a question (a small CPU model can take a minute or two)", "cpu ask: %q", cpu.askLabel())
+	expectContains(t, hostAcc.askLabel(), "the first answer loads the model into the accelerator's memory, which can take a minute")
+	expectAbsent(t, hostAcc.askLabel(), "CPU")
+	expectAbsent(t, hostNone.askLabel(), "CPU", "accelerator")
 }

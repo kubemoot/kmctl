@@ -37,6 +37,8 @@ type Deps struct {
 	LocalAddrs   func() []string
 	// ConfigDir is kmctl's directory under the user's config directory: it holds the model file.
 	ConfigDir string
+	// Command names kmctl in the commands the install prints; the PATH and the running binary decide when nil.
+	Command func() string
 }
 
 // ModelFileName is the file the install writes the model server and model into.

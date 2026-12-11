@@ -78,16 +78,16 @@ func TestReportOutsideAStepAndWithoutATotalIsIgnored(t *testing.T) {
 
 func TestStepCounterCountsEveryStepAndTheQuestion(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
-	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Ask: testQuestion})
 	expect(t, err == nil, "install: %v", err)
 	out := rig.out.String()
-	for n := 1; n <= 7; n++ {
-		expectContains(t, out, "Step "+string(rune('0'+n))+" of 7:")
+	for n := 1; n <= 8; n++ {
+		expectContains(t, out, "Step "+string(rune('0'+n))+" of 8:")
 	}
 	expectAbsent(t, out, "CloudNativePG", "CNPG", "kubemoot-vectors", "NATS JetStream")
 	no := newRig(t, "ollama-local", depsOpts{})
-	_ = no.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, NoAsk: true})
-	expectContains(t, no.out.String(), "Step 6 of 6:")
+	_ = no.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
+	expectContains(t, no.out.String(), "Step 7 of 7:")
 }
 
 // The model's download shows as a bar, from the status the operator keeps.
