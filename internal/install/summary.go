@@ -87,12 +87,12 @@ func modelLine(m ModelChoice) string {
 	}
 	line += ", " + p.DownloadText()
 	if p.Base != "" {
-		line += "; the crew uses a copy named " + p.Primary()
+		line += fmt.Sprintf("; the crew uses %s, %s configured with %s", p.Primary(), p.Base, windowWords(p.Context))
 		if p.Known == nil {
 			line += fmt.Sprintf(" with a context window of %d tokens", p.Context)
 		}
 		if p.CopyExisted && p.CopyCreate {
-			line += " (it replaces the existing copy, which has another window)"
+			line += " (it replaces the existing configured model, which has another window)"
 		}
 	}
 	if m.Pick.Unchecked {
@@ -102,6 +102,15 @@ func modelLine(m ModelChoice) string {
 		line = m.Pick.Primary() + ", downloaded by the model server in the cluster"
 	}
 	return line
+}
+
+// windowWords says a context window the way a person reads it: "an 8k context window".
+func windowWords(tokens int) string {
+	article := "a"
+	if k := tokens / 1024; k == 8 || k == 11 || k == 18 {
+		article = "an"
+	}
+	return fmt.Sprintf("%s %dk context window", article, tokens/1024)
 }
 
 func modelFileNote(path string) string {

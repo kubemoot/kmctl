@@ -179,7 +179,7 @@ func TestInstallTagAlreadyPulledDoesNotPull(t *testing.T) {
 	expect(t, rig.install("", hostYes) == nil, "install failed")
 	expect(t, len(o.pulls) == 0, "pulled: %v", o.pulls)
 	expectAbsent(t, rig.out.String(), "Downloading the model")
-	expectContains(t, rig.out.String(), "Step 1 of 8: Creating the model qwen3:8b-kubemoot in Ollama with a context window of 16384 tokens")
+	expectContains(t, rig.out.String(), "Step 1 of 8: Configuring qwen3:8b in Ollama for Kubemoot as qwen3:8b-kubemoot, with a context window of 16384 tokens")
 	expectContains(t, rig.out.String(), "Model:         qwen3:8b, uses about 8.1 GB with a 16k context, no download")
 }
 
@@ -290,7 +290,7 @@ func TestDryRunWritesNoFileAndPullsNothing(t *testing.T) {
 	_, statErr := os.Stat(rig.ModelFilePath())
 	expect(t, statErr != nil, "a dry run wrote the model file")
 	flat := strings.Join(strings.Fields(strings.NewReplacer("|", " ").Replace(rig.out.String())), " ")
-	expectContains(t, flat, "Dry run: nothing was changed", "It would download qwen3:8b to Ollama at http://localhost:11434 (download about 5.2 GB), then create the model qwen3:8b-kubemoot from qwen3:8b with num_ctx 16384, then write the model file "+rig.ModelFilePath())
+	expectContains(t, flat, "Dry run: nothing was changed", "It would download qwen3:8b to Ollama at http://localhost:11434 (download about 5.2 GB), then configure qwen3:8b-kubemoot from qwen3:8b with num_ctx 16384, then write the model file "+rig.ModelFilePath())
 	expect(t, !rig.runner.has("kind create", "helm upgrade", "kubectl apply"), "changed something: %v", rig.runner.ran())
 }
 
@@ -509,14 +509,14 @@ func TestContextCopyIsCreatedAfterThePullAndRegistered(t *testing.T) {
 		expect(t, strings.Contains(o.creates[0], want), "create lacks %s: %s", want, o.creates[0])
 	}
 	text := rig.out.String()
-	expect(t, strings.Index(text, "Downloading the model") < strings.Index(text, "Creating the model qwen3:8b-kubemoot"), "pull before create:\n%s", text)
+	expect(t, strings.Index(text, "Downloading the model") < strings.Index(text, "Configuring qwen3:8b in Ollama"), "pull before create:\n%s", text)
 	file := rig.modelFile(t)
-	expectContains(t, file, "model: qwen3:8b-kubemoot", "contextLength: 16384", "a copy of the Ollama model qwen3:8b with its context window set to 16384 tokens",
+	expectContains(t, file, "model: qwen3:8b-kubemoot", "contextLength: 16384", "the Ollama model qwen3:8b configured with its context window set to 16384 tokens",
 		"/api/create", `"from":"qwen3:8b"`, "set contextLength below")
 	expectAbsent(t, file, "model: qwen3:8b\n")
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Has(keyModelCopy, "qwen3:8b-kubemoot") && rec.Has(keyModelCopyHost, "http://localhost:11434"), "record: %v", rec.lines)
-	expectContains(t, text, "the crew uses a copy named qwen3:8b-kubemoot")
+	expectContains(t, text, "the crew uses qwen3:8b-kubemoot, qwen3:8b configured with a 16k context window")
 }
 
 func TestContextCopyWindowByMemoryTier(t *testing.T) {
@@ -537,7 +537,7 @@ func TestContextCopyIsReusedWhenItHasTheSameWindow(t *testing.T) {
 	rig := modelRig(t, o, smi5070)
 	expect(t, rig.install("", hostYes) == nil, "install failed\n%s", rig.out)
 	expect(t, len(o.creates) == 0 && len(o.pulls) == 0, "creates %v pulls %v", o.creates, o.pulls)
-	expectAbsent(t, rig.out.String(), "Creating the model")
+	expectAbsent(t, rig.out.String(), "Configuring ")
 	expectContains(t, rig.modelFile(t), "model: qwen3:8b-kubemoot")
 	expectAbsent(t, rig.modelFile(t), "model: qwen3:8b\n", "model: qwen3:8b-kubemoot-kubemoot")
 	expect(t, len(rig.record(t, "kind-kubemoot").All(keyModelCopy)) == 0, "a copy that was there is not ours to delete")
@@ -557,7 +557,7 @@ func TestContextCopyCreateFailureStopsBeforeTheCluster(t *testing.T) {
 	err := rig.install("", hostYes)
 	ce, ok := clierr.As(err)
 	expect(t, ok, "err = %v", err)
-	expectContains(t, ce.Message+" "+ce.Hint, "could not create qwen3:8b-kubemoot from qwen3:8b", "Nothing was changed in the cluster", "ollama pull qwen3:8b", "run kmctl install again")
+	expectContains(t, ce.Message+" "+ce.Hint, "could not configure qwen3:8b-kubemoot from qwen3:8b", "Nothing was changed in the cluster", "ollama pull qwen3:8b", "run kmctl install again")
 	expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm") && !rig.runner.has("kubectl apply"), "the cluster was touched: %v", rig.runner.ran())
 	_, statErr := os.Stat(rig.ModelFilePath())
 	expect(t, statErr != nil && !rig.record(t, "kind-kubemoot").Exists(), "a file or record was made")
@@ -578,6 +578,7 @@ func TestUninstallDeletesTheRecordedCopyAndNeverTheBase(t *testing.T) {
 		"model_copy=qwen3:8b-kubemoot", "model_copy_host=http://localhost:11434")...)
 	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) == nil, "uninstall failed\n%s", rig.out)
 	expect(t, len(o.deletes) == 1 && strings.Contains(o.deletes[0], `"qwen3:8b-kubemoot"`) && !strings.Contains(o.deletes[0], `"qwen3:8b"`), "deletes: %v", o.deletes)
+	expectContains(t, rig.out.String(), "removes only the configured model qwen3:8b-kubemoot; the base model it was made from stays in Ollama")
 }
 
 func TestUninstallWithoutARecordedCopyDeletesNothingFromOllama(t *testing.T) {
@@ -592,7 +593,7 @@ func TestUninstallSaysHowWhenOllamaDoesNotAnswer(t *testing.T) {
 	rig := newRig(t, "ollama-host", depsOpts{helmInstalled: true})
 	writeRecord(t, rig, "prod", append(append([]string{}, existingInstall...), "model_copy=qwen3:8b-kubemoot", "model_copy_host=http://localhost:11434")...)
 	expect(t, rig.uninstall("", UninstallOptions{Yes: true}) == nil, "an Ollama that is down must not stop the uninstall")
-	expectContains(t, rig.out.String(), "ollama rm qwen3:8b-kubemoot")
+	expectContains(t, rig.out.String(), "ollama rm qwen3:8b-kubemoot", "configured model qwen3:8b-kubemoot")
 }
 
 func TestUninstallOfAKindClusterAlsoDeletesTheCopy(t *testing.T) {
@@ -614,7 +615,7 @@ func TestInstallUsesThePerModelContext(t *testing.T) {
 		rig := modelRig(t, o, c.smi)
 		expect(t, rig.install("", hostYes) == nil, "%q: install failed\n%s", c.smi, rig.out)
 		expect(t, len(o.creates) == 1 && strings.Contains(o.creates[0], `"from":"`+c.model+`"`) && strings.Contains(o.creates[0], `"num_ctx":`+c.ctx), "%q: creates %v", c.smi, o.creates)
-		expectContains(t, rig.modelFile(t), "contextLength: "+c.ctx, "a copy of the Ollama model "+c.model+" with its context window set to "+c.ctx+" tokens")
+		expectContains(t, rig.modelFile(t), "contextLength: "+c.ctx, "the Ollama model "+c.model+" configured with its context window set to "+c.ctx+" tokens")
 	}
 }
 
@@ -624,15 +625,15 @@ func TestExistingCopyWithAnotherWindowIsSaidToBeReplaced(t *testing.T) {
 	rig := modelRig(t, o, smi5070)
 	expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.DryRun = true })) == nil, "dry run failed\n%s", rig.out)
 	out := flatten(rig.out.String())
-	expectContains(t, out, "replace the model qwen3:8b-kubemoot from qwen3:8b with num_ctx 16384", "it replaces the existing copy, which has another window")
-	expectAbsent(t, out, "create the model qwen3:8b-kubemoot")
+	expectContains(t, out, "reconfigure qwen3:8b-kubemoot from qwen3:8b with num_ctx 16384", "it replaces the existing configured model, which has another window")
+	expectAbsent(t, out, " configure qwen3:8b-kubemoot", "then configure")
 	fresh := modelRig(t, &ollamaFake{tags: []string{"qwen3:8b"}}, smi5070)
 	expect(t, fresh.install("", withOpts(hostYes, func(o *Options) { o.DryRun = true })) == nil, "dry run failed")
-	expectContains(t, flatten(fresh.out.String()), "create the model qwen3:8b-kubemoot from qwen3:8b")
-	expectAbsent(t, fresh.out.String(), "replaces the existing copy")
+	expectContains(t, flatten(fresh.out.String()), "configure qwen3:8b-kubemoot from qwen3:8b")
+	expectAbsent(t, fresh.out.String(), "replaces the existing configured model")
 	second := modelRig(t, &ollamaFake{tags: []string{"qwen3:8b", "qwen3:8b-kubemoot"}, params: map[string]string{"qwen3:8b-kubemoot": "num_ctx 4096"}}, smi5070)
 	expect(t, second.install("", hostYes) == nil, "install failed")
-	expectContains(t, second.out.String(), "Replacing the model qwen3:8b-kubemoot in Ollama with a context window of 16384 tokens")
+	expectContains(t, second.out.String(), "Reconfiguring qwen3:8b in Ollama for Kubemoot as qwen3:8b-kubemoot, with a context window of 16384 tokens")
 }
 
 func TestWindowForFree(t *testing.T) {
@@ -659,4 +660,10 @@ func TestWindowForFree(t *testing.T) {
 	}
 	cpu, _ := windowForFree(KnownModel{Ollama: CPUModel, SizeGB: 1}, contextNoAccelerator, 0.5)
 	expect(t, cpu == contextNoAccelerator, "the CPU model keeps its window")
+}
+
+func TestWindowWords(t *testing.T) {
+	for tokens, want := range map[int]string{8192: "an 8k context window", 16384: "a 16k context window", 32768: "a 32k context window"} {
+		expect(t, windowWords(tokens) == want, "windowWords(%d) = %q", tokens, windowWords(tokens))
+	}
 }

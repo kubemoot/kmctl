@@ -151,14 +151,15 @@ small CPU model in the cluster.
 The list is `internal/install/models.yaml`; each entry also records the context length, the size of the
 Ollama download (the vLLM AWQ repositories are about 6, 10 and 19 GB) and whether a Kubemoot crew has been measured on the model.
 
-**Why the model is a copy.** Kubemoot reaches Ollama through its OpenAI-compatible API, which cannot set the
+**Why the model is configured.** Kubemoot reaches Ollama through its OpenAI-compatible API, which cannot set the
 context window, so Ollama would serve its short default. After the download the install therefore asks Ollama
-(`POST /api/create`) for a copy of the model named `<tag>-kubemoot` with `num_ctx` set: 8192 tokens with no
-accelerator, 16384 under 12 GiB of accelerator memory, 32768 from 12 GiB. The crew's Model is that copy, with
-`contextLength` to match; a copy that already has the same window is reused. If the copy cannot be created,
-the install stops before the cluster changes. The model file names both the base tag and the copy and says
-how to change the window (create the copy again with another `num_ctx`, then edit `contextLength`).
-`kmctl uninstall` deletes the copy only when this install created it, and never the base model.
+(`POST /api/create`) to configure the model: a named variant, `<tag>-kubemoot`, that holds `num_ctx` (8192 tokens with no
+accelerator, 16384 under 12 GiB of accelerator memory, 32768 from 12 GiB). It adds no weights and downloads nothing;
+the weights load into accelerator memory on the crew's first call. The crew's Model is that variant, with
+`contextLength` to match; one that already has the same window is reused. If it cannot be configured,
+the install stops before the cluster changes. The model file names both the base tag and the variant and says
+how to change the window (configure it again with another `num_ctx`, then edit `contextLength`).
+`kmctl uninstall` removes the configured variant only when this install made it, and never the base model.
 
 **The model file.** The model server and the model are written to `<config>/kubemoot/model.yaml` (under
 `$XDG_CONFIG_HOME`, else `~/.config`) and applied from it. The file starts with a comment that says what to

@@ -67,18 +67,19 @@ func contextForMemory(fitGiB int) int {
 	return contextWindow(fitGiB, func(w int) bool { return w != contextFull || fitGiB >= contextFullFromGiB })
 }
 
-// copyVerb is "create", or "replace" when a copy of that name exists with another window; ing makes it "Creating"
-// or "Replacing".
+// copyVerb is "configure" (ollama create registers a named variant that holds num_ctx: it adds no weights and
+// downloads nothing), or "reconfigure" when a variant of that name exists with another window; ing makes it
+// "Configuring" or "Reconfiguring".
 func (p ModelPick) copyVerb(ing bool) string {
 	switch {
 	case p.CopyExisted && ing:
-		return "Replacing"
+		return "Reconfiguring"
 	case p.CopyExisted:
-		return "replace"
+		return "reconfigure"
 	case ing:
-		return "Creating"
+		return "Configuring"
 	}
-	return "create"
+	return "configure"
 }
 
 // PullName is the model the install downloads: the base of the copy, or the model itself.
