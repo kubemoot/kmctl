@@ -17,8 +17,11 @@
 
   ┌  Kubemoot from kind-kubemoot
   │
+  │  deleting the kind cluster kubemoot
   ◇  Deleting the kind cluster kubemoot                                                       0:01
+  │  removing qwen3:8b-kubemoot from Ollama
   ◇  Removing qwen3:8b-kubemoot from Ollama                                                   0:01
+  │  forgetting the install record
   ◇  Forgetting the install record                                                            0:01
   │
   └  Removed in 0:07

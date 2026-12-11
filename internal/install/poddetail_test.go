@@ -45,8 +45,8 @@ func TestPodDetailForEachReason(t *testing.T) {
 		{"a missing Secret is starting, not an error", newPod("kubemoot", "kubemoot-operator-dashboard-7d9-abc", "Pending", "False", "ContainerCreating", "dash:1", "kubemoot-operator-dashboard-7d9"),
 			[]runtime.Object{secretEvent}, "starting Kubemoot (1 of 2 ready)", []string{"Secret", "nats.k.observer", "dashboard", "ContainerCreating"}},
 		{"pulling", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ContainerCreating", "harbor/op:1", "op-7d9"), nil, "downloading Kubemoot images (1 of 2)", []string{"op-7d9"}},
-		{"image pull backoff shows at once", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ImagePullBackOff", "harbor/op:1", "op-7d9"), nil, "cannot download harbor/op:1: check access to the registry", nil},
-		{"err image pull shows at once", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ErrImagePull", "harbor/op:1", "op-7d9"), nil, "cannot download harbor/op:1: check access to the registry", nil},
+		{"image pull backoff shows at once", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ImagePullBackOff", "harbor/op:1", "op-7d9"), nil, "Can't download images from the registry. Check access to the registry and the --registry-auth credentials.", nil},
+		{"err image pull shows at once", newPod("kubemoot", "op-7d9-abc", "Pending", "False", "ErrImagePull", "harbor/op:1", "op-7d9"), nil, "Can't download images from the registry. Check access to the registry and the --registry-auth credentials.", nil},
 		{"crash loop waits for the timeout to be reported", newPod("kubemoot", "op-7d9-abc", "Running", "False", "CrashLoopBackOff", "op:1", "op-7d9"), nil, "starting Kubemoot (1 of 2 ready)", []string{"Crash"}},
 		{"readiness probe not yet passing", newPod("kubemoot", "op-7d9-abc", "Running", "False", "", "", "op-7d9"), nil, "starting Kubemoot (1 of 2 ready)", nil},
 		{"unschedulable shows at once", unschedulablePod(), []runtime.Object{warning("u", "FailedScheduling", "0/1 nodes are available: 1 Insufficient memory.")}, "waiting for room on the cluster", []string{"Insufficient"}},
@@ -92,7 +92,7 @@ func TestTimeoutReportsEachCauseWithTheActionToTake(t *testing.T) {
 	err := r.timedOut(t.Context(), wait{what: "Kubemoot", timeout: time.Minute, flag: "--readiness-timeout"}, true, nil)
 	msg := err.Error()
 	expectContains(t, msg, "nats:2 is still downloading after", "Check your network, or rerun with a longer --readiness-timeout",
-		"Cannot download private/pg:1: check access to the registry and the --registry-auth credentials",
+		"Can't download images from the registry. Check access to the registry and the --registry-auth credentials",
 		"Kubemoot did not start; this is a problem in Kubemoot, not in your setup", "kubectl --context prod logs dash-7-x -n kubemoot --all-containers",
 		issuesURL, "Details for a bug report: pod kubemoot/dash-7-x: Secret nats.k.observer; pod kubemoot/plc-7-y: CrashLoopBackOff")
 	expectAbsent(t, msg, "kubemoot/fine")

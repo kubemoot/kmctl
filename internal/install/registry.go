@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -228,14 +229,70 @@ func (o Options) registryPlan(t Target) []string {
 func (o Options) existingRegistryNote(t Target) string {
 	host := registryHost(o.Source)
 	if t.Context == contextDockerDesktop {
-		return "Docker Desktop: the registry must be in Settings, Docker Engine, as \"insecure-registries\": [\"" + host + "\"]; kmctl cannot set it."
+		if note := o.dockerDesktopNote(runtime.GOOS); note != "" {
+			return note
+		}
+		return "Docker Desktop: nothing to set up for " + host + "."
 	}
 	return "WARNING: kmctl did not make " + t.Context + ", so it cannot set up its nodes: they must allow " + host + " (plain HTTP or an untrusted certificate) themselves."
 }
 
-// noteExistingRegistry prints the existing-cluster note of a real install.
-func (r *run) noteExistingRegistry() {
-	if o := r.in.O; !r.target.New && o.needsNodeRegistry() {
-		r.in.UI.Printf("%s\n", o.existingRegistryNote(r.target))
+// noteExistingRegistry puts the note about an existing cluster's registry on the step in progress.
+func (r *run) noteExistingRegistry(ctx context.Context) {
+	o := r.in.O
+	if r.target.New {
+		return
 	}
+	r.desktopNodes = r.dockerDesktop(ctx)
+	if r.desktopNodes {
+		if note := o.dockerDesktopNote(r.in.D.GOOS); note != "" {
+			r.in.UI.Note(note)
+		}
+		return
+	}
+	if o.needsNodeRegistry() {
+		r.in.UI.Note(o.existingRegistryNote(r.target))
+	}
+}
+
+// dockerDesktop says the target is Docker Desktop's Kubernetes: its context name, or nodes named desktop-*.
+func (r *run) dockerDesktop(ctx context.Context) bool {
+	if r.target.Context == contextDockerDesktop {
+		return true
+	}
+	if r.cluster == nil {
+		return false
+	}
+	nodes, err := r.cluster.Nodes(ctx)
+	if err != nil || len(nodes) == 0 {
+		return false
+	}
+	for _, n := range nodes {
+		if !strings.HasPrefix(n.Name, "desktop-") {
+			return false
+		}
+	}
+	return true
+}
+
+// dockerDesktopNote says what Docker Desktop's nodes need for the registry: they pull through Docker Desktop's own
+// registry mirror, which uses the Docker Engine's settings and credentials, not the pull secret. It is empty when
+// the registry needs neither.
+func (o Options) dockerDesktopNote(goos string) string {
+	host := registryHost(o.Source)
+	var needs []string
+	if o.needsNodeRegistry() {
+		needs = append(needs, "add "+host+` to "insecure-registries" in Docker Desktop (Settings, Docker Engine)`)
+	}
+	if o.RegistryAuth != "" {
+		needs = append(needs, "run docker login "+host+" with the pull credentials")
+	}
+	if len(needs) == 0 {
+		return ""
+	}
+	note := "Docker Desktop's nodes pull through its registry mirror, which uses Docker's own settings and credentials, and kmctl cannot set them: " + strings.Join(needs, " and ") + "."
+	if o.RegistryAuth != "" {
+		note += "\n  " + o.dockerLoginCommand(goos)
+	}
+	return note
 }

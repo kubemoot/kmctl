@@ -81,7 +81,7 @@ func TestUninstallWithNoRecord(t *testing.T) {
 		err := rig.uninstall("y\n", UninstallOptions{Yes: true, Context: "prod"})
 		expect(t, err == nil, "%v\n%s", err, rig.out)
 		out := rig.out.String()
-		expectContains(t, out, "remove the starter crew in hello", "uninstall nats", "delete nats", "hello")
+		expectContains(t, out, "the starter crew hello and its Moot", "the message bus (NATS)", "namespaces")
 		expectAbsent(t, out, "custom resource definitions", "kind cluster", "kubemoot-operator", "cnpg", "ollama")
 		expect(t, rig.runner.has("delete namespace nats"), "namespace not deleted: %v", rig.runner.ran())
 	})

@@ -201,7 +201,7 @@ func TestKindWithNoNodesFails(t *testing.T) {
 func TestExistingClusterNotes(t *testing.T) {
 	o := Options{Source: testRegistrySource, InsecureRegistry: true}
 	dd := o.existingRegistryNote(Target{Context: contextDockerDesktop})
-	expectContains(t, dd, "Docker Desktop", `"insecure-registries": ["harbor.test"]`)
+	expectContains(t, dd, "Docker Desktop", `add harbor.test to "insecure-registries"`)
 	other := o.existingRegistryNote(Target{Context: "prod"})
 	expectContains(t, other, "WARNING", "prod", "harbor.test")
 	rig, err := installWith(t, nil, nil, registryOptions(t, nil))
@@ -214,7 +214,7 @@ func TestDockerDesktopNoteInARealRun(t *testing.T) {
 	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = contextDockerDesktop, "cpu", true })
 	err := rig.install("", o)
 	expect(t, err == nil, "install: %v", err)
-	expectContains(t, rig.out.String(), `"insecure-registries": ["harbor.test"]`)
+	expectContains(t, flatten(rig.out.String()), `add harbor.test to "insecure-registries"`)
 }
 
 func TestRegistryPlanLines(t *testing.T) {
@@ -245,4 +245,35 @@ func checkNodeExecs(t *testing.T, rig *installRig, o Options) {
 		expect(t, execs[i].Stdin == o.hostsToml(), "hosts.toml stdin: %q", execs[i].Stdin)
 		expectAbsent(t, execs[i].String(), testSecretToken)
 	}
+}
+
+func TestDockerLoginCommandsReadThePasswordFromTheFileAndNeverPrintIt(t *testing.T) {
+	o := Options{Source: "oci://harbor.test/kubemoot", RegistryAuth: "/x/auth.json"}
+	ps := o.dockerLoginCommand("windows")
+	expectContains(t, ps, "ConvertFrom-Json", "FromBase64String", "docker login harbor.test", "--password-stdin", "'/x/auth.json'")
+	posix := o.dockerLoginCommand("linux")
+	expectContains(t, posix, "jq -r", `.auths["harbor.test"].auth`, "base64 -d", "--password-stdin", "'/x/auth.json'")
+	expectAbsent(t, ps+posix, "-p ", "--password ")
+}
+
+func TestDockerLoginIsOfferedOnDockerDesktopAndRunsWithThePasswordOnStdin(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{contextDockerDesktop}})
+	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = contextDockerDesktop, "cpu", true })
+	expect(t, rig.install("", o) == nil, "install failed\n%s", rig.out)
+	var login *call
+	for i, c := range rig.runner.snapshot() {
+		if c.Name == "docker" && len(c.Args) > 0 && c.Args[0] == "login" {
+			login = &rig.runner.snapshot()[i]
+		}
+	}
+	expect(t, login != nil, "docker login did not run: %v", rig.runner.ran())
+	expectContains(t, strings.Join(login.Args, " "), "login harbor.test", "--password-stdin")
+	expect(t, login.Stdin != "" && !strings.Contains(strings.Join(login.Args, " "), login.Stdin), "the password goes on stdin, not in the arguments")
+	expectContains(t, flatten(rig.out.String()), "Docker login Docker is logged in to harbor.test")
+	expectAbsent(t, rig.out.String(), login.Stdin)
+
+	other := newRig(t, "ollama-local", depsOpts{contexts: []string{"prod"}})
+	o2 := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = "prod", "cpu", true })
+	expect(t, other.install("", o2) == nil, "install on another context failed")
+	expect(t, !other.runner.has("docker", "login"), "docker login is for Docker Desktop only")
 }

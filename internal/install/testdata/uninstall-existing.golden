@@ -5,13 +5,11 @@
 
 ── What the uninstall will do ─────────────────────────────────────────────────────────────────────
 
-  Crew         remove the starter crew in hello
-  Moot         remove hello
-  Releases     uninstall kubemoot-operator, nats
-  Definitions  remove the custom resource definitions of kubemoot.ai
-  Namespaces   delete nats, hello
-  Model file   keep CONFIG_DIR/model.yaml (yours to delete)
-  Record       forget the install record
+  Crew        the starter crew hello and its Moot
+  Kubemoot    the operator and the message bus (NATS), with their definitions and namespaces
+  Keeps       the document store (CloudNativePG): the install did not make it, so it stays
+  Model file  keep CONFIG_DIR/model.yaml (yours to delete)
+  Record      forget the install record
 
   Confirmed with --yes
 
@@ -19,16 +17,20 @@
 
   ┌  Kubemoot from prod
   │
-  ◇  Removing the crew in hello                                                               0:01
-  ◇  Removing the Moot hello                                                                  0:01
-  ◇  Uninstalling kubemoot-operator                                                           0:01
-  ◇  Uninstalling nats                                                                        0:01
-  ◇  Removing the kubemoot.ai custom resource definitions                                     0:01
-  ◇  Deleting the namespace nats                                                              0:01
-  ◇  Deleting the namespace hello                                                             0:01
+  │  removing the crew in hello
+  │  removing the Moot hello
+  ◇  Removing the starter crew and its Moot                                                   0:01
+  │  uninstalling kubemoot-operator
+  │  uninstalling nats
+  │  removing the kubemoot.ai custom resource definitions
+  ◇  Uninstalling Kubemoot and the message bus                                                0:01
+  │  deleting the namespace nats
+  │  deleting the namespace hello
+  ◇  Deleting Kubemoot's namespaces                                                           0:01
+  │  forgetting the install record
   ◇  Forgetting the install record                                                            0:01
   │
-  └  Removed in 0:17
+  └  Removed in 0:09
 
 ── Next steps ─────────────────────────────────────────────────────────────────────────────────────
 

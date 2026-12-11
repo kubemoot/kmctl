@@ -1,6 +1,7 @@
 package install
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -179,7 +180,7 @@ func TestAWaitThatTimesOutWhilePullingSaysSo(t *testing.T) {
 	rig.Now = func() time.Time { return now }
 	r := &run{in: &Installer{D: rig.Deps, O: Options{}}, cluster: cluster, target: Target{Context: "prod"}}
 	err := r.timedOut(t.Context(), wait{what: "The thing", timeout: time.Minute, flag: "--readiness-timeout"}, true, nil)
-	expectContains(t, err.Error(), "did not become ready within 1m0s", "Cannot download img:1: check access to the registry and the --registry-auth credentials")
+	expectContains(t, err.Error(), "did not become ready within 1m0s", "Can't download images from the registry. Check access to the registry and the --registry-auth credentials")
 }
 
 func TestHelmFailureWhilePullingNamesThePod(t *testing.T) {
@@ -211,7 +212,61 @@ func TestBusInitWaitTimeoutNamesThePullingPod(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{busPhase: "Pending"})
 	rig.Now = func() time.Time { return now }
 	rig.Sleep = func(time.Duration) { now = now.Add(time.Minute) }
-	r := &run{in: &Installer{D: rig.Deps, O: Options{ReadinessTimeout: 2 * time.Minute}}, cluster: cluster, kubectl: rig.Run, target: Target{Context: "prod"}}
+	r := &run{in: &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), O: Options{ReadinessTimeout: 2 * time.Minute}}, cluster: cluster, kubectl: rig.Run, target: Target{Context: "prod"}}
 	_, err := r.waitBusInit(t.Context(), "bus-init-1")
 	expectContains(t, err.Error(), "did not become ready", "harbor/op:1 is still downloading after", "--readiness-timeout")
+}
+
+// An image that cannot be downloaded shows at once and, once the back-off repeats, stops the wait: no full
+// readiness timeout. On Docker Desktop the action is docker login.
+func TestBusInitStopsWhenTheImageCannotBeDownloadedTwice(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	image := "harbor-homelab.dijure.com/kubemoot/kubemoot-operator:0.98.0"
+	for _, ctxName := range []string{"prod", contextDockerDesktop} {
+		cluster := newTestCluster(t, clusterOpts{objects: []runtime.Object{pendingPod("kubemoot", "bus-init-1", image, "ImagePullBackOff", now.Add(-time.Minute))}})
+		rig := newRig(t, "ollama-local", depsOpts{busPhase: "Pending"})
+		rig.Now = func() time.Time { return now }
+		sleeps := 0
+		rig.Sleep = func(time.Duration) { sleeps++; now = now.Add(5 * time.Second) }
+		r := &run{in: &Installer{D: rig.Deps, O: Options{ReadinessTimeout: 30 * time.Minute}}, cluster: cluster, kubectl: rig.Run, target: Target{Context: ctxName}}
+		r.in.UI = plainUI(rig.testDeps, "")
+		_, err := r.waitBusInit(t.Context(), "bus-init-1")
+		var stuck *pullStuck
+		expect(t, errors.As(err, &stuck), "%s: want the pull error, got %v", ctxName, err)
+		expect(t, sleeps <= 2, "%s: stopped after %d polls, not at the second back-off", ctxName, sleeps)
+		expectContains(t, err.Error(), "Can't download images from harbor-homelab.dijure.com.")
+		if ctxName == contextDockerDesktop {
+			expectContains(t, err.Error(), "docker login harbor-homelab.dijure.com")
+		} else {
+			expectContains(t, err.Error(), "--registry-auth")
+		}
+		expectAbsent(t, r.busInitError(err).Error(), "bus-init failed")
+		expectContains(t, r.podDetail(t.Context(), "kubemoot"), "Can't download images from harbor-homelab.dijure.com.")
+	}
+}
+
+func TestDockerDesktopRegistryNoteIsOnlyForARegistryThatNeedsIt(t *testing.T) {
+	expect(t, (Options{}).dockerDesktopNote("linux") == "", "no --source, no note")
+	expect(t, (Options{Source: "oci://harbor.test/kubemoot"}).dockerDesktopNote("linux") == "", "a verified registry with no credentials needs nothing")
+	note := (Options{Source: "oci+http://harbor.test/kubemoot", InsecureRegistry: true, RegistryAuth: "/x/auth.json"}).dockerDesktopNote("linux")
+	expectContains(t, note, "registry mirror", `add harbor.test to "insecure-registries"`, "docker login harbor.test")
+	expectContains(t, note, "--password-stdin")
+	auth := (Options{Source: "oci://harbor.test/kubemoot", RegistryAuth: "/x/auth.json"}).dockerDesktopNote("linux")
+	expectContains(t, auth, "docker login harbor.test")
+	expectAbsent(t, auth, "insecure-registries")
+}
+
+// A note made during a step goes on a bar line under that step, indented, never at column 0.
+func TestANoteDuringAStepSitsUnderItOnABarLine(t *testing.T) {
+	ui, out, _ := plainStepUI()
+	err := ui.Step(t.Context(), 1, 3, "Preparing the cluster", func(context.Context) error {
+		ui.Note("Docker Desktop's nodes pull through its registry mirror: run docker login harbor.test.")
+		return nil
+	})
+	expect(t, err == nil, "step: %v", err)
+	lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
+	expect(t, len(lines) == 2 && strings.HasPrefix(lines[0], "  ◇  Preparing the cluster") && strings.HasPrefix(lines[1], "  │  Docker Desktop's nodes"), "lines: %q", lines)
+	for _, l := range lines {
+		expect(t, strings.HasPrefix(l, "  "), "a loose line at column 0: %q", l)
+	}
 }

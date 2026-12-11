@@ -259,18 +259,15 @@ func (u *Uninstaller) showAndConfirm(rec *Record, plan []Action) error {
 		return nil
 	}
 	contextName := rec.Get(keyContext)
-	u.UI.Section("What the uninstall will do", planRows(plan)...)
+	u.UI.Section("What the uninstall will do", planRows(plan, rec)...)
 	if u.O.PlanOnly {
 		return nil
 	}
 	asks := !u.O.Yes || u.gone || u.O.discovered
-	if asks {
-		u.UI.blank()
-	}
+	u.UI.blank()
 	if err := u.confirm(contextName); err != nil {
 		return err
 	}
-	u.UI.blank()
 	if asks {
 		u.UI.Text(sectionIndent, "Confirmed: remove Kubemoot from "+contextName)
 	} else {

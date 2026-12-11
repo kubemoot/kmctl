@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -344,6 +345,10 @@ func (r *run) markOurMoot(ctx context.Context, args ...string) error {
 // network (the error already names the image when it is still being pulled), anything else at a Kubemoot that
 // predates bus-init.
 func (r *run) busInitError(err error) error {
+	var stuck *pullStuck
+	if errors.As(err, &stuck) {
+		return err
+	}
 	hint := "Kubemoot " + r.version + " may predate bus-init, which kmctl install needs; try --version with a newer release."
 	if msg := err.Error(); strings.Contains(msg, "did not become ready") || strings.Contains(msg, "did not appear") {
 		hint = "The pod did not finish within the readiness timeout, usually because the operator image is pulled over a slow network: raise --readiness-timeout."
