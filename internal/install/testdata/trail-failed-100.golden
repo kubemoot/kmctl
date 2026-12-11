@@ -6,5 +6,8 @@ Installing ───────────────────────
   ◇  Preparing the cluster                                                                    0:00
   ▲  Setting up the message bus                                                               0:00
   │  Error: INSTALLATION FAILED: the server could not find the requested resource
+  │  
+  │  The cluster is left in place. To go on: kmctl install --context kind-kubemoot --rerun. Images
+  │  already downloaded stay on the cluster and are not fetched again.
   │
   └  Install stopped at step 3 of 8 (Setting up the message bus)

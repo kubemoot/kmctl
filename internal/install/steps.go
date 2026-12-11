@@ -113,7 +113,7 @@ func (o Options) chartArgsFor(version string) []string {
 func (r *run) operatorArgs() []string {
 	var args []string
 	if src := r.in.O.Source; src != "" {
-		args = append(args, "--set", "global.imageRegistry="+strings.TrimPrefix(strings.TrimPrefix(src, "oci+http://"), "oci://"))
+		args = append(args, "--set", "global.imageRegistry="+parseSource(src).rest)
 	}
 	args = append(args, r.in.O.pullSecretArgs()...)
 	for _, f := range r.in.O.ValuesFiles {
@@ -359,9 +359,9 @@ func (r *run) rolloutRelease(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return r.withDetail(ctx, []string{operatorNS}, func(ctx context.Context) error {
+	return r.withDetail(ctx, []string{operatorNS}, r.in.O.readiness(), func(ctx context.Context) error {
 		for _, workload := range strings.Fields(out) {
-			if _, err := r.kubectl.Run(ctx, "", toolKubectl, "rollout", "status", workload, "-n", operatorNS, "--timeout="+r.timeoutSeconds()); err != nil {
+			if _, err := r.kubectl.Run(ctx, "", toolKubectl, "rollout", "status", workload, "-n", operatorNS, "--timeout="+outerTimeout); err != nil {
 				return fmt.Errorf("%s did not roll out: %w%s", workload, err, r.notReadyNote(ctx))
 			}
 		}

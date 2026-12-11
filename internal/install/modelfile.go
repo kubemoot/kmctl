@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 )
 
 // The names of the model servers the install registers; the record accepts nothing else.
@@ -93,9 +95,9 @@ func object(kind, name string, spec map[string]any) map[string]any {
 
 // modelFileText is the whole file: a comment that says what to edit and how to apply it, the ModelServer
 // and the Models.
-func modelFileText(m ModelChoice, contextName, path, url string, memoryMiB int64) (string, error) {
+func modelFileText(m ModelChoice, contextName, path, url, goos string, memoryMiB int64) (string, error) {
 	var b strings.Builder
-	b.WriteString(modelFileHeader(m, contextName, path))
+	b.WriteString(modelFileHeader(m, contextName, path, goos))
 	docs := append([]map[string]any{modelServerObject(m, url, memoryMiB)}, modelObjects(m)...)
 	for _, d := range docs {
 		text, err := asYAML(d)
@@ -107,13 +109,13 @@ func modelFileText(m ModelChoice, contextName, path, url string, memoryMiB int64
 	return b.String(), nil
 }
 
-func modelFileHeader(m ModelChoice, contextName, path string) string {
+func modelFileHeader(m ModelChoice, contextName, path, goos string) string {
 	lines := []string{
 		"# The model server and the model the crew uses, written by kmctl install.",
 		"#",
 		"# To change the model, edit spec.model of the Model below (and spec.contextLength), then apply the file:",
 		"#",
-		"#   kubectl --context " + contextName + " apply -f " + path,
+		"#   kubectl --context " + selfcmd.Arg(contextName, goos) + " apply -f " + selfcmd.Arg(path, goos),
 		"#",
 	}
 	if m.Host != nil && m.Host.Engine == EngineOllama {
@@ -155,7 +157,7 @@ func (r *run) writeModelFile(ctx context.Context) (string, error) {
 		return "", err
 	}
 	path := r.in.D.ModelFilePath()
-	text, err := modelFileText(r.model, r.target.Context, path, url, memoryMiB)
+	text, err := modelFileText(r.model, r.target.Context, path, url, r.in.D.GOOS, memoryMiB)
 	if err != nil {
 		return "", err
 	}

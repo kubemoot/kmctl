@@ -100,6 +100,9 @@ func (u *UI) failureText(err error) string {
 			text += "\n  " + l
 		}
 	}
+	if u.Resume != "" {
+		text += "\n\nThe cluster is left in place. To go on: " + u.Resume + ". Images already downloaded stay on the cluster and are not fetched again."
+	}
 	if u.LogPath != nil {
 		if path := u.LogPath(); path != "" {
 			text += "\n\nThe full command and its output: " + path
@@ -149,5 +152,9 @@ func (l *CommandLog) Failed(command, stdout, stderr string, err error) {
 		return
 	}
 	defer func() { _ = f.Close() }()
-	_, _ = fmt.Fprintf(f, "%s\n$ %s\n%v\n--- stdout\n%s\n--- stderr\n%s\n\n", l.now().Format(time.RFC3339), command, err, strings.TrimSpace(stdout), strings.TrimSpace(stderr))
+	out := "(not logged: it can hold secrets)"
+	if !readsSecrets(command) {
+		out = redact(strings.TrimSpace(stdout))
+	}
+	_, _ = fmt.Fprintf(f, "%s\n$ %s\n%s\n--- stdout\n%s\n--- stderr\n%s\n\n", l.now().Format(time.RFC3339), redact(command), redact(err.Error()), out, redact(strings.TrimSpace(stderr)))
 }

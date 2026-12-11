@@ -221,7 +221,6 @@ func (u *UI) animate(ctx context.Context, st *stepState, run func(context.Contex
 const (
 	fallbackWidth = 80
 	minBarWidth   = 50
-	ellipsis      = "…"
 )
 
 // frame is one redraw of the progress line, fitted to the terminal's current width.
@@ -232,14 +231,14 @@ func (u *UI) frame(st *stepState, glyph string, bar progress.Model) string {
 	if width <= 0 {
 		width = fallbackWidth
 	}
-	return fitFrame(width, glyph, st, u.now().Sub(st.start), bar)
+	return fitFrame(width, glyph, st, u.now().Sub(st.start), bar, u.glyphs().ellipsis)
 }
 
 // fitFrame builds the line in at most width-1 cells, so it never wraps (a wrapped line leaves a row behind on
 // every redraw). In order of priority it keeps the glyph, "Step N of M", the elapsed time, the bar with its
 // percent and size, and last the step's words, which are cut with an ellipsis. Under minBarWidth the bar goes
 // and the percent stays.
-func fitFrame(width int, glyph string, st *stepState, elapsed time.Duration, bar progress.Model) string {
+func fitFrame(width int, glyph string, st *stepState, elapsed time.Duration, bar progress.Model, cut string) string {
 	budget := width - 1
 	head := glyph
 	if st.total > 0 {
@@ -263,7 +262,7 @@ func fitFrame(width int, glyph string, st *stepState, elapsed time.Duration, bar
 			if st.total > 0 {
 				lead += fmt.Sprintf(" Step %d of %d:", st.n, st.total)
 			}
-			line = lead + " " + ansi.Truncate(words, room, ellipsis) + "  " + clock(elapsed) + tail
+			line = lead + " " + ansi.Truncate(words, room, cut) + "  " + clock(elapsed) + tail
 		}
 	}
 	return ansi.Truncate(line, budget, "")

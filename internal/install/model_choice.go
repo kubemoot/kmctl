@@ -170,8 +170,8 @@ func (in *Installer) withContextCopy(ctx context.Context, h *HostServer, pick Mo
 		var spills bool
 		pick.Context, spills = windowForFree(*pick.Known, pick.Context, freeOf(acc))
 		if spills {
-			in.UI.Printf("Warning: %s needs about %s GB at the smallest context window (%dk) and %s GB of accelerator memory is free now, so Ollama will spill layers to the CPU (slower). Using it, as you chose.\n",
-				pick.Primary(), trimFloat(pick.Known.Estimate(pick.Context)), pick.Context/1024, trimFloat(freeOf(acc)*gbPerGiB))
+			in.UI.Notice("Warning", fmt.Sprintf("%s needs about %s GB at the smallest context window (%dk) and %s GB of accelerator memory is free now, so Ollama will spill layers to the CPU (slower). Using it, as you chose.",
+				pick.Primary(), trimFloat(pick.Known.Estimate(pick.Context)), pick.Context/1024, trimFloat(freeOf(acc)*gbPerGiB)))
 		}
 	}
 	have, exists := in.D.ollamaNumCtx(ctx, h.URL, name)
@@ -291,8 +291,8 @@ func (p ModelPick) tooBig(acc accel.Result) (string, bool) {
 // chosen (the menu, a typed name or --model): it is allowed, and the install goes on.
 func (in *Installer) noteTooBig(p ModelPick, acc accel.Result) {
 	if note, big := p.tooBig(acc); big {
-		in.UI.Printf("Warning: %s %s, so Ollama will run part of it on the CPU (slower); `ollama ps` shows the split. "+
-			"If detection reads your card's memory wrong (a modded card), declare it with --accelerator-memory GiB. Using it, as you chose.\n", p.Primary(), note)
+		in.UI.Notice("Warning", fmt.Sprintf("%s %s, so Ollama will run part of it on the CPU (slower); `ollama ps` shows the split. "+
+			"If detection reads your card's memory wrong (a modded card), declare it with --accelerator-memory GiB. Using it, as you chose.", p.Primary(), note))
 	}
 }
 
@@ -428,7 +428,7 @@ func (in *Installer) resolveName(h *HostServer, name string, announce bool) Mode
 	} else {
 		pick.Unchecked = announce
 		if announce {
-			in.UI.Printf("%s is not in the list of models checked for fit, so kmctl has not checked that it fits your accelerator.\n", name)
+			in.UI.Notice("Note", name+" is not in the list of models checked for fit, so kmctl has not checked that it fits your accelerator.")
 		}
 	}
 	pick.Pull = !hasTag(h.Models, pick.Names[0])

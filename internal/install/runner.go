@@ -62,7 +62,7 @@ func (r *ExecRunner) Run(ctx context.Context, stdin, name string, args ...string
 	if err := cmd.Run(); err != nil {
 		command := redactSets(strings.Join(append([]string{name}, args...), " "))
 		r.Log.Failed(command, stdout.String(), stderr.String(), err)
-		return stdout.String(), &CommandError{Command: command, Stderr: tail(stderr.String(), 600), Err: err}
+		return stdout.String(), &CommandError{Command: command, Stderr: tail(redact(stderr.String()), 600), Err: err}
 	}
 	return stdout.String(), nil
 }
@@ -109,3 +109,32 @@ var setRe = regexp.MustCompile(`(--set(?:-string|-file|-json|-literal)?[= ])([^\
 // redactSets hides the value of every --set pair in a command line a message may show: a value can be a
 // password or a token.
 func redactSets(line string) string { return setRe.ReplaceAllString(line, "${1}${2}=<redacted>") }
+
+// secretRes find the values a command's output must never carry into a log or a screen: NATS seeds (SU..., SA...,
+// SO..., SN...), and the value after a password, token, secret or auth key.
+var secretRes = []*regexp.Regexp{
+	regexp.MustCompile(`\bS[ACNOPUX][A-Z2-7]{50,}\b`),
+	regexp.MustCompile(`(?i)((?:password|passwd|token|secret|auth|seed)["']?\s*[:=]\s*["']?)[^\s"',}]+`),
+	regexp.MustCompile(`(?i)(--(?:password|token)[= ])\S+`),
+}
+
+// redact hides every secret-looking value in text, and every --set value.
+func redact(text string) string {
+	text = redactSets(text)
+	text = secretRes[0].ReplaceAllString(text, "<redacted>")
+	for _, re := range secretRes[1:] {
+		text = re.ReplaceAllString(text, "${1}<redacted>")
+	}
+	return text
+}
+
+// readsSecrets is true for a command whose output is what it reads out of the cluster, never to be logged: pod logs
+// (the bus-init pod prints the NATS seeds), Secrets, and what a pod prints.
+func readsSecrets(command string) bool {
+	for _, marker := range []string{" logs ", " get secret", " exec ", "docker login", " create secret"} {
+		if strings.Contains(" "+command+" ", marker) {
+			return true
+		}
+	}
+	return false
+}

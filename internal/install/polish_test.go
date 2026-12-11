@@ -132,15 +132,15 @@ func TestTooBigWordingIsTheSameInMenuAndWarning(t *testing.T) {
 	in := &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), O: Options{}, models: KnownModels()}
 	acc := accel.Override(8)
 	in.noteTooBig(ModelPick{Names: []string{"qwen3:32b"}, Known: &k}, acc)
-	out := flatten(rig.out.String())
-	expectContains(t, out, "Warning: qwen3:32b needs about 24.8 GB at a 16k context, your accelerator has 8 GB, so Ollama will run part of it on the CPU (slower)",
+	rows := in.UI.noticeRows() // the warning is a row of the plan, never a line printed in the middle of the questions
+	expect(t, len(rows) == 1 && rows[0].Label == "Warning", "one warning row: %v", rows)
+	expectContains(t, rows[0].Value, "qwen3:32b needs about 24.8 GB at a 16k context, your accelerator has 8 GB, so Ollama will run part of it on the CPU (slower)",
 		"`ollama ps` shows the split", "a modded card", "--accelerator-memory GiB")
-	expect(t, strings.Count(out, "Warning:") == 1, "one warning line:\n%s", out)
 	small, _ := findKnown(KnownModels(), "qwen3:8b")
 	before := rig.out.Len()
 	in.noteTooBig(ModelPick{Names: []string{"qwen3:8b"}, Known: &small}, acc)
 	in.noteTooBig(ModelPick{Names: []string{"mine:1b"}}, acc) // a typed name has no figures: never refused for size
-	expect(t, rig.out.Len() == before, "a model that fits, or a typed one, was warned about")
+	expect(t, rig.out.Len() == before && len(in.UI.noticeRows()) == 1, "a model that fits, or a typed one, was warned about")
 }
 
 func TestPickingATooBigModelFromTheMenuWarnsAndProceeds(t *testing.T) {
@@ -150,7 +150,7 @@ func TestPickingATooBigModelFromTheMenuWarnsAndProceeds(t *testing.T) {
 	err := rig.install("4\ny\n", Options{NewKind: true, ModelServer: "host"})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
 	out := rig.out.String()
-	expectContains(t, out, "Warning: qwen3:32b needs about 24.8 GB at a 16k context, your accelerator has 8 GB")
+	expectContains(t, flatten(out), "Warning qwen3:32b needs about 24.8 GB at a 16k context, your accelerator has 8 GB")
 	expect(t, strings.Count(out, "Which model should the crew use?") == 1, "no second question:\n%s", out)
 	expectAbsent(t, out, "Download anyway?", "Use it anyway?")
 	expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:32b-kubemoot\n") && strings.Contains(rig.modelFile(t), "contextLength: 16384"), "file:\n%s", rig.modelFile(t))
@@ -165,11 +165,11 @@ func TestYesNeverPicksATooBigModelAndTypedNamesAreNotRefused(t *testing.T) {
 	// a typed --model that is too big is honoured with the warning
 	big := modelRig(t, &ollamaFake{}, smi5070)
 	expect(t, big.install("", withOpts(hostYes, func(o *Options) { o.Model = "qwen3:32b" })) == nil, "install failed\n%s", big.out)
-	expectContains(t, flatten(big.out.String()), "Warning: qwen3:32b needs about 24.8 GB")
+	expectContains(t, flatten(big.out.String()), "Warning qwen3:32b needs about 24.8 GB")
 	// a typed name with no figures is never refused for size
 	free := modelRig(t, &ollamaFake{}, smi5070)
 	expect(t, free.install("", withOpts(hostYes, func(o *Options) { o.Model = "huge:405b" })) == nil, "install failed\n%s", free.out)
-	expectAbsent(t, free.out.String(), "Warning: huge:405b needs")
+	expectAbsent(t, free.out.String(), "Warning huge:405b needs")
 	// no accelerator: --yes takes the CPU model, never a listed GPU model
 	none := modelRig(t, &ollamaFake{}, "")
 	expect(t, none.install("", hostYes) == nil, "install failed")

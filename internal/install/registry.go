@@ -32,23 +32,45 @@ const (
 // hostRe is a registry host with an optional port: letters, digits, dots and dashes.
 var hostRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$`)
 
-// registryHost is the host (and port) of a --source address, or "" when there is none or it is malformed.
-func registryHost(source string) string {
-	rest := strings.TrimPrefix(strings.TrimPrefix(source, "oci+http://"), "oci://")
-	host, _, _ := strings.Cut(rest, "/")
-	if !hostRe.MatchString(host) {
-		return ""
-	}
-	return host
+// ociSource is a --source address taken apart once: oci://HOST/PROJECT, or oci+http://HOST/PROJECT for plain HTTP.
+type ociSource struct {
+	oci   bool   // the address has an oci:// or oci+http:// scheme
+	plain bool   // oci+http: the registry speaks plain HTTP
+	rest  string // everything after the scheme: HOST/PROJECT
+	host  string // HOST with its port, "" when malformed
+	path  string // PROJECT, after the first slash
 }
 
-// registryScheme is the scheme the nodes use to reach the --source registry.
-func (o Options) registryScheme() string {
-	if strings.HasPrefix(o.Source, "oci+http://") {
+// parseSource takes a --source address apart; "" gives the zero value.
+func parseSource(source string) ociSource {
+	s := ociSource{rest: source}
+	switch {
+	case strings.HasPrefix(source, "oci+http://"):
+		s.oci, s.plain, s.rest = true, true, strings.TrimPrefix(source, "oci+http://")
+	case strings.HasPrefix(source, "oci://"):
+		s.oci, s.rest = true, strings.TrimPrefix(source, "oci://")
+	}
+	host, path, _ := strings.Cut(s.rest, "/")
+	s.path = path
+	if hostRe.MatchString(host) {
+		s.host = host
+	}
+	return s
+}
+
+// scheme is the scheme the nodes use to reach the registry.
+func (s ociSource) scheme() string {
+	if s.plain {
 		return "http"
 	}
 	return "https"
 }
+
+// registryHost is the host (and port) of a --source address, or "" when there is none or it is malformed.
+func registryHost(source string) string { return parseSource(source).host }
+
+// registryScheme is the scheme the nodes use to reach the --source registry.
+func (o Options) registryScheme() string { return parseSource(o.Source).scheme() }
 
 // needsNodeRegistry is true when a new kind cluster's nodes must be told how to reach the registry: the
 // registry is plain HTTP or has a certificate that is not trusted.
@@ -195,8 +217,12 @@ func (r *run) writeNodeRegistry(ctx context.Context) error {
 
 // kindCreateArgs are the arguments of `kind create cluster`: with a registry the nodes must reach, the
 // config that turns on containerd's certs.d.
-func (r *run) kindCreateArgs() ([]string, error) {
+func (r *run) kindCreateArgs(ctx context.Context) ([]string, error) {
 	args := []string{verbCreate, "cluster", "--name", r.target.KindName, "--wait", r.timeoutSeconds()}
+	// The plan names the node image; passing it makes the plan true, whatever default the installed kind has.
+	if image, ok := kindNodeImages[r.in.D.kindRelease(ctx)]; ok {
+		args = append(args, "--image", image)
+	}
 	config := kindBaseConfig
 	if r.in.O.needsNodeRegistry() {
 		config = kindRegistryConfig()
@@ -232,7 +258,7 @@ func (o Options) registryPlan(t Target) []string {
 // existingRegistryNote is what a cluster kmctl did not make needs: its nodes must allow the registry.
 func (o Options) existingRegistryNote(t Target) string {
 	host := registryHost(o.Source)
-	if t.Context == contextDockerDesktop {
+	if isDockerDesktop(t.Context, false) {
 		if note := o.dockerDesktopNote(); note != "" {
 			return note
 		}
@@ -261,7 +287,7 @@ func (r *run) noteExistingRegistry(ctx context.Context) {
 
 // dockerDesktop says the target is Docker Desktop's Kubernetes: its context name, or nodes named desktop-*.
 func (r *run) dockerDesktop(ctx context.Context) bool {
-	if r.target.Context == contextDockerDesktop {
+	if isDockerDesktop(r.target.Context, false) {
 		return true
 	}
 	if r.cluster == nil {

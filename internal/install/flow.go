@@ -41,6 +41,10 @@ func (in *Installer) runFlow(ctx context.Context, f *flow) error {
 		case errors.Is(err, ErrBack):
 			i = max(f.askedBefore(i), 0)
 		case err != nil:
+			// the plan will not be shown: the notes and warnings gathered so far are said now, as a section
+			if rows := in.UI.noticeRows(); len(rows) > 0 {
+				in.UI.Section("Notes", rows...)
+			}
 			return err
 		default:
 			i++

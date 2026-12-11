@@ -1,11 +1,13 @@
 package install
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kubemoot/kmctl/internal/clierr"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -166,7 +168,7 @@ func TestKindConfigPullsImagesInParallel(t *testing.T) {
 	}
 	rig := newRig(t, "ollama-local", depsOpts{})
 	r := &run{in: &Installer{D: rig.Deps, O: Options{}}, tmp: t.TempDir(), target: Target{KindName: "kubemoot", New: true}}
-	args, err := r.kindCreateArgs()
+	args, err := r.kindCreateArgs(t.Context())
 	expect(t, err == nil && strings.Contains(strings.Join(args, " "), "--config"), "the config is always passed: %v %v", args, err)
 }
 
@@ -189,4 +191,119 @@ func TestLiveDetailMentionsTheBackgroundDownloadWhileItRuns(t *testing.T) {
 	expectContains(t, r.liveDetail(t.Context(), "kubemoot"), "downloading Kubemoot images", "; the model server downloads in the background (3.8 GB)")
 	close(r.job.done)
 	expectAbsent(t, r.liveDetail(t.Context(), "kubemoot"), "background")
+}
+
+// deadlineRunner records the deadline of the context each command runs under.
+type deadlineRunner struct{ deadlines []time.Time }
+
+func (d *deadlineRunner) Run(ctx context.Context, _, _ string, _ ...string) (string, error) {
+	at, _ := ctx.Deadline()
+	d.deadlines = append(d.deadlines, at)
+	return "", nil
+}
+
+func (d *deadlineRunner) WithKubeconfig(string) Runner { return d }
+
+// The background pulls end at the download timeout: a stalled one cannot hold "Downloading the model server" forever.
+func TestInClusterPullHasADeadline(t *testing.T) {
+	d := &deadlineRunner{}
+	r := cpuRun(t, nil)
+	r.kubectl = d
+	r.in.O.DownloadTimeout = 90 * time.Minute
+	before := time.Now()
+	expect(t, r.pullInCluster(t.Context(), "qwen2.5:1.5b") == nil && len(d.deadlines) == 1, "pull ran")
+	expect(t, !d.deadlines[0].IsZero() && d.deadlines[0].Sub(before) > 80*time.Minute && d.deadlines[0].Sub(before) < 100*time.Minute, "deadline %v", d.deadlines[0])
+}
+
+// A failed background download stops whatever wait is running, not only the step that waits for it.
+func TestAFailedBackgroundDownloadStopsTheRunningWait(t *testing.T) {
+	r := cpuRun(t, nil)
+	r.job = &downloadJob{done: make(chan struct{}), err: errors.New("ollama pull qwen2.5:1.5b: exit status 1")}
+	close(r.job.done)
+	err := r.waitFor(t.Context(), wait{what: "The document store", ready: func(context.Context) (bool, error) { return false, nil }})
+	expect(t, err != nil && strings.Contains(err.Error(), "ollama pull"), "err = %v", err)
+	expect(t, (&run{}).backgroundFailed() == nil, "no job, no failure")
+	ok := cpuRun(t, nil)
+	ok.job = &downloadJob{done: make(chan struct{})}
+	expect(t, ok.backgroundFailed() == nil, "running is not failed")
+	close(ok.job.done)
+	expect(t, ok.backgroundFailed() == nil, "finished well is not failed")
+}
+
+// Teardown waits for the job, so no pull runs after the install returns.
+func TestTeardownWaitsForTheBackgroundJob(t *testing.T) {
+	r := cpuRun(t, nil)
+	r.job = &downloadJob{done: make(chan struct{})}
+	cancelled := false
+	go func() { time.Sleep(30 * time.Millisecond); close(r.job.done) }()
+	start := time.Now()
+	r.stopBackground(func() { cancelled = true })
+	expect(t, cancelled && time.Since(start) >= 25*time.Millisecond, "waited for the job")
+	old := teardownWait
+	teardownWait = 20 * time.Millisecond
+	t.Cleanup(func() { teardownWait = old })
+	stuck := cpuRun(t, nil)
+	stuck.job = &downloadJob{done: make(chan struct{})}
+	stuck.stopBackground(func() {})
+}
+
+// The plan names the node image of the installed kind; the create command passes that same image, so the cluster
+// runs the Kubernetes the plan said (an alpha kind has another built-in default).
+func TestKindCreatePassesTheImageThePlanNamed(t *testing.T) {
+	for out, image := range map[string]string{
+		"kind v0.32.0-alpha+008f8dfe458ec1 go1.25.5 linux/amd64": "kindest/node:v1.36.1",
+		"kind v0.33.0 go1.26 linux/amd64":                        "kindest/node:v1.37.0",
+	} {
+		rig := newRig(t, "ollama-local", depsOpts{respond: func(c call) (string, error) {
+			if c.Name == "kind" && len(c.Args) > 0 && c.Args[0] == "version" {
+				return out + "\n", nil
+			}
+			return "", nil
+		}})
+		r := &run{in: &Installer{D: rig.Deps, O: Options{}}, tmp: t.TempDir(), target: Target{KindName: "kubemoot", New: true}}
+		args, err := r.kindCreateArgs(t.Context())
+		line := strings.Join(args, " ")
+		expect(t, err == nil && strings.Contains(line, "--image "+image), "%s: %v %v", out, args, err)
+		expectContains(t, rig.KindKubernetes(t.Context()), image)
+	}
+	unknown := newRig(t, "ollama-local", depsOpts{respond: func(call) (string, error) { return "kind v0.99.0 go1.40 linux/amd64\n", nil }})
+	r := &run{in: &Installer{D: unknown.Deps, O: Options{}}, tmp: t.TempDir(), target: Target{KindName: "kubemoot", New: true}}
+	args, _ := r.kindCreateArgs(t.Context())
+	expectAbsent(t, strings.Join(args, " "), "--image")
+}
+
+// A flag value that is wrong is refused before anything is probed or printed: the error is the whole output.
+func TestABadModelServerFlagIsRefusedBeforeAnyProbe(t *testing.T) {
+	rig := modelRig(t, &ollamaFake{}, smi5070)
+	err := rig.install("", Options{NewKind: true, ModelServer: "cpuu", Yes: true})
+	ce, ok := clierr.As(err)
+	expect(t, ok && strings.Contains(ce.Message, `--model-server "cpuu" is not host or cpu`), "err = %v", err)
+	expect(t, strings.TrimSpace(rig.out.String()) == "", "nothing printed before the error:\n%s", rig.out)
+	expect(t, len(rig.runner.ran()) == 0, "nothing probed: %v", rig.runner.ran())
+}
+
+func TestInstallerFilesCheckSaysWhereTheyCameFrom(t *testing.T) {
+	expect(t, (&Installer{}).installerFilesCheck() == "Installer files: downloaded and verified", "release")
+	got := (&Installer{O: Options{Manifests: "/m/dir"}}).installerFilesCheck()
+	expect(t, got == "Installer files: from /m/dir (not verified against a release)", "manifests: %q", got)
+}
+
+// A note about the accelerator is a row of the plan: no line of the choices starts at column 0.
+func TestNoStrayLinesBetweenTheChoicesAndThePlan(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{accel: map[string]string{"nvidia-smi": smi5070}})
+	err := rig.install("", Options{NewKind: true, ModelServer: "", Yes: true, DryRun: true})
+	expect(t, err == nil || strings.Contains(err.Error(), "model server"), "err = %v", err)
+	out := rig.out.String()
+	for _, line := range strings.Split(out, "\n") {
+		expect(t, !strings.HasPrefix(line, "No model server") && !strings.HasPrefix(line, "Not using"), "a loose line: %q", line)
+	}
+}
+
+// A failure after the cluster exists says how to go on and what a rerun keeps.
+func TestFailureScreenSaysWhatARerunKeeps(t *testing.T) {
+	r := &run{in: &Installer{D: newRig(t, "ollama-local", depsOpts{}).Deps, UI: &UI{Plain: true, Out: &strings.Builder{}}}, target: Target{Context: "kind-kubemoot", New: true}}
+	expect(t, !strings.Contains(r.in.UI.failureText(errors.New("x")), "left in place"), "no cluster yet: no hint")
+	r.offerResume()
+	got := r.in.UI.failureText(errors.New("x"))
+	expectContains(t, got, "The cluster is left in place. To go on:", "install --context kind-kubemoot --rerun", "not fetched again")
 }

@@ -90,7 +90,10 @@ func (r *run) pullEmbedding(ctx context.Context) error {
 }
 
 // pullInCluster downloads a model into the CPU Ollama the install runs in the cluster.
+// A stalled pull ends at the download timeout, as the host paths do.
 func (r *run) pullInCluster(ctx context.Context, name string) error {
+	ctx, cancel := context.WithTimeout(ctx, r.in.O.download())
+	defer cancel()
 	_, err := r.kubectl.Run(ctx, "", toolKubectl, "exec", "-n", ollamaNS, "deployment/ollama", "--", "ollama", "pull", name)
 	return err
 }

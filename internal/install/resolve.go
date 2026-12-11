@@ -74,10 +74,11 @@ func (o Options) checkSourceFlags() error {
 
 // checkSource refuses a --source that is not an OCI registry, or plain HTTP without --insecure-registry.
 func (o Options) checkSource() error {
+	src := parseSource(o.Source)
 	switch {
-	case strings.HasPrefix(o.Source, "oci+http://") && !o.InsecureRegistry:
+	case src.plain && !o.InsecureRegistry:
 		return stop("--source "+o.Source+" is plain HTTP. Nothing was changed.", "Pass --insecure-registry to allow it.")
-	case o.Source != "" && !strings.HasPrefix(o.Source, "oci://") && !strings.HasPrefix(o.Source, "oci+http://"):
+	case o.Source != "" && !src.oci:
 		return stop("--source "+o.Source+" is not an OCI registry address. Nothing was changed.", "Use oci://HOST/PROJECT (the project that holds charts/kubemoot-operator and the images).")
 	}
 	return nil
@@ -89,7 +90,7 @@ func (o Options) chartRef() string {
 	case o.Chart != "":
 		return o.Chart
 	case o.Source != "":
-		return strings.Replace(strings.TrimSuffix(o.Source, "/"), "oci+http://", "oci://", 1) + "/charts/kubemoot-operator"
+		return "oci://" + strings.TrimSuffix(parseSource(o.Source).rest, "/") + "/charts/kubemoot-operator"
 	}
 	return DefaultChart
 }

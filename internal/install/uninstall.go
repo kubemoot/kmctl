@@ -13,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 
 	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 )
 
 // UninstallOptions are the answers given up front to kmctl uninstall.
@@ -326,7 +327,7 @@ func (u *Uninstaller) noRecordNoContext(ctx context.Context, rec *Record, contex
 		return u.goneCluster(ctx, rec, contextName)
 	}
 	u.UI.blank()
-	u.UI.Text(sectionIndent, "Nothing to remove: no context named "+contextName+".")
+	u.UI.Text(sectionIndent, "Nothing to remove: no context named "+contextName+". To install: "+selfcmd.Name()+" install")
 	return nil, nil, errNothingToRemove
 }
 
@@ -384,6 +385,9 @@ func (u *Uninstaller) apply(ctx context.Context, r Runner, rec *Record, a Action
 	}
 	if a.Verb == verbDeleteOllama {
 		return u.deleteCopy(ctx, a.Args[0], a.Args[1])
+	}
+	if a.Verb == verbDeleteCRDs {
+		return u.deleteCRDs(ctx, r, a.Args[0], u.O.timeoutArg())
 	}
 	do, ok := actions[a.Verb]
 	if !ok {
@@ -443,9 +447,6 @@ var actions = map[string]func(ctx context.Context, r Runner, args []string, wait
 	},
 	"delete-secret": func(ctx context.Context, r Runner, a []string, _ string) error {
 		return kubectl(ctx, r, "delete", "secret", a[1], "-n", a[0], "--ignore-not-found")
-	},
-	"delete-crds": func(ctx context.Context, r Runner, a []string, wait string) error {
-		return deleteCRDs(ctx, r, a[0], wait)
 	},
 	"delete-namespace": func(ctx context.Context, r Runner, a []string, wait string) error {
 		return kubectl(ctx, r, "delete", "namespace", a[0], "--ignore-not-found", "--wait", "--timeout="+wait)
@@ -513,8 +514,8 @@ func deleteKubemootObjects(ctx context.Context, r Runner) error {
 	return nil
 }
 
-// deleteCRDs removes every CRD of one group the record names (kubemoot.ai, cnpg.io).
-func deleteCRDs(ctx context.Context, r Runner, group, wait string) error {
+// deleteCRDs removes every CRD of one group the record names (kubemoot.ai, cnpg.io), and returns when they are gone.
+func (u *Uninstaller) deleteCRDs(ctx context.Context, r Runner, group, wait string) error {
 	out, err := r.Run(ctx, "", toolKubectl, "get", "crd", "-o", outputName)
 	if err != nil {
 		return err
@@ -531,38 +532,50 @@ func deleteCRDs(ctx context.Context, r Runner, group, wait string) error {
 	if err := kubectl(ctx, r, append([]string{wordDelete}, append(names, "--ignore-not-found", "--wait", "--timeout="+wait)...)...); err != nil {
 		return err
 	}
-	return waitCRDsDeleted(ctx, r, names, wait)
+	return u.waitCRDsDeleted(ctx, r, names, wait)
 }
 
 // waitCRDsDeleted returns when none of the CRDs is left in the cluster: the uninstall has finished only then, and a
 // rerun of the install would otherwise meet definitions that are still going away. The wait is on that state; the
 // uninstall's timeout is its safety net.
-func waitCRDsDeleted(ctx context.Context, r Runner, names []string, wait string) error {
+func (u *Uninstaller) waitCRDsDeleted(ctx context.Context, r Runner, names []string, wait string) error {
 	limit, err := time.ParseDuration(wait)
 	if err != nil {
 		limit = DefaultUninstallTimeout
 	}
-	deadline := time.Now().Add(limit)
+	deadline := u.D.Now().Add(limit)
+	want := bases(names)
 	for {
 		// The list never says NotFound, and `get` with several type/name arguments is refused: look for each name in it.
-		out, err := r.Run(ctx, "", toolKubectl, "get", "crd", "-o", outputName)
-		var left []string
-		for _, n := range strings.Fields(out) {
-			if base := n[strings.LastIndex(n, "/")+1:]; slices.Contains(bases(names), base) {
-				left = append(left, base)
-			}
-		}
+		left, err := crdsLeft(ctx, r, want)
 		if err == nil && len(left) == 0 {
 			return nil
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if time.Now().After(deadline) {
+		if !u.D.Now().Before(deadline) {
 			return fmt.Errorf("the definitions are still being deleted: %s", strings.Join(left, ", "))
 		}
-		time.Sleep(time.Second)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+			u.D.Sleep(time.Second)
+		}
 	}
+}
+
+// crdsLeft is which of the wanted CRDs the cluster still lists.
+func crdsLeft(ctx context.Context, r Runner, want []string) ([]string, error) {
+	out, err := r.Run(ctx, "", toolKubectl, "get", "crd", "-o", outputName)
+	var left []string
+	for _, n := range strings.Fields(out) {
+		if base := n[strings.LastIndex(n, "/")+1:]; slices.Contains(want, base) {
+			left = append(left, base)
+		}
+	}
+	return left, err
 }
 
 // marked lists the names of the objects of kind (with extra kubectl args) that carry the install's label.

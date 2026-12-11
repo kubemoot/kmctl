@@ -88,6 +88,8 @@ func (o Options) validate() error {
 // validateModel refuses an empty --model, which is a mistake and not "unset", and a name Ollama would not take.
 func (o Options) validateModel() error {
 	switch {
+	case o.ModelServer != "" && o.ModelServer != "host" && o.ModelServer != flagCPU:
+		return stop(fmt.Sprintf("--model-server %q is not host or cpu", o.ModelServer), "Use --model-server host or --model-server cpu.")
 	case o.ModelSet && strings.TrimSpace(o.Model) == "":
 		return stop("--model was given with no model name. Nothing was changed.", "Give a model name such as qwen3:8b, or leave out --model to choose from a list.")
 	case o.Model != "" && !validModelName(o.Model):
@@ -185,7 +187,7 @@ func (in *Installer) targetFromFlags(names []string) (choice string, known bool,
 	case o.NewKind:
 		return choiceKind, true, nil
 	case len(names) == 0:
-		in.UI.Printf("No kube contexts found: using a new kind cluster named %s.\n", o.KindName)
+		in.UI.Decided("Where", "", "no kube contexts found")
 		return choiceKind, true, nil
 	}
 	return choiceKind, false, nil
@@ -297,7 +299,7 @@ func (in *Installer) noteUnusedAccelerator(found []HostServer) {
 	case in.acc.Kind == accel.None:
 	case in.O.ModelServer == flagCPU: // the plan's Accelerator row says it is not used
 	case len(found) == 0:
-		in.UI.Printf("No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found. A server on another port is passed with --model-endpoint, for example http://localhost:11435.\n")
+		in.UI.Notice("Note", "No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found. A server on another port is passed with --model-endpoint, for example http://localhost:11435.")
 	}
 }
 

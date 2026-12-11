@@ -202,3 +202,35 @@ func (in *Installer) downloadParts(m ModelChoice) (parts []string, total float64
 	}
 	return parts, total
 }
+
+// backgroundFailed is the error of the background download once it has ended in failure; nil while it runs, after
+// it succeeded, and when there is none. Every wait asks, so a failed download stops the install at the step that
+// is running, not only at the one that waits for it.
+func (r *run) backgroundFailed() error {
+	if r.job == nil {
+		return nil
+	}
+	select {
+	case <-r.job.done:
+		return r.job.err
+	default:
+		return nil
+	}
+}
+
+// teardownWait bounds the wait for the background job to notice it was cancelled: it is a safety net, the job ends
+// as soon as its running command returns.
+var teardownWait = 10 * time.Second
+
+// stopBackground cancels the install's context and waits for the background job to end, so that no command it started
+// is still running while the install tears down.
+func (r *run) stopBackground(stop context.CancelFunc) {
+	stop()
+	if r.job == nil {
+		return
+	}
+	select {
+	case <-r.job.done:
+	case <-time.After(teardownWait):
+	}
+}
