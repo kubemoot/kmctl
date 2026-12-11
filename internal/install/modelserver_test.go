@@ -184,6 +184,7 @@ func TestModelServerStartsAfterKubemootOnAnExistingCluster(t *testing.T) {
 
 func TestLiveDetailMentionsTheBackgroundDownloadWhileItRuns(t *testing.T) {
 	r := cpuRun(t, nil)
+	r.in.UI.Plain = false // a terminal's one live line keeps the word
 	expect(t, r.liveDetail(t.Context(), "kubemoot") == "", "no job, no word")
 	r.job = &downloadJob{done: make(chan struct{})}
 	expect(t, r.liveDetail(t.Context(), "kubemoot") == "the model server downloads in the background (3.8 GB)", "got %q", r.liveDetail(t.Context(), "kubemoot"))
@@ -306,4 +307,67 @@ func TestFailureScreenSaysWhatARerunKeeps(t *testing.T) {
 	r.offerResume()
 	got := r.in.UI.failureText(errors.New("x"))
 	expectContains(t, got, "The cluster is left in place. To go on:", "install --context kind-kubemoot --rerun", "not fetched again")
+}
+
+func pullingPods(t *testing.T, image string) *KubeCluster {
+	return newTestCluster(t, clusterOpts{objects: []runtime.Object{newPod("kubemoot", "op-7-x", "Pending", "False", "ContainerCreating", image, "op-7")}})
+}
+
+// Plain output says the background download once, with the first line, and never as a line of its own.
+func TestPlainOutputSaysTheBackgroundDownloadOnce(t *testing.T) {
+	r := cpuRun(t, nil)
+	r.in.UI.Plain = true
+	r.job = &downloadJob{done: make(chan struct{})}
+	r.cluster = pullingPods(t, "op:1")
+	expectContains(t, r.liveDetail(t.Context(), "kubemoot"), "; the model server downloads in the background (3.8 GB)")
+	expectAbsent(t, r.liveDetail(t.Context(), "kubemoot"), "background")
+	r.cluster = nil
+	expect(t, r.liveDetail(t.Context(), "kubemoot") == "", "never alone as a line")
+	fresh := cpuRun(t, nil)
+	fresh.in.UI.Plain = true
+	fresh.job = &downloadJob{done: make(chan struct{})}
+	expect(t, fresh.liveDetail(t.Context(), "kubemoot") == "", "not alone even the first time")
+}
+
+// The byte counter is the nodes' total: with the background download running no image is named; alone, the one
+// image is, and the count is said to be the machine's.
+func TestLiveLineDoesNotTieTheNodeTotalToOneImage(t *testing.T) {
+	r, now := pullingRun(t, 65<<20)
+	r.cluster = pullingPods(t, "harbor.test/nats:2.15.3-alpine")
+	for i := 0; i < 3; i++ {
+		r.sample(t.Context())
+		*now = now.Add(5 * time.Second)
+	}
+	alone := r.podDetail(t.Context(), "kubemoot")
+	expectContains(t, alone, "downloading nats:2.15.3-alpine (this machine has received", "so far, 13 MB/s)")
+	r.job = &downloadJob{done: make(chan struct{})}
+	both := r.podDetail(t.Context(), "kubemoot")
+	expectContains(t, both, "downloading images (this machine has received")
+	expectAbsent(t, both, "nats")
+}
+
+func TestImageNamesInTextAreRepositoryAndTag(t *testing.T) {
+	for in, want := range map[string]string{
+		"ghcr.io/cloudnative-pg/postgresql:18-minimal-trixie@sha256:84dec7a9aa": "cloudnative-pg/postgresql:18-minimal-trixie",
+		"harbor.test:8080/ollama/ollama:0.34.4":                                 "ollama/ollama:0.34.4",
+		"nats:2.15.3-alpine":                                                    "nats:2.15.3-alpine",
+		"ollama/ollama:0.34.4":                                                  "ollama/ollama:0.34.4",
+	} {
+		expect(t, shortImage(in) == want, "%s -> %s", in, shortImage(in))
+	}
+}
+
+// A plain log prints a detail line only when it changes: not the same line again, nor one that comes back right
+// after the line between.
+func TestPlainDetailLinesAreNotRepeated(t *testing.T) {
+	var out strings.Builder
+	ui := &UI{Plain: true, Out: &out}
+	_ = ui.Step(t.Context(), 1, 2, "Installing Kubemoot", func(context.Context) error {
+		for _, d := range []string{"downloading images (1 GB so far)", "downloading images (1 GB so far)", "starting Kubemoot (1 of 5 ready)", "downloading images (1 GB so far)", "starting Kubemoot (1 of 5 ready)", "downloading images (2 GB so far)"} {
+			ui.Detail(d)
+		}
+		return nil
+	})
+	expect(t, strings.Count(out.String(), "downloading images (1 GB so far)") == 1, "repeated:\n%s", out.String())
+	expect(t, strings.Count(out.String(), "starting Kubemoot") == 1 && strings.Contains(out.String(), "2 GB so far"), "lines:\n%s", out.String())
 }

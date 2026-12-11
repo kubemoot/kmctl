@@ -174,10 +174,33 @@ func (r *run) liveDetail(ctx context.Context, namespaces ...string) string {
 	if gb := modelServerSizeGB(); gb > 0 {
 		note += " (" + sizeWords(gb) + ")"
 	}
+	if r.in.UI != nil && r.in.UI.Plain {
+		// plain output is a log: the note is said once, when the job starts, and never as a line of its own
+		if r.noted {
+			return detail
+		}
+		r.noted = true
+		if detail == "" {
+			return ""
+		}
+	}
 	if detail == "" {
 		return note
 	}
 	return detail + "; " + note
+}
+
+// backgroundRunning is true while the background download has not ended.
+func (r *run) backgroundRunning() bool {
+	if r.job == nil {
+		return false
+	}
+	select {
+	case <-r.job.done:
+		return false
+	default:
+		return true
+	}
 }
 
 // downloadParts are the downloads of the install, each with its words and its size in GB, and their total.

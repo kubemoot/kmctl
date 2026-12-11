@@ -194,7 +194,7 @@ func (r *run) pullingNote(ctx context.Context) string {
 	var lines []string
 	for _, p := range problems {
 		if p.kind == probPulling {
-			lines = append(lines, fmt.Sprintf("%s is still downloading after %s", p.image, clock(p.age)))
+			lines = append(lines, fmt.Sprintf("%s is still downloading after %s", shortImage(p.image), clock(p.age)))
 		}
 	}
 	if len(lines) == 0 {

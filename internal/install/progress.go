@@ -37,6 +37,7 @@ type stepState struct {
 	reading     *Measure
 	detail      string // the live detail of the wait: which pod it waits on, and why
 	lastDetail  string // the detail last printed in plain mode
+	priorDetail string // the one before it: a line that comes back after another is not printed again
 	lastPct     int
 	lastPrinted time.Time
 	printed     bool
@@ -116,10 +117,10 @@ func (u *UI) Detail(text string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.detail = text
-	if !u.Plain || text == "" || text == st.lastDetail {
+	if !u.Plain || text == "" || text == st.lastDetail || text == st.priorDetail {
 		return
 	}
-	st.lastDetail = text
+	st.priorDetail, st.lastDetail = st.lastDetail, text
 	u.printDetail(text)
 }
 
