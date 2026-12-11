@@ -191,7 +191,7 @@ with --dry-run.`,
 		},
 	}
 	fl := cmd.Flags()
-	fl.StringVar(&o.scope, "scope", scopeCrew, "Whose memory: crew or moot")
+	fl.StringVar(&o.scope, "scope", scopeCrew, scopeUsage)
 	fl.StringVar(&o.fromFile, "from-file", "", "Read the value from this file (- for stdin) instead of the VALUE argument")
 	addDryRunFlag(cmd, &o.dryRun)
 	return cmd
@@ -287,7 +287,7 @@ audited without the fact's text.`,
 			return runMemoryDelete(cmd, f, t, o)
 		},
 	}
-	cmd.Flags().StringVar(&o.scope, "scope", scopeCrew, "Whose memory: crew or moot")
+	cmd.Flags().StringVar(&o.scope, "scope", scopeCrew, scopeUsage)
 	addDryRunFlag(cmd, &o.dryRun)
 	addYesFlag(cmd, &o.yes)
 	return cmd
@@ -340,7 +340,7 @@ Moot with --scope moot. The change is audited without the facts' text.`,
 			return runMemoryClear(cmd, f, t, o)
 		},
 	}
-	cmd.Flags().StringVar(&o.scope, "scope", scopeCrew, "Whose memory: crew or moot")
+	cmd.Flags().StringVar(&o.scope, "scope", scopeCrew, scopeUsage)
 	addDryRunFlag(cmd, &o.dryRun)
 	addYesFlag(cmd, &o.yes)
 	return cmd
@@ -423,13 +423,19 @@ func explainMemoryServer(err error, se *apierrors.StatusError, t memoryTarget, t
 	case http.StatusBadGateway:
 		if strings.Contains(text, "could not be recorded") {
 			return clierr.New("the change to the memory of "+t.owner()+" WAS made, but it could not be recorded in the audit trail",
-				"Do not repeat it. Tell the person who runs the Moot store, and see the operator's logs with: kubectl logs -n "+defaultOperatorNamespace+" deploy/kubemoot-operator", err)
+				"Do not repeat it. Tell the person who runs the Moot store, and see the operator's logs with: kubectl logs -n "+defaultOperatorNamespace+operatorDeploy, err)
 		}
 		return clierr.New("the operator could not reach the Moot store, so nothing was changed: "+text,
-			"The store may be down; see the operator's logs with: kubectl logs -n "+defaultOperatorNamespace+" deploy/kubemoot-operator", err)
+			"The store may be down; see the operator's logs with: kubectl logs -n "+defaultOperatorNamespace+operatorDeploy, err)
 	case http.StatusServiceUnavailable:
 		return clierr.New("the operator cannot change memory: "+text,
 			"The namespace's Moot store may not be configured; check the Moots you may see with: kmctl moot list", err)
 	}
-	return clierr.New("the operator could not change the memory: "+text, "See the operator's logs with: kubectl logs -n "+defaultOperatorNamespace+" deploy/kubemoot-operator", err)
+	return clierr.New("the operator could not change the memory: "+text, "See the operator's logs with: kubectl logs -n "+defaultOperatorNamespace+operatorDeploy, err)
 }
+
+// scopeUsage is the help of the --scope flag.
+const scopeUsage = "Whose memory: crew or moot"
+
+// operatorDeploy ends the kubectl logs command that shows the operator's log.
+const operatorDeploy = " deploy/kubemoot-operator"

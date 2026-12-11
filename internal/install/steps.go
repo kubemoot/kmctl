@@ -42,8 +42,8 @@ func (r *run) nats(ctx context.Context) error {
 	// safe here: the NATS chart holds only workloads and Services, no custom resource whose Ready condition waits
 	// on something the install adds later.
 	err = r.retry(func() error {
-		return r.helm(ctx, "upgrade", "--install", "nats", "nats", "--repo", natsRepo, flagNamespace, natsNS, "--create-namespace",
-			flagValues, base, flagValues, trust, "--wait", "--timeout", r.timeoutSeconds())
+		return r.helm(ctx, "upgrade", flagInstall, "nats", "nats", "--repo", natsRepo, flagNamespace, natsNS, flagCreateNS,
+			flagValues, base, flagValues, trust, flagWait, flagTimeout, r.timeoutSeconds())
 	})
 	if err != nil {
 		return err
@@ -67,7 +67,7 @@ func (r *run) natsTrust(ctx context.Context) (string, error) {
 	if err := r.pullSecret(ctx); err != nil {
 		return "", err
 	}
-	existing := secretExists(ctx, r.kubectl, operatorNS, "kubemoot-nats-trust")
+	existing := secretExists(ctx, r.kubectl, operatorNS, secretNATSTrust)
 	out, err := r.busInit(ctx, existing)
 	if err != nil {
 		return "", r.busInitError(err)
@@ -82,7 +82,7 @@ func (r *run) natsTrust(ctx context.Context) (string, error) {
 	if err := r.apply(ctx, secret); err != nil {
 		return "", err
 	}
-	return values, r.mark(ctx, "secret", "kubemoot-nats-trust", "-n", operatorNS)
+	return values, r.mark(ctx, "secret", secretNATSTrust, "-n", operatorNS)
 }
 
 // operatorValues is the values file the install gives the operator chart, and where it is.
@@ -152,8 +152,8 @@ func (r *run) addons(ctx context.Context) error {
 	if err := r.waitPreviousUninstall(ctx); err != nil {
 		return err
 	}
-	if err := r.helm(ctx, "upgrade", "--install", "cnpg", "cloudnative-pg", "--repo", cnpgRepo, "--version", CNPGChartVersion,
-		flagNamespace, cnpgNS, "--create-namespace", "--wait", "--timeout", r.timeoutSeconds()); err != nil {
+	if err := r.helm(ctx, "upgrade", flagInstall, "cnpg", "cloudnative-pg", "--repo", cnpgRepo, "--version", CNPGChartVersion,
+		flagNamespace, cnpgNS, flagCreateNS, flagWait, flagTimeout, r.timeoutSeconds()); err != nil {
 		return err
 	}
 	if err := r.markNamespaces(ctx); err != nil {
@@ -190,8 +190,8 @@ func (r *run) operator(ctx context.Context) error {
 	if err := r.apply(ctx, crds, "--server-side", "--force-conflicts"); err != nil {
 		return err
 	}
-	install := append([]string{"upgrade", "--install", operatorRelease, r.chart, flagNamespace, operatorNS, "--create-namespace",
-		flagValues, values, flagValues, servers, "--timeout", r.timeoutSeconds()}, append(r.operatorArgs(), r.chartArgs()...)...)
+	install := append([]string{"upgrade", flagInstall, operatorRelease, r.chart, flagNamespace, operatorNS, flagCreateNS,
+		flagValues, values, flagValues, servers, flagTimeout, r.timeoutSeconds()}, append(r.operatorArgs(), r.chartArgs()...)...)
 	// No --wait: Helm 4's watcher waits on every resource of the release, and the chart's EmbeddingModel is Ready
 	// only once a ModelServer lists its model, which the install adds after the release. Waiting on it here would
 	// never end. The state the install needs is that the release's workloads roll out; that is waited on below.
