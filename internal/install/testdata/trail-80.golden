@@ -14,11 +14,13 @@ Installing ───────────────────────
   └  Installed in 0:10
 
 ── Kubemoot 0.99.0 is installed (kind-kubemoot) ───────────────────────────────
+
   Context  kind-kubemoot (your current context is unchanged)
   Models   chat qwen3:8b-kubemoot, embeddings nomic-embed-text
   Record   STATE_DIR/kind-kubemoot.state
 
 ── Next steps ─────────────────────────────────────────────────────────────────
+
   1. Ask the crew a question. The first answer loads the model and can take a
      minute or two; later answers are faster.
        kmctl --context kind-kubemoot conversation ask hello '<your question>' -n hello

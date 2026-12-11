@@ -17,22 +17,14 @@ const DocsBase = "https://kubemoot.org/docs/introduction/"
 // NextStepsDocs is the page that says what to do after the install.
 const NextStepsDocs = DocsBase + "next-steps/"
 
-// registryText is the Registry row: the host of --source, where its credentials come from (never shown), and how
-// the nodes get to pull from it. It is empty without --source.
-func (o Options) registryText(t Target) string {
+// registryText is the Registry row: the host of --source and where its credentials come from (never shown). It is empty without --source.
+func (o Options) registryText() string {
 	if o.Source == "" {
 		return ""
 	}
 	text := registryHost(o.Source)
 	if o.RegistryAuth != "" {
-		text += "; credentials from " + o.RegistryAuth + " (never shown)"
-	}
-	switch {
-	case !o.needsNodeRegistry():
-	case t.New:
-		text += "; the new kind cluster's nodes are set up to pull from it"
-	default:
-		text += "; " + o.existingRegistryNote(t)
+		text += ", credentials from " + o.RegistryAuth + " (never shown)"
 	}
 	return text
 }
@@ -63,7 +55,7 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 		Row{"Model file", in.D.ModelFilePath() + modelFileNote(in.D.ModelFilePath())},
 		Row{rowInstalls, in.kubemootText(res) + ", NATS (the message bus), and the crew " + crewName + " with its Moot"},
 		Row{"Left out", "Observability (Grafana, Prometheus, Tempo); see " + ObservabilityDocs})
-	rows = append(rows, in.noticeRows(t)...)
+	rows = append(rows, in.noticeRows()...)
 	in.UI.Section("What the install will do", in.withDecisions(rows)...)
 }
 
@@ -81,9 +73,9 @@ func (in *Installer) kubernetesRow(ctx context.Context, t Target, cluster Cluste
 
 // noticeRows are the rows that say what is unusual: the registry, the architecture, the tools missing, and what
 // is not verified.
-func (in *Installer) noticeRows(t Target) []Row {
+func (in *Installer) noticeRows() []Row {
 	var rows []Row
-	if reg := in.O.registryText(t); reg != "" {
+	if reg := in.O.registryText(); reg != "" {
 		rows = append(rows, Row{"Registry", reg})
 	}
 	if in.archWarn != "" {
@@ -166,9 +158,9 @@ func modelFileNote(path string) string {
 	case !exists:
 		return " (new)"
 	case len(models) == 0:
-		return " (already exists and holds no model; it will be replaced)"
+		return " (exists, holds no model; will be replaced)"
 	}
-	return " (already exists and holds " + strings.Join(models, ", ") + "; it will be replaced)"
+	return " (exists, holds " + strings.Join(models, ", ") + "; will be replaced)"
 }
 
 // kubemootText names the Kubemoot that will run: its version, or the directory its manifests come from.

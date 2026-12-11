@@ -331,5 +331,5 @@ func streamCut(err error, o conversation.Options) error {
 		return err
 	}
 	return clierr.New("the discussion stream closed before the crew answered; the discussion may still finish",
-		"Reattach: "+conversation.Reattach(o.Crew, o.Namespace, o.ConversationID), err)
+		"Reattach: "+conversation.Reattach(o.Crew, o.Namespace, o.ConversationID, o.Flags), err)
 }

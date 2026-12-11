@@ -314,7 +314,7 @@ func TestExistingModelFileIsShownThenReplacedAndRecorded(t *testing.T) {
 	old := "---\nkind: ModelServer\nmetadata:\n  name: ollama-host\n---\nkind: Model\nspec:\n  model: qwen3:14b\n  serverRef: ollama-host\n"
 	writeFile(t, rig.ModelFilePath(), old)
 	expect(t, rig.install("", hostYes) == nil, "install failed")
-	expectContains(t, rig.out.String(), "already exists and holds qwen3:14b; it will be replaced")
+	expectContains(t, rig.out.String(), "exists, holds qwen3:14b; will be replaced")
 	expectAbsent(t, rig.modelFile(t), "qwen3:14b")
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Has(keyModelReplaced, "qwen3:14b"), "the replaced model is recorded: %v", rec.lines)

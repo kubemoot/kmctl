@@ -9,12 +9,12 @@ import (
 )
 
 func TestFollowUp(t *testing.T) {
-	got := FollowUp("homelab-pilot", "crew-homelab-pilot", "6733c361-aa0c-4bde-85c6-e143af23b251")
-	want := `kmctl conversation ask homelab-pilot "<next question>" -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251`
+	got := FollowUp("homelab-pilot", "crew-homelab-pilot", "6733c361-aa0c-4bde-85c6-e143af23b251", "")
+	want := `kmctl conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251`
 	if got != want {
 		t.Errorf("FollowUp = %q\nwant %q", got, want)
 	}
-	if got := FollowUp("demo", "", "c-1"); strings.Contains(got, " -n ") {
+	if got := FollowUp("demo", "", "c-1", ""); strings.Contains(got, " -n ") {
 		t.Errorf("no namespace, no -n: %q", got)
 	}
 }

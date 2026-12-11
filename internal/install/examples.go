@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kubemoot/kmctl/internal/selfcmd"
+
 	"sigs.k8s.io/yaml"
 )
 
@@ -83,12 +85,5 @@ func (r *run) askCommand(question string) string {
 	return fmt.Sprintf("%s --context %s conversation ask %s %s -n %s", r.in.D.Self(), r.target.Context, crewName, quoteQuestion(question, r.in.D.GOOS), crewNamespace)
 }
 
-// quoteQuestion wraps a question in single quotes, which neither a POSIX shell nor PowerShell reads into: a
-// single quote inside is written '\” for POSIX and ” for PowerShell (Windows).
-func quoteQuestion(q, goos string) string {
-	inner := "'\\''"
-	if goos == "windows" {
-		inner = "''"
-	}
-	return "'" + strings.ReplaceAll(q, "'", inner) + "'"
-}
+// quoteQuestion wraps a question in single quotes, the way every printed command does.
+func quoteQuestion(q, goos string) string { return selfcmd.Quote(q, goos) }

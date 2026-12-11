@@ -248,7 +248,7 @@ func (sf *streamFlags) options(cmd *cobra.Command, f *client.Factory, crew strin
 		return conversation.Options{}, err
 	}
 	return conversation.Options{
-		Mode: mode, Crew: crew, Namespace: f.Namespace(), Start: time.Now(),
+		Mode: mode, Crew: crew, Namespace: f.Namespace(), Flags: globalFlags(f), Start: time.Now(),
 	}, nil
 }
 
@@ -356,7 +356,7 @@ func (w *streamWatch) endErr(ctx context.Context, err error, timeout time.Durati
 	thread := w.threadID
 	w.mu.Unlock()
 	return fmt.Errorf("%s; the discussion may still finish.\n%s\nReattach: %s",
-		why, idsText(o.ConversationID, thread), conversation.Reattach(o.Crew, o.Namespace, o.ConversationID))
+		why, idsText(o.ConversationID, thread), conversation.Reattach(o.Crew, o.Namespace, o.ConversationID, o.Flags))
 }
 
 // idsText names the conversation and, once known, its thread.

@@ -2,6 +2,7 @@ package conversation
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -140,9 +141,9 @@ func timeSource(stamped bool) string {
 }
 
 // WithFetchCommands fills in the command that fetches each workspace object.
-func (s Summary) WithFetchCommands(crew, namespace string) Summary {
+func (s Summary) WithFetchCommands(crew, namespace, flags string) Summary {
 	for i := range s.Workspaces {
-		s.Workspaces[i].Fetch = WorkspaceFetch(crew, namespace, s.Workspaces[i].Key)
+		s.Workspaces[i].Fetch = WorkspaceFetch(crew, namespace, s.Workspaces[i].Key, flags)
 	}
 	s.Artifacts = append([]ArtifactReport(nil), s.Workspaces...)
 	return s
@@ -287,7 +288,7 @@ func (s Summary) signalsLine() string {
 	}
 	parts := make([]string, 0, len(s.Signals))
 	for _, kind := range orderedKinds(s.Signals) {
-		parts = append(parts, fmt.Sprintf("%d %s", s.Signals[kind], kind))
+		parts = append(parts, fmt.Sprintf("%d %s%s", s.Signals[kind], kind, meaningNote(kind)))
 	}
 	return "Signals: " + strings.Join(parts, ", ")
 }
@@ -319,9 +320,10 @@ func orderedKinds(counts map[string]int) []string {
 	return append(kinds, other...)
 }
 
-// FollowUp is the command that asks the next question in the same conversation.
-func FollowUp(crew, namespace, conversationID string) string {
-	cmd := fmt.Sprintf("%s conversation ask %s \"<next question>\"", selfcmd.Name(), crew)
+// FollowUp is the command that asks the next question in the same conversation. flags are the global flags the
+// person passed (" --context X"), so the command reaches the same cluster.
+func FollowUp(crew, namespace, conversationID, flags string) string {
+	cmd := fmt.Sprintf("%s%s conversation ask %s %s", selfcmd.Name(), flags, crew, selfcmd.Quote("<next question>", runtime.GOOS))
 	if namespace != "" {
 		cmd += " -n " + namespace
 	}
@@ -329,8 +331,8 @@ func FollowUp(crew, namespace, conversationID string) string {
 }
 
 // WorkspaceFetch is the command that writes a workspace object to stdout.
-func WorkspaceFetch(crew, namespace, key string) string {
-	cmd := selfcmd.Name() + " conversation workspace " + crew + " " + key
+func WorkspaceFetch(crew, namespace, key, flags string) string {
+	cmd := selfcmd.Name() + flags + " conversation workspace " + crew + " " + key
 	if namespace != "" {
 		cmd += " -n " + namespace
 	}
@@ -338,8 +340,8 @@ func WorkspaceFetch(crew, namespace, key string) string {
 }
 
 // Reattach is the command that follows the conversation's current turn again.
-func Reattach(crew, namespace, conversationID string) string {
-	cmd := selfcmd.Name() + " conversation watch " + crew + " " + conversationID
+func Reattach(crew, namespace, conversationID, flags string) string {
+	cmd := selfcmd.Name() + flags + " conversation watch " + crew + " " + conversationID
 	if namespace != "" {
 		cmd += " -n " + namespace
 	}

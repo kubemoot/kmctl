@@ -160,7 +160,7 @@ func TestErrors_StreamCut(t *testing.T) {
 	got, code := s.run(t, "conversation", "ask", "demo", "hi", "-o", "plain")
 	wantStderr(t, "stream cut", got, code,
 		"Error: the discussion stream closed before the crew answered; the discussion may still finish\n"+
-			"Hint: Reattach: kmctl conversation watch demo c-1 -n team-a\n")
+			"Hint: Reattach: kmctl --kubeconfig "+s.kubeconfig+" conversation watch demo c-1 -n team-a\n")
 }
 
 func TestErrors_UnknownOutputMode(t *testing.T) {

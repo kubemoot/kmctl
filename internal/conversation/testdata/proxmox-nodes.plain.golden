@@ -27,16 +27,14 @@ ANSWER:
 
 - pve3's ZFS pool is at 81% capacity.
 
-Legend: agree: the agent agrees with the answer; concern: the agent flagged doubt about part of its answer; stand_aside: the agent had nothing to add
-
 **How this answer was made**
 
 - Total time (as received by kmctl): 15.0s; first signal after 9.0s
 - Agents: 4 took part (pilot-proxmox, pilot-metrics, pilot-gpu, pilot-storage); 1 stood aside (pilot-gpu)
-- Signals: 2 agree, 1 concern, 1 stand_aside
+- Signals: 2 agree (the agent agrees with the answer), 1 concern (the agent flagged doubt about part of its answer), 1 stand_aside (the agent had nothing to add)
 - Accelerators: rig1-gpu0, rig2-gpu0
 - Models: qwen3:8b
 - Waited for an accelerator: pilot-gpu
 - Workspace object from pilot-metrics (8.3 KB): `kmctl conversation workspace homelab-pilot crew-homelab-pilot/homelab-pilot/t-42/pilot-metrics/agree-1b2c -n crew-homelab-pilot`
 
-Next: kmctl conversation ask homelab-pilot "<next question>" -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251
+Next: kmctl conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251

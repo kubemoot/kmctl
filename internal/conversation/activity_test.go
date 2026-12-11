@@ -96,10 +96,10 @@ func TestPlainAndJSONShowActivity(t *testing.T) {
 }
 
 func TestReattach(t *testing.T) {
-	if got := Reattach("homelab-pilot", "crew-homelab-pilot", "c-1"); got != "kmctl conversation watch homelab-pilot c-1 -n crew-homelab-pilot" {
+	if got := Reattach("homelab-pilot", "crew-homelab-pilot", "c-1", ""); got != "kmctl conversation watch homelab-pilot c-1 -n crew-homelab-pilot" {
 		t.Errorf("Reattach = %q", got)
 	}
-	if got := Reattach("demo", "", "c-1"); got != "kmctl conversation watch demo c-1" {
+	if got := Reattach("demo", "", "c-1", ""); got != "kmctl conversation watch demo c-1" {
 		t.Errorf("Reattach without a namespace = %q", got)
 	}
 }

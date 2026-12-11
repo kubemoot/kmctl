@@ -81,11 +81,11 @@ func TestStepCounterCountsEveryStepAndTheQuestion(t *testing.T) {
 	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Ask: testQuestion})
 	expect(t, err == nil, "install: %v", err)
 	out := rig.out.String()
-	expect(t, strings.Count(out, "\u25c7  ") == 8, "eight finished steps:\n%s", out)
+	expect(t, strings.Count(out[strings.Index(out, "Installing "):], "\u25c7  ") == 8, "eight finished steps:\n%s", out)
 	expectAbsent(t, out, "CloudNativePG", "CNPG", "kubemoot-vectors", "NATS JetStream")
 	no := newRig(t, "ollama-local", depsOpts{})
 	_ = no.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
-	expect(t, strings.Count(no.out.String(), "\u25c7  ") == 7, "seven finished steps:\n%s", no.out)
+	expect(t, strings.Count(no.out.String()[strings.Index(no.out.String(), "Installing "):], "\u25c7  ") == 7, "seven finished steps:\n%s", no.out)
 }
 
 // The model's download shows as a bar, from the status the operator keeps.

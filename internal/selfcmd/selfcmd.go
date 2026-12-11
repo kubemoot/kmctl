@@ -56,3 +56,14 @@ func Rewrite(text string) string {
 	}
 	return commandRe.ReplaceAllStringFunc(text, func(m string) string { return name + m[len("kmctl"):] })
 }
+
+// Quote wraps text in single quotes, which neither a POSIX shell nor PowerShell reads into: a single quote inside
+// is written '\” for POSIX and ” for PowerShell (goos "windows"). Every printed command that carries a
+// question uses it.
+func Quote(text, goos string) string {
+	inner := "'\\''"
+	if goos == "windows" {
+		inner = "''"
+	}
+	return "'" + strings.ReplaceAll(text, "'", inner) + "'"
+}

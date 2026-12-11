@@ -1,9 +1,7 @@
 package conversation
 
-import "strings"
-
 // signalMeaning says in a few words what each signal kind means. A concern is a normal consensus signal, not
-// an error, and the legend says so where the "!" shows.
+// an error, and the Signals line says so.
 var signalMeaning = []struct{ kind, text string }{
 	{signalAgree, "the agent agrees with the answer"},
 	{signalConcern, "the agent flagged doubt about part of its answer"},
@@ -12,20 +10,13 @@ var signalMeaning = []struct{ kind, text string }{
 	{signalStandAside, "the agent had nothing to add"},
 }
 
-// Legend is one line that explains the signals the agents gave, listing only the kinds that appeared: "concern:
-// the agent flagged doubt about part of its answer". It is empty when no agent has signalled.
-func Legend(t *Tracker) string {
-	seen := map[string]bool{}
-	for _, a := range t.Agents() {
-		if a.Done() {
-			seen[a.Signal] = true
-		}
-	}
-	var parts []string
+// meaningNote is " (what the signal means)" for a known kind, so the Signals line explains itself; "" for a kind
+// kmctl does not know.
+func meaningNote(kind string) string {
 	for _, m := range signalMeaning {
-		if seen[m.kind] {
-			parts = append(parts, m.kind+": "+m.text)
+		if m.kind == kind {
+			return " (" + m.text + ")"
 		}
 	}
-	return strings.Join(parts, "; ")
+	return ""
 }

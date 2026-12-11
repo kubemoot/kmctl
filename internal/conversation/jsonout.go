@@ -89,7 +89,7 @@ func (j *jsonSink) finish(t *Tracker) error {
 	res := jsonResult{
 		SchemaVersion: SchemaVersion, Type: "result", ConversationID: j.o.ConversationID,
 		Answer: t.Answer, Summary: j.o.summarize(t),
-		Next: FollowUp(j.o.Crew, j.o.Namespace, j.o.ConversationID),
+		Next: FollowUp(j.o.Crew, j.o.Namespace, j.o.ConversationID, j.o.Flags),
 	}
 	if t.Stopped {
 		res.Outcome, res.Message = discussion.OutcomeStopped, StoppedNote

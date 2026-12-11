@@ -23,19 +23,17 @@ ANSWER:
 | pve2 | GPU workers |
 | pve3 | storage |
 
-Legend: agree: the agent agrees with the answer; failure: the agent could not finish; stand_aside: the agent had nothing to add
-
 **How this answer was made**
 
 - Total time (as received by kmctl): 14.0s; first signal after 8.0s
 - Crew time (thread start to answer, as the crew published): 31.0s
 - Subcommittee: 3 convened (pilot-metrics (node metrics), pilot-proxmox (proxmox inventory), pilot-storage)
 - Agents: 4 took part (pilot-proxmox, pilot-metrics, pilot-gpu, pilot-storage); 1 stood aside (pilot-gpu)
-- Signals: 2 agree, 1 failure, 1 stand_aside
+- Signals: 2 agree (the agent agrees with the answer), 1 failure (the agent could not finish), 1 stand_aside (the agent had nothing to add)
 - Tokens: 15,740 in, 2,059 out
 - Accelerators: rig1-gpu0, rig2-gpu0
 - Models: qwen3:14b, qwen3:8b
 - Tool errors: pilot-storage: zfs_pool_status failed 3 times: connection refused
 - Workspace object from pilot-metrics (8.3 KB): `kmctl conversation workspace homelab-pilot crew-homelab-pilot/homelab-pilot/t-42/pilot-metrics/agree-1b2c -n crew-homelab-pilot`
 
-Next: kmctl conversation ask homelab-pilot "<next question>" -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251
+Next: kmctl conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251

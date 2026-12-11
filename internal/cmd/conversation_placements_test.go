@@ -113,7 +113,7 @@ func TestConversationPlacements_Errors(t *testing.T) {
 		_, _ = io.WriteString(w, "data: {\"type\":\"connected\"}\n\n")
 	}
 	_, _, err := s.kmctl(t, "conversation", "placements", "demo", convA)
-	if ce, ok := clierr.As(err); !ok || !strings.Contains(ce.Message, "closed before the crew answered") || ce.Hint != "Reattach: kmctl conversation watch demo "+convA+" -n team-a" {
+	if ce, ok := clierr.As(err); !ok || !strings.Contains(ce.Message, "closed before the crew answered") || !strings.HasPrefix(ce.Hint, "Reattach: kmctl ") || !strings.HasSuffix(ce.Hint, " conversation watch demo "+convA+" -n team-a") {
 		t.Errorf("a stream that ends early names how to reattach: %v", err)
 	}
 	withReceiptGateway(s, `{"type":"error"}`)
@@ -150,7 +150,7 @@ func TestConversationPlacements_Timeout(t *testing.T) {
 		t.Fatal("want a timeout error")
 	}
 	assertContains(t, "timeout", err.Error(), "stopped waiting after --timeout 300ms", "Conversation "+convA+", thread t9",
-		"Reattach: kmctl conversation watch demo "+convA)
+		" conversation watch demo "+convA)
 }
 
 func TestConversationPlacements_WaitFlags(t *testing.T) {

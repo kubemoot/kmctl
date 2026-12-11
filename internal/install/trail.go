@@ -83,7 +83,7 @@ func (u *UI) color(code, s string) string {
 // TrailOpen starts the trail: a blank line, the opener with what is being installed, and a bar line.
 func (u *UI) TrailOpen(text string) {
 	g := u.glyphs()
-	_, _ = fmt.Fprintf(u.writer(), "\n  %s  %s\n  %s\n", u.color("63", g.open), text, u.color("63", g.bar))
+	_, _ = fmt.Fprintf(u.writer(), "  %s  %s\n  %s\n", u.color("63", g.open), text, u.color("63", g.bar))
 }
 
 // TrailClose ends the trail: a bar line, and the closer with the total time.
@@ -191,4 +191,27 @@ func (u *UI) animateTrail(ctx context.Context, st *stepState, run func(context.C
 	_, _ = fmt.Fprintln(out, u.trailLine(u.color("2", u.glyphs().done), st.label, clock(u.now().Sub(st.start))))
 	_, _ = fmt.Fprint(out, "\x1b[K")
 	return nil
+}
+
+// CheckLine is a line of the "Checking this machine" trail: a result, or a detail that hangs under the line above.
+type CheckLine struct {
+	Text   string
+	Detail bool
+}
+
+// TrailChecks prints the section that says what was found before the plan: the opener, one line for each
+// check (details on bar lines under it), and the closer.
+func (u *UI) TrailChecks(title, opener, closer string, lines []CheckLine) {
+	g := u.glyphs()
+	out := u.writer()
+	u.heading(title)
+	_, _ = fmt.Fprintf(out, "  %s  %s\n  %s\n", u.color("63", g.open), opener, u.color("63", g.bar))
+	for _, l := range lines {
+		if l.Detail {
+			_, _ = fmt.Fprintf(out, "  %s  %s\n", u.color("63", g.bar), l.Text)
+			continue
+		}
+		_, _ = fmt.Fprintf(out, "  %s  %s\n", u.color("2", g.done), l.Text)
+	}
+	_, _ = fmt.Fprintf(out, "  %s\n  %s  %s\n", u.color("63", g.bar), u.color("63", g.closer), closer)
 }

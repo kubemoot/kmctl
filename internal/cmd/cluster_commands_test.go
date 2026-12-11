@@ -538,7 +538,8 @@ func TestConversationAsk_AgainstCluster(t *testing.T) {
 	}
 	assertContains(t, "ask", out, "conversation 11111111-1111-4111-8111-111111111111", "] connected", "demo-workloads", "gathering", "ANSWER:\nAll pods are Running.", "] done",
 		"Agents: 1 took part (demo-workloads)", "Accelerators: gpu-0")
-	if !strings.HasSuffix(out, "Next: kmctl conversation ask demo \"<next question>\" -n team-a --conversation-id 11111111-1111-4111-8111-111111111111\n") {
+	// the printed command carries the --kubeconfig the person passed, or it would reach another cluster
+	if !strings.Contains(out, "Next: kmctl --kubeconfig ") || !strings.HasSuffix(out, " conversation ask demo '<next question>' -n team-a --conversation-id 11111111-1111-4111-8111-111111111111\n") {
 		t.Errorf("the last line is the follow-up command for the namespace and conversation used:\n%s", out)
 	}
 
@@ -602,7 +603,7 @@ func TestConversationWatch_AgainstCluster(t *testing.T) {
 
 const (
 	busyLine   = `data: {"type":"activity","at":"2026-10-15T12:00:00Z","agents":[{"agent":"compute","doing":"evaluating","gpu":"gpu-0"}]}`
-	reattachC1 = "Reattach: kmctl conversation watch demo 11111111-1111-4111-8111-111111111111 -n team-a"
+	reattachC1 = " conversation watch demo 11111111-1111-4111-8111-111111111111 -n team-a"
 )
 
 // streamEvery serves crew demo's 11111111-1111-4111-8111-111111111111 stream: a connected event and the thread, then

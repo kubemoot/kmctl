@@ -101,9 +101,6 @@ func (m liveModel) render() string {
 	for _, a := range m.t.Agents() {
 		lines = append(lines, m.row(a))
 	}
-	if legend := Legend(m.t); legend != "" {
-		lines = append(lines, styleDim.Render(legend))
-	}
 	return strings.Join(lines, "\n") + "\n"
 }
 
@@ -254,7 +251,7 @@ func renderClosing(t *Tracker, o Options, style string, width int) string {
 		}
 	}
 	next := lipgloss.NewStyle().Foreground(lipgloss.Color(commandColor(style)))
-	return out + styleDim.Render("Next: ") + next.Render(FollowUp(o.Crew, o.Namespace, o.ConversationID)) + "\n"
+	return out + styleDim.Render("Next: ") + next.Render(FollowUp(o.Crew, o.Namespace, o.ConversationID, o.Flags)) + "\n"
 }
 
 // commandColor is the color for commands kmctl suggests: blue, so a suggestion

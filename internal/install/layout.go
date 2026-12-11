@@ -35,7 +35,7 @@ const (
 // heading prints a blank line and then the section's rule: "── Title " and a line to the width, in the accent
 // color on a terminal. The same characters are used in plain mode.
 func (u *UI) heading(text string) {
-	_, _ = fmt.Fprintf(u.writer(), "\n%s\n", u.rule(text))
+	_, _ = fmt.Fprintf(u.writer(), "\n%s\n\n", u.rule(text))
 }
 
 // rule is the titled line of a section.
