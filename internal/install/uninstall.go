@@ -263,10 +263,20 @@ func (u *Uninstaller) showAndConfirm(rec *Record, plan []Action) error {
 	if u.O.PlanOnly {
 		return nil
 	}
-	if !u.O.Yes || u.gone || u.O.discovered {
-		u.UI.heading(choicesTitle)
+	asks := !u.O.Yes || u.gone || u.O.discovered
+	if asks {
+		u.UI.blank()
 	}
-	return u.confirm(contextName)
+	if err := u.confirm(contextName); err != nil {
+		return err
+	}
+	u.UI.blank()
+	if asks {
+		u.UI.Text(sectionIndent, "Confirmed: remove Kubemoot from "+contextName)
+	} else {
+		u.UI.Text(sectionIndent, "Confirmed with --yes")
+	}
+	return nil
 }
 
 // selectCluster points the commands at the recorded context through a private kubeconfig and checks it

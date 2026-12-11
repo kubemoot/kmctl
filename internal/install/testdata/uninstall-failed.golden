@@ -11,6 +11,8 @@
   Model file  keep CONFIG_DIR/model.yaml (yours to delete)
   Record      forget the install record
 
+  Confirmed with --yes
+
 ── Removing ───────────────────────────────────────────────────────────────────────────────────────
 
   ┌  Kubemoot from kind-kubemoot
