@@ -317,7 +317,14 @@ var errNothingToRemove = errors.New("nothing to remove")
 // name behind "kind-NAME" is found and removed, anything else is nothing to remove.
 func (u *Uninstaller) noRecordNoContext(ctx context.Context, rec *Record, contextName string) (Runner, []string, error) {
 	name, isKind := strings.CutPrefix(contextName, "kind-")
-	if isKind && name != "" && u.D.Have(toolKind) && u.D.kindClusterExists(ctx, name) {
+	exists := false
+	if isKind && name != "" && u.D.Have(toolKind) {
+		var err error
+		if exists, err = u.D.kindClusterExists(ctx, name); err != nil {
+			return nil, nil, err
+		}
+	}
+	if exists {
 		u.O.discovered = false
 		found := &Record{Path: rec.Path}
 		if err := errors.Join(found.Add(keyContext, contextName), found.Add(keyKindName, name), found.Add(keyClusterCreated, recordTrue)); err != nil {
@@ -339,7 +346,11 @@ func (u *Uninstaller) goneCluster(ctx context.Context, rec *Record, contextName 
 	if !u.D.Have(toolKind) {
 		return nil, nil, stop("Removing the kind cluster needs kind, which is not installed.", "Install kind and run kmctl uninstall again.")
 	}
-	if !u.D.kindClusterExists(ctx, kind) {
+	exists, err := u.D.kindClusterExists(ctx, kind)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !exists {
 		return nil, nil, stop(fmt.Sprintf("context %s is not in your kubeconfig and kind does not list a cluster named %s.", contextName, kind), staleRecordHint(rec.Path))
 	}
 	u.UI.blank()

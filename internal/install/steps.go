@@ -183,14 +183,7 @@ func (r *run) waitCNPGServed(ctx context.Context) error {
 			if err != nil {
 				return false, err
 			}
-			conds, _, _ := unstructured.NestedSlice(crd.Object, "status", "conditions")
-			established := false
-			for _, c := range conds {
-				if m, ok := c.(map[string]any); ok && m["type"] == "Established" && m["status"] == condTrue {
-					established = true
-				}
-			}
-			if !established {
+			if !crdEstablished(crd) {
 				return false, nil
 			}
 			if _, err := r.cluster.List(ctx, gvrCNPGCluster, ""); err != nil {
