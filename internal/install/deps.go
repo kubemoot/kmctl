@@ -1,6 +1,7 @@
 package install
 
 import (
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"os/exec"
@@ -39,6 +40,15 @@ type Deps struct {
 	ConfigDir string
 	// Command names kmctl in the commands the install prints; the PATH and the running binary decide when nil.
 	Command func() string
+	// Perm gives a random order of n positions (rand.Perm when nil); a test sets it.
+	Perm func(n int) []int
+}
+
+func (d *Deps) perm() func(int) []int {
+	if d.Perm != nil {
+		return d.Perm
+	}
+	return rand.Perm
 }
 
 // ModelFileName is the file the install writes the model server and model into.

@@ -236,3 +236,10 @@ func TestRealCommandDropsDryRun(t *testing.T) {
 		t.Error("no arguments, no command")
 	}
 }
+
+func TestInstallHelpClosesWithTheNextStepsLink(t *testing.T) {
+	c, _, err := NewRootCommand().Find([]string{"install"})
+	if err != nil || !strings.Contains(c.Long, "What to do after the install: "+install.NextStepsDocs+".") {
+		t.Errorf("help does not end with the link: %v", err)
+	}
+}

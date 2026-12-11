@@ -50,6 +50,9 @@ func closing(t *Tracker, o Options) string {
 	if t.Stopped {
 		b.WriteString("\nSTOPPED: " + StoppedNote + "\n")
 	}
+	if legend := Legend(t); legend != "" {
+		b.WriteString("\nLegend: " + legend + "\n")
+	}
 	b.WriteString("\n" + o.summarize(t).Markdown())
 	b.WriteString("\nNext: " + FollowUp(o.Crew, o.Namespace, o.ConversationID) + "\n")
 	return b.String()

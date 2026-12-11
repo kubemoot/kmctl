@@ -101,6 +101,9 @@ func (m liveModel) render() string {
 	for _, a := range m.t.Agents() {
 		lines = append(lines, m.row(a))
 	}
+	if legend := Legend(m.t); legend != "" {
+		lines = append(lines, styleDim.Render(legend))
+	}
 	return strings.Join(lines, "\n") + "\n"
 }
 

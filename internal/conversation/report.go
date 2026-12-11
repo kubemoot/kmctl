@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 )
 
 // signalOrder is the order signal kinds are listed in a summary; other kinds
@@ -320,7 +321,7 @@ func orderedKinds(counts map[string]int) []string {
 
 // FollowUp is the command that asks the next question in the same conversation.
 func FollowUp(crew, namespace, conversationID string) string {
-	cmd := fmt.Sprintf("kmctl conversation ask %s \"<next question>\"", crew)
+	cmd := fmt.Sprintf("%s conversation ask %s \"<next question>\"", selfcmd.Name(), crew)
 	if namespace != "" {
 		cmd += " -n " + namespace
 	}
@@ -329,7 +330,7 @@ func FollowUp(crew, namespace, conversationID string) string {
 
 // WorkspaceFetch is the command that writes a workspace object to stdout.
 func WorkspaceFetch(crew, namespace, key string) string {
-	cmd := "kmctl conversation workspace " + crew + " " + key
+	cmd := selfcmd.Name() + " conversation workspace " + crew + " " + key
 	if namespace != "" {
 		cmd += " -n " + namespace
 	}
@@ -338,7 +339,7 @@ func WorkspaceFetch(crew, namespace, key string) string {
 
 // Reattach is the command that follows the conversation's current turn again.
 func Reattach(crew, namespace, conversationID string) string {
-	cmd := "kmctl conversation watch " + crew + " " + conversationID
+	cmd := selfcmd.Name() + " conversation watch " + crew + " " + conversationID
 	if namespace != "" {
 		cmd += " -n " + namespace
 	}

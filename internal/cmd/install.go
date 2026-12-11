@@ -106,7 +106,9 @@ What it creates is recorded under your config directory (kubemoot/quickstart), a
 removes exactly that; the model file stays. Your current kubectl context is
 not changed.
 
-Needs kubectl and helm, and docker and kind for a new kind cluster.`,
+Needs kubectl and helm, and docker and kind for a new kind cluster.
+
+What to do after the install: ` + install.NextStepsDocs + `.`,
 		Example: `  kmctl install                                     # ask, then install
   kmctl install --plain                             # plain prompts, no screen drawing
   kmctl install --new-kind --model-server host --yes   # nothing to ask (CI)

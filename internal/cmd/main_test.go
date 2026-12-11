@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 )
 
 // TestMain keeps the host's kubeconfig out of every test in the package: a test that needs a cluster
@@ -30,6 +32,7 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("KUBECONFIG", empty); err != nil {
 		panic(err)
 	}
+	selfcmd.Override = "kmctl"
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

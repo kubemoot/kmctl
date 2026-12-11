@@ -27,6 +27,8 @@ ANSWER:
 
 - pve3's ZFS pool is at 81% capacity.
 
+Legend: agree: the agent agrees with the answer; concern: the agent flagged doubt about part of its answer; stand_aside: the agent had nothing to add
+
 **How this answer was made**
 
 - Total time (as received by kmctl): 15.0s; first signal after 9.0s

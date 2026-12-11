@@ -10,6 +10,7 @@ import (
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/resource"
 	"github.com/kubemoot/kmctl/internal/scaffold"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 	"github.com/spf13/cobra"
 )
 
@@ -169,7 +170,7 @@ func runCrewInit(cmd *cobra.Command, f *client.Factory, opts scaffold.Options) e
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "\nNext: %s\n", nextStep(opts)); err != nil {
+	if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "\nNext: %s\n", selfcmd.Rewrite(nextStep(opts))); err != nil {
 		return err
 	}
 	warnAboutCatalog(cmd.Context(), f, cmd.ErrOrStderr())

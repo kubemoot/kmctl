@@ -163,7 +163,7 @@ func TestPrintedCommandsUseTheCommandNameAndNeverWrap(t *testing.T) {
 	expect(t, rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}) == nil, "install failed")
 	out := rig.out.String()
 	for _, cmd := range []string{
-		`"C:\My Tools\kmctl-124.exe" --context prod conversation ask hello "What is the capital of France?" -n hello`,
+		`"C:\My Tools\kmctl-124.exe" --context prod conversation ask hello '<your question>' -n hello`,
 		`"C:\My Tools\kmctl-124.exe" uninstall --context prod`,
 		"kubectl --context prod port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80",
 	} {

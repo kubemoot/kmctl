@@ -10,7 +10,13 @@ import (
 )
 
 // ObservabilityDocs says how to add Grafana, Prometheus and Tempo, which the install leaves out.
-const ObservabilityDocs = "https://kubemoot.org/docs/introduction/install/#add-observability"
+const ObservabilityDocs = DocsBase + "install/#add-observability"
+
+// DocsBase is the address of the introduction pages on kubemoot.org; the links kmctl prints are built from it.
+const DocsBase = "https://kubemoot.org/docs/introduction/"
+
+// NextStepsDocs is the page that says what to do after the install.
+const NextStepsDocs = DocsBase + "next-steps/"
 
 // registryText is the Registry row: the host of --source, where its credentials come from (never shown), and how
 // the nodes get to pull from it. It is empty without --source.

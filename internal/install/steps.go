@@ -342,7 +342,7 @@ func (r *run) markOurMoot(ctx context.Context, args ...string) error {
 
 // summary is the end of the install: the command to try first, a box with what was made, and the other
 // commands. Commands are printed outside the box, on lines that never wrap, so they can be copied.
-func (r *run) summary() {
+func (r *run) summary(ctx context.Context) {
 	model := "a CPU model (small, so answers will be slow)"
 	if h := r.model.Host; h != nil {
 		model = h.Name() + " on this machine"
@@ -353,8 +353,17 @@ func (r *run) summary() {
 	ctxName, self := r.target.Context, r.in.D.Self()
 	u := r.in.UI
 	u.Printf("\nNext, ask the crew a question of your own:\n")
-	u.PrintCommand(fmt.Sprintf("%s --context %s conversation ask %s \"What is the capital of France?\" -n %s", self, ctxName, crewName, crewNamespace))
-	u.Printf("The first answer loads the model and can take a minute or two; later answers are faster.\n\n")
+	questions := r.exampleQuestions(ctx)
+	first, questions := shownQuestions(questions, r.in.D.perm())
+	u.PrintCommand(r.askCommand(first))
+	u.Printf("The first answer loads the model and can take a minute or two; later answers are faster.\n")
+	if len(questions) > 0 {
+		u.Printf("Other questions to try:\n")
+		for _, q := range questions {
+			u.Printf("  %s\n", q)
+		}
+	}
+	u.Printf("\n")
 	lines := []string{
 		"kubectl context: " + ctxName + " (your current context is unchanged; pass --context " + ctxName + " to kmctl and kubectl)",
 		"Model server: " + model,
@@ -371,6 +380,7 @@ func (r *run) summary() {
 	u.PrintCommand(fmt.Sprintf("kubectl --context %s port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80", ctxName))
 	u.Printf("Remove it again (the model file stays):\n")
 	u.PrintCommand(fmt.Sprintf("%s uninstall --context %s", self, ctxName))
+	u.Printf("\nWhat to do next: %s\n", NextStepsDocs)
 }
 
 // busInitError explains a failed bus-init: a pod that did not finish within the readiness timeout points at the
