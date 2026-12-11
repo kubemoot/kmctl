@@ -335,6 +335,17 @@ func (r *run) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if r.target.New && rec.Exists() {
+		// A new kind cluster is made only when kind lists none of that name (check refused otherwise), so a record
+		// for this context describes a cluster that is gone: an uninstall that was cut short, or a cluster deleted
+		// by hand. It would tie this install to the old cluster's fingerprint, so it is replaced.
+		if err := rec.Forget(); err != nil {
+			return err
+		}
+		if rec, err = LoadRecord(RecordPath(d.StateDir, r.target.Context)); err != nil {
+			return err
+		}
+	}
 	r.rec = rec
 	if err := r.recordTarget(); err != nil {
 		return err

@@ -357,6 +357,23 @@ func TestInstallRerun(t *testing.T) {
 	}
 }
 
+// A record left by an install whose cluster is gone (an uninstall cut short) does not tie a new kind cluster of the
+// same name to the old cluster: the install replaces it, and the uninstall that follows works. A record for a context
+// that is not made by this install is still held to its fingerprint (TestInstallRerun, TestUninstallRefusals).
+func TestInstallIntoANewKindReplacesAStaleRecord(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{"kind-kubemoot"}, helmInstalled: true, respond: crdsUntilDeleted("customresourcedefinition.apiextensions.k8s.io/crews.kubemoot.ai\n")})
+	stale := writeRecord(t, rig, "kind-kubemoot", "context=kind-kubemoot", "cluster_created=true", "kind_name=kubemoot", "namespace=hello",
+		"fingerprint_uid=uid-of-a-cluster-that-is-gone", "fingerprint_server=https://127.0.0.1:1")
+	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true})
+	expect(t, err == nil, "%v\n%s", err, rig.out)
+	rec := rig.record(t, "kind-kubemoot")
+	expect(t, rec.Path == stale && rec.Get("fingerprint_uid") == testUID && rec.Get("cluster_created") == "true",
+		"the record still ties the install to the old cluster: uid %q created %q", rec.Get("fingerprint_uid"), rec.Get("cluster_created"))
+	expect(t, !rec.Has("namespace", "hello") || rec.Get("fingerprint_server") == testServer, "the old record's fingerprint server survived: %q", rec.Get("fingerprint_server"))
+	err = rig.uninstall("", UninstallOptions{Yes: true, KeepCluster: true})
+	expect(t, err == nil, "uninstall after it: %v\n%s", err, rig.out)
+}
+
 // A model server that never becomes ready ends in a safety-net error that says what to look at; the
 // normal path waits on the state, not a timer.
 func TestInstallModelServerNeverReady(t *testing.T) {
