@@ -38,6 +38,8 @@ type UI struct {
 
 	// LogPath, when set, says where the full output of failed commands was written ("" before any failed).
 	LogPath func() string
+	// Resume, once the cluster exists and the install recorded it, is the command that goes on into it.
+	Resume string
 
 	// Now is the clock the elapsed times read (time.Now when nil).
 	Now func() time.Time
@@ -53,6 +55,7 @@ type UI struct {
 	done, stopped string            // the words of the trail's closer; "" for the install's
 	softNext      bool              // the next step is a soft one (StepSoft)
 	decisions     map[string]string // how each decision nobody was asked about was made, by label
+	notices       []Row             // notes and warnings the plan shows as rows
 	mu            sync.Mutex
 	cur           *stepState
 }
@@ -225,6 +228,27 @@ func (u *UI) Decided(label, _, how string) {
 		u.decisions = map[string]string{}
 	}
 	u.decisions[label] = how
+}
+
+// Notice keeps a note or a warning for the plan, which shows it as a row of its own: nothing is printed outside the
+// layout while the questions are asked. An identical row is kept once.
+func (u *UI) Notice(label, text string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	row := Row{label, text}
+	for _, r := range u.notices {
+		if r == row {
+			return
+		}
+	}
+	u.notices = append(u.notices, row)
+}
+
+// noticeRows are the notes and warnings kept for the plan.
+func (u *UI) noticeRows() []Row {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return append([]Row(nil), u.notices...)
 }
 
 // how says how the decision of a label was made, or "".

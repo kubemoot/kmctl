@@ -141,6 +141,11 @@ func (r *run) podDetail(ctx context.Context, namespaces ...string) string {
 		}
 	}
 	if pulling > 0 {
+		if r.rx != nil {
+			if bytes, _ := r.rx.soFar(); bytes > 0 {
+				return r.pullingWords(problems)
+			}
+		}
 		return fmt.Sprintf("downloading %s images (%d of %d)", subject, total-pulling, total)
 	}
 	return fmt.Sprintf("starting %s (%d of %d ready)", subject, total-len(problems), total)
@@ -217,7 +222,7 @@ func (r *run) notReadyNote(ctx context.Context) string {
 // noRoomNote says the cluster has no room, with the shortfall the cluster reports.
 func (r *run) noRoomNote(p podProblem) string {
 	need := "The cluster needs more memory or CPU."
-	if r.target.Context == contextDockerDesktop {
+	if isDockerDesktop(r.target.Context, r.desktopNodes) {
 		need = "Docker Desktop needs more memory or CPU (Settings, Resources)."
 	}
 	if p.detail != "" {
@@ -275,7 +280,7 @@ func imageHost(image string) string {
 // exact command, on a paragraph of its own and indented.
 func (r *run) pullAction(image string) string {
 	host := imageHost(image)
-	if r.target.Context == contextDockerDesktop || r.desktopNodes {
+	if isDockerDesktop(r.target.Context, r.desktopNodes) {
 		if note := r.in.O.dockerDesktopNote(); note != "" && host == registryHost(r.in.O.Source) {
 			return note
 		}

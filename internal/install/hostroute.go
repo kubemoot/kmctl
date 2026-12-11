@@ -92,7 +92,7 @@ func (d *Deps) dockerDesktop(ctx context.Context) bool {
 // nameByContext is the name the cluster's tooling gives the host, from the context name or a node label.
 func nameByContext(contextName string, labels []map[string]string) (name, why string) {
 	switch {
-	case contextName == contextDockerDesktop:
+	case isDockerDesktop(contextName, false):
 		return DockerDesktopHost, "Docker Desktop's Kubernetes: the node reaches this machine at " + DockerDesktopHost
 	case contextName == "minikube" || strings.HasPrefix(contextName, "minikube-") || anyLabel(labels, minikubeLabel):
 		return hostMinikube, "minikube: the node reaches this machine at " + hostMinikube

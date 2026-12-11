@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -85,8 +86,9 @@ func scheduleFailure(pod *unstructured.Unstructured) string {
 }
 
 // withDetail runs fn while the live detail of the pods in namespaces is shown on the step, refreshed every
-// few seconds. The detail is for the eye: fn ends on its own state.
-func (r *run) withDetail(ctx context.Context, namespaces []string, fn func(context.Context) error) error {
+// few seconds. fn ends on its own state; the deadline here counts only time without download progress (limit; 0 is
+// none), and a stall of the download, or a failed background download, ends it early.
+func (r *run) withDetail(ctx context.Context, namespaces []string, limit time.Duration, fn func(context.Context) error) error {
 	inner, cancel := context.WithCancel(ctx)
 	defer cancel()
 	done := make(chan struct{})
@@ -97,13 +99,13 @@ func (r *run) withDetail(ctx context.Context, namespaces []string, fn func(conte
 		tick := time.NewTicker(detailEvery)
 		defer tick.Stop()
 		since := map[string]time.Time{}
+		deadline := r.in.D.Now().Add(limit)
 		for {
 			select {
 			case <-done:
 				return
 			case <-tick.C:
-				r.in.UI.Detail(r.liveDetail(inner, namespaces...))
-				if stuck = r.checkPullStuck(inner, namespaces, since); stuck != nil {
+				if stuck = r.detailTick(inner, namespaces, since, &deadline, limit); stuck != nil {
 					cancel()
 					return
 				}
@@ -118,6 +120,25 @@ func (r *run) withDetail(ctx context.Context, namespaces []string, fn func(conte
 		return stuck
 	}
 	return err
+}
+
+// detailTick is one look of withDetail: the progress of the downloads first, then the line, then what ends the wait.
+func (r *run) detailTick(ctx context.Context, namespaces []string, since map[string]time.Time, deadline *time.Time, limit time.Duration) error {
+	var err error
+	if *deadline, err = r.downloadProgress(ctx, namespaces, *deadline, limit); err != nil {
+		return err
+	}
+	r.in.UI.Detail(r.liveDetail(ctx, namespaces...))
+	if err := r.checkPullStuck(ctx, namespaces, since); err != nil {
+		return err
+	}
+	if err := r.backgroundFailed(); err != nil {
+		return err
+	}
+	if limit > 0 && !r.in.D.Now().Before(*deadline) {
+		return fmt.Errorf("did not become ready within %s without download progress", limit)
+	}
+	return nil
 }
 
 // helmNamespace is the namespace a helm command acts on, from its arguments ("" when none).

@@ -35,7 +35,7 @@ func TestOperatorChartIsInstalledWithoutHelmWaitAndRolledOutByState(t *testing.T
 	}
 	expect(t, upgrade != "" && !strings.Contains(upgrade, "--wait") && strings.Contains(upgrade, "--timeout 300s"), "operator install: %s", upgrade)
 	i := rig.runner.firstIndex("upgrade --install kubemoot-operator")
-	j := rig.runner.firstIndex("rollout status deployment.apps/kubemoot-operator", "--timeout=300s")
+	j := rig.runner.firstIndex("rollout status deployment.apps/kubemoot-operator", "--timeout="+outerTimeout)
 	k := rig.runner.firstIndex("apply -f", "model.yaml")
 	expect(t, i >= 0 && j > i && k > j, "order: install %d, rollout %d, model file %d: %v", i, j, k, rig.runner.ran())
 	for _, l := range rig.runner.ran() {

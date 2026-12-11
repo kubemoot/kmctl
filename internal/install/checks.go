@@ -29,7 +29,7 @@ func (in *Installer) preflight(ctx context.Context, res Resolved) {
 	m.hosts = in.detect(ctx)
 	in.checked = m
 	lines := []CheckLine{
-		{Text: "Installer files: downloaded and verified"},
+		{Text: in.installerFilesCheck()},
 		{Text: "Clusters: " + clusterCheck(m.names)},
 	}
 	for _, n := range m.names {
@@ -40,6 +40,15 @@ func (in *Installer) preflight(ctx context.Context, res Resolved) {
 	lines = append(lines, CheckLine{Text: "Accelerator: " + acceleratorCheck(in)})
 	lines = append(lines, in.serverChecks(m.hosts)...)
 	in.UI.TrailChecks(checksTitle, in.banner(res), in.readyWord(), lines)
+}
+
+// installerFilesCheck is the first check line: the files come from a release, downloaded and verified, or from the
+// directory --manifests names, which nothing checks against a release.
+func (in *Installer) installerFilesCheck() string {
+	if in.O.Manifests != "" {
+		return "Installer files: from " + in.O.Manifests + " (not verified against a release)"
+	}
+	return "Installer files: downloaded and verified"
 }
 
 // clusterCheck says how many contexts the kubeconfig holds.

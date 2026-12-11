@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 )
@@ -21,8 +22,10 @@ var (
 	cached string
 )
 
-// Resolve is "kmctl" when look finds it, else the path executable gives (quoted when it has spaces), else "kmctl".
-func Resolve(look func(string) (string, error), executable func() (string, error)) string {
+// Resolve is "kmctl" when look finds it, else the path executable gives, else "kmctl". A path with spaces is quoted
+// for the shell of goos: PowerShell takes `& 'path'` (a bare quoted string is only text there), a POSIX shell the
+// single-quoted path, which expands nothing.
+func Resolve(goos string, look func(string) (string, error), executable func() (string, error)) string {
 	if _, err := look(program); err == nil {
 		return program
 	}
@@ -30,18 +33,23 @@ func Resolve(look func(string) (string, error), executable func() (string, error
 	if err != nil || path == "" {
 		return program
 	}
-	if strings.ContainsAny(path, " \t") {
-		return `"` + path + `"`
+	if !strings.ContainsAny(path, " \t") {
+		return path
 	}
-	return path
+	if goos == osWindows {
+		return "& " + Quote(path, goos)
+	}
+	return Quote(path, goos)
 }
+
+const osWindows = "windows"
 
 // Name is how a printed command starts.
 func Name() string {
 	if Override != "" {
 		return Override
 	}
-	once.Do(func() { cached = Resolve(exec.LookPath, os.Executable) })
+	once.Do(func() { cached = Resolve(runtime.GOOS, exec.LookPath, os.Executable) })
 	return cached
 }
 
@@ -62,8 +70,26 @@ func Rewrite(text string) string {
 // question uses it.
 func Quote(text, goos string) string {
 	inner := "'\\''"
-	if goos == "windows" {
+	if goos == osWindows {
 		inner = "''"
 	}
 	return "'" + strings.ReplaceAll(text, "'", inner) + "'"
+}
+
+// plainArg is the text a shell takes as one word as written: letters, digits and a few marks. A backslash counts
+// only for Windows, where it separates the parts of a path.
+var plainArg = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// Arg is text as one argument of a printed command: as written when a shell needs no quoting for it, else
+// quoted by Quote. A path with spaces, such as C:\Users\Jane Doe\model.yaml, stays one word.
+func Arg(text, goos string) string {
+	if goos == osWindows {
+		text2 := strings.ReplaceAll(text, `\`, "/")
+		if plainArg.MatchString(text2) {
+			return text
+		}
+	} else if plainArg.MatchString(text) {
+		return text
+	}
+	return Quote(text, goos)
 }

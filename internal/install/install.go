@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/kubemoot/kmctl/internal/accel"
 	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 	"github.com/kubemoot/kmctl/internal/version"
 	"sigs.k8s.io/yaml"
 )
@@ -236,12 +238,13 @@ type run struct {
 	started      time.Time         // when the steps began, for the total time on the last screen
 	answer       string            // the crew's answer to the first question
 	runCtx       context.Context   // the install's own context, which the background downloads run on
+	rx           *rxWatch          // the bytes the nodes have received, for the waits on downloads
 	job          *downloadJob      // the CPU model server's downloads, nil with a host server
 }
 
 func (r *run) execute(ctx context.Context) error {
 	ctx, stop := context.WithCancel(ctx)
-	defer stop() // the background downloads end with the install
+	defer r.stopBackground(stop) // the background downloads end with the install, before it returns
 	r.runCtx = ctx
 	r.started = r.in.D.Now()
 	type step struct {
@@ -399,13 +402,14 @@ func (r *run) recordRelease() error {
 func (r *run) createKind(ctx context.Context) error {
 	d := r.in.D
 	_, previous, _ := d.ContextNames()
-	args, err := r.kindCreateArgs()
+	args, err := r.kindCreateArgs(ctx)
 	if err != nil {
 		return err
 	}
 	if _, err := d.Run.Run(ctx, "", toolKind, args...); err != nil {
 		return err
 	}
+	r.offerResume()
 	if r.in.O.needsNodeRegistry() {
 		if err := r.writeNodeRegistry(ctx); err != nil {
 			return err
@@ -428,7 +432,19 @@ func (r *run) recordTarget() error {
 	if err := r.rec.SetOnce(keyContext, r.target.Context); err != nil {
 		return err
 	}
-	return r.rec.SetOnce(keyClusterCreated, strconv.FormatBool(r.target.New))
+	if err := r.rec.SetOnce(keyClusterCreated, strconv.FormatBool(r.target.New)); err != nil {
+		return err
+	}
+	if !r.target.New {
+		r.offerResume()
+	}
+	return nil
+}
+
+// offerResume lets a failure screen say how to go on into the cluster the install recorded: a rerun into the same
+// context keeps what the nodes already hold, so images are not fetched again.
+func (r *run) offerResume() {
+	r.in.UI.Resume = r.in.D.Self() + " install --context " + selfcmd.Arg(r.target.Context, runtime.GOOS) + " --rerun"
 }
 
 func (r *run) recordFingerprint(ctx context.Context) error {
@@ -598,8 +614,8 @@ func (r *run) writeTmp(name, content string) (string, error) {
 func (r *run) helm(ctx context.Context, args ...string) error {
 	var err error
 	if ns := helmNamespace(args); ns != "" && slices.Contains(args, "--wait") {
-		err = r.withDetail(ctx, []string{ns}, func(ctx context.Context) error {
-			_, e := r.kubectl.Run(ctx, "", toolHelm, args...)
+		err = r.withDetail(ctx, []string{ns}, r.in.O.readiness(), func(ctx context.Context) error {
+			_, e := r.kubectl.Run(ctx, "", toolHelm, withoutClock(args)...)
 			return e
 		})
 	} else {

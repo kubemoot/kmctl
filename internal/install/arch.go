@@ -52,7 +52,7 @@ func archVerdict(archs []string, emulated bool) (warn string, refuse bool) {
 
 // dockerHosted says the target's nodes are Docker containers on this machine: Docker Desktop's Kubernetes or a kind cluster.
 func dockerHosted(contextName string) bool {
-	return contextName == contextDockerDesktop || strings.HasPrefix(contextName, "kind-")
+	return isDockerDesktop(contextName, false) || strings.HasPrefix(contextName, "kind-")
 }
 
 // emulates is true for a Docker-hosted target on a Mac, where Docker Desktop can run amd64 images under emulation.

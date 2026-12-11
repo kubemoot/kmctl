@@ -247,7 +247,7 @@ func TestInstallModelFlag(t *testing.T) {
 		rig := modelRig(t, o, smi5070)
 		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "Qwen/Qwen3-14B-AWQ" })) == nil, "install failed")
 		expect(t, strings.Contains(rig.modelFile(t), "model: qwen3:14b-kubemoot\n"), "the repository maps to its tag:\n%s", rig.modelFile(t))
-		expectContains(t, rig.out.String(), "Warning: qwen3:14b needs about 12.5 GB at a 16k context, your accelerator has 8 GB, so Ollama will run part of it on the CPU (slower)")
+		expectContains(t, flatten(rig.out.String()), "Warning qwen3:14b needs about 12.5 GB at a 16k context, your accelerator has 8 GB, so Ollama will run part of it on the CPU (slower)")
 	})
 	t.Run("an unknown name is accepted and flagged", func(t *testing.T) {
 		o := &ollamaFake{}
@@ -330,7 +330,7 @@ func TestNvidiaWithoutAHostServerOffersOllamaOrTheCPUModel(t *testing.T) {
 		ce, ok := clierr.As(err)
 		expect(t, ok, "err = %v", err)
 		expectContains(t, ce.Message+ce.Hint, "Nothing was changed", "https://ollama.com/download", "run kmctl install again")
-		expectContains(t, rig.out.String(), "No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found.",
+		expectContains(t, flatten(rig.out.String()), "No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found.",
 			"Install Ollama from https://ollama.com/download, then run kmctl install again", "Run a small model on the CPU in the cluster (slow")
 		expectAbsent(t, rig.out.String(), "vLLM")
 		expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm upgrade"), "changed something: %v", rig.runner.ran())
@@ -455,9 +455,9 @@ func TestMenuOptionsEndWithOther(t *testing.T) {
 }
 
 func TestModelFileHeaderForEachServer(t *testing.T) {
-	host := modelFileHeader(ModelChoice{Host: &HostServer{Engine: EngineOllama}}, "ctx", "/p/model.yaml")
+	host := modelFileHeader(ModelChoice{Host: &HostServer{Engine: EngineOllama}}, "ctx", "/p/model.yaml", "linux")
 	expectContains(t, host, "kubectl --context ctx apply -f /p/model.yaml", "ollama pull NEW_TAG")
-	cpu := modelFileHeader(ModelChoice{}, "ctx", "/p/model.yaml")
+	cpu := modelFileHeader(ModelChoice{}, "ctx", "/p/model.yaml", "linux")
 	expectContains(t, cpu, "kubectl --context ctx apply -f /p/model.yaml", "downloads the model")
 	expectAbsent(t, cpu, "ollama pull")
 }
@@ -681,4 +681,12 @@ func TestWindowWords(t *testing.T) {
 	for tokens, want := range map[int]string{8192: "an 8k context window", 16384: "a 16k context window", 32768: "a 32k context window"} {
 		expect(t, windowWords(tokens) == want, "windowWords(%d) = %q", tokens, windowWords(tokens))
 	}
+}
+
+// The paths and the context in the printed apply commands stay one word each, even with spaces in them.
+func TestModelFileCommandsQuoteWhatAShellWouldSplit(t *testing.T) {
+	head := modelFileHeader(ModelChoice{}, "my ctx", `C:\Users\Jane Doe\model.yaml`, "windows")
+	expectContains(t, head, `kubectl --context 'my ctx' apply -f 'C:\Users\Jane Doe\model.yaml'`)
+	plain := modelFileHeader(ModelChoice{}, "kind-kubemoot", "/home/a/model.yaml", "linux")
+	expectContains(t, plain, "kubectl --context kind-kubemoot apply -f /home/a/model.yaml")
 }

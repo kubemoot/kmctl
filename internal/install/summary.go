@@ -60,7 +60,8 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 		Row{rowInstalls, in.kubemootText(res) + ", NATS (the message bus), and the crew " + crewName + " with its Moot"},
 		Row{"Left out", "Observability (Grafana, Prometheus, Tempo); see " + ObservabilityDocs})
 	rows = append(rows, in.noticeRows()...)
-	if t.Context == contextDockerDesktop {
+	rows = append(rows, in.UI.noticeRows()...)
+	if isDockerDesktop(t.Context, false) {
 		if note := in.O.dockerDesktopNote(); note != "" {
 			rows = append(rows, Row{"Warning", note})
 		}

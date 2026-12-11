@@ -3,4 +3,4 @@
 
   Removes what kmctl install added to nope.
 
-  Nothing to remove: no context named nope.
+  Nothing to remove: no context named nope. To install: kmctl install

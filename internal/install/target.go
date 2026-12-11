@@ -104,7 +104,7 @@ func unreachable(contextName string, cause error) error {
 // Docker started.
 func unreachableHint(contextName string) string {
 	switch {
-	case contextName == contextDockerDesktop:
+	case isDockerDesktop(contextName, false):
 		return "Start Docker Desktop and turn on its Kubernetes (Settings, Kubernetes)."
 	case strings.HasPrefix(contextName, "kind-"):
 		return "Start Docker (Docker Desktop, or the Docker engine in WSL)."

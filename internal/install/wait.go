@@ -47,8 +47,9 @@ func (r *run) waitFor(ctx context.Context, w wait) error {
 			return nil
 		}
 		r.reportProgress(ctx, w)
-		if stuck := r.pullStopsWait(ctx, w, pulls); stuck != nil {
-			return stuck
+		var stop error
+		if deadline, stop = r.endsWait(ctx, w, pulls, deadline); stop != nil {
+			return stop
 		}
 		if r.in.D.Now().After(deadline) {
 			return r.timedOut(ctx, w, seen, err)
@@ -60,6 +61,18 @@ func (r *run) waitFor(ctx context.Context, w wait) error {
 		}
 		r.in.D.Sleep(pollEvery)
 	}
+}
+
+// endsWait is what ends a wait early: an image that cannot be downloaded, a failed background download, or a download
+// that stopped. It also moves the deadline out while a download progresses.
+func (r *run) endsWait(ctx context.Context, w wait, pulls map[string]time.Time, deadline time.Time) (time.Time, error) {
+	if stuck := r.pullStopsWait(ctx, w, pulls); stuck != nil {
+		return deadline, stuck
+	}
+	if err := r.backgroundFailed(); err != nil {
+		return deadline, err
+	}
+	return r.downloadProgress(ctx, w.pods, deadline, w.timeout)
 }
 
 // pullStopsWait is the error that ends a wait whose pod cannot download its image, for a wait that asks for it.

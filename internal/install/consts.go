@@ -98,3 +98,9 @@ const (
 
 // productName is what the person calls the thing being installed.
 const productName = "Kubemoot"
+
+// isDockerDesktop says the target is Docker Desktop's Kubernetes: the context named docker-desktop, or (desktopNodes)
+// a cluster whose nodes are named desktop-*. Every place that treats it specially asks this one question.
+func isDockerDesktop(contextName string, desktopNodes bool) bool {
+	return contextName == contextDockerDesktop || desktopNodes
+}

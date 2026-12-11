@@ -135,10 +135,12 @@ func TestEveryWaitingCommandCarriesTheReadinessTimeout(t *testing.T) {
 			line := c.String()
 			switch {
 			case c.Name == "helm" && slices.Contains(c.Args, "--wait"):
-				expect(t, strings.Contains(line, "--timeout "+tc.want), "helm --wait lacks --timeout %s: %s", tc.want, line)
+				// a wait watched for download progress carries the far safety net; the readiness timeout is enforced by
+				// withDetail on time without progress (TestWaitGoesOnWhileBytesKeepArriving and its stall twin)
+				expect(t, strings.Contains(line, "--timeout "+outerTimeout) || strings.Contains(line, "--timeout "+tc.want), "helm --wait lacks a --timeout: %s", line)
 				checked++
 			case c.Name == "kubectl" && len(c.Args) > 0 && c.Args[0] == "rollout":
-				expect(t, strings.Contains(line, "--timeout="+tc.want), "rollout lacks --timeout=%s: %s", tc.want, line)
+				expect(t, strings.Contains(line, "--timeout="+outerTimeout) || strings.Contains(line, "--timeout="+tc.want), "rollout lacks a --timeout: %s", line)
 				checked++
 			}
 		}
@@ -323,7 +325,8 @@ func TestUninstallWaitsUntilTheDefinitionsAreGone(t *testing.T) {
 		}
 		return "", nil
 	}})
-	err := deleteCRDs(t.Context(), rig.Run, "kubemoot.ai", "30s")
+	u := &Uninstaller{D: rig.Deps}
+	err := u.deleteCRDs(t.Context(), rig.Run, "kubemoot.ai", "30s")
 	expect(t, err == nil && lists == 3, "err=%v lists=%d: it looked until the CRD was gone", err, lists)
 }
 
@@ -331,4 +334,24 @@ const crewsCRD = "customresourcedefinition.apiextensions.k8s.io/crews.kubemoot.a
 
 func isCRDList(c call) bool {
 	return c.Name == "kubectl" && len(c.Args) > 3 && c.Args[0] == "get" && c.Args[1] == "crd" && c.Args[2] == "-o"
+}
+
+// A CRD that never goes ends the wait at the uninstall's timeout, naming it, on the injected clock.
+func TestUninstallGivesUpOnADefinitionThatNeverGoes(t *testing.T) {
+	rig := newRig(t, "x", depsOpts{respond: func(c call) (string, error) {
+		if isCRDList(c) {
+			return crewsCRD, nil
+		}
+		return "", nil
+	}})
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	rig.Now = func() time.Time { return now }
+	sleeps := 0
+	rig.Sleep = func(d time.Duration) { sleeps++; now = now.Add(d) }
+	u := &Uninstaller{D: rig.Deps}
+	err := u.deleteCRDs(t.Context(), rig.Run, "kubemoot.ai", "5s")
+	expect(t, err != nil && strings.Contains(err.Error(), "crews.kubemoot.ai") && sleeps >= 4 && sleeps <= 6, "err=%v sleeps=%d", err, sleeps)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	expect(t, errors.Is(u.waitCRDsDeleted(ctx, rig.Run, []string{"crews.kubemoot.ai"}, "5s"), context.Canceled), "a cancelled context ends the wait")
 }

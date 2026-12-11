@@ -139,13 +139,13 @@ func TestDetailIsPrintedInPlainModeOnlyWhenItChanges(t *testing.T) {
 func TestFrameShowsTheDetailAndKeepsItWhenTheWordsDoNotFit(t *testing.T) {
 	bar := progress.New(progress.WithWidth(barWidth*2), progress.WithoutPercentage())
 	st := &stepState{n: 4, total: 8, label: "Installing Kubemoot", detail: "4 of 6 pods ready; waiting on dashboard (missing Secret nats.k.observer)"}
-	wide := fitFrame(200, "⠋", st, time.Second, bar)
+	wide := fitFrame(200, "⠋", st, time.Second, bar, "…")
 	expectContains(t, wide, "Installing Kubemoot - 4 of 6 pods ready", "missing Secret nats.k.observer", "0:01")
-	mid := fitFrame(95, "⠋", st, time.Second, bar)
+	mid := fitFrame(95, "⠋", st, time.Second, bar, "…")
 	expectContains(t, mid, "4 of 6 pods ready", "0:01")
 	expectAbsent(t, mid, "Installing Kubemoot")
 	for _, w := range []int{40, 60, 95, 200} {
-		expect(t, len(strings.ReplaceAll(fitFrame(w, "⠋", st, time.Second, bar), "\n", "")) > 0 && !strings.Contains(fitFrame(w, "⠋", st, time.Second, bar), "\n"), "width %d", w)
+		expect(t, len(strings.ReplaceAll(fitFrame(w, "⠋", st, time.Second, bar, "…"), "\n", "")) > 0 && !strings.Contains(fitFrame(w, "⠋", st, time.Second, bar, "…"), "\n"), "width %d", w)
 	}
 }
 
@@ -157,7 +157,7 @@ func TestWithDetailRefreshesWhileTheCommandRuns(t *testing.T) {
 	var out strings.Builder
 	r.in.UI = &UI{Plain: true, Out: &out}
 	err := r.in.UI.Step(t.Context(), 1, 1, "Installing", func(ctx context.Context) error {
-		return r.withDetail(ctx, []string{"kubemoot"}, func(context.Context) error { time.Sleep(60 * time.Millisecond); return nil })
+		return r.withDetail(ctx, []string{"kubemoot"}, 0, func(context.Context) error { time.Sleep(60 * time.Millisecond); return nil })
 	})
 	expect(t, err == nil, "step: %v", err)
 	expect(t, strings.Count(out.String(), "downloading Kubemoot images (0 of 1)") == 1, "detail lines:\n%s", out.String())

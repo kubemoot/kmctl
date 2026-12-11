@@ -3,6 +3,8 @@ package install
 import (
 	"context"
 	"fmt"
+
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 )
 
 // dashboardURL is where the dashboard answers once its port is forwarded.
@@ -24,10 +26,10 @@ func (r *run) summary(ctx context.Context) {
 	u.heading("Next steps")
 	r.askStep(ctx)
 	r.nextStep(2, "Watch the crew discuss it in the dashboard ("+dashboardURL+").",
-		fmt.Sprintf("kubectl --context %s port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80", ctxName))
+		fmt.Sprintf("kubectl --context %s port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80", selfcmd.Arg(ctxName, r.in.D.GOOS)))
 	r.nextStep(3, "Change the model or add a model server: edit "+r.in.D.ModelFilePath()+", then apply it.",
-		fmt.Sprintf("kubectl --context %s apply -f %s", ctxName, r.in.D.ModelFilePath()))
-	r.nextStep(4, "Remove it. The model file and Ollama's models stay.", fmt.Sprintf("%s uninstall --context %s", r.in.D.Self(), ctxName))
+		fmt.Sprintf("kubectl --context %s apply -f %s", selfcmd.Arg(ctxName, r.in.D.GOOS), selfcmd.Arg(r.in.D.ModelFilePath(), r.in.D.GOOS)))
+	r.nextStep(4, "Remove it. The model file and Ollama's models stay.", fmt.Sprintf("%s uninstall --context %s", r.in.D.Self(), selfcmd.Arg(ctxName, r.in.D.GOOS)))
 	u.blank()
 	u.Text(sectionIndent, "More: "+NextStepsDocs)
 }

@@ -139,7 +139,7 @@ func TestFitFrameNeverExceedsTheWidth(t *testing.T) {
 	for _, width := range []int{40, 80, 120, 200} {
 		for name, m := range readings {
 			for _, total := range []int{0, 7} {
-				line := fitFrame(width, "⠋", fitState(total, m), 83*time.Second, bar)
+				line := fitFrame(width, "⠋", fitState(total, m), 83*time.Second, bar, "…")
 				expect(t, ansi.StringWidth(line) <= width-1, "width %d %s total %d: %d cells: %q", width, name, total, ansi.StringWidth(line), line)
 				expect(t, !strings.ContainsAny(line, "\r\n"), "width %d %s: a line break in %q", width, name, line)
 				checkKept(t, line, total, m)
@@ -151,15 +151,15 @@ func TestFitFrameNeverExceedsTheWidth(t *testing.T) {
 func TestFitFrameDropsWordsFirstThenTheBar(t *testing.T) {
 	bar := progress.New(progress.WithWidth(barWidth*2), progress.WithoutPercentage())
 	m := &Measure{Done: 1_000_000, Total: 2_000_000, Bytes: true}
-	wide := fitFrame(200, "⠋", fitState(7, m), time.Second, bar)
+	wide := fitFrame(200, "⠋", fitState(7, m), time.Second, bar, "…")
 	expectContains(t, wide, "Installing the document store and a small model server", "MB/s")
-	mid := fitFrame(80, "⠋", fitState(7, m), time.Second, bar)
+	mid := fitFrame(80, "⠋", fitState(7, m), time.Second, bar, "…")
 	expectContains(t, mid, "…", "50%")
 	expect(t, strings.Contains(mid, "█") || strings.Contains(mid, "░") || strings.Contains(mid, "━") || strings.Contains(mid, "["), "no bar at 80: %q", mid)
-	narrow := fitFrame(40, "⠋", fitState(7, m), time.Second, bar)
+	narrow := fitFrame(40, "⠋", fitState(7, m), time.Second, bar, "…")
 	expectContains(t, narrow, "50%", "Step 3")
 	expectAbsent(t, narrow, "█", "░")
-	tiny := fitFrame(12, "⠋", fitState(7, m), time.Second, bar)
+	tiny := fitFrame(12, "⠋", fitState(7, m), time.Second, bar, "…")
 	expect(t, ansi.StringWidth(tiny) <= 11, "tiny: %q", tiny)
 }
 
@@ -185,5 +185,19 @@ func checkKept(t *testing.T, line string, total int, m *Measure) {
 	}
 	if m != nil && !m.Bytes {
 		expectContains(t, line, "3 of 5")
+	}
+}
+
+// On a console that cannot draw Unicode, a text cut for a narrow terminal ends in "...", never the ellipsis mark.
+func TestASCIIModeCutsWithThreeDotsOnANarrowTerminal(t *testing.T) {
+	long := "Downloading the model server and waiting for every image to arrive"
+	for ascii, want := range map[bool]string{true: "...", false: "…"} {
+		u := &UI{ASCII: ascii, width: 40}
+		line := u.trailLine(u.glyphs().done, long, "0:01")
+		expect(t, strings.Contains(line, want), "ascii=%v: %q", ascii, line)
+		expect(t, ascii == !strings.Contains(line, "…"), "ascii=%v: no unicode ellipsis in ASCII: %q", ascii, line)
+		st := &stepState{n: 1, total: 3, label: long, start: time.Unix(0, 0)}
+		frame := fitFrame(60, "|", st, time.Second, progress.New(), u.glyphs().ellipsis)
+		expect(t, !ascii || !strings.Contains(frame, "…"), "frame in ASCII: %q", frame)
 	}
 }

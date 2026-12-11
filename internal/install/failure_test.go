@@ -66,3 +66,18 @@ func TestCommandLogWritesTheWholeOutputOnTheFirstFailure(t *testing.T) {
 	none.Failed("x", "", "", nil)
 	expect(t, none.Path() == "", "a nil log is silent")
 }
+
+// The log never holds a seed, a password, or what a log or Secret read printed.
+func TestCommandLogRedactsSecretsAndSkipsLogReads(t *testing.T) {
+	seed := "SUAIBDPBAUTWCWBKIO6XHQNINK5FWJW4OHLXC3HQ2KFE4PEJUA44CNHTC4"
+	l := NewCommandLog(filepath.Join(t.TempDir(), "logs"), func() time.Time { return time.Date(2026, 12, 10, 4, 44, 1, 0, time.UTC) })
+	l.Failed("kubectl logs bus-init-1 -n kubemoot", "operator seed: "+seed, "boom", errors.New("exit status 1"))
+	l.Failed("helm upgrade x --set a.password=hunter2", "ok output", "Error: login failed password=hunter2 token: abc123def "+seed, errors.New("exit status 1"))
+	data, err := os.ReadFile(l.Path())
+	expect(t, err == nil, "read: %v", err)
+	text := string(data)
+	expectAbsent(t, text, seed, "hunter2", "abc123def")
+	expectContains(t, text, "(not logged", "ok output", "<redacted>")
+	cause, details := describeFailure(&CommandError{Command: "x", Stderr: redact("password=hunter2 SU" + strings.Repeat("A", 56)), Err: errors.New("exit status 1")})
+	expectAbsent(t, cause+strings.Join(details, " "), "hunter2")
+}

@@ -29,11 +29,12 @@ const spinEvery = 80 * time.Millisecond
 type trailGlyphs struct {
 	open, bar, done, failed, closer string
 	spin                            []string
+	ellipsis                        string // what marks a cut text: "…", or "..." where the console cannot draw it
 }
 
 var (
-	unicodeTrail = trailGlyphs{"┌", "│", "◇", "▲", "└", []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}}
-	asciiTrail   = trailGlyphs{"+", "|", "o", "x", "+", []string{"|", "/", "-", "\\"}}
+	unicodeTrail = trailGlyphs{"┌", "│", "◇", "▲", "└", []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}, "…"}
+	asciiTrail   = trailGlyphs{"+", "|", "o", "x", "+", []string{"|", "/", "-", "\\"}, "..."}
 )
 
 // glyphs are the marks to draw with.
@@ -67,7 +68,7 @@ func (u *UI) rowEnd() int {
 func (u *UI) trailLine(mark, text, elapsed string) string {
 	lead := "  " + mark + "  "
 	room := u.rowEnd() - ansi.StringWidth(lead) - ansi.StringWidth(elapsed) - 2
-	text = ansi.Truncate(text, max(room, 1), "…")
+	text = ansi.Truncate(text, max(room, 1), u.glyphs().ellipsis)
 	gap := u.rowEnd() - ansi.StringWidth(lead+text) - ansi.StringWidth(elapsed)
 	return lead + text + strings.Repeat(" ", max(gap, 2)) + elapsed
 }
@@ -150,7 +151,7 @@ func (u *UI) trailFrame(st *stepState, glyph string, bar progress.Model) (line, 
 			under += " " + strings.TrimLeft(fitTail("", tails, width-4), " ")
 		}
 	case st.detail != "":
-		under += "  " + ansi.Truncate(st.detail, max(u.rowEnd()-5, 10), "…")
+		under += "  " + ansi.Truncate(st.detail, max(u.rowEnd()-5, 10), u.glyphs().ellipsis)
 	}
 	return line, under
 }

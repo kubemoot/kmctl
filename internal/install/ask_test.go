@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 )
 
 func TestInstallAsksTheCrewAndShowsTheAnswer(t *testing.T) {
@@ -101,7 +102,7 @@ func TestUninstallWithNoRecord(t *testing.T) {
 		rig := newRig(t, "x", depsOpts{})
 		err := rig.uninstall("", UninstallOptions{Yes: true, Context: "nope"})
 		expect(t, err == nil, "a context that is not there is nothing to remove, not a failure: %v", err)
-		expectContains(t, rig.out.String(), "Nothing to remove: no context named nope.")
+		expectContains(t, rig.out.String(), "Nothing to remove: no context named nope. To install:")
 		expect(t, !rig.runner.has("delete"), "deleted: %v", rig.runner.ran())
 	})
 }
@@ -152,11 +153,11 @@ func TestCommandNameIsKmctlOnThePathElseTheRunningBinary(t *testing.T) {
 	found := func(string) (string, error) { return "/usr/bin/kmctl", nil }
 	missing := func(string) (string, error) { return "", errors.New("not found") }
 	exe := func(p string) func() (string, error) { return func() (string, error) { return p, nil } }
-	expect(t, commandName(found, exe("/x/kmctl-124")) == "kmctl", "on the path")
-	expect(t, commandName(missing, exe(`C:\Users\a\kmctl-124.exe`)) == `C:\Users\a\kmctl-124.exe`, "not on the path")
-	expect(t, commandName(missing, exe(`C:\My Tools\kmctl.exe`)) == `"C:\My Tools\kmctl.exe"`, "quoted when it has spaces")
-	expect(t, commandName(missing, func() (string, error) { return "", errors.New("no") }) == "kmctl", "unknown binary")
-	expect(t, commandName(missing, exe("")) == "kmctl", "empty path")
+	expect(t, selfcmd.Resolve("windows", found, exe("/x/kmctl-124")) == "kmctl", "on the path")
+	expect(t, selfcmd.Resolve("windows", missing, exe(`C:\Users\a\kmctl-124.exe`)) == `C:\Users\a\kmctl-124.exe`, "not on the path")
+	expect(t, selfcmd.Resolve("windows", missing, exe(`C:\My Tools\kmctl.exe`)) == `& 'C:\My Tools\kmctl.exe'`, "quoted for PowerShell when it has spaces")
+	expect(t, selfcmd.Resolve("linux", missing, func() (string, error) { return "", errors.New("no") }) == "kmctl", "unknown binary")
+	expect(t, selfcmd.Resolve("linux", missing, exe("")) == "kmctl", "empty path")
 }
 
 func TestPrintedCommandsUseTheCommandNameAndNeverWrap(t *testing.T) {
@@ -228,5 +229,5 @@ func TestUninstallFindsAKindClusterWhoseContextIsGone(t *testing.T) {
 
 	none := newRig(t, "x", depsOpts{})
 	expect(t, none.uninstall("", UninstallOptions{Yes: true, Context: "kind-other"}) == nil, "no such kind cluster is not a failure")
-	expectContains(t, none.out.String(), "Nothing to remove: no context named kind-other.")
+	expectContains(t, none.out.String(), "Nothing to remove: no context named kind-other. To install:")
 }
