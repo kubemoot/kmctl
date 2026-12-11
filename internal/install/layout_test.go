@@ -1,0 +1,189 @@
+package install
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"k8s.io/apimachinery/pkg/runtime"
+)
+
+var updateGolden = flag.Bool("update-install", false, "rewrite the golden files of the install screens")
+
+// screenRig is an install onto a new kind cluster with the host Ollama, with a fixed command name and question
+// order, drawn at a width. The Crew carries the example questions of the second test.
+func screenRig(t *testing.T, width int, objs []runtime.Object) *installRig {
+	t.Helper()
+	o := &ollamaFake{tags: []string{"qwen3:8b", "nomic-embed-text:latest"}}
+	rig := newRig(t, "ollama-host", depsOpts{http: o, respond: func(c call) (string, error) {
+		if c.Name == "kind" && len(c.Args) > 0 && c.Args[0] == "version" {
+			return "kind v0.33.0 go1.26 linux/amd64", nil
+		}
+		return "", nil
+	}, accel: map[string]string{"nvidia-smi": smi5070}, embedModel: "nomic-embed-text",
+		cluster: newTestCluster(t, clusterOpts{objects: objs})})
+	rig.width = width
+	// fixed relative directories, so the length of a path (and so a wrapped line) is the same on every machine
+	base := filepath.Join("testdata", "golden-run")
+	rig.ConfigDir, rig.StateDir = filepath.Join(base, "config"), filepath.Join(base, "state")
+	for _, d := range []string{rig.ConfigDir, rig.StateDir} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	rig.Command = func() string { return "kmctl" }
+	rig.Perm = func(n int) []int {
+		order := make([]int, n)
+		for i := range order {
+			order[i] = i
+		}
+		return order
+	}
+	return rig
+}
+
+func screenOptions(extra func(*Options)) Options {
+	o := Options{NewKind: true, ModelServer: "host", Model: "qwen3:8b", Yes: true, Version: "0.99.0"}
+	if extra != nil {
+		extra(&o)
+	}
+	return o
+}
+
+func checkGolden(t *testing.T, name, got string) {
+	t.Helper()
+	path := filepath.Join("testdata", name)
+	if *updateGolden {
+		if err := os.WriteFile(path, []byte(got), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("no golden file (run with -update-install): %v", err)
+	}
+	if string(want) != got {
+		t.Errorf("%s differs from its golden file; got:\n%s\nwant:\n%s", name, got, want)
+	}
+}
+
+func TestPlanScreenGolden(t *testing.T) {
+	for _, width := range []int{80, 140} {
+		rig := screenRig(t, width, readyObjects("ollama-host"))
+		expect(t, rig.install("", screenOptions(func(o *Options) { o.DryRun = true })) == nil, "dry run failed")
+		checkGolden(t, fmt.Sprintf("plan-%d.golden", width), rig.fixed(rig.out.String()))
+	}
+}
+
+// endScreen is what the install prints after its last step, at a width.
+func endScreen(t *testing.T, width int) string {
+	t.Helper()
+	annotation := `["` + cookieQuestion + `", "` + shipQuestion + `", "A third question?", "A fourth question?"]`
+	rig := screenRig(t, width, annotateCrew(readyObjects("ollama-host"), annotation))
+	expect(t, rig.install("", screenOptions(nil)) == nil, "install failed\n%s", rig.out)
+	out := rig.out.String()
+	if !strings.Contains(out, "\nKubemoot 0.99.0 is installed") {
+		t.Fatalf("no end screen:\n%s", out)
+	}
+	return rig.fixed(out[strings.Index(out, "\nKubemoot 0.99.0 is installed"):])
+}
+
+func TestEndScreenGolden(t *testing.T) {
+	for _, width := range []int{80, 100, 140} {
+		checkGolden(t, fmt.Sprintf("end-%d.golden", width), endScreen(t, width))
+	}
+}
+
+func TestEndScreenKeepsCommandsWholeAndLabelsAligned(t *testing.T) {
+	out := endScreen(t, 60)
+	for _, cmd := range []string{
+		"       kmctl --context kind-kubemoot conversation ask hello '" + cookieQuestion + "' -n hello",
+		"       kubectl --context kind-kubemoot port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80",
+		"       kmctl uninstall --context kind-kubemoot",
+	} {
+		expectContains(t, out, "\n"+cmd+"\n")
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if utf8.RuneCountInString(l) > 59 && !strings.HasPrefix(l, "       ") {
+			t.Errorf("a line that is not a command is wider than the terminal: %q", l)
+		}
+	}
+	rows := []string{"  Context  ", "  Models   ", "  Record   "}
+	for _, r := range rows {
+		expectContains(t, out, "\n"+r)
+	}
+}
+
+func TestPlanLabelsAlignInOneColumnAndValuesHangUnderTheValue(t *testing.T) {
+	rig := screenRig(t, 70, readyObjects("ollama-host"))
+	expect(t, rig.install("", screenOptions(func(o *Options) { o.DryRun = true })) == nil, "dry run failed")
+	out := rig.out.String()
+	section := out[strings.Index(out, "What the install will do"):]
+	section = section[:strings.Index(section, "\n\n")+1]
+	labels := []string{"Model server", "Cluster memory", "Model file", "Left out", "kmctl", "Where", "Kubernetes", "Accelerator", "Model", "Embeddings", "Installs"}
+	column := strings.Index(strings.Split(section, "\n")[1], "dev")
+	for _, l := range strings.Split(section, "\n")[1:] {
+		if l != "" {
+			checkRowLine(t, l, labels, column)
+		}
+	}
+	expect(t, column > 0, "no rows found:\n%s", section)
+}
+
+// checkRowLine holds a line of a section to the column: a row starts its value there, a wrapped value hangs there.
+func checkRowLine(t *testing.T, l string, labels []string, column int) {
+	t.Helper()
+	trimmed := strings.TrimLeft(l, " ")
+	for _, label := range labels {
+		if strings.HasPrefix(trimmed, label+" ") && len(l)-len(trimmed) == 2 {
+			at := len(l) - len(strings.TrimLeft(trimmed[len(label):], " "))
+			expect(t, at == column, "value starts at %d, not %d: %q", at, column, l)
+			return
+		}
+	}
+	expect(t, len(l)-len(trimmed) == column, "a wrapped value hangs at %d, not under the value column %d: %q", len(l)-len(trimmed), column, l)
+}
+
+func TestInstallOutputHasNoBoxesAndNoWarningLines(t *testing.T) {
+	for name, opts := range map[string]Options{
+		"plan":    screenOptions(func(o *Options) { o.DryRun = true }),
+		"install": screenOptions(nil),
+		"opt-ins": screenOptions(func(o *Options) {
+			o.DryRun, o.AllowUnsigned, o.Version, o.Source, o.Manifests = true, true, "0.98.0-rc.5", "oci://harbor.test/kubemoot", mustAbs(t, "testdata/manifests")
+		}),
+	} {
+		rig := screenRig(t, 100, readyObjects("ollama-host"))
+		err := rig.install("", opts)
+		expect(t, err == nil, "%s failed: %v", name, err)
+		expectAbsent(t, rig.out.String(), "\u256d", "\u2502", "\u2570", "+---", "WARNING", "\x1b[")
+	}
+}
+
+func TestOptInsAreRowsOfOneShortLineEach(t *testing.T) {
+	rig := screenRig(t, 100, readyObjects("ollama-host"))
+	err := rig.install("", screenOptions(func(o *Options) {
+		o.DryRun, o.AllowUnsigned, o.Version, o.Source, o.Manifests = true, true, "0.98.0-rc.5", "oci://harbor.test/kubemoot", mustAbs(t, "testdata/manifests")
+	}))
+	expect(t, err == nil, "dry run failed: %v", err)
+	out := rig.out.String()
+	expectContains(t, out, "  Not verified  --source: charts and images from harbor.test, not the public release\n                --manifests: ", "\n                --allow-unsigned: the manifests' signature is not verified")
+}
+
+func mustAbs(t *testing.T, p string) string {
+	t.Helper()
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return abs
+}
+
+// fixed replaces the temporary directories of a run with fixed names, so a golden file does not change.
+func (r *installRig) fixed(out string) string {
+	return strings.NewReplacer(r.StateDir, "STATE_DIR", r.ConfigDir, "CONFIG_DIR").Replace(out)
+}

@@ -66,7 +66,7 @@ func TestEmbeddingModelIsPulledToTheHostOllamaWhenMissing(t *testing.T) {
 	err := rig.install("", hostYes)
 	expect(t, err == nil, "install: %v\n%s", err, rig.out)
 	expect(t, slices.ContainsFunc(o.pulls, func(p string) bool { return strings.Contains(p, `"`+testEmbed+`"`) }), "pulls: %v", o.pulls)
-	expectContains(t, rig.out.String(), "embedding model "+testEmbed+" (download about 274 MB)", "Downloading the embedding model "+testEmbed)
+	expectContains(t, rig.out.String(), "Embeddings "+testEmbed+" (download about 274 MB)", "Downloading the embedding model "+testEmbed)
 	expectAbsent(t, rig.out.String(), "nomic")
 	// the chat model is pulled first, the embedding model before the cluster changes
 	expect(t, strings.Index(rig.out.String(), "Downloading the model") < strings.Index(rig.out.String(), "Downloading the embedding model"), "order")
@@ -79,7 +79,7 @@ func TestEmbeddingModelAlreadyInOllamaIsNotPulled(t *testing.T) {
 	err := rig.install("", hostYes)
 	expect(t, err == nil, "install: %v", err)
 	expect(t, !slices.ContainsFunc(o.pulls, func(p string) bool { return strings.Contains(p, testEmbed) }), "pulled again: %v", o.pulls)
-	expectContains(t, rig.out.String(), "embedding model "+testEmbed+" (already in Ollama)")
+	expectContains(t, rig.out.String(), "Embeddings "+testEmbed+" (already in Ollama)")
 	expectAbsent(t, rig.out.String(), "Downloading the embedding model")
 }
 
@@ -88,7 +88,7 @@ func TestEmbeddingModelNameFollowsSetAndIsPulledInTheClusterForCPU(t *testing.T)
 	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Sets: []string{embeddingSetKey + "set-embed"}})
 	expect(t, err == nil, "install: %v", err)
 	expect(t, rig.runner.has("kubectl exec -n ollama deployment/ollama -- ollama pull set-embed"), "ran %v", rig.runner.ran())
-	expectContains(t, rig.out.String(), "embedding model set-embed (downloaded by the model server in the cluster")
+	expectContains(t, rig.out.String(), "Embeddings set-embed (downloaded by the model server in the cluster")
 	plain := newRig(t, "ollama-local", depsOpts{embedModel: testEmbed})
 	expect(t, plain.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}) == nil, "install")
 	expect(t, plain.runner.has("ollama pull "+testEmbed), "the name comes from the chart: %v", plain.runner.ran())
@@ -117,11 +117,10 @@ func TestTheEmbeddingWaitComesAfterTheModelServerAndTimesOutWithItsReason(t *tes
 func TestSummaryNamesKmctlAndKubernetes(t *testing.T) {
 	rig, err := installWith(t, nil, nil, Options{DryRun: true})
 	expect(t, err == nil, "dry run: %v", err)
-	expectContains(t, flatten(rig.out.String()), "kmctl: dev", "Kubernetes: v1.35.0 (the cluster's server)")
+	expectContains(t, flatten(rig.out.String()), "kmctl dev", "Kubernetes v1.35.0 (the cluster's API server)")
 	kind := newRig(t, "ollama-local", depsOpts{})
 	expect(t, kind.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, DryRun: true}) == nil, "kind dry run")
-	expectContains(t, flatten(kind.out.String()), "Kind node:", "Kubernetes:")
-	expect(t, kubernetesOfImage("kindest/node:v1.35.0") == "v1.35.0 (the kind node image)", "image version")
-	expectContains(t, kubernetesOfImage("kind's default node image (kindest/node)"), "default")
+	expectContains(t, flatten(kind.out.String()), "Kubernetes ")
+	expectAbsent(t, kind.out.String(), "Kind node")
 	expect(t, kubernetesOfCluster(t.Context(), nil) == "", "no cluster")
 }

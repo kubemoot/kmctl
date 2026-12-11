@@ -218,7 +218,7 @@ func TestPlainPromptsPrintTheirNotesAndModelFileNote(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	_ = rig.install("1\ny\n", Options{ModelServer: "cpu"})
 	expectContains(t, rig.out.String(), "Your current kubectl context:", "Every install can be removed with kmctl uninstall --context NAME",
-		"More model servers can be added there, and Kubemoot picks one per call.", "Change the model, or add more model servers (Kubemoot picks one per call)")
+		"Change the model or add a model server: edit")
 	if strings.Contains(flatten(rig.out.String()), "deleted again by kmctl uninstall") {
 		t.Error("old kind wording")
 	}

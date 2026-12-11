@@ -15,7 +15,7 @@ func TestInstallAsksTheCrewAndShowsTheAnswer(t *testing.T) {
 	expect(t, err == nil, "install: %v", err)
 	expect(t, rig.runner.has("create --raw /api/v1/namespaces/hello/services/moot-door:80/proxy/api/v1/discussions/hello"), "the question was not put: %v", rig.runner.ran())
 	expect(t, rig.runner.has("get --raw", "/c1/stream"), "the stream was not read")
-	expectContains(t, rig.out.String(), "Asking the crew a question", "The crew answered", "Paris.", "Kubemoot is installed")
+	expectContains(t, rig.out.String(), "Asking the crew a question", "The crew answered", "Paris.", "is installed (prod,")
 	for _, c := range *rig.runner.calls {
 		if strings.Contains(c.String(), "create --raw") {
 			expectContains(t, c.Stdin, testQuestion)
@@ -46,7 +46,7 @@ func TestInstallCrewThatDoesNotAnswer(t *testing.T) {
 		}})
 		err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Ask: testQuestion})
 		expect(t, err != nil && strings.Contains(err.Error(), "the crew did not answer"), "%s: err = %v", name, err)
-		expectContains(t, rig.out.String(), "Kubemoot is installed")
+		expectContains(t, rig.out.String(), "is installed (prod,")
 	}
 }
 
@@ -133,7 +133,7 @@ func TestUninstallTimeout(t *testing.T) {
 func TestInstallWithoutAskEndsOnTheReadinessCheck(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	expect(t, rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}) == nil, "install failed")
-	expectContains(t, rig.out.String(), "Checking that the crew is ready", "Kubemoot is installed")
+	expectContains(t, rig.out.String(), "Checking that the crew is ready", "is installed (prod,")
 	expectAbsent(t, rig.out.String(), "Asking the crew")
 	expect(t, !rig.runner.has("--raw") && !strings.Contains(rig.out.String(), "The crew answered"), "a question was put")
 }
@@ -167,17 +167,17 @@ func TestPrintedCommandsUseTheCommandNameAndNeverWrap(t *testing.T) {
 		`"C:\My Tools\kmctl-124.exe" uninstall --context prod`,
 		"kubectl --context prod port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80",
 	} {
-		expectContains(t, out, "\n  "+cmd+"\n")
+		expectContains(t, out, "\n       "+cmd+"\n")
 	}
 	expectContains(t, out, "The first answer loads the model and can take a minute or two; later answers are faster.")
-	expect(t, strings.Index(out, "conversation ask hello") < strings.Index(out, "Kubemoot is installed"), "the example command comes first")
+	expect(t, strings.Index(out, "conversation ask hello") < strings.Index(out, "port-forward"), "the example command comes first")
 }
 
 func TestSummaryNamesTheModelsTheCrewUsesAndNoPlurals(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{embedModel: "nomic-embed-text"})
 	expect(t, rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}) == nil, "install failed")
 	out := flatten(rig.out.String())
-	expectContains(t, out, "Models: chat ", ", embeddings nomic-embed-text")
+	expectContains(t, out, "Models chat ", ", embeddings nomic-embed-text")
 	expectAbsent(t, out, "(s)", "model(s)")
 	expect(t, modelCount(1) == "1 model" && modelCount(0) == "0 models" && modelCount(3) == "3 models", "modelCount")
 }
@@ -202,7 +202,7 @@ func TestReadinessCheckWaitsForEveryAgentAndTheModels(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{cluster: newTestCluster(t, clusterOpts{objects: objs})})
 	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, ReadinessTimeout: time.Minute})
 	expect(t, err != nil && strings.Contains(err.Error(), "Checking that the crew is ready") && strings.Contains(err.Error(), "did not become ready within 1m0s"), "err = %v", err)
-	expectAbsent(t, rig.out.String(), "Kubemoot is installed")
+	expectAbsent(t, rig.out.String(), "is installed (prod,")
 
 	host := modelRig(t, &ollamaFake{}, "")
 	r := &run{in: &Installer{D: host.Deps}, model: ModelChoice{Host: &HostServer{Engine: EngineOllama, URL: "http://localhost:11434"}, Pick: ModelPick{Base: "qwen3:8b"}}}

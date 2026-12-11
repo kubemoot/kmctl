@@ -1,0 +1,37 @@
+Installing Kubemoot 0.99.0 with kmctl dev
+Downloading and verifying its installer manifests
+
+Found a model server on this machine
+  Ollama at http://localhost:11434 with 2 models
+    models: qwen3:8b, nomic-embed-text:latest
+
+What the install will do
+  kmctl           dev
+  Where           a new kind cluster named kubemoot (context kind-kubemoot)
+                  (set by --new-kind)
+  Kubernetes      v1.37.0 (kind 0.33, kindest/node:v1.37.0)
+  Accelerator     NVIDIA GeForce RTX 5070 Laptop GPU, 8 GB
+  Model server    Ollama on this machine (http://localhost:11434) (set by
+                  --model-server)
+  Model           qwen3:8b, 16k context, no download; the crew uses
+                  qwen3:8b-kubemoot (set by --model)
+  Embeddings      nomic-embed-text (already in Ollama)
+  Cluster memory  needs 3.0 GiB; 16.0 GiB free (Docker did not say how much it
+                  may use)
+  Model file      CONFIG_DIR/model.yaml (new)
+  Installs        Kubemoot 0.99.0, NATS (the message bus), and the crew hello
+                  with its Moot (set by --version)
+  Left out        Observability (Grafana, Prometheus, Tempo); see
+                  https://kubemoot.org/docs/introduction/install/#add-observability
+
+Dry run: nothing was changed
+  It would create: the namespaces kubemoot, nats, cnpg-system and hello, the
+  releases nats, cnpg and kubemoot-operator, the hello Moot and its crew, and a
+  record under STATE_DIR.
+  It would configure qwen3:8b-kubemoot from qwen3:8b with num_ctx 16384, then
+  write the model file CONFIG_DIR/model.yaml.
+  The cluster would reach the model server at: a kind cluster: its nodes reach
+  this machine at the gateway of kind's Docker network, read once the cluster
+  exists.
+  To install for real, run:
+  kmctl install (with the same flags, without --dry-run)

@@ -463,7 +463,7 @@ func (in *Installer) detect(ctx context.Context) []HostServer {
 		lines = append(lines, h.Describe(), "  models: "+strings.Join(h.Models, ", "))
 	}
 	if len(usable) > 0 {
-		in.UI.Box("Found a model server on this machine", lines...)
+		in.UI.Block("Found a model server on this machine", lines...)
 	}
 	return usable
 }

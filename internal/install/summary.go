@@ -3,7 +3,6 @@ package install
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/kubemoot/kmctl/internal/version"
@@ -38,42 +37,79 @@ func (o Options) registryText(t Target) string {
 	return text
 }
 
+// Labels of the plan's rows.
+const (
+	rowInstalls = "Installs"
+	rowWhere    = "Where"
+	rowModel    = "Model"
+)
+
 // summarize shows, before anything changes, what will happen in plain words: where Kubemoot goes, the
-// accelerator found, the model server, the model and its download, the memory, and what is and is not
-// installed.
+// accelerator found, the model server, the models and the memory, and what is and is not installed. One idea
+// to a row.
 func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res Resolved, mem MemoryReading, cluster Cluster) {
 	in.embeddingModel(ctx, res)
-	lines := []string{
-		row("kmctl", version.Version),
-		row("Where", t.Where()),
-		row("Accelerator", acceleratorLine(in)),
-		row("Model server", serverLine(m)),
-		row("Model", in.modelRow(m)),
-		row("Cluster memory", memoryLine(m, mem)),
-		row("Model file", in.D.ModelFilePath()+modelFileNote(in.D.ModelFilePath())+". "+moreServersNote),
-		row("Installs", in.kubemootText(res)+", NATS (the message bus the agents talk over, always installed) and the starter crew "+crewName+
-			" with its Moot (where the crew's agents discuss your question)"),
-		row("Left out", "Observability (Grafana, Prometheus, Tempo) is not installed; see "+ObservabilityDocs+" to add it."),
+	rows := []Row{{"kmctl", version.Version}, {rowWhere, t.Where()}}
+	rows = append(rows, in.kubernetesRow(ctx, t, cluster)...)
+	rows = append(rows,
+		Row{"Accelerator", acceleratorLine(in)},
+		Row{"Model server", serverLine(m)},
+		Row{rowModel, modelLine(m)})
+	if e := in.embeddingRow(m); e != "" {
+		rows = append(rows, Row{"Embeddings", e})
 	}
+	rows = append(rows,
+		Row{"Cluster memory", memoryLine(m, mem)},
+		Row{"Model file", in.D.ModelFilePath() + modelFileNote(in.D.ModelFilePath())},
+		Row{rowInstalls, in.kubemootText(res) + ", NATS (the message bus), and the crew " + crewName + " with its Moot"},
+		Row{"Left out", "Observability (Grafana, Prometheus, Tempo); see " + ObservabilityDocs})
+	rows = append(rows, in.noticeRows(t)...)
+	in.UI.Section("What the install will do", in.withDecisions(rows)...)
+}
+
+// kubernetesRow is the Kubernetes row: a new kind cluster's version from kind's node image, an existing
+// cluster's from its API server; none when it cannot be read.
+func (in *Installer) kubernetesRow(ctx context.Context, t Target, cluster Cluster) []Row {
 	if t.New {
-		node := in.D.KindNodeImage(ctx)
-		lines = append(lines[:2], append([]string{row("Kind node", node), row("Kubernetes", kubernetesOfImage(node))}, lines[2:]...)...)
-	} else if k := kubernetesOfCluster(ctx, cluster); k != "" {
-		lines = append(lines[:2], append([]string{row("Kubernetes", k)}, lines[2:]...)...)
+		return []Row{{"Kubernetes", in.D.KindKubernetes(ctx)}}
 	}
+	if k := kubernetesOfCluster(ctx, cluster); k != "" {
+		return []Row{{"Kubernetes", k}}
+	}
+	return nil
+}
+
+// noticeRows are the rows that say what is unusual: the registry, the architecture, the tools missing, and what
+// is not verified.
+func (in *Installer) noticeRows(t Target) []Row {
+	var rows []Row
 	if reg := in.O.registryText(t); reg != "" {
-		lines = append(lines, row("Registry", reg))
+		rows = append(rows, Row{"Registry", reg})
 	}
 	if in.archWarn != "" {
-		lines = append(lines, row("Architecture", in.archWarn))
+		rows = append(rows, Row{"Architecture", in.archWarn})
 	}
 	if len(in.missing) > 0 {
-		lines = append(lines, row("Missing tools", missingRow(in.D.GOOS, in.missing)))
+		rows = append(rows, Row{"Missing tools", missingRow(in.D.GOOS, in.missing)})
 	}
 	if words := in.O.optInText(); words != "" {
-		lines = append(lines, row("Not verified", words))
+		rows = append(rows, Row{"Not verified", words})
 	}
-	in.UI.Box("What the install will do", lines...)
+	return rows
+}
+
+// withDecisions adds to a row how its decision was made when nobody was asked ("set by --model").
+func (in *Installer) withDecisions(rows []Row) []Row {
+	for i, r := range rows {
+		label := r.Label
+		if label == rowInstalls {
+			label = "Kubemoot version"
+		}
+		if how := in.UI.how(label); how != "" {
+			rows[i].Value += " (" + how + ")"
+		}
+	}
+	return rows
 }
 
 func acceleratorLine(in *Installer) string {
@@ -95,25 +131,22 @@ func serverLine(m ModelChoice) string {
 
 func modelLine(m ModelChoice) string {
 	p := m.Pick
+	if m.Host == nil {
+		return p.Primary() + ", downloaded by the model server in the cluster"
+	}
 	line := p.PullName()
-	if p.Known != nil && p.Base != "" {
-		line += ", " + p.Known.UseNote(p.Context)
+	if p.Base != "" {
+		line += ", " + fmt.Sprintf("%dk context", p.Context/1024)
 	}
 	line += ", " + p.DownloadText()
 	if p.Base != "" {
-		line += fmt.Sprintf("; the crew uses %s, %s configured with %s", p.Primary(), p.Base, windowWords(p.Context))
-		if p.Known == nil {
-			line += fmt.Sprintf(" with a context window of %d tokens", p.Context)
-		}
+		line += "; the crew uses " + p.Primary()
 		if p.CopyExisted && p.CopyCreate {
-			line += " (it replaces the existing configured model, which has another window)"
+			line += " (it replaces the existing one, which has another context)"
 		}
 	}
-	if m.Pick.Unchecked {
+	if p.Unchecked {
 		line += "; not in the list of models checked for fit"
-	}
-	if m.Host == nil {
-		line = m.Pick.Primary() + ", downloaded by the model server in the cluster"
 	}
 	return line
 }
@@ -172,32 +205,6 @@ func plural(n int, word string) string {
 	return fmt.Sprintf("%d %ss", n, word)
 }
 
-// row is one "Label:  text" line of the summary, the texts lined up.
-func row(label, text string) string { return fmt.Sprintf("%-17s%s", label+":", text) }
-
-// modelRow is the Model row: the chat model, then the embedding model the chart names.
-func (in *Installer) modelRow(m ModelChoice) string {
-	line := modelLine(m)
-	if e := in.embeddingRow(m); e != "" {
-		line += "; " + e
-	}
-	return line
-}
-
-var k8sVersionRe = regexp.MustCompile(`v\d+\.\d+\.\d+`)
-
-// kubernetesOfImage is the Kubernetes version of a kind node image ("kindest/node:v1.35.0"); when kmctl does not
-// know the image of the installed kind, it says whose default it is.
-func kubernetesOfImage(image string) string {
-	if v := k8sVersionRe.FindString(image); v != "" {
-		return v + " (the kind node image)"
-	}
-	if _, kindVersion, ok := strings.Cut(image, " for kind "); ok {
-		return "kind's default for kind " + kindVersion
-	}
-	return "kind's default node image"
-}
-
 // kubernetesOfCluster is the full version of an existing cluster's API server (v1.35.0), or "" when it cannot
 // be read.
 func kubernetesOfCluster(ctx context.Context, c Cluster) string {
@@ -208,5 +215,5 @@ func kubernetesOfCluster(ctx context.Context, c Cluster) string {
 	if err != nil || v == "" {
 		return ""
 	}
-	return v + " (the cluster's server)"
+	return v + " (the cluster's API server)"
 }

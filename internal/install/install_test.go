@@ -89,7 +89,7 @@ func TestInstallFullyFlaggedAsksNothing(t *testing.T) {
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Get("cluster_created") == "true" && rec.Get("kind_name") == "kubemoot" && rec.Get("fingerprint_uid") == testUID, "record: %v", rec.lines)
 	expect(t, !rec.Has("namespace", "ollama") && !rec.Has("manifest", "ollama.yaml"), "the host install did not make the Ollama manifest: %v", rec.lines)
-	expectContains(t, rig.out.String(), "Kubemoot is installed", "Ollama", "kmctl uninstall --context kind-kubemoot")
+	expectContains(t, rig.out.String(), "is installed (kind-kubemoot,", "Ollama", "kmctl uninstall --context kind-kubemoot")
 }
 
 // Every command after the cluster exists talks to a private kubeconfig, never the user's.

@@ -69,7 +69,8 @@ func TestPlainBackGoesToThePreviousQuestionWithItsAnswerPreselected(t *testing.T
 	rig, out, err := backRig(t, "2\nb\n\n1\n1\n")
 	expect(t, err == nil, "install: %v\n%s", err, rig.out)
 	expect(t, strings.Count(out, "Where should Kubemoot be installed?") == 2, "the where question was asked twice:\n%s", out)
-	expectContains(t, out, "Enter a number between 1 and 3 [2]", "Where: the existing context prod")
+	expectContains(t, out, "Enter a number between 1 and 3 [2]")
+	expectContains(t, flatten(out), "Where the existing context prod")
 	expect(t, strings.Count(out, "Type b to go back.") >= 2, "the prompt says how to go back")
 }
 
@@ -79,7 +80,7 @@ func TestBackToWhereAndChangingTheTargetRunsThePreflightAgain(t *testing.T) {
 	ran := strings.Join(rig.runner.ran(), "\n")
 	p, s := strings.Index(ran, "--kube-context prod "), strings.LastIndex(ran, "--kube-context staging ")
 	expect(t, p >= 0 && s > p, "the checks ran for prod, then again for staging:\n%s", ran)
-	expectContains(t, out, "Where: the existing context staging")
+	expectContains(t, flatten(out), "Where the existing context staging")
 }
 
 func TestBackFromTheModelRereadsTheServerAndKeepsItsAnswer(t *testing.T) {
