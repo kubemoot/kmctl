@@ -218,10 +218,14 @@ func orNone(s string) string {
 }
 
 // targetOptions lists the new kind cluster first (the default), then each context by name, with the note of each context after its name, the usable ones first.
-// A context with a note stays selectable: picking it gets the install's refusal.
+// A context that did not answer is left out: the checks above the menu already named it, and nobody can install
+// into it. A context with another note stays selectable: picking it gets the install's refusal.
 func targetOptions(kindName string, names []string, current string, notes map[string]string) []huh.Option[string] {
 	opts := []huh.Option[string]{huh.NewOption(fmt.Sprintf("A new kind cluster named %s (the default)", kindName), choiceKind)}
 	for _, n := range sortUsableFirst(names, notes) {
+		if noAnswer(notes[n]) {
+			continue
+		}
 		label := "Install into the existing context " + n
 		if n == current {
 			label += " (your current kubectl context)"
@@ -291,8 +295,7 @@ func (in *Installer) serverWithoutAsking(found []HostServer, cpuFits bool) (choi
 func (in *Installer) noteUnusedAccelerator(found []HostServer) {
 	switch {
 	case in.acc.Kind == accel.None:
-	case in.O.ModelServer == flagCPU:
-		in.UI.Printf("Not using the accelerator: --model-server cpu runs the model on the CPU.\n")
+	case in.O.ModelServer == flagCPU: // the plan's Accelerator row says it is not used
 	case len(found) == 0:
 		in.UI.Printf("No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found. A server on another port is passed with --model-endpoint, for example http://localhost:11435.\n")
 	}
@@ -417,6 +420,7 @@ func (in *Installer) modelFor(pick string, found []HostServer) ModelChoice {
 func (in *Installer) confirm(t Target, m ModelChoice) error {
 	if in.O.Yes {
 		in.UI.Decided("Proceed", "yes", "set by --yes")
+		in.UI.Text(sectionIndent, "Confirmed with --yes")
 		return nil
 	}
 	where := "the existing context " + t.Context
@@ -427,6 +431,7 @@ func (in *Installer) confirm(t Target, m ModelChoice) error {
 	if m.Host != nil {
 		what = m.Host.Name() + " on this machine"
 	}
+	in.UI.blank()
 	ok, err := in.UI.Confirm("proceed", "--yes", "Install Kubemoot into "+where+", with "+what+"?", func() bool { return in.O.Yes }, true)
 	if err != nil {
 		return err
@@ -434,6 +439,7 @@ func (in *Installer) confirm(t Target, m ModelChoice) error {
 	if !ok {
 		return ErrCancelled
 	}
+	in.UI.Text(sectionIndent, "Confirmed: install Kubemoot into "+where)
 	return nil
 }
 
@@ -466,4 +472,9 @@ func noRoomForCPU(mem MemoryReading) error {
 	return clierr.New(fmt.Sprintf("%s The CPU model needs %s; with a model server on this machine the install needs only %s, and none was found. Nothing was changed.",
 		strings.TrimSuffix(short.Message, " Nothing was changed."), gib(need), gib(BaseMemoryMiB)),
 		"Install Ollama on this machine (https://ollama.com/download), pull a model (ollama pull qwen2.5:1.5b), and run kmctl install again: it finds and uses it. "+short.Hint, nil)
+}
+
+// noAnswer is true for the note of a context whose API server did not answer the check.
+func noAnswer(note string) bool {
+	return note == "not reachable" || strings.HasPrefix(note, "did not answer")
 }

@@ -76,7 +76,7 @@ func (r *run) pullStopsWait(ctx context.Context, w wait, seen map[string]time.Ti
 // reportProgress shows the progress bar of a wait that measures one.
 func (r *run) reportProgress(ctx context.Context, w wait) {
 	if len(w.pods) > 0 {
-		r.in.UI.Detail(r.podDetail(ctx, w.pods...))
+		r.in.UI.Detail(r.liveDetail(ctx, w.pods...))
 	}
 	if w.measure == nil {
 		return

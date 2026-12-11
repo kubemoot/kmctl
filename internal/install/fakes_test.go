@@ -73,14 +73,6 @@ func (f *fakeRunner) WithKubeconfig(path string) Runner {
 	return &cp
 }
 
-// ran lists the commands as text, in order.
-// snapshot is the calls so far.
-func (f *fakeRunner) snapshot() []call {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]call(nil), *f.calls...)
-}
-
 func (f *fakeRunner) ran() []string {
 	var out []string
 	for _, c := range *f.calls {

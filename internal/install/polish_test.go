@@ -183,8 +183,8 @@ func TestYesPrintsOneLinePerDecision(t *testing.T) {
 	expect(t, err == nil, "%v\n%s", err, rig.out)
 	out := rig.out.String()
 	expectContains(t, flatten(out),
-		"Where a new kind cluster named kubemoot (context kind-kubemoot) (suggested; set with --context or --new-kind)",
-		"Model server Ollama", "(suggested; set with --model-server)",
+		"Where a new kind cluster named kubemoot (context kind-kubemoot; suggested; set with --context or --new-kind)",
+		"Model server Ollama", "; suggested; set with --model-server)",
 		"Model qwen3:8b,", "(suggested; set with --model)",
 		"(the newest release; set with --version)")
 	expectAbsent(t, out, "Where should Kubemoot be installed?", "Which model", "Which model server", "Enter a number")
@@ -194,8 +194,8 @@ func TestFlagsPrintTheirDecisionToo(t *testing.T) {
 	rig := modelRig(t, &ollamaFake{}, smi5070)
 	err := rig.install("", Options{NewKind: true, ModelServer: "host", Model: "qwen3:8b", Yes: true, Version: "0.99.0"})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
-	expectContains(t, flatten(rig.out.String()), "Where a new kind cluster named kubemoot (context kind-kubemoot) (set by --new-kind)",
-		"(set by --model-server)", "Model qwen3:8b,", "(set by --model)", "(set by --version)")
+	expectContains(t, flatten(rig.out.String()), "Where a new kind cluster named kubemoot (context kind-kubemoot; set by --new-kind)",
+		"; set by --model-server)", "Model qwen3:8b,", "(set by --model)", "(set by --version)")
 }
 
 // Item 7: --model-server cpu looks for no server and shows no box.
@@ -204,7 +204,8 @@ func TestModelServerCPUShowsNoFoundBox(t *testing.T) {
 	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, DryRun: true})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
 	expectAbsent(t, rig.out.String(), "Found a model server", "cannot use the accelerator it found")
-	expectContains(t, rig.out.String(), "Not using the accelerator: --model-server cpu runs the model on the CPU.")
+	expectAbsent(t, rig.out.String(), "Not using the accelerator")
+	expectContains(t, flatten(rig.out.String()), "(not used: --model-server cpu runs the model on the CPU)") // the Accelerator row, not a loose line
 }
 
 // Item 8: plain words, and the opt-ins said in words.

@@ -89,12 +89,9 @@ func (r *run) pullEmbedding(ctx context.Context) error {
 	return nil
 }
 
-// pullEmbeddingInCluster downloads the embedding model into the CPU Ollama the install runs in the cluster.
-func (r *run) pullEmbeddingInCluster(ctx context.Context) error {
-	if r.in.embed == "" {
-		return nil
-	}
-	_, err := r.kubectl.Run(ctx, "", toolKubectl, "exec", "-n", ollamaNS, "deployment/ollama", "--", "ollama", "pull", r.in.embed)
+// pullInCluster downloads a model into the CPU Ollama the install runs in the cluster.
+func (r *run) pullInCluster(ctx context.Context, name string) error {
+	_, err := r.kubectl.Run(ctx, "", toolKubectl, "exec", "-n", ollamaNS, "deployment/ollama", "--", "ollama", "pull", name)
 	return err
 }
 

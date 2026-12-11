@@ -147,12 +147,6 @@ func firstImage(rendered string) string {
 // addons installs the CPU Ollama (when the CPU model is the choice) and CloudNativePG, which runs the
 // vector store; its pgvector image is mounted as an image volume, which needs Kubernetes 1.35.
 func (r *run) addons(ctx context.Context) error {
-	cpu := r.model.Host == nil
-	if cpu {
-		if err := r.apply(ctx, r.manifest("ollama.yaml")); err != nil {
-			return err
-		}
-	}
 	// --wait is safe here too: the CloudNativePG chart holds the operator Deployment and its CRDs, and no custom
 	// resource with a condition of its own.
 	if err := r.waitPreviousUninstall(ctx); err != nil {
@@ -161,14 +155,6 @@ func (r *run) addons(ctx context.Context) error {
 	if err := r.helm(ctx, "upgrade", "--install", "cnpg", "cloudnative-pg", "--repo", cnpgRepo, "--version", CNPGChartVersion,
 		flagNamespace, cnpgNS, "--create-namespace", "--wait", "--timeout", r.timeoutSeconds()); err != nil {
 		return err
-	}
-	if cpu {
-		if _, err := r.kubectl.Run(ctx, "", toolKubectl, "rollout", "status", "deployment/ollama", "-n", ollamaNS, "--timeout="+r.timeoutSeconds()); err != nil {
-			return err
-		}
-		if err := r.pullEmbeddingInCluster(ctx); err != nil {
-			return err
-		}
 	}
 	if err := r.markNamespaces(ctx); err != nil {
 		return err
@@ -216,6 +202,9 @@ func (r *run) operator(ctx context.Context) error {
 		return err
 	}
 	if err := r.markRelease(ctx, operatorRelease, operatorNS); err != nil {
+		return err
+	}
+	if err := r.startAfterKubemoot(); err != nil {
 		return err
 	}
 	return r.registerModel(ctx)
