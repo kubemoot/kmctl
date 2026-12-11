@@ -132,7 +132,7 @@ func (r *run) jobDetail(ctx context.Context) string {
 }
 
 // downloadModelServer waits for what is left of the background downloads; often they are done already. It ends
-// on the job's own end, and stops early when an image cannot be pulled.
+// on the job's own end, and stops early when an image cannot be pulled or the models volume cannot be provisioned.
 func (r *run) downloadModelServer(ctx context.Context) error {
 	if r.job == nil {
 		return nil
@@ -155,6 +155,9 @@ func (r *run) downloadModelServer(ctx context.Context) error {
 			}
 			r.in.UI.Detail(r.jobDetail(ctx))
 			if err := r.checkPullStuck(ctx, []string{ollamaNS}, since); err != nil {
+				return err
+			}
+			if err := r.checkClaimStuck(ctx); err != nil {
 				return err
 			}
 		}

@@ -222,7 +222,7 @@ answers will be slow. It never installs Ollama.
 
 **Refusals and the record.** It refuses an unreachable context, a context that already has Kubemoot (unless
 `--rerun` into an install it recorded, in the same cluster), and a cluster that lacks Kubernetes 1.35, a default
-StorageClass or the permissions it needs. What it creates is recorded under
+StorageClass or the permissions it needs (NATS, the vector store and the in-cluster Ollama keep their data on PersistentVolumeClaims). The in-cluster Ollama keeps its models on a 10 Gi claim, `ollama-models`, so a restart of its pod, the operator or the node does not download them again; if that claim stays Pending with a warning from the cluster, the install stops and says why, and `kmctl uninstall` deletes the claim with the rest of Ollama. An older release whose `ollama.yaml` has no claim is installed as before. What it creates is recorded under
 `~/.config/kubemoot/quickstart/<context>.state` (the record the shell quickstart also writes), before the
 first change. `kmctl uninstall` reads only that record, acts only on the cluster whose fingerprint matches,
 stops at Moots it did not create (`--include-others`), and deletes a kind cluster only when the install made
