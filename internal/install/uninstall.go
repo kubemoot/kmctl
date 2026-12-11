@@ -87,7 +87,7 @@ func (r *Record) modelActions() []Action {
 func (r *Record) copyActions() []Action {
 	var out []Action
 	for _, c := range r.All(keyModelCopy) {
-		out = append(out, Action{"delete-ollama-model", []string{c, r.Get(keyModelCopyHost)}})
+		out = append(out, Action{verbDeleteOllama, []string{c, r.Get(keyModelCopyHost)}})
 	}
 	return out
 }
@@ -259,7 +259,7 @@ func (u *Uninstaller) showAndConfirm(rec *Record, plan []Action) error {
 	u.UI.Printf("Uninstall plan for context %s:\n", contextName)
 	for _, a := range plan {
 		u.UI.Printf("  %s\n", a)
-		if a.Verb == "delete-ollama-model" {
+		if a.Verb == verbDeleteOllama {
 			u.UI.Printf("    (removes only the configured model %s; the base model it was made from stays in Ollama)\n", a.Args[0])
 		}
 	}
@@ -356,7 +356,7 @@ func (u *Uninstaller) apply(ctx context.Context, r Runner, rec *Record, a Action
 	if a.Verb == verbForgetRecord {
 		return rec.Forget()
 	}
-	if a.Verb == "delete-ollama-model" {
+	if a.Verb == verbDeleteOllama {
 		return u.deleteCopy(ctx, a.Args[0], a.Args[1])
 	}
 	if a.Verb == "keep-file" {
