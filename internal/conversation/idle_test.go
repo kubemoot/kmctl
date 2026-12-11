@@ -159,7 +159,7 @@ func TestNewIdleClockDefaultsToTheWallClock(t *testing.T) {
 }
 
 // Rendering a stream of activity-only events for more than five minutes of crew
-// time, with the idle clock fed by OnEvent, never gives up and shows each reading.
+// time, with the idle clock fed by OnEvent, never gives up; the plain output says the unchanged state once.
 func TestRenderWithActivityPastFiveMinutesDoesNotGiveUp(t *testing.T) {
 	var sse strings.Builder
 	sse.WriteString(sseEvent(`{"type":"connected"}`) + sseEvent(`{"type":"thread_found","threadId":"t-1"}`))
@@ -181,8 +181,8 @@ func TestRenderWithActivityPastFiveMinutesDoesNotGiveUp(t *testing.T) {
 	if idle.Fired() {
 		t.Fatal("the idle clock fired during seven minutes of activity")
 	}
-	if got := strings.Count(out.String(), "busy: compute evaluating on ollama-rig0"); got != 28 {
-		t.Errorf("%d busy lines, want 28:\n%s", got, out.String())
+	if got := strings.Count(out.String(), "busy: compute evaluating on ollama-rig0"); got != 1 {
+		t.Errorf("%d busy lines, want 1 (28 identical readings are one state):\n%s", got, out.String())
 	}
 }
 

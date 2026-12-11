@@ -1,0 +1,28 @@
+: a stream that repeats its subcommittee, activity and advisory lines, as a busy coordinator does
+
+data: {"type": "connected"}
+
+data: {"type": "thread_found", "threadId": "t-9"}
+
+data: {"type": "phase", "agent": "hello-coordinator", "status": "triaging"}
+
+data: {"type": "subcommittee", "subcommittee": {"members": [{"agent": "hello-compute", "reason": "asked about nodes"}], "brief": "List the nodes"}}
+
+data: {"type": "activity", "at": "2026-10-15T12:04:37Z", "agents": [{"agent": "hello-coordinator", "doing": "waiting_for_agents"}]}
+
+data: {"type": "subcommittee", "subcommittee": {"members": [{"agent": "hello-compute", "reason": "asked about nodes"}], "brief": "List the nodes"}}
+
+data: {"type": "activity", "at": "2026-10-15T12:04:37Z", "agents": [{"agent": "hello-coordinator", "doing": "waiting_for_agents"}]}
+
+data: {"type": "subcommittee", "subcommittee": {"members": [{"agent": "hello-compute", "reason": "asked about nodes"}], "brief": "List the nodes"}}
+
+data: {"type": "activity", "at": "2026-10-15T12:04:37Z", "agents": [{"agent": "hello-coordinator", "doing": "waiting_for_agents"}]}
+
+data: {"type": "phase", "agent": "hello-coordinator", "status": "evaluating"}
+
+data: {"type": "finding", "agent": "hello-coordinator", "signal": "agree", "summary": "[ADVISORY from hello-coordinator] use the compute agent"}
+
+data: {"type": "synthesis", "content": "A long answer on one line that must come out whole and unwrapped, past the width of any terminal: pve1 hosts the control plane VMs and pve2 hosts the GPU workers. pve1 hosts the control plane VMs and pve2 hosts the GPU workers. pve1 hosts the control plane VMs and pve2 hosts the GPU workers. pve1 hosts the control plane VMs and pve2 hosts the GPU workers. pve1 hosts the control plane VMs and pve2 hosts the GPU workers. pve1 hosts the control plane VMs and pve2 hosts the GPU workers. \n"}
+
+data: {"type": "done"}
+

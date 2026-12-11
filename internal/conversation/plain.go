@@ -14,6 +14,22 @@ import (
 type plainSink struct {
 	w io.Writer
 	o Options
+	// last is the line each kind of event (and agent) printed last: a line that repeats it says nothing new, so a
+	// progress line shows once per state change, however often the stream repeats it.
+	last map[string]string
+}
+
+// repeats says whether line is what the same event printed last, and remembers it otherwise.
+func (p *plainSink) repeats(e discussion.Event, line string) bool {
+	key := e.Type + "|" + e.Agent
+	if p.last == nil {
+		p.last = map[string]string{}
+	}
+	if p.last[key] == line {
+		return true
+	}
+	p.last[key] = line
+	return false
 }
 
 func (p *plainSink) begin() error {
@@ -26,7 +42,7 @@ func (p *plainSink) begin() error {
 
 func (p *plainSink) event(t *Tracker, e discussion.Event, c Change, at time.Time) error {
 	line := plainLine(e, c)
-	if line == "" {
+	if line == "" || p.repeats(e, line) {
 		return nil
 	}
 	_, err := fmt.Fprintf(p.w, "[%7s] %s\n", formatDuration(at.Sub(t.Start)), line)
@@ -40,8 +56,8 @@ func (p *plainSink) finish(t *Tracker) error {
 	return stoppedErr(t)
 }
 
-// closing is the end of the plain output: the answer, the summary, and the
-// follow-up command as the last line.
+// closing is the end of the plain output: the answer whole and unwrapped, the summary, and the follow-up command as
+// the last line.
 func closing(t *Tracker, o Options) string {
 	var b strings.Builder
 	if t.Answer != "" {
