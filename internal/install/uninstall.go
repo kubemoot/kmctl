@@ -544,8 +544,14 @@ func waitCRDsDeleted(ctx context.Context, r Runner, names []string, wait string)
 	}
 	deadline := time.Now().Add(limit)
 	for {
-		out, err := r.Run(ctx, "", toolKubectl, append(append([]string{"get", "crd"}, names...), "--ignore-not-found", "-o", outputName)...)
-		left := strings.Fields(out)
+		// The list never says NotFound, and `get` with several type/name arguments is refused: look for each name in it.
+		out, err := r.Run(ctx, "", toolKubectl, "get", "crd", "-o", outputName)
+		var left []string
+		for _, n := range strings.Fields(out) {
+			if base := n[strings.LastIndex(n, "/")+1:]; slices.Contains(bases(names), base) {
+				left = append(left, base)
+			}
+		}
 		if err == nil && len(left) == 0 {
 			return nil
 		}
@@ -613,4 +619,13 @@ func discoverRest(ctx context.Context, r Runner, rec *Record) error {
 		return rec.Add(keySecret, trustSecret)
 	}
 	return nil
+}
+
+// bases are the names without their "type/" prefix.
+func bases(names []string) []string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = n[strings.LastIndex(n, "/")+1:]
+	}
+	return out
 }
