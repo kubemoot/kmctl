@@ -1,6 +1,7 @@
 package install
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,7 +30,7 @@ func TestCPUFactsWithMissingPieces(t *testing.T) {
 	other := loadCPUFacts(map[string]string{"operator-values.yaml": "modelServers:\n- type: vllm\n  models:\n  - model: x\n"}, nil)
 	expect(t, other.Model == fallbackCPUModel, "only an Ollama server names the CPU model: %q", other.Model)
 	rel := testCPUFacts(t, "testdata/manifests-granite")
-	expect(t, rel.Endpoint == "http://ollama.ollama:11434" && rel.MemoryMiB == 6144, "the release's endpoint and memory: %+v", rel)
+	expect(t, rel.Endpoint == "http://ollama.ollama:11434" && rel.MemoryMiB == 7168, "the release's endpoint and memory: %+v", rel)
 }
 
 func TestImageRepoDropsTagAndDigest(t *testing.T) {
@@ -62,7 +63,7 @@ func granitePlan(t *testing.T) *Installer {
 	in := &Installer{embed: "nomic-embed-text"}
 	var downloads []downloadSize
 	var err error
-	if in.models, downloads, err = loadKnownList(files); err != nil {
+	if in.models, downloads, err = loadKnownList(files, nil); err != nil {
 		t.Fatal(err)
 	}
 	in.cpu = loadCPUFacts(files, downloads)
@@ -82,10 +83,13 @@ func TestModelFlagWithTheCPUServer(t *testing.T) {
 	in.O.Model = "granite4.1:3b"
 	pick, err = in.cpuPick()
 	expect(t, err == nil && pick.Primary() == "granite4.1:3b", "the default by name: %v %v", pick, err)
-	for _, name := range []string{"qwen3:32b", "qwen3:8b", "no-such-model:1b"} {
+	in.O.Model = "qwen3:8b" // 5.2 + 1.2 + 0.5 GB fits the 7 GiB this release gives its CPU server
+	pick, err = in.cpuPick()
+	expect(t, err == nil && pick.Primary() == "qwen3:8b", "a larger listed model that fits the release's memory: %v %v", pick, err)
+	for _, name := range []string{"qwen3:32b", "qwen3:14b", "no-such-model:1b"} {
 		in.O.Model = name
 		_, err = in.cpuPick()
-		expect(t, err != nil && strings.Contains(err.Error(), "--model "+name+" is not a model the small model server") && strings.Contains(err.Error(), "granite4.1:3b, qwen2.5:1.5b"), "%s: %v", name, err)
+		expect(t, err != nil && strings.Contains(err.Error(), "--model "+name+" is not a model the small model server") && strings.Contains(err.Error(), "granite4.1:3b"), "%s: %v", name, err)
 	}
 }
 
@@ -200,4 +204,46 @@ func TestOldLayoutManifestsDryRun(t *testing.T) {
 	out := flatten(rig.out.String())
 	expectContains(t, out, "qwen2.5:1.5b", "size not known")
 	expectAbsent(t, out, "0 MB", "granite")
+}
+
+// A field a release adds to models.yaml, at the top or in an entry, never breaks this kmctl; the fields it knows are
+// still checked entry by entry.
+func TestUnknownModelsYamlFieldsAreIgnored(t *testing.T) {
+	files := testFiles(t, "testdata/manifests-granite")
+	files[modelsFile] = "futureTopLevel: {a: 1}\n" + strings.Replace(files[modelsFile], "  - ollama: granite4.1:3b\n", "  - ollama: granite4.1:3b\n    futureField: yes\n", 1) +
+		"  - image: extra/image\n    sizeGB: 1\n    futureDownloadField: 2\n"
+	var said []string
+	models, downloads, err := loadKnownList(files, func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
+	expect(t, err == nil && len(models) > 0 && len(downloads) == 3, "models %d downloads %d err %v", len(models), len(downloads), err)
+	expect(t, len(said) == 1 && strings.Contains(said[0], "unknown field"), "named at debug level: %v", said)
+	// a known field that is wrong is still refused
+	files[modelsFile] = strings.Replace(files[modelsFile], "sizeGB: 2.1", "sizeGB: heavy", 1)
+	_, _, err = loadKnownList(files, nil)
+	expect(t, err != nil, "a wrong known field is refused")
+	// and an install reads such a file
+	dir := t.TempDir()
+	for name, text := range testFiles(t, "testdata/manifests-granite") {
+		if name == modelsFile {
+			text = "futureTopLevel: 1\n" + strings.Replace(text, "  - ollama: granite4.1:3b\n", "  - ollama: granite4.1:3b\n    futureField: 1\n", 1)
+		}
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rig := newRig(t, "ollama-local", depsOpts{})
+	err = rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, Manifests: dir, DryRun: true})
+	expect(t, err == nil, "dry run: %v\n%s", err, rig.out)
+	expectContains(t, flatten(rig.out.String()), "granite4.1:3b")
+}
+
+// The memory the CPU path needs is the base and what the release declares for its server.
+func TestCPUMemoryNeedFollowsTheRelease(t *testing.T) {
+	rel := &Installer{cpu: testCPUFacts(t, "testdata/manifests-granite")}
+	expect(t, rel.memoryNeedMiB(true) == 3072+7168 && rel.memoryNeedMiB(false) == BaseMemoryMiB, "release: %d", rel.memoryNeedMiB(true))
+	old := &Installer{cpu: loadCPUFacts(map[string]string{}, nil)}
+	expect(t, old.memoryNeedMiB(true) == MemoryNeedMiB(true), "older files fall back: %d", old.memoryNeedMiB(true))
+	expectContains(t, memoryLine(ModelChoice{}, MemoryReading{FreeMiB: 8 * 1024, Source: "linux", HostMiB: 12 * 1024, DockerMiB: 8 * 1024}, rel.cpu.MemoryMiB), "needs 10.0 GiB")
 }

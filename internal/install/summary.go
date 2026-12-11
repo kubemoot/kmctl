@@ -55,7 +55,7 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 		rows = append(rows, Row{"Downloads", d})
 	}
 	rows = append(rows,
-		Row{"Cluster memory", memoryLine(m, mem)},
+		Row{"Cluster memory", memoryLine(m, mem, in.cpu.MemoryMiB)},
 		Row{"Model file", in.D.ModelFilePath() + modelFileNote(in.D.ModelFilePath())},
 		Row{rowInstalls, in.kubemootText(res) + ", NATS (the message bus), and the crew " + crewName + " with its Moot"},
 		Row{"Left out", "Observability (Grafana, Prometheus, Tempo); see " + ObservabilityDocs})
@@ -199,8 +199,12 @@ func (in *Installer) kubemootText(res Resolved) string {
 
 // memoryLine says what the install needs and which memory limits it: the nodes' allocatable memory for an
 // existing context; for a new kind cluster the machine's free memory and what Docker may use.
-func memoryLine(m ModelChoice, mem MemoryReading) string {
-	need := gib(MemoryNeedMiB(m.Host == nil))
+func memoryLine(m ModelChoice, mem MemoryReading, cpuMiB int64) string {
+	needMiB := int64(BaseMemoryMiB)
+	if m.Host == nil {
+		needMiB += cpuMiB
+	}
+	need := gib(needMiB)
 	if mem.Source == memorySourceCluster {
 		return fmt.Sprintf("needs %s; the cluster's %s have %s allocatable", need, plural(mem.Nodes, "node"), gib(mem.FreeMiB))
 	}

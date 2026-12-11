@@ -85,32 +85,37 @@ const modelsFile = "models.yaml"
 // parseKnownModels reads the list strictly: an unknown key, a wrong type or an incomplete entry is an error
 // that names the file.
 func parseKnownModels(data []byte) ([]KnownModel, error) {
-	models, _, err := parseKnownList(data)
+	models, _, _, err := parseKnownList(data)
 	return models, err
 }
 
-// parseKnownList is the one strict read of models.yaml: the models, and the optional downloads list.
-func parseKnownList(data []byte) ([]KnownModel, []downloadSize, error) {
+// parseKnownList is the one read of models.yaml: the models, and the optional downloads list. The fields it knows
+// are validated entry by entry; a field it does not know is ignored, so a release that adds one never breaks this
+// kmctl, and is named in ignored for a debug line.
+func parseKnownList(data []byte) (models []KnownModel, downloads []downloadSize, ignored string, err error) {
 	var doc struct {
 		OverheadGB *float64       `json:"overheadGB"`
 		Models     []KnownModel   `json:"models"`
 		Downloads  []downloadSize `json:"downloads"`
 	}
-	if err := yaml.UnmarshalStrict(data, &doc); err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", modelsFile, err)
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, nil, "", fmt.Errorf("%s: %w", modelsFile, err)
+	}
+	if strict := yaml.UnmarshalStrict(data, &doc); strict != nil {
+		ignored = strict.Error()
 	}
 	if len(doc.Models) == 0 {
-		return nil, nil, fmt.Errorf("%s: the list holds no models", modelsFile)
+		return nil, nil, "", fmt.Errorf("%s: the list holds no models", modelsFile)
 	}
 	if doc.OverheadGB == nil || *doc.OverheadGB < 0 {
-		return nil, nil, fmt.Errorf("%s: overheadGB is missing or negative", modelsFile)
+		return nil, nil, "", fmt.Errorf("%s: overheadGB is missing or negative", modelsFile)
 	}
 	if err := checkEntries(doc.Models, *doc.OverheadGB, doc.Downloads); err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	// the largest download first, so the largest model that fits is the first that fits
 	slices.SortStableFunc(doc.Models, func(a, b KnownModel) int { return int(math.Round((b.SizeGB - a.SizeGB) * 100)) })
-	return doc.Models, doc.Downloads, nil
+	return doc.Models, doc.Downloads, ignored, nil
 }
 
 // checkEntries refuses an incomplete model or downloads entry, and gives each model the list's overhead.
@@ -130,8 +135,11 @@ func checkEntries(models []KnownModel, overhead float64, downloads []downloadSiz
 }
 
 // loadKnownList reads the list from the verified manifests, or refuses naming the file.
-func loadKnownList(files map[string]string) ([]KnownModel, []downloadSize, error) {
-	models, downloads, err := parseKnownList([]byte(files[modelsFile]))
+func loadKnownList(files map[string]string, debugf func(string, ...any)) ([]KnownModel, []downloadSize, error) {
+	models, downloads, ignored, err := parseKnownList([]byte(files[modelsFile]))
+	if ignored != "" && debugf != nil {
+		debugf("ignoring what this kmctl does not know in %s: %s", modelsFile, ignored)
+	}
 	if err != nil {
 		return nil, nil, stop("The model list in the Kubemoot manifests is not valid ("+err.Error()+"). Nothing was changed.",
 			"Use another --version, or fix the --manifests directory.")
@@ -141,7 +149,7 @@ func loadKnownList(files map[string]string) ([]KnownModel, []downloadSize, error
 
 // loadKnownModels is loadKnownList without the downloads.
 func loadKnownModels(files map[string]string) ([]KnownModel, error) {
-	models, _, err := loadKnownList(files)
+	models, _, err := loadKnownList(files, nil)
 	return models, err
 }
 

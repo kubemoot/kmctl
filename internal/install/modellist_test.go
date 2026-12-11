@@ -71,10 +71,9 @@ func TestModelListMissingOrBadRefuses(t *testing.T) {
 	expectContains(t, message(err), "lacks models.yaml")
 	expect(t, !rig.runner.has("helm upgrade"), "went on without the list")
 	for name, text := range map[string]string{
-		"malformed":   "models: [",
-		"unknown key": entryText("    measured: true\n"),
-		"bad value":   entryText("    tested: maybe\n"),
-		"empty":       "",
+		"malformed": "models: [",
+		"bad value": entryText("    tested: maybe\n"),
+		"empty":     "",
 	} {
 		d := t.TempDir()
 		copyManifests(t, d)

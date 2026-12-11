@@ -302,17 +302,17 @@ func TestPrintfWrapsOnATerminalAndBoxesShareOneWidth(t *testing.T) {
 func TestMemoryLineSaysWhatLimits(t *testing.T) {
 	cpu := ModelChoice{}
 	host := ModelChoice{Host: &HostServer{}}
-	cluster := memoryLine(host, MemoryReading{FreeMiB: 22 * 1024, Source: "cluster", Nodes: 3})
+	cluster := memoryLine(host, MemoryReading{FreeMiB: 22 * 1024, Source: "cluster", Nodes: 3}, CPUModelMemoryMiB)
 	expectContains(t, cluster, "needs 3.0 GiB", "the cluster's 3 nodes have 22.0 GiB allocatable")
 	expectAbsent(t, cluster, "this machine")
-	one := memoryLine(host, MemoryReading{FreeMiB: 8 * 1024, Source: "cluster", Nodes: 1})
+	one := memoryLine(host, MemoryReading{FreeMiB: 8 * 1024, Source: "cluster", Nodes: 1}, CPUModelMemoryMiB)
 	expectContains(t, one, "1 node have 8.0 GiB")
-	limited := memoryLine(cpu, MemoryReading{FreeMiB: 8 * 1024, Source: "linux", HostMiB: 12 * 1024, DockerMiB: 8 * 1024})
+	limited := memoryLine(cpu, MemoryReading{FreeMiB: 8 * 1024, Source: "linux", HostMiB: 12 * 1024, DockerMiB: 8 * 1024}, CPUModelMemoryMiB)
 	expectContains(t, limited, "needs 9.0 GiB; Docker may use 8.0 GiB")
-	machine := memoryLine(host, MemoryReading{FreeMiB: 6 * 1024, Source: "linux", HostMiB: 6 * 1024, DockerMiB: 16 * 1024})
+	machine := memoryLine(host, MemoryReading{FreeMiB: 6 * 1024, Source: "linux", HostMiB: 6 * 1024, DockerMiB: 16 * 1024}, CPUModelMemoryMiB)
 	expectContains(t, machine, "needs 3.0 GiB; 6.0 GiB free")
 	expectAbsent(t, machine, "limits the install")
-	unknown := memoryLine(host, MemoryReading{FreeMiB: 6 * 1024, Source: "linux", HostMiB: 6 * 1024})
+	unknown := memoryLine(host, MemoryReading{FreeMiB: 6 * 1024, Source: "linux", HostMiB: 6 * 1024}, CPUModelMemoryMiB)
 	expectContains(t, unknown, "Docker did not say how much it may use")
 }
 

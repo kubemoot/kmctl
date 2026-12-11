@@ -58,13 +58,9 @@ func TestParseKnownModelsRefusesBadLists(t *testing.T) {
 		"zero kv size":      entryText("    contextGBPer16k: 0\n"),
 		"no overhead":       "models:\n  - ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    contextGBPer16k: 1\n",
 		"negative overhead": "overheadGB: -1\nmodels:\n  - ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    contextGBPer16k: 1\n",
-		"unknown field":     entryText("    bogus: 1\n"),
-		"unknown top key":   "bogus: 1\n" + entryText(""),
 		"not yaml":          "models: [",
 		"bad value":         entryText("    tested: maybe\n"),
 		"bad kv value":      "overheadGB: 0.5\nmodels:\n  - ollama: a:1\n    contextLength: 8\n    sizeGB: 1\n    contextGBPer16k: lots\n",
-		"old key":           entryText("    measured: true\n"),
-		"old min key":       entryText("    minGiB: 6\n"),
 		"empty":             "overheadGB: 0.5\nmodels: []\n",
 	} {
 		_, err := parseKnownModels([]byte(text))
@@ -76,6 +72,12 @@ func TestParseKnownModelsRefusesBadLists(t *testing.T) {
 	}
 	if _, err := parseKnownModels([]byte(entryText("    tested: true\n"))); err != nil {
 		t.Errorf("a good list refused: %v", err)
+	}
+	// a field a release adds, at the top or in an entry, is ignored: installer files gaining fields never break a kmctl
+	for name, text := range map[string]string{"unknown field": entryText("    bogus: 1\n"), "unknown top key": "bogus: 1\n" + entryText(""), "old key": entryText("    measured: true\n")} {
+		if _, err := parseKnownModels([]byte(text)); err != nil {
+			t.Errorf("%s: refused: %v", name, err)
+		}
 	}
 }
 

@@ -250,10 +250,10 @@ type ModelChoice struct {
 // chooseModelServer decides the model server from --model-server, the --yes default, or by asking. A
 // decision nobody was asked about is printed as one line.
 func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (ModelChoice, error) {
-	cpuFits := mem.FreeMiB >= MemoryNeedMiB(true)
+	cpuFits := mem.FreeMiB >= in.memoryNeedMiB(true)
 	in.noteUnusedAccelerator(found)
 	if !cpuFits && cpuOnlyOption(in.O.ModelServer, found) {
-		return ModelChoice{}, noRoomForCPU(mem, in.cpu.Model)
+		return ModelChoice{}, noRoomForCPU(mem, in.cpu.Model, in.memoryNeedMiB(true))
 	}
 	if choice, decided, err := in.serverWithoutAsking(found, cpuFits); decided || err != nil {
 		return choice, err
@@ -468,8 +468,7 @@ func (in *Installer) detect(ctx context.Context) []HostServer {
 
 // noRoomForCPU is the stop when the CPU model does not fit and no host server was found: it says how
 // much is free and needed, and points to Ollama on the host as the way in.
-func noRoomForCPU(mem MemoryReading, cpuModel string) error {
-	need := MemoryNeedMiB(true)
+func noRoomForCPU(mem MemoryReading, cpuModel string, need int64) error {
 	short := shortfall(mem, need).(*clierr.Error)
 	return clierr.New(fmt.Sprintf("%s The CPU model needs %s; with a model server on this machine the install needs only %s, and none was found. Nothing was changed.",
 		strings.TrimSuffix(short.Message, " Nothing was changed."), gib(need), gib(BaseMemoryMiB)),
