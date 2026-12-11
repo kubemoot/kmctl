@@ -112,7 +112,7 @@ func TestRender_PlainEndsWithSummaryAfterNotesThenFollowUp(t *testing.T) {
 		t.Fatalf("the summary follows the answer's notes:\n%s", out)
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	want := `Next: kmctl conversation ask homelab-pilot "<next question>" -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251`
+	want := `Next: kmctl conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251`
 	if last := lines[len(lines)-1]; last != want {
 		t.Errorf("last line = %q\nwant %q", last, want)
 	}

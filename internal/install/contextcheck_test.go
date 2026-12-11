@@ -78,7 +78,7 @@ func TestWhereMenuLabelsAndSortsContexts(t *testing.T) {
 	// the checks run before the menu: usable first, then the labelled ones in kubeconfig order; plain shows the same labels
 	_ = rig.install("1\ny\n", Options{ModelServer: "cpu"})
 	out := rig.out.String()
-	expectContains(t, out, "Checking your clusters", "2. Install into the existing context ok\n",
+	expectContains(t, out, "2. Install into the existing context ok\n",
 		"Install into the existing context gone - not reachable", "Install into the existing context has (your current kubectl context) - already has Kubemoot",
 		"Install into the existing context noMem - too little memory (1.0 GiB free, 3.0 GiB needed)",
 		"Install into the existing context dead - did not answer in 300ms")

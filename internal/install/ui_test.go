@@ -215,18 +215,17 @@ func TestFormsDrawOnTheTerminalItselfAndPlainPromptsThroughTheColourWriter(t *te
 
 func TestBannerNamesTheReleaseOrTheManifestsDirectory(t *testing.T) {
 	in := &Installer{}
-	expectContains(t, in.banner(Resolved{Version: "0.97.0"}), "Installing Kubemoot 0.97.0 with kmctl ")
+	expectContains(t, in.banner(Resolved{Version: "0.97.0"}), "kmctl ", ", installing Kubemoot 0.97.0")
 	in.O.Manifests = "/m"
-	expectContains(t, in.banner(Resolved{Version: "0.97.0"}), "Installing Kubemoot from /m with kmctl ")
-	expectAbsent(t, in.banner(Resolved{Version: "0.97.0"}), "0.97.0")
-	expectContains(t, (&Installer{}).banner(Resolved{}), "Installing Kubemoot with kmctl ")
+	expectAbsent(t, in.banner(Resolved{Version: "0.97.0"}), "/m")
+	expectContains(t, (&Installer{}).banner(Resolved{}), ", installing Kubemoot")
 }
 
 func TestTheBannerIsTheFirstLine(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	_ = rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, DryRun: true})
-	first, _, _ := strings.Cut(rig.out.String(), "\n")
-	expectContains(t, first, "Installing Kubemoot 0.99.0 with kmctl")
+	expect(t, strings.HasPrefix(rig.out.String(), "\n\u2500\u2500 Checking this machine "), "the first section is the checks:\n%s", rig.out)
+	expectContains(t, rig.out.String(), "\n  \u250c  kmctl ")
 	expectAbsent(t, rig.out.String(), "needed with a model server on this machine", "downloading and verifying")
 	expectContains(t, flatten(rig.out.String()), "Cluster memory ")
 }

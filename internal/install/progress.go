@@ -84,7 +84,6 @@ func (u *UI) Step(ctx context.Context, n, total int, label string, run func(cont
 // work runs a job that is not a numbered step (checking the clusters): a line, or a spinner on a terminal.
 func (u *UI) work(ctx context.Context, st *stepState, run func(context.Context) error) error {
 	if u.Plain {
-		u.Printf("%s\n", st.label)
 		return run(ctx)
 	}
 	return u.animate(ctx, st, run)
@@ -101,14 +100,6 @@ func (u *UI) StepSoft(ctx context.Context, n, total int, label string, run func(
 // terminal, a line otherwise.
 func (u *UI) Work(ctx context.Context, label string, run func(context.Context) error) error {
 	return u.Step(ctx, 0, 0, label, run)
-}
-
-// title is the step's words: "Step 2 of 7: label", or just the label for work that is not numbered.
-func (st *stepState) title() string {
-	if st.total == 0 {
-		return st.label
-	}
-	return fmt.Sprintf("Step %d of %d: %s", st.n, st.total, st.label)
 }
 
 // Detail puts a short live detail on the step in progress ("4 of 6 pods ready; waiting on the dashboard (missing
@@ -220,11 +211,8 @@ func (u *UI) animate(ctx context.Context, st *stepState, run func(context.Contex
 	err := run(ctx)
 	close(done)
 	<-stopped
-	mark := "done in " + clock(u.now().Sub(st.start))
-	if err != nil {
-		mark = "failed after " + clock(u.now().Sub(st.start))
-	}
-	_, _ = fmt.Fprintf(out, "\r\x1b[K%s - %s\n", st.title(), mark)
+	// work that is not a numbered step leaves nothing behind: the result is reported in the section that follows
+	_, _ = fmt.Fprint(out, "\r\x1b[K")
 	return err
 }
 

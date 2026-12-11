@@ -447,23 +447,13 @@ func (in *Installer) detect(ctx context.Context) []HostServer {
 		return nil
 	}
 	var usable []HostServer
-	lines := make([]string, 0, len(found))
+	in.noModels = nil
 	for _, h := range found {
-		if len(h.Models) == 0 && h.Engine == EngineOllama {
-			// a fresh Ollama is fine: the install downloads the model that is chosen
-			usable = append(usable, h)
-			lines = append(lines, h.Describe(), "  no models yet: the install downloads the one you choose")
-			continue
-		}
-		if len(h.Models) == 0 {
-			in.UI.Printf("Found %s, but it serves no models: start it with one first.\n", h.Describe())
-			continue
+		if len(h.Models) == 0 && h.Engine != EngineOllama {
+			in.noModels = append(in.noModels, h.Describe())
+			continue // a fresh Ollama is fine: the install downloads the model that is chosen
 		}
 		usable = append(usable, h)
-		lines = append(lines, h.Describe(), "  models: "+strings.Join(h.Models, ", "))
-	}
-	if len(usable) > 0 {
-		in.UI.Block("Found a model server on this machine", lines...)
 	}
 	return usable
 }

@@ -128,7 +128,8 @@ func TestPlanLabelsAlignInOneColumnAndValuesHangUnderTheValue(t *testing.T) {
 	expect(t, rig.install("", screenOptions(func(o *Options) { o.DryRun = true })) == nil, "dry run failed")
 	out := rig.out.String()
 	section := out[strings.Index(out, "What the install will do"):]
-	section = section[:strings.Index(section, "\n\n")+1]
+	section = section[strings.Index(section, "\n\n")+2:]
+	section = "\n" + section[:strings.Index(section, "\n\n")+1]
 	labels := []string{"Model server", "Cluster memory", "Model file", "Left out", "kmctl", "Where", "Kubernetes", "Accelerator", "Model", "Embeddings", "Installs"}
 	column := strings.Index(strings.Split(section, "\n")[1], "dev")
 	for _, l := range strings.Split(section, "\n")[1:] {
@@ -204,7 +205,7 @@ func TestEverySectionOpensWithATitledRuleAndOneBlankLineSeparatesThem(t *testing
 			expect(t, utf8.RuneCountInString(l) == 99, "the rule is the width of the terminal, less one: %d %q", utf8.RuneCountInString(l), l)
 		}
 	}
-	titles := []string{"Found a model server on this machine", "What the install will do", "Installing", "Kubemoot 0.99.0 is installed (kind-kubemoot)", "Next steps"}
+	titles := []string{"Checking this machine", "What the install will do", "Installing", "Kubemoot 0.99.0 is installed (kind-kubemoot)", "Next steps"}
 	expect(t, len(rules) == len(titles), "%d rules for %d sections:\n%s", len(rules), len(titles), rig.out)
 	for i, at := range rules {
 		expectContains(t, lines[at], "\u2500\u2500 "+titles[i])

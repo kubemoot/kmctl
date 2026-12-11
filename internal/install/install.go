@@ -46,6 +46,7 @@ type Installer struct {
 	models    []KnownModel      // the suggested models, read from the verified manifests
 	embed     string            // the embedding model the chart names, "" until read or when it cannot be
 	embedRead bool              // embed was looked for
+	noModels  []string          // model servers found that serve no models
 }
 
 // Run is the whole install, in the order the shell quickstart does it: look, check memory, ask,
@@ -107,18 +108,16 @@ func (in *Installer) checkFlags() error {
 	return in.checkRegistryAuth()
 }
 
-// banner is the first line: what is installed, and by which kmctl.
+// banner is the opener of the first trail: which kmctl installs what.
 func (in *Installer) banner(res Resolved) string {
 	what := "Kubemoot " + res.Version
 	switch {
-	case in.O.Manifests != "":
-		what = "Kubemoot from " + in.O.Manifests
 	case res.Version == "":
 		what = productName
 	case rcRe.MatchString(res.Version):
 		what += " (a release candidate, for testing)"
 	}
-	return fmt.Sprintf("Installing %s with kmctl %s", what, version.Version)
+	return fmt.Sprintf("kmctl %s, installing %s", version.Version, what)
 }
 
 // needTools checks the tools the path needs, all at once. A real install refuses before it changes anything; a dry run

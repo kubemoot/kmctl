@@ -107,7 +107,6 @@ func (in *Installer) resolve(ctx context.Context, tmp string) (Resolved, error) 
 			return res, o.manifestsMismatch(missing)
 		}
 		res.ManifestsDir = o.Manifests
-		in.UI.Printf("%s\n", in.banner(res))
 		return res, nil
 	}
 	if rcRe.MatchString(o.Version) && o.Source != "" {
@@ -120,12 +119,12 @@ func (in *Installer) resolve(ctx context.Context, tmp string) (Resolved, error) 
 	}
 	res.Version = rel.Version
 	res.ManifestsDir = filepath.Join(tmp, "manifests")
-	in.UI.Printf("%s\n", in.banner(res))
 	if how != "" {
 		in.UI.Decided("Kubemoot version", rel.Version, how)
 	}
-	in.UI.Printf("Downloading and verifying its installer manifests\n")
-	err = FetchManifests(ctx, in.D.Releases, in.D.Verifier, rel, res.ManifestsDir, o.download(), o.AllowUnsigned)
+	err = in.UI.Work(ctx, "Downloading and verifying the installer manifests", func(ctx context.Context) error {
+		return FetchManifests(ctx, in.D.Releases, in.D.Verifier, rel, res.ManifestsDir, o.download(), o.AllowUnsigned)
+	})
 	return res, err
 }
 
@@ -214,7 +213,7 @@ func (o Options) optInText() string {
 		case optSource:
 			parts = append(parts, "--source: charts and images from "+registryHost(o.Source)+", not the public release")
 		case optManifestsDir:
-			parts = append(parts, "--manifests: "+o.Manifests+" is not checked against a release (no checksum, no signature)")
+			parts = append(parts, "--manifests: "+o.Manifests+" is not checked against a release")
 		case optUnsigned:
 			parts = append(parts, "--allow-unsigned: the manifests' signature is not verified")
 		case optInsecure:

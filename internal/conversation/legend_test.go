@@ -13,49 +13,54 @@ func trackerWith(signals ...string) *Tracker {
 	return t
 }
 
-func TestLegendListsOnlyTheSignalsThatAppeared(t *testing.T) {
-	got := Legend(trackerWith("agree", "concern", "agree"))
-	if got != "agree: the agent agrees with the answer; concern: the agent flagged doubt about part of its answer" {
-		t.Errorf("legend = %q", got)
+func TestSignalsLineExplainsEachKindThatAppeared(t *testing.T) {
+	s := Summary{Signals: map[string]int{"agree": 2, "concern": 1}}
+	got := s.signalsLine()
+	want := "Signals: 2 agree (the agent agrees with the answer), 1 concern (the agent flagged doubt about part of its answer)"
+	if got != want {
+		t.Errorf("signals line = %q", got)
 	}
-	if strings.Contains(got, "block") || strings.Contains(got, "stand_aside") {
+	if strings.Contains(got, "block") {
 		t.Errorf("a signal that did not appear is listed: %q", got)
 	}
-}
-
-func TestLegendIsEmptyWithoutSignalsAndIgnoresUnknownOnes(t *testing.T) {
-	if got := Legend(trackerWith()); got != "" {
-		t.Errorf("no agents: %q", got)
-	}
-	if got := Legend(trackerWith("mystery")); got != "" {
-		t.Errorf("unknown signal: %q", got)
+	if got := (Summary{Signals: map[string]int{"mystery": 1}}).signalsLine(); got != "Signals: 1 mystery" {
+		t.Errorf("unknown kind: %q", got)
 	}
 }
 
-func TestLegendShowsUnderTheAgentRowsAndInThePlainClosing(t *testing.T) {
+func TestAnswerScreensCarryNoSeparateLegend(t *testing.T) {
 	tr := trackerWith("concern")
-	m := liveModel{o: Options{Crew: "c"}, t: tr}
-	if out := m.render(); !strings.Contains(out, "concern: the agent flagged doubt") {
-		t.Errorf("full view:\n%s", out)
+	if out := (liveModel{o: Options{Crew: "c"}, t: tr}).render(); strings.Contains(out, "flagged doubt") {
+		t.Errorf("full view has a legend line:\n%s", out)
 	}
-	if out := closing(tr, Options{Crew: "c", ConversationID: "id"}); !strings.Contains(out, "Legend: concern: the agent flagged doubt") {
+	out := closing(tr, Options{Crew: "c", ConversationID: "id"})
+	if strings.Contains(out, "Legend:") || !strings.Contains(out, "- Signals: 1 concern (the agent flagged doubt") {
 		t.Errorf("plain closing:\n%s", out)
-	}
-	if out := closing(trackerWith(), Options{Crew: "c"}); strings.Contains(out, "Legend:") {
-		t.Errorf("no signals, no legend:\n%s", out)
 	}
 }
 
 func TestPrintedFollowUpCommandsNameTheRunningBinary(t *testing.T) {
 	restore := selfcmdOverride()
 	defer restore()
-	for _, got := range []string{FollowUp("c", "ns", "id"), WorkspaceFetch("c", "ns", "k"), Reattach("c", "ns", "id")} {
+	for _, got := range []string{FollowUp("c", "ns", "id", ""), WorkspaceFetch("c", "ns", "k", ""), Reattach("c", "ns", "id", "")} {
 		if !strings.HasPrefix(got, `C:\My Tools\kmctl.exe conversation `) {
 			t.Errorf("command = %q", got)
 		}
 	}
 	restore()
-	if got := FollowUp("c", "ns", "id"); !strings.HasPrefix(got, "kmctl conversation ask c") {
+	if got := FollowUp("c", "ns", "id", ""); !strings.HasPrefix(got, "kmctl conversation ask c") {
 		t.Errorf("on the path: %q", got)
+	}
+}
+
+func TestPrintedCommandsCarryTheContextTheUserPassed(t *testing.T) {
+	flags := " --context kind-kubemoot --kubeconfig /k/config"
+	for _, got := range []string{FollowUp("c", "ns", "id", flags), WorkspaceFetch("c", "ns", "k", flags), Reattach("c", "ns", "id", flags)} {
+		if !strings.HasPrefix(got, "kmctl --context kind-kubemoot --kubeconfig /k/config conversation ") {
+			t.Errorf("command lacks the global flags: %q", got)
+		}
+	}
+	if got := FollowUp("c", "ns", "id", ""); strings.Contains(got, "--context") || !strings.Contains(got, "ask c '<next question>' -n ns") {
+		t.Errorf("no flags given, single-quoted question: %q", got)
 	}
 }

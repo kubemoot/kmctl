@@ -15,6 +15,8 @@ type Options struct {
 	Crew           string
 	Namespace      string
 	ConversationID string
+	// Flags are the global flags the person passed (" --context X --kubeconfig Y"), repeated in every command printed.
+	Flags string
 	// Announce prints the conversation ID first, for a turn kmctl just started.
 	Announce bool
 	// Start is when the turn began; zero means when rendering starts.
@@ -57,7 +59,7 @@ func (o Options) since() string {
 
 // summarize is the summary of what t saw, with the commands that fetch its workspace objects.
 func (o Options) summarize(t *Tracker) Summary {
-	return t.Summarize(o.since()).WithFetchCommands(o.Crew, o.Namespace)
+	return t.Summarize(o.since()).WithFetchCommands(o.Crew, o.Namespace, o.Flags)
 }
 
 // sink writes one output mode: a start, one call per event, and an end.

@@ -104,7 +104,7 @@ func fetchReceipt(ctx context.Context, f *client.Factory, sf streamFlags, crew, 
 		return id, closed, nil
 	}
 	if ctx.Err() != nil || errors.Is(err, discussion.ErrNoClose) {
-		o := conversation.Options{Crew: crew, Namespace: ns, ConversationID: id}
+		o := conversation.Options{Crew: crew, Namespace: ns, ConversationID: id, Flags: globalFlags(f)}
 		return id, closed, w.endErr(ctx, err, sf.timeout, o)
 	}
 	return id, closed, explainGateway(ctx, f, err, crew, ns)
