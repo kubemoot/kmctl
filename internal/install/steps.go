@@ -159,7 +159,46 @@ func (r *run) addons(ctx context.Context) error {
 	if err := r.markNamespaces(ctx); err != nil {
 		return err
 	}
-	return r.markRelease(ctx, "cnpg", cnpgNS)
+	if err := r.markRelease(ctx, "cnpg", cnpgNS); err != nil {
+		return err
+	}
+	return r.waitCNPGServed(ctx)
+}
+
+// gvrCRD and cnpgClusterCRD name the CloudNativePG Cluster definition the Kubemoot chart renders its vector store from.
+var gvrCRD = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
+
+const cnpgClusterCRD = "clusters.postgresql.cnpg.io"
+
+// waitCNPGServed holds the install until the API server serves the CloudNativePG Cluster kind: its definition is
+// Established and a list of Clusters is answered. The Kubemoot chart renders the vector store only when the API
+// reports that kind (.Capabilities.APIVersions), so a chart installed a moment before the API reports it has no
+// vector store and the install waits for a document store that is never made. It ends on that state, never on a clock;
+// the readiness timeout is its safety net, as for every wait.
+func (r *run) waitCNPGServed(ctx context.Context) error {
+	return r.waitFor(ctx, wait{
+		what: "The document store's API (CloudNativePG)", look: "kubectl get crd " + cnpgClusterCRD,
+		ready: func(ctx context.Context) (bool, error) {
+			crd, err := r.cluster.Get(ctx, gvrCRD, "", cnpgClusterCRD)
+			if err != nil {
+				return false, err
+			}
+			conds, _, _ := unstructured.NestedSlice(crd.Object, "status", "conditions")
+			established := false
+			for _, c := range conds {
+				if m, ok := c.(map[string]any); ok && m["type"] == "Established" && m["status"] == condTrue {
+					established = true
+				}
+			}
+			if !established {
+				return false, nil
+			}
+			if _, err := r.cluster.List(ctx, gvrCNPGCluster, ""); err != nil {
+				return false, err
+			}
+			return true, nil
+		},
+	})
 }
 
 // timeoutSeconds is the readiness timeout in the form kubectl and helm take.
