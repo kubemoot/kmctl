@@ -81,8 +81,8 @@ func TestUninstallWithNoRecord(t *testing.T) {
 		err := rig.uninstall("y\n", UninstallOptions{Yes: true, Context: "prod"})
 		expect(t, err == nil, "%v\n%s", err, rig.out)
 		out := rig.out.String()
-		expectContains(t, out, "delete-crew hello", "uninstall-release nats nats", "delete-namespace nats", "delete-namespace hello")
-		expectAbsent(t, out, "delete-crds", "delete-kind-cluster", "kubemoot-operator", "cnpg", "ollama")
+		expectContains(t, out, "remove the starter crew in hello", "uninstall nats", "delete nats", "hello")
+		expectAbsent(t, out, "custom resource definitions", "kind cluster", "kubemoot-operator", "cnpg", "ollama")
 		expect(t, rig.runner.has("delete namespace nats"), "namespace not deleted: %v", rig.runner.ran())
 	})
 	t.Run("--yes does not answer the question", func(t *testing.T) {
@@ -99,7 +99,10 @@ func TestUninstallWithNoRecord(t *testing.T) {
 	})
 	t.Run("an unknown context", func(t *testing.T) {
 		rig := newRig(t, "x", depsOpts{})
-		expect(t, rig.uninstall("", UninstallOptions{Yes: true, Context: "nope"}) != nil, "unknown context accepted")
+		err := rig.uninstall("", UninstallOptions{Yes: true, Context: "nope"})
+		expect(t, err == nil, "a context that is not there is nothing to remove, not a failure: %v", err)
+		expectContains(t, rig.out.String(), "Nothing to remove: no context named nope.")
+		expect(t, !rig.runner.has("delete"), "deleted: %v", rig.runner.ran())
 	})
 }
 
@@ -169,7 +172,7 @@ func TestPrintedCommandsUseTheCommandNameAndNeverWrap(t *testing.T) {
 	} {
 		expectContains(t, out, "\n       "+cmd+"\n")
 	}
-	expectContains(t, out, "The first answer loads the model and can take a minute or two; later answers are faster.")
+	expectContains(t, out, "The first answer loads the model, so allow a minute or two.")
 	expect(t, strings.Index(out, "conversation ask hello") < strings.Index(out, "port-forward"), "the example command comes first")
 }
 
@@ -208,4 +211,22 @@ func TestReadinessCheckWaitsForEveryAgentAndTheModels(t *testing.T) {
 	r := &run{in: &Installer{D: host.Deps}, model: ModelChoice{Host: &HostServer{Engine: EngineOllama, URL: "http://localhost:11434"}, Pick: ModelPick{Base: "qwen3:8b"}}}
 	_, err = r.modelsServed(t.Context())
 	expect(t, err == nil, "a server that answers: %v", err)
+}
+
+// A kind cluster whose context is gone from the kubeconfig is found by name and removed.
+func TestUninstallFindsAKindClusterWhoseContextIsGone(t *testing.T) {
+	rig := newRig(t, "x", depsOpts{respond: func(c call) (string, error) {
+		if c.Name == "kind" && len(c.Args) > 0 && c.Args[0] == "get" {
+			return "kubemoot\n", nil
+		}
+		return "", nil
+	}})
+	err := rig.uninstall("y\n", UninstallOptions{Yes: true, Context: "kind-kubemoot"})
+	expect(t, err == nil, "uninstall: %v\n%s", err, rig.out)
+	expectContains(t, rig.out.String(), "kind lists the cluster kubemoot", "Deleting the kind cluster kubemoot")
+	expect(t, rig.runner.has("kind", "delete", "cluster", "--name", "kubemoot"), "the cluster was not deleted: %v", rig.runner.ran())
+
+	none := newRig(t, "x", depsOpts{})
+	expect(t, none.uninstall("", UninstallOptions{Yes: true, Context: "kind-other"}) == nil, "no such kind cluster is not a failure")
+	expectContains(t, none.out.String(), "Nothing to remove: no context named kind-other.")
 }

@@ -89,7 +89,7 @@ func (u *UI) TrailOpen(text string) {
 // TrailClose ends the trail: a bar line, and the closer with the total time.
 func (u *UI) TrailClose(total time.Duration) {
 	g := u.glyphs()
-	_, _ = fmt.Fprintf(u.writer(), "  %s\n  %s  Installed in %s\n", u.color("63", g.bar), u.color("63", g.closer), clock(total))
+	_, _ = fmt.Fprintf(u.writer(), "  %s\n  %s  %s in %s\n", u.color("63", g.bar), u.color("63", g.closer), u.doneWord(), clock(total))
 }
 
 // stepDone prints the line of a finished step.
@@ -113,7 +113,7 @@ func (u *UI) stepFailed(st *stepState, err error) {
 	if st.soft {
 		return
 	}
-	_, _ = fmt.Fprintf(out, "  %s\n  %s  Install stopped at step %d of %d (%s)\n", u.color("63", g.bar), u.color("63", g.closer), st.n, st.total, st.label)
+	_, _ = fmt.Fprintf(out, "  %s\n  %s  %s at step %d of %d (%s)\n", u.color("63", g.bar), u.color("63", g.closer), u.stopWord(), st.n, st.total, st.label)
 }
 
 // wrapText breaks text into lines of at most width cells on word boundaries; a longer word stays whole.
@@ -214,4 +214,21 @@ func (u *UI) TrailChecks(title, opener, closer string, lines []CheckLine) {
 		_, _ = fmt.Fprintf(out, "  %s  %s\n", u.color("2", g.done), l.Text)
 	}
 	_, _ = fmt.Fprintf(out, "  %s\n  %s  %s\n", u.color("63", g.bar), u.color("63", g.closer), closer)
+}
+
+// Words sets what the trail's closer says: "Installed" and "Install stopped" by default.
+func (u *UI) Words(done, stopped string) { u.done, u.stopped = done, stopped }
+
+func (u *UI) doneWord() string {
+	if u.done == "" {
+		return "Installed"
+	}
+	return u.done
+}
+
+func (u *UI) stopWord() string {
+	if u.stopped == "" {
+		return "Install stopped"
+	}
+	return u.stopped
 }

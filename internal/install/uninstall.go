@@ -58,14 +58,14 @@ func (r *Record) Plan(o UninstallOptions, otherMoots []string) ([]Action, error)
 		plan = append(plan, Action{verbDeleteMoot, []string{m}})
 	}
 	for _, m := range r.All(keyMoot) {
-		plan = append(plan, Action{"delete-crew", []string{m}}, Action{verbDeleteMoot, []string{m}})
+		plan = append(plan, Action{verbDeleteCrew, []string{m}}, Action{verbDeleteMoot, []string{m}})
 	}
 	plan = append(plan, r.modelActions()...)
 	plan = append(plan, r.copyActions()...)
 	plan = append(plan, r.releaseActions()...)
 	plan = append(plan, r.clusterScopedActions()...)
 	for _, ns := range r.All(keyNamespace) {
-		plan = append(plan, Action{"delete-namespace", []string{ns}})
+		plan = append(plan, Action{verbDeleteNS, []string{ns}})
 	}
 	return append(append(plan, r.keepFileActions()...), Action{Verb: verbForgetRecord}), nil
 }
@@ -96,7 +96,7 @@ func (r *Record) copyActions() []Action {
 func (r *Record) keepFileActions() []Action {
 	var out []Action
 	for _, f := range r.All(keyModelFile) {
-		out = append(out, Action{"keep-file", []string{f}})
+		out = append(out, Action{verbKeepFile, []string{f}})
 	}
 	return out
 }
@@ -142,6 +142,8 @@ type Uninstaller struct {
 	UI   *UI
 	O    UninstallOptions
 	gone bool // the recorded context is no longer in the kubeconfig
+	// copies are the configured models Ollama could not remove, for the next steps to say how to.
+	copies []string
 }
 
 // findRecord picks the record to remove: the one for --context, or the only one there is.
@@ -197,12 +199,16 @@ func (u *Uninstaller) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	u.title(rec.Get(keyContext))
 	tmp, err := u.D.TempDir()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	runner, others, err := u.selectCluster(ctx, rec, rec.Get(keyContext), tmp)
+	if errors.Is(err, errNothingToRemove) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -213,25 +219,18 @@ func (u *Uninstaller) Run(ctx context.Context) error {
 	if err := u.showAndConfirm(rec, plan); err != nil || u.O.PlanOnly || u.nothingFound(rec, plan) {
 		return err
 	}
-	for _, a := range plan {
-		u.UI.Printf("-> %s\n", redactSets(a.String()))
-		if err := u.apply(ctx, runner, rec, a); err != nil {
-			return fmt.Errorf("%s: %w%s", a, err, u.timeoutHint(err))
-		}
-	}
-	u.UI.Printf("uninstall: done\n")
-	return nil
+	return u.removing(ctx, runner, rec, plan)
 }
 
 // deleteCopy removes the configured model (never its base) from the Ollama it was made on. Ollama not answering is said, not fatal: the
 // rest of the uninstall goes on.
 func (u *Uninstaller) deleteCopy(ctx context.Context, name, host string) error {
 	if host == "" {
-		u.UI.Printf("   cannot say which Ollama holds the configured model %s: remove it with: ollama rm %s\n", name, name)
+		u.copies = append(u.copies, name)
 		return nil
 	}
 	if err := u.D.DeleteOllamaModel(ctx, host, name); err != nil {
-		u.UI.Printf("   could not remove the configured model %s from Ollama at %s (%v): remove it with: ollama rm %s\n", name, host, err, name)
+		u.copies = append(u.copies, name)
 	}
 	return nil
 }
@@ -249,25 +248,23 @@ func (u *Uninstaller) nothingFound(rec *Record, plan []Action) bool {
 	if !u.O.discovered || len(plan) != 1 {
 		return false
 	}
-	u.UI.Printf("Nothing in context %s carries %s; nothing to delete.\n", rec.Get(keyContext), createdByLabel)
+	u.UI.blank()
+	u.UI.Text(sectionIndent, fmt.Sprintf("Nothing in context %s carries %s; nothing to delete.", rec.Get(keyContext), createdByLabel))
 	return true
 }
 
 // showAndConfirm prints the plan and, unless it is only a plan, asks before anything is deleted.
 func (u *Uninstaller) showAndConfirm(rec *Record, plan []Action) error {
-	contextName := rec.Get(keyContext)
-	u.UI.Printf("Uninstall plan for context %s:\n", contextName)
-	for _, a := range plan {
-		u.UI.Printf("  %s\n", a)
-		if a.Verb == verbDeleteOllama {
-			u.UI.Printf("    (removes only the configured model %s; the base model it was made from stays in Ollama)\n", a.Args[0])
-		}
-	}
-	if u.O.PlanOnly || (u.O.discovered && len(plan) == 1) {
+	if u.O.discovered && len(plan) == 1 {
 		return nil
 	}
-	if plan[0].Verb == verbDeleteKindCluster {
-		u.UI.Printf("WARNING: deleting the kind cluster removes everything in it, including any workload added since the install.\n")
+	contextName := rec.Get(keyContext)
+	u.UI.Section("What the uninstall will do", planRows(plan)...)
+	if u.O.PlanOnly {
+		return nil
+	}
+	if !u.O.Yes || u.gone || u.O.discovered {
+		u.UI.heading(choicesTitle)
 	}
 	return u.confirm(contextName)
 }
@@ -281,7 +278,7 @@ func (u *Uninstaller) selectCluster(ctx context.Context, rec *Record, contextNam
 		return nil, nil, clierr.New("cannot read your kubeconfig", "Check KUBECONFIG.", err)
 	}
 	if !hasContext(names, contextName) && u.O.discovered {
-		return nil, nil, RefuseUnknownContext(contextName)
+		return u.noRecordNoContext(ctx, rec, contextName)
 	}
 	if !hasContext(names, contextName) {
 		return u.goneCluster(ctx, rec, contextName)
@@ -305,6 +302,27 @@ func (u *Uninstaller) selectCluster(ctx context.Context, rec *Record, contextNam
 	return runner, others, err
 }
 
+// errNothingToRemove ends the uninstall of a context that is not there: not a failure.
+var errNothingToRemove = errors.New("nothing to remove")
+
+// noRecordNoContext handles a --context that has no record and is not in the kubeconfig: a kind cluster of the
+// name behind "kind-NAME" is found and removed, anything else is nothing to remove.
+func (u *Uninstaller) noRecordNoContext(ctx context.Context, rec *Record, contextName string) (Runner, []string, error) {
+	name, isKind := strings.CutPrefix(contextName, "kind-")
+	if isKind && name != "" && u.D.Have(toolKind) && u.D.kindClusterExists(ctx, name) {
+		u.O.discovered = false
+		found := &Record{Path: rec.Path}
+		if err := errors.Join(found.Add(keyContext, contextName), found.Add(keyKindName, name), found.Add(keyClusterCreated, recordTrue)); err != nil {
+			return nil, nil, err
+		}
+		*rec = *found
+		return u.goneCluster(ctx, rec, contextName)
+	}
+	u.UI.blank()
+	u.UI.Text(sectionIndent, "Nothing to remove: no context named "+contextName+".")
+	return nil, nil, errNothingToRemove
+}
+
 func (u *Uninstaller) goneCluster(ctx context.Context, rec *Record, contextName string) (Runner, []string, error) {
 	kind := rec.Get(keyKindName)
 	if kind == "" || rec.Get(keyClusterCreated) != recordTrue {
@@ -316,7 +334,8 @@ func (u *Uninstaller) goneCluster(ctx context.Context, rec *Record, contextName 
 	if !u.D.kindClusterExists(ctx, kind) {
 		return nil, nil, stop(fmt.Sprintf("context %s is not in your kubeconfig and kind does not list a cluster named %s.", contextName, kind), "Delete the record "+rec.Path+" if it is stale.")
 	}
-	u.UI.Printf("context %s is gone from your kubeconfig; kind lists the cluster %s\n", contextName, kind)
+	u.UI.blank()
+	u.UI.Text(sectionIndent, fmt.Sprintf("Context %s is gone from your kubeconfig; kind lists the cluster %s.", contextName, kind))
 	u.O.KeepCluster = false
 	u.gone = true
 	return u.D.Run, nil, nil
@@ -358,10 +377,6 @@ func (u *Uninstaller) apply(ctx context.Context, r Runner, rec *Record, a Action
 	}
 	if a.Verb == verbDeleteOllama {
 		return u.deleteCopy(ctx, a.Args[0], a.Args[1])
-	}
-	if a.Verb == "keep-file" {
-		u.UI.Printf("   %s stays: it is yours, delete it when you no longer need it\n", a.Args[0])
-		return nil
 	}
 	do, ok := actions[a.Verb]
 	if !ok {
@@ -466,7 +481,7 @@ func deleteCRDs(ctx context.Context, r Runner, group, wait string) error {
 	if len(names) == 0 {
 		return nil
 	}
-	return kubectl(ctx, r, append([]string{"delete"}, append(names, "--ignore-not-found", "--wait", "--timeout="+wait)...)...)
+	return kubectl(ctx, r, append([]string{wordDelete}, append(names, "--ignore-not-found", "--wait", "--timeout="+wait)...)...)
 }
 
 // marked lists the names of the objects of kind (with extra kubectl args) that carry the install's label.

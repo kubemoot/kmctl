@@ -22,10 +22,14 @@ const (
 var (
 	styleRule    = lipgloss.NewStyle().Foreground(lipgloss.Color("63"))
 	styleCommand = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
+	styleWarn    = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
 )
 
 // Row is one label and value of a section. A value of several lines ("\n") lines up under its first.
 type Row struct{ Label, Value string }
+
+// warnMark starts a row value that is a warning: it is printed in the warning color on a terminal.
+const warnMark = "\x01"
 
 // A section's rule is the terminal's width less one (so a full line does not wrap by itself), up to 100
 // columns; 80 when the output is not a terminal.
@@ -90,12 +94,17 @@ func (u *UI) rows(rows []Row) {
 	column += labelGap
 	for _, r := range rows {
 		label := r.Label + strings.Repeat(" ", column-utf8.RuneCountInString(r.Label))
-		for i, line := range strings.Split(r.Value, "\n") {
+		value, warn := strings.CutPrefix(r.Value, warnMark)
+		var style *lipgloss.Style
+		if warn {
+			style = &styleWarn
+		}
+		for i, line := range strings.Split(value, "\n") {
 			lead := strings.Repeat(" ", sectionIndent+column)
 			if i == 0 {
 				lead = strings.Repeat(" ", sectionIndent) + label
 			}
-			u.printWrapped(lead, strings.Repeat(" ", sectionIndent+column), line)
+			u.printStyled(lead, strings.Repeat(" ", sectionIndent+column), line, style)
 		}
 	}
 }
@@ -118,7 +127,10 @@ func (u *UI) Text(indent int, text string) {
 
 // printWrapped prints text after lead, wrapped on word boundaries to the terminal's width, the continuation
 // lines starting with hang. A word longer than the width stays whole.
-func (u *UI) printWrapped(lead, hang, text string) {
+func (u *UI) printWrapped(lead, hang, text string) { u.printStyled(lead, hang, text, nil) }
+
+// printStyled is printWrapped with each line painted by style (nil for none) on a terminal in color.
+func (u *UI) printStyled(lead, hang, text string, style *lipgloss.Style) {
 	width := u.textWidth()
 	line, empty := lead, true
 	var out []string
@@ -135,7 +147,10 @@ func (u *UI) printWrapped(lead, hang, text string) {
 	}
 	out = append(out, line)
 	for _, l := range out {
-		_, _ = fmt.Fprintln(u.Out, l)
+		if style != nil && u.Styled {
+			l = style.Render(l)
+		}
+		_, _ = fmt.Fprintln(u.writer(), l)
 	}
 }
 
@@ -178,4 +193,19 @@ func (u *UI) dash() string {
 		return "-"
 	}
 	return "\u2500"
+}
+
+// StepText prints the sentence of a numbered next step, its continuation lines under the words.
+func (u *UI) StepText(text string) {
+	u.printWrapped("  ", strings.Repeat(" ", stepBody), text)
+}
+
+// NextStep prints, after a blank line (but the first, which follows the section's own), a numbered sentence and its
+// command, indented under it.
+func (u *UI) NextStep(n int, sentence, command string) {
+	if n > 1 {
+		u.blank()
+	}
+	u.StepText(fmt.Sprintf("%d. %s", n, sentence))
+	u.PrintCommandAt(stepIndent, command)
 }

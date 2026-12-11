@@ -64,7 +64,7 @@ func TestUninstallPlanOnlyChangesNothing(t *testing.T) {
 	if err := rig.uninstall("", UninstallOptions{PlanOnly: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(rig.out.String(), "Uninstall plan for context prod") || !strings.Contains(rig.out.String(), "delete-namespace nats") {
+	if !strings.Contains(rig.out.String(), "Removes what kmctl install added to prod") || !strings.Contains(flatten(rig.out.String()), "Namespaces delete") {
 		t.Errorf("plan not shown:\n%s", rig.out)
 	}
 	for _, line := range rig.runner.ran() {
@@ -102,7 +102,7 @@ func TestUninstallDeletesOnlyAKindClusterItCreated(t *testing.T) {
 	if !rig.runner.has("kind delete cluster --name kubemoot") || rig.runner.has("kubectl delete") {
 		t.Errorf("%v", rig.runner.ran())
 	}
-	if !strings.Contains(rig.out.String(), "WARNING: deleting the kind cluster") {
+	if !strings.Contains(rig.out.String(), "and everything in it, including anything added since the install") {
 		t.Errorf("no warning:\n%s", rig.out)
 	}
 	other := newRig(t, "ollama-local", depsOpts{})

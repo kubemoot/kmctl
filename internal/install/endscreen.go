@@ -3,7 +3,6 @@ package install
 import (
 	"context"
 	"fmt"
-	"strings"
 )
 
 // dashboardURL is where the dashboard answers once its port is forwarded.
@@ -42,21 +41,17 @@ func (r *run) kubemootName() string {
 }
 
 // step prints the sentence of a numbered step, its continuation lines under the words.
-func (r *run) step(text string) {
-	r.in.UI.printWrapped("  ", strings.Repeat(" ", stepBody), text)
-}
+func (r *run) step(text string) { r.in.UI.StepText(text) }
 
 // nextStep prints a numbered sentence and its command, indented under it.
 func (r *run) nextStep(n int, sentence, command string) {
-	r.in.UI.blank()
-	r.step(fmt.Sprintf("%d. %s", n, sentence))
-	r.in.UI.PrintCommandAt(stepIndent, command)
+	r.in.UI.NextStep(n, sentence, command)
 }
 
 // askStep is the first next step: an example question from the crew as a command, and two more to try.
 func (r *run) askStep(ctx context.Context) {
 	first, others := shownQuestions(r.exampleQuestions(ctx), r.in.D.perm())
-	r.step("1. Ask the crew a question. The first answer loads the model and can take a minute or two; later answers are faster.")
+	r.step("1. Ask the crew a question. The first answer loads the model, so allow a minute or two.")
 	r.in.UI.PrintCommandAt(stepIndent, r.askCommand(first))
 	if len(others) == 0 {
 		return

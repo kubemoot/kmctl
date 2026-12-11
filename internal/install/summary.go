@@ -3,9 +3,6 @@ package install
 import (
 	"context"
 	"fmt"
-	"strings"
-
-	"github.com/kubemoot/kmctl/internal/version"
 )
 
 // ObservabilityDocs says how to add Grafana, Prometheus and Tempo, which the install leaves out.
@@ -34,6 +31,7 @@ const (
 	rowInstalls = "Installs"
 	rowWhere    = "Where"
 	rowModel    = "Model"
+	rowServer   = "Model server"
 )
 
 // summarize shows, before anything changes, what will happen in plain words: where Kubemoot goes, the
@@ -41,11 +39,11 @@ const (
 // to a row.
 func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res Resolved, mem MemoryReading, cluster Cluster) {
 	in.embeddingModel(ctx, res)
-	rows := []Row{{"kmctl", version.Version}, {rowWhere, t.Where()}}
+	rows := []Row{{rowWhere, t.Where()}}
 	rows = append(rows, in.kubernetesRow(ctx, t, cluster)...)
 	rows = append(rows,
 		Row{"Accelerator", acceleratorLine(in)},
-		Row{"Model server", serverLine(m)},
+		Row{rowServer, serverLine(m)},
 		Row{rowModel, modelLine(m)})
 	if e := in.embeddingRow(m); e != "" {
 		rows = append(rows, Row{"Embeddings", e})
@@ -153,14 +151,10 @@ func windowWords(tokens int) string {
 }
 
 func modelFileNote(path string) string {
-	models, exists := existingModels(path)
-	switch {
-	case !exists:
+	if _, exists := existingModels(path); !exists {
 		return " (new)"
-	case len(models) == 0:
-		return " (exists, holds no model; will be replaced)"
 	}
-	return " (exists, holds " + strings.Join(models, ", ") + "; will be replaced)"
+	return " (will be replaced)"
 }
 
 // kubemootText names the Kubemoot that will run: its version, or the directory its manifests come from.

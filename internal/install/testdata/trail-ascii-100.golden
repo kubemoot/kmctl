@@ -21,8 +21,7 @@
 
 -- Next steps -------------------------------------------------------------------------------------
 
-  1. Ask the crew a question. The first answer loads the model and can take a minute or two; later
-     answers are faster.
+  1. Ask the crew a question. The first answer loads the model, so allow a minute or two.
        kmctl --context kind-kubemoot conversation ask hello '<your question>' -n hello
 
   2. Watch the crew discuss it in the dashboard (http://localhost:8080).

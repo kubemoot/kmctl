@@ -46,11 +46,12 @@ type UI struct {
 	AllowBack bool
 	asks      int // forms shown so far
 
-	lines     *lineReader
-	softNext  bool              // the next step is a soft one (StepSoft)
-	decisions map[string]string // how each decision nobody was asked about was made, by label
-	mu        sync.Mutex
-	cur       *stepState
+	lines         *lineReader
+	done, stopped string            // the words of the trail's closer; "" for the install's
+	softNext      bool              // the next step is a soft one (StepSoft)
+	decisions     map[string]string // how each decision nobody was asked about was made, by label
+	mu            sync.Mutex
+	cur           *stepState
 }
 
 // ErrCancelled is returned when the person declines the confirmation: nothing was changed.
