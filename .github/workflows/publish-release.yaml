@@ -276,3 +276,4 @@ jobs:
         with:
           commits: ${{ needs.prepare.outputs.commit }}
           needs: ${{ toJSON(needs) }}
+          required: prepare # a skipped job never counts as passed
