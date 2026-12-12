@@ -528,7 +528,7 @@ func TestContextCopyIsCreatedAfterThePullAndRegistered(t *testing.T) {
 	file := rig.modelFile(t)
 	expectContains(t, file, "model: qwen3:8b-kubemoot", "contextLength: 16384", "the Ollama model qwen3:8b configured with its context window set to 16384 tokens",
 		"/api/create", `"from":"qwen3:8b"`, "set contextLength below")
-	expectAbsent(t, file, "model: qwen3:8b\n")
+	expectContains(t, file, "model: qwen3:8b\n", "disabled: true", "is disabled on purpose")
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Has(keyModelCopy, "qwen3:8b-kubemoot") && rec.Has(keyModelCopyHost, "http://localhost:11434"), "record: %v", rec.lines)
 	expectContains(t, flatten(text), "16k context, download about 5.2 GB; the crew uses qwen3:8b-kubemoot")
@@ -554,7 +554,8 @@ func TestContextCopyIsReusedWhenItHasTheSameWindow(t *testing.T) {
 	expect(t, len(o.creates) == 0 && len(o.pulls) == 0, "creates %v pulls %v", o.creates, o.pulls)
 	expectAbsent(t, rig.out.String(), "Configuring ")
 	expectContains(t, rig.modelFile(t), "model: qwen3:8b-kubemoot")
-	expectAbsent(t, rig.modelFile(t), "model: qwen3:8b\n", "model: qwen3:8b-kubemoot-kubemoot")
+	expectContains(t, rig.modelFile(t), "model: qwen3:8b\n", "disabled: true")
+	expectAbsent(t, rig.modelFile(t), "model: qwen3:8b-kubemoot-kubemoot")
 	expect(t, len(rig.record(t, "kind-kubemoot").All(keyModelCopy)) == 0, "a copy that was there is not ours to delete")
 }
 

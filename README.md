@@ -159,6 +159,8 @@ the weights load into accelerator memory on the crew's first call. The crew's Mo
 `contextLength` to match; one that already has the same window is reused. If it cannot be configured,
 the install stops before the cluster changes. The model file names both the base tag and the variant and says
 how to change the window (configure it again with another `num_ctx`, then edit `contextLength`).
+The file also holds a Model for the base tag with `disabled: true`: Ollama reports the base too, and
+Kubemoot's catalog would offer it at the short window Ollama serves it at, so the crew can use only the variant.
 `kmctl uninstall` removes the configured variant only when this install made it, and never the base model.
 
 **The model file.** The model server and the model are written to `<config>/kubemoot/model.yaml` (under
