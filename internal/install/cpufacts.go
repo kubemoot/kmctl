@@ -97,7 +97,7 @@ func ollamaImageOf(manifest string) string {
 			continue
 		}
 		for _, c := range d.Spec.Template.Spec.Containers {
-			if c.Name == "ollama" && c.Image != "" {
+			if c.Name == ollamaContainerName && c.Image != "" {
 				return c.Image
 			}
 		}

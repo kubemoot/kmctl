@@ -356,8 +356,7 @@ func (r *run) crew(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, err = r.kubectl.Run(ctx, "", toolKubectl, "rollout", "status", "deployment", "-n", crewNamespace, "-l", "kubemoot.ai/crew="+crewName, "--timeout="+r.timeoutSeconds())
-	return err
+	return r.rollout(ctx, crewNamespace, false, "deployment", "-l", "kubemoot.ai/crew="+crewName)
 }
 
 // markOurMoot labels the Moot or its crew only when the record says this install made the Moot.
@@ -391,9 +390,9 @@ func (r *run) rolloutRelease(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return r.withDetail(ctx, []string{operatorNS}, r.in.O.readiness(), func(ctx context.Context) error {
+	return r.watched(ctx, podWatch{namespaces: []string{operatorNS}, limit: r.in.O.readiness(), strict: true}, func(ctx context.Context) error {
 		for _, workload := range strings.Fields(out) {
-			if _, err := r.kubectl.Run(ctx, "", toolKubectl, "rollout", "status", workload, "-n", operatorNS, "--timeout="+outerTimeout); err != nil {
+			if err := r.rolloutStatus(ctx, operatorNS, workload); err != nil {
 				return fmt.Errorf("%s did not roll out: %w%s", workload, err, r.notReadyNote(ctx))
 			}
 		}

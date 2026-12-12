@@ -164,7 +164,7 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	text := rig.out.String()
 	expectContains(t, flatten(text), "Accelerator NVIDIA GeForce RTX 5070 Laptop GPU, 8 GB", "Model qwen3:8b, 16k context, download about 5.2 GB; the crew uses qwen3:8b-kubemoot (suggested; set with --model)",
 		"Downloading qwen3:8b (about 5.2 GB)", "What the install will do",
-		"Cluster memory needs 3.0 GiB; 16.0 GiB free", "Left out Observability (Grafana, Prometheus, Tempo); see", "https://kubemoot.org/docs/introduction/install/#add-observability",
+		"Cluster memory needs 3.0 GiB; 16.0 GiB free", "Left out Observability (Grafana, Prometheus, Tempo); see", "https://kubemoot.org/docs/introduction/install-reference/#add-observability",
 		"NATS (the message bus)", "with its Moot")
 	expectAbsent(t, text, "Which model should the crew use?", "Other: type a model name")
 	file := rig.modelFile(t)

@@ -40,7 +40,7 @@
   Installs        Kubemoot 0.99.0, NATS (the message bus), and the crew hello
                   with its Moot (set by --version)
   Left out        Observability (Grafana, Prometheus, Tempo); see
-                  https://kubemoot.org/docs/introduction/install/#add-observability
+                  https://kubemoot.org/docs/introduction/install-reference/#add-observability
 
 ── Dry run: nothing was changed ───────────────────────────────────────────────
 

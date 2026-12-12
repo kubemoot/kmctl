@@ -197,12 +197,13 @@ func (in *Installer) cpuPick() (ModelPick, error) {
 		}
 		name = known.Ollama
 	}
+	// the in-cluster Ollama is made with this window (ollamaWithContext), so the Model declares the same one
 	known, ok := findKnown(in.models, name)
 	if !ok {
 		// the release names a CPU model its list has no entry for: no figures, so no estimate, and no empty entry sent
-		return ModelPick{Names: []string{name}}, nil
+		return ModelPick{Names: []string{name}, Context: contextNoAccelerator}, nil
 	}
-	return ModelPick{Names: []string{name}, Known: &known}, nil
+	return ModelPick{Names: []string{name}, Known: &known, Context: contextNoAccelerator}, nil
 }
 
 // cpuModelNames lists the models of the list the CPU server can run, the default first.

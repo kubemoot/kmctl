@@ -323,6 +323,7 @@ func newTestDeps(t *testing.T, o depsOpts) *testDeps {
 		verifier = &fakeVerifier{}
 	}
 	now := time.Unix(1_800_000_000, 0)
+	var nowMu sync.Mutex // the background waits read the clock from their own goroutines
 	d := &Deps{
 		Run: runner, Kube: kube, GOOS: o.goos, ReadFile: o.readFile,
 		Have:     func(tool string) bool { return have[tool] },
@@ -330,7 +331,12 @@ func newTestDeps(t *testing.T, o depsOpts) *testDeps {
 		Releases: &Releases{HTTP: gh.client(), AllowHosts: []string{"dl.test"}},
 		Verifier: verifier,
 		Sleep:    func(time.Duration) {},
-		Now:      func() time.Time { now = now.Add(time.Second); return now },
+		Now: func() time.Time {
+			nowMu.Lock()
+			defer nowMu.Unlock()
+			now = now.Add(time.Second)
+			return now
+		},
 		StateDir: t.TempDir(),
 		TempDir:  func() (string, error) { return os.MkdirTemp(t.TempDir(), "tmp") },
 		Accel:    fakeAccel(o.accel), ConfigDir: t.TempDir(),

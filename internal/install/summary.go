@@ -9,7 +9,7 @@ import (
 )
 
 // ObservabilityDocs says how to add Grafana, Prometheus and Tempo, which the install leaves out.
-const ObservabilityDocs = DocsBase + "install/#add-observability"
+const ObservabilityDocs = DocsBase + "install-reference/#add-observability"
 
 // DocsBase is the address of the introduction pages on kubemoot.org; the links kmctl prints are built from it.
 const DocsBase = "https://kubemoot.org/docs/introduction/"

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,8 +18,14 @@ import (
 func cpuRun(t *testing.T, respond func(call) (string, error), objs ...runtime.Object) *run {
 	t.Helper()
 	rig := newRig(t, "ollama-local", depsOpts{respond: respond})
+	var nowMu sync.Mutex // the background waits read the clock from their own goroutines
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	rig.Now = func() time.Time { now = now.Add(30 * time.Second); return now }
+	rig.Now = func() time.Time {
+		nowMu.Lock()
+		defer nowMu.Unlock()
+		now = now.Add(30 * time.Second)
+		return now
+	}
 	return &run{
 		in:        &Installer{D: rig.Deps, UI: plainUI(rig.testDeps, ""), O: Options{ReadinessTimeout: 30 * time.Minute}, embed: "nomic-embed-text", cpu: testCPUFacts(t, "testdata/manifests")},
 		model:     ModelChoice{Pick: ModelPick{Names: []string{cpuTestModel}}},
@@ -91,7 +98,7 @@ func TestBackgroundDownloadStopsOnAStuckPull(t *testing.T) {
 func TestJobDetailNamesWhatIsDownloading(t *testing.T) {
 	r := cpuRun(t, nil)
 	r.job = &downloadJob{done: make(chan struct{})}
-	expectContains(t, r.jobDetail(t.Context()), "downloading the model server image (about 3.8 GB, this takes a few minutes)")
+	expectContains(t, r.jobDetail(t.Context()), "pulling the ollama/ollama image (about 3.8 GB, this takes a few minutes)")
 	r.job.setPhase(phaseEmbedding)
 	expectContains(t, r.jobDetail(t.Context()), "downloading the embedding model nomic-embed-text")
 	r.job.setPhase(phaseModel)

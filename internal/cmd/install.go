@@ -182,7 +182,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 	fl.BoolVar(&o.InsecureRegistry, "insecure-registry", false, "OPT-IN: allow plain HTTP (oci+http://) or an unverified TLS certificate for --source")
 	fl.StringVar(&o.RegistryAuth, "registry-auth", "", "A Docker config.json with the credentials of the --source registry (valid only with --source); kmctl never prints it")
 	fl.BoolVar(&o.AllowUnsigned, "allow-unsigned", false, "OPT-IN: do not verify the Sigstore signature of the downloaded manifests")
-	fl.DurationVar(&o.ReadinessTimeout, "readiness-timeout", install.DefaultReadinessTimeout, "How long each wait for something to become ready may take before the install stops")
+	fl.DurationVar(&o.ReadinessTimeout, "readiness-timeout", install.DefaultReadinessTimeout, "A safety net, not the pace: a wait ends on the state it waits for (a slow download counts as progress and a pod that cannot start stops it at once), and this ends it only after this long without progress; the default fits a 6 GB download on a slow home link")
 	fl.DurationVar(&o.DownloadTimeout, "download-timeout", install.DefaultDownloadTimeout, "How long the manifests and the model download may take")
 	fl.DurationVar(&o.AskTimeout, "ask-timeout", install.DefaultAskTimeout, "How long to wait for the crew's answer to the first question")
 	addYesFlag(cmd, &o.Yes)
