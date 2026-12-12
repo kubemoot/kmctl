@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -145,16 +146,27 @@ func (u *UI) askPlain(groups []*huh.Group, pending []Question) error { // One re
 // runPlain runs a plain form. When the input ends after a wrong answer, huh's select reads an empty answer it has
 // no index for and panics; that is the same "input ended" as any other question, so it is recovered here, for every
 // select, and the caller refuses it with missingAnswers.
-func (u *UI) runPlain(form *huh.Form) (err error) {
+func (u *UI) runPlain(form *huh.Form) error { return u.recoverEndedInput(form.Run) }
+
+// recoverEndedInput runs a plain form's run and turns huh's empty-select panic into a nil error when the input
+// has ended; any other panic, or that panic while input remains, is raised again.
+func (u *UI) recoverEndedInput(run func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			if !u.lines.empty {
+			if !u.lines.empty || !isEmptySelectPanic(r) {
 				panic(r)
 			}
 			err = nil // lines.empty says the input ended
 		}
 	}()
-	return form.Run()
+	return run()
+}
+
+// isEmptySelectPanic is true only for the panic huh's plain select raises when it reads an empty answer:
+// a runtime index error at -1. Every other panic is a real bug and is raised again.
+func isEmptySelectPanic(r any) bool {
+	re, ok := r.(runtime.Error)
+	return ok && strings.Contains(re.Error(), "index out of range [-1]")
 }
 
 // askForm shows the groups as one menu form. Esc goes back when the question may (and clears a filter first); the
