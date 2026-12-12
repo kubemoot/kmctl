@@ -80,6 +80,12 @@ func classify(pod *unstructured.Unstructured, events []unstructured.Unstructured
 // notReady lists the pods of the namespaces that are not Ready (a finished pod is not waited for), each with
 // its problem, and counts the pods that are waited for.
 func (r *run) notReady(ctx context.Context, namespaces ...string) (problems []podProblem, total int) {
+	return r.notReadyIn(ctx, nil, namespaces...)
+}
+
+// notReadyIn is notReady for the pods with the labels of selector (every pod when it has none).
+func (r *run) notReadyIn(ctx context.Context, selector map[string]string, namespaces ...string) (problems []podProblem, total int) {
+	scope := podWatch{selector: selector}
 	if r.cluster == nil {
 		return nil, 0
 	}
@@ -90,8 +96,8 @@ func (r *run) notReady(ctx context.Context, namespaces ...string) (problems []po
 		}
 		events, _ := r.cluster.List(ctx, gvrEvent, ns)
 		for i := range pods {
-			if phase, _, _ := unstructured.NestedString(pods[i].Object, "status", "phase"); phase == "Succeeded" {
-				continue // a finished pod is not waited for
+			if phase, _, _ := unstructured.NestedString(pods[i].Object, "status", "phase"); phase == "Succeeded" || !scope.owns(&pods[i]) {
+				continue // a finished pod is not waited for, nor one of another workload
 			}
 			total++
 			if podReady(&pods[i]) {

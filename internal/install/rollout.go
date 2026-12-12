@@ -3,7 +3,6 @@ package install
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -74,40 +73,40 @@ func (r *run) blockedBy(pod *unstructured.Unstructured, events []unstructured.Un
 	return nil
 }
 
-// podPrint is the state of a pod's containers as one string: each container's state, restarts, readiness and start,
-// init containers first. It changes when a container moves on (an init container completes, a container starts,
-// restarts or becomes Ready) and stays the same while a pod waits (ContainerCreating for a volume that is not there).
-func podPrint(pod *unstructured.Unstructured) string {
-	var b strings.Builder
-	b.WriteString(pod.GetName())
-	for _, key := range []string{"initContainerStatuses", "containerStatuses"} {
-		statuses, _, _ := unstructured.NestedSlice(pod.Object, "status", key)
-		for _, st := range statuses {
-			m, _ := st.(map[string]any)
-			state, _ := m["state"].(map[string]any)
-			fmt.Fprintf(&b, "|%v:%s:%v:%v:%v", m["name"], stateWords(state), m["restartCount"], m["ready"], m["started"])
+// milestones are the forward moves of a pod's containers, named by container and never by pod, so a pod made
+// again adds none: an init container completed, a container running, a container Ready.
+func milestones(pod *unstructured.Unstructured, into map[string]bool) {
+	inits, _, _ := unstructured.NestedSlice(pod.Object, "status", "initContainerStatuses")
+	for _, st := range inits {
+		m, _ := st.(map[string]any)
+		if terminated, ok := nestedMap(m, "state", "terminated"); ok && terminated["exitCode"] == int64(0) {
+			into[fmt.Sprintf("init/%v/completed", m["name"])] = true
 		}
 	}
-	return b.String()
-}
-
-// stateWords is a container state as words without a clock: waiting with its reason, running, terminated with its
-// exit code.
-func stateWords(state map[string]any) string {
-	for _, kind := range []string{"waiting", "running", "terminated"} {
-		if m, ok := state[kind].(map[string]any); ok {
-			return fmt.Sprintf("%s/%v/%v", kind, m["reason"], m["exitCode"])
+	statuses, _, _ := unstructured.NestedSlice(pod.Object, "status", "containerStatuses")
+	for _, st := range statuses {
+		m, _ := st.(map[string]any)
+		if _, ok := nestedMap(m, "state", "running"); ok {
+			into[fmt.Sprintf("container/%v/running", m["name"])] = true
+		}
+		if m["ready"] == true {
+			into[fmt.Sprintf("container/%v/ready", m["name"])] = true
 		}
 	}
-	return ""
 }
 
-// statusPrint is the podPrint of the watched workload's pods, in name order; "" when there are none.
-func (r *run) statusPrint(ctx context.Context, w podWatch) string {
+// nestedMap is the map at the path, and whether there is one.
+func nestedMap(m map[string]any, path ...string) (map[string]any, bool) {
+	v, found, _ := unstructured.NestedMap(m, path...)
+	return v, found
+}
+
+// statusMilestones are the milestones of the watched workload's pods.
+func (r *run) statusMilestones(ctx context.Context, w podWatch) map[string]bool {
+	out := map[string]bool{}
 	if r.cluster == nil {
-		return ""
+		return out
 	}
-	var prints []string
 	for _, ns := range w.namespaces {
 		pods, err := r.cluster.List(ctx, gvrPod, ns)
 		if err != nil {
@@ -115,21 +114,20 @@ func (r *run) statusPrint(ctx context.Context, w podWatch) string {
 		}
 		for i := range pods {
 			if w.owns(&pods[i]) && !podDone(&pods[i]) {
-				prints = append(prints, podPrint(&pods[i]))
+				milestones(&pods[i], out)
 			}
 		}
 	}
-	sort.Strings(prints)
-	return strings.Join(prints, "\n")
+	return out
 }
 
 // rollout waits for a workload to roll out, on the state of its pods (those with the labels of selector). It keeps
-// waiting while they progress (an image arriving, a container moving on, init containers running, a started container
-// not yet Ready) and ends at once, naming the pod and the reason, on a pod that cannot start. --readiness-timeout
+// waiting while they progress (an image arriving, an init container completing, a container newly running or newly
+// Ready) and ends at once, naming the pod and the reason, on a pod that cannot start. --readiness-timeout
 // bounds only the time without progress, a safety net. quiet leaves the live line to the step that paints it.
 func (r *run) rollout(ctx context.Context, ns string, quiet bool, selector map[string]string, target ...string) error {
 	w := podWatch{namespaces: []string{ns}, limit: r.in.O.readiness(), strict: true, quiet: quiet, selector: selector}
-	return r.watched(ctx, w, func(ctx context.Context) error { return r.rolloutStatus(ctx, ns, target...) })
+	return r.watched(ctx, w, func(ctx context.Context) error { return r.rolloutStatus(ctx, ns, selector, target...) })
 }
 
 // progressDeadline is what kubectl says when the Deployment controller saw no progress for its own window (ten
@@ -138,7 +136,7 @@ const progressDeadline = "progress deadline"
 
 // rolloutStatus runs `kubectl rollout status` with only the far safety net as its clock, and asks again when the
 // Deployment's own progress window ran out while the pods are still pulling their images. It ends with the context.
-func (r *run) rolloutStatus(ctx context.Context, ns string, target ...string) error {
+func (r *run) rolloutStatus(ctx context.Context, ns string, selector map[string]string, target ...string) error {
 	args := append([]string{"rollout", "status"}, target...)
 	args = append(args, "-n", ns, "--timeout="+outerTimeout)
 	for {
@@ -146,7 +144,7 @@ func (r *run) rolloutStatus(ctx context.Context, ns string, target ...string) er
 			return err
 		}
 		_, err := r.kubectl.Run(ctx, "", toolKubectl, args...)
-		if err == nil || !strings.Contains(err.Error(), progressDeadline) || !r.onlyPulling(ctx, []string{ns}) {
+		if err == nil || !strings.Contains(err.Error(), progressDeadline) || !r.onlyPulling(ctx, []string{ns}, selector) {
 			return err
 		}
 		if err := r.sleepOrDone(ctx, pollEvery); err != nil {

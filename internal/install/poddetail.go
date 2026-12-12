@@ -102,12 +102,13 @@ type podWatch struct {
 	selector      map[string]string // labels of the pods the wait is for (nil: every pod of the namespaces)
 }
 
-// watchState is what a watch remembers between its looks: the deadline, the grace of back-off pulls, and the state of the
-// containers last seen.
+// watchState is what a watch remembers between its looks: the deadline, the grace of back-off pulls, and the
+// milestones of the containers seen so far.
 type watchState struct {
 	since    map[string]time.Time
 	deadline time.Time
-	print    string
+	seen     map[string]bool // the milestones seen so far
+	looked   bool            // the first look is done
 }
 
 // watched is withDetail with its switches.
@@ -121,7 +122,7 @@ func (r *run) watched(ctx context.Context, w podWatch, fn func(context.Context) 
 		defer close(stopped)
 		tick := time.NewTicker(detailEvery)
 		defer tick.Stop()
-		st := &watchState{since: map[string]time.Time{}, deadline: r.in.D.Now().Add(w.limit)}
+		st := &watchState{since: map[string]time.Time{}, seen: map[string]bool{}, deadline: r.in.D.Now().Add(w.limit)}
 		for {
 			select {
 			case <-done:
@@ -150,7 +151,7 @@ func (r *run) watched(ctx context.Context, w podWatch, fn func(context.Context) 
 // ends the wait.
 func (r *run) detailTick(ctx context.Context, w podWatch, st *watchState) error {
 	var err error
-	if st.deadline, err = r.downloadProgress(ctx, w.namespaces, st.deadline, w.limit); err != nil {
+	if st.deadline, err = r.downloadProgress(ctx, w.namespaces, w.selector, st.deadline, w.limit); err != nil {
 		return err
 	}
 	r.noteStatus(ctx, w, st)
@@ -174,15 +175,22 @@ func (r *run) detailTick(ctx context.Context, w podWatch, st *watchState) error 
 	return nil
 }
 
-// noteStatus counts a change in the state of the watched pods' containers as progress, with or without a byte
-// counter: the deadline moves out. A pod that waits unchanged (a volume or Secret that is not there) is none.
+// noteStatus counts a forward move of the watched pods' containers as progress, with or without a byte counter: the
+// deadline moves out. Only a milestone not seen before counts (an init container completed, a container newly running
+// or Ready): restarts, exit codes, a Ready that drops and returns and a pod made again add none, so a pod that loops
+// without getting anywhere cannot hold the wait open. A pod that waits unchanged (a volume or Secret that is not
+// there) is none either.
 func (r *run) noteStatus(ctx context.Context, w podWatch, st *watchState) {
-	seen := r.statusPrint(ctx, w)
-	if seen != "" && st.print != "" && seen != st.print && w.limit > 0 {
-		st.deadline = r.in.D.Now().Add(w.limit)
+	moved := false
+	for m := range r.statusMilestones(ctx, w) {
+		if !st.seen[m] {
+			st.seen[m] = true
+			moved = moved || st.looked
+		}
 	}
-	if seen != "" {
-		st.print = seen
+	st.looked = true // the first look is the baseline: what is already so is no progress
+	if moved && w.limit > 0 {
+		st.deadline = r.in.D.Now().Add(w.limit)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/yaml"
 )
 
 const (
@@ -22,7 +24,7 @@ const (
 
 // ollamaSelector is the labels of the model server's pods, and ollamaPod makes one of them.
 var (
-	ollamaSelector = map[string]string{"app.kubernetes.io/name": "ollama"}
+	ollamaSelector = ollamaPodLabels
 	ollamaWatch    = podWatch{namespaces: []string{ollamaNS}, selector: ollamaSelector}
 )
 
@@ -193,14 +195,14 @@ func TestRolloutAsksAgainWhenTheProgressDeadlinePassedDuringAPull(t *testing.T) 
 	pulling := ollamaPod(testRolloutPod, "Pending", "False", "ContainerCreating")
 	r, _ := rolloutRun(t, k, 45*time.Minute, pulling)
 	r.in.D.Sleep = func(time.Duration) {}
-	expect(t, r.rolloutStatus(t.Context(), ollamaNS, "deployment/ollama") == nil, "asked again until it rolled out")
+	expect(t, r.rolloutStatus(t.Context(), ollamaNS, ollamaSelector, "deployment/ollama") == nil, "asked again until it rolled out")
 	expect(t, k.calls.Load() == 3, "kubectl asked %d times", k.calls.Load())
 
 	// with nothing pulling the same message is the answer
 	k.calls.Store(0)
 	k.rollout = func(context.Context, int) error { return errors.New("exceeded its progress deadline") }
 	r2, _ := rolloutRun(t, k, 45*time.Minute)
-	err := r2.rolloutStatus(t.Context(), ollamaNS, "deployment/ollama")
+	err := r2.rolloutStatus(t.Context(), ollamaNS, ollamaSelector, "deployment/ollama")
 	expect(t, err != nil && strings.Contains(err.Error(), progressDeadline) && k.calls.Load() == 1, "err = %v after %d asks", err, k.calls.Load())
 }
 
@@ -310,12 +312,12 @@ func TestRolloutStatusEndsWithTheContextMidLoop(t *testing.T) {
 	r, _ := rolloutRun(t, k, 45*time.Minute, ollamaPod(testRolloutPod, "Pending", "False", "ContainerCreating"))
 	ctx, cancel := context.WithCancel(t.Context())
 	r.in.D.Sleep = func(time.Duration) { cancel(); time.Sleep(time.Second) }
-	err := r.rolloutStatus(ctx, ollamaNS, "deployment/ollama")
+	err := r.rolloutStatus(ctx, ollamaNS, ollamaSelector, "deployment/ollama")
 	expect(t, errors.Is(err, context.Canceled), "err = %v", err)
 	expect(t, k.calls.Load() == 1, "asked %d times after the cancel", k.calls.Load())
 	// a context that ended before the first ask asks nothing
 	k.calls.Store(0)
-	expect(t, errors.Is(r.rolloutStatus(ctx, ollamaNS, "deployment/ollama"), context.Canceled) && k.calls.Load() == 0, "asked on an ended context")
+	expect(t, errors.Is(r.rolloutStatus(ctx, ollamaNS, ollamaSelector, "deployment/ollama"), context.Canceled) && k.calls.Load() == 0, "asked on an ended context")
 }
 
 // The error of a pull that cannot be had names the host and says nothing of a pod when none is known.
@@ -352,4 +354,107 @@ type listFails struct{ Cluster }
 
 func (listFails) List(context.Context, schema.GroupVersionResource, string) ([]unstructured.Unstructured, error) {
 	return nil, errors.New("forbidden")
+}
+
+// containerPod is an ollama pod whose container runs but is not Ready, with the given restarts and container Ready flag.
+func containerPod(name string, restarts int64, containerReady bool) *unstructuredPod {
+	pod := ollamaPod(name, "Running", "False", "")
+	pod.Object["status"].(map[string]any)["containerStatuses"] = []any{map[string]any{
+		"name": "ollama", "ready": containerReady, "restartCount": restarts, "state": map[string]any{"running": map[string]any{}}}}
+	return pod
+}
+
+// loopsUntilEnded runs change once per minute of install time until the wait ends.
+func loopsUntilEnded(clock *stepClock, change func(i int)) func(context.Context, int) error {
+	return func(ctx context.Context, _ int) error {
+		for i := 1; ctx.Err() == nil; i++ {
+			until := clock.elapsed() + time.Minute
+			for clock.elapsed() < until && ctx.Err() == nil {
+				time.Sleep(time.Millisecond)
+			}
+			change(i)
+		}
+		return ctx.Err()
+	}
+}
+
+// expectNetFires is the shared end of the three loops: the wait ends at the safety net, with no progress counted.
+func expectNetFires(t *testing.T, r *run, clock *stepClock) {
+	t.Helper()
+	err := r.rollout(t.Context(), ollamaNS, true, ollamaSelector, "deployment/ollama")
+	expect(t, err != nil, "a pod going nowhere must end at the safety net")
+	expectContains(t, err.Error(), "did not become ready within 5m0s without progress")
+	expect(t, clock.elapsed() < 30*time.Minute, "the net held for %s: something counted as progress", clock.elapsed())
+}
+
+// Restarts are no progress: a pod that restarts every minute and never reaches CrashLoopBackOff ends at the net.
+func TestRolloutNetFiresWhileTheRestartCountRises(t *testing.T) {
+	k := &rolloutKubectl{}
+	r, clock := rolloutRun(t, k, 5*time.Minute, containerPod(testRolloutPod, 0, false))
+	clock.step = 2 * time.Second
+	k.rollout = loopsUntilEnded(clock, func(i int) { setPod(t, r, containerPod(testRolloutPod, int64(i), false)) })
+	expectNetFires(t, r, clock)
+}
+
+// A Ready that drops and returns is no progress after the first time it was Ready.
+func TestRolloutNetFiresWhileReadyFlaps(t *testing.T) {
+	k := &rolloutKubectl{}
+	r, clock := rolloutRun(t, k, 5*time.Minute, containerPod(testRolloutPod, 0, false))
+	clock.step = 2 * time.Second
+	k.rollout = loopsUntilEnded(clock, func(i int) { setPod(t, r, containerPod(testRolloutPod, 0, i%2 == 1)) })
+	expectNetFires(t, r, clock)
+}
+
+// A pod made again and again (ReplicaSet churn) is no progress: the milestones are the containers', not the pod's.
+func TestRolloutNetFiresWhileThePodIsRecreated(t *testing.T) {
+	k := &rolloutKubectl{}
+	r, clock := rolloutRun(t, k, 5*time.Minute, containerPod("ollama-0", 0, false))
+	clock.step = 2 * time.Second
+	k.rollout = loopsUntilEnded(clock, func(i int) {
+		pods := r.cluster.(*KubeCluster).Dyn.Resource(gvrPod).Namespace(ollamaNS)
+		_ = pods.Delete(context.Background(), fmt.Sprintf("ollama-%d", i-1), metav1.DeleteOptions{})
+		_, err := pods.Create(context.Background(), containerPod(fmt.Sprintf("ollama-%d", i), 0, false), metav1.CreateOptions{})
+		expect(t, err == nil, "create: %v", err)
+	})
+	expectNetFires(t, r, clock)
+}
+
+// The selector is the label of the pods in the release's ollama.yaml (the fixture is a copy of it): the Deployment's
+// selector and its pod template both carry it.
+func TestOllamaSelectorMatchesTheManifestsPodLabels(t *testing.T) {
+	text, err := os.ReadFile("testdata/manifests/ollama.yaml")
+	expect(t, err == nil, "read: %v", err)
+	var found bool
+	for _, doc := range strings.Split(string(text), "\n---") {
+		var d struct {
+			Kind string `json:"kind"`
+			Spec struct {
+				Selector struct {
+					MatchLabels map[string]string `json:"matchLabels"`
+				} `json:"selector"`
+				Template struct {
+					Metadata struct {
+						Labels map[string]string `json:"labels"`
+					} `json:"metadata"`
+				} `json:"template"`
+			} `json:"spec"`
+		}
+		if yaml.Unmarshal([]byte(doc), &d) != nil || d.Kind != "Deployment" {
+			continue
+		}
+		found = true
+		for k, v := range ollamaPodLabels {
+			expect(t, d.Spec.Template.Metadata.Labels[k] == v && d.Spec.Selector.MatchLabels[k] == v, "label %s=%s is not on the Deployment's pods", k, v)
+		}
+	}
+	expect(t, found, "no Deployment in ollama.yaml")
+}
+
+// A pod of another workload that pulls does not make "only pulling" true, and one of the workload's own does.
+func TestOnlyPullingIsScopedToTheWorkload(t *testing.T) {
+	other := newPod(ollamaNS, "other-1", "Pending", "False", "ContainerCreating", "x:1", "other-rs")
+	other.SetLabels(map[string]string{"app": "other"})
+	r := cpuRun(t, nil, other, ollamaPod(testRolloutPod, "Running", "False", ""))
+	expect(t, !r.onlyPulling(t.Context(), []string{ollamaNS}, ollamaSelector), "the workload's pod is not pulling")
+	expect(t, r.onlyPulling(t.Context(), []string{ollamaNS}, map[string]string{"app": "other"}), "the other pod is")
 }

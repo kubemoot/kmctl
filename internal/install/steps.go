@@ -382,6 +382,9 @@ func (r *run) busInitError(err error) error {
 	return clierr.New("the operator image could not make the NATS trust (bus-init failed): "+tail(err.Error(), 600), hint, err)
 }
 
+// releasePodLabels are the labels of the operator release's pods.
+var releasePodLabels = map[string]string{"app.kubernetes.io/instance": operatorRelease}
+
 // rolloutRelease waits until every Deployment and StatefulSet of the operator release has rolled out, bounded by
 // --readiness-timeout, with the live detail of what is not ready.
 func (r *run) rolloutRelease(ctx context.Context) error {
@@ -391,9 +394,9 @@ func (r *run) rolloutRelease(ctx context.Context) error {
 		return err
 	}
 	return r.watched(ctx, podWatch{namespaces: []string{operatorNS}, limit: r.in.O.readiness(), strict: true,
-		selector: map[string]string{"app.kubernetes.io/instance": operatorRelease}}, func(ctx context.Context) error {
+		selector: releasePodLabels}, func(ctx context.Context) error {
 		for _, workload := range strings.Fields(out) {
-			if err := r.rolloutStatus(ctx, operatorNS, workload); err != nil {
+			if err := r.rolloutStatus(ctx, operatorNS, releasePodLabels, workload); err != nil {
 				return fmt.Errorf("%s did not roll out: %w%s", workload, err, r.notReadyNote(ctx))
 			}
 		}
