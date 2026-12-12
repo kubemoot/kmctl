@@ -8,7 +8,7 @@ import (
 )
 
 // dashboardURL is where the dashboard answers once its port is forwarded.
-const dashboardURL = "http://localhost:8080"
+const dashboardURL = "http://localhost:8080/dashboard"
 
 // stepBody is where the sentence of a numbered step starts, and the other questions line up under it.
 const stepBody = 5
