@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +26,21 @@ const (
 	probMissing                     // a Secret or ConfigMap it mounts is not there
 )
 
+// The waiting reasons the install tells apart, each set named once: an image that cannot be had, and a container that
+// cannot be made or keeps crashing.
+const (
+	reasonErrImagePull     = "ErrImagePull"
+	reasonImagePullBackOff = "ImagePullBackOff"
+	reasonInvalidImage     = "InvalidImageName"
+	reasonCrashLoop        = "CrashLoopBackOff"
+	reasonConfigError      = "CreateContainerConfigError"
+)
+
+var (
+	pullFailReasons = []string{reasonErrImagePull, reasonImagePullBackOff, reasonInvalidImage}
+	crashReasons    = []string{reasonCrashLoop, reasonConfigError}
+)
+
 // missingRe finds the Secret or ConfigMap a FailedMount event says is not there.
 var missingRe = regexp.MustCompile(`(?i)(secret|configmap) "([^"]+)" not found`)
 
@@ -36,6 +52,7 @@ type podProblem struct {
 	backoff  bool   // an image that cannot be downloaded is in back-off
 	detail   string // the missing object ("Secret x"), or the event's words for a pod with no room
 	age      time.Duration
+	reason   string // the waiting reason of its container, or the scheduler's for a pod with no room
 }
 
 // classify says why a pod that is not Ready is not.
@@ -44,11 +61,11 @@ func classify(pod *unstructured.Unstructured, events []unstructured.Unstructured
 	warning := latestWarning(events, pod.GetName())
 	phase, _, _ := unstructured.NestedString(pod.Object, "status", "phase")
 	switch {
-	case waiting == reasonErrImagePull || waiting == reasonImagePullBackOff:
+	case slices.Contains(pullFailReasons, waiting):
 		return probPullFail, image, warning
 	case phase == "Pending" && scheduleFailure(pod) != "":
 		return probNoRoom, image, warning
-	case waiting == reasonCrashLoop || waiting == "CreateContainerConfigError":
+	case slices.Contains(crashReasons, waiting):
 		return probCrash, image, waiting
 	}
 	if m := missingRe.FindStringSubmatch(warning); m != nil {
@@ -80,14 +97,22 @@ func (r *run) notReady(ctx context.Context, namespaces ...string) (problems []po
 			if podReady(&pods[i]) {
 				continue
 			}
-			p := podProblem{ns: ns, name: pods[i].GetName(), age: r.in.D.Now().Sub(pods[i].GetCreationTimestamp().Time)}
-			p.kind, p.image, p.detail = classify(&pods[i], events)
-			reason, _ := waitingReason(&pods[i])
-			p.backoff = reason == reasonImagePullBackOff
-			problems = append(problems, p)
+			problems = append(problems, r.problemOf(&pods[i], events))
 		}
 	}
 	return problems, total
+}
+
+// problemOf is the problem of one pod that is not Ready.
+func (r *run) problemOf(pod *unstructured.Unstructured, events []unstructured.Unstructured) podProblem {
+	p := podProblem{ns: pod.GetNamespace(), name: pod.GetName(), age: r.in.D.Now().Sub(pod.GetCreationTimestamp().Time)}
+	p.kind, p.image, p.detail = classify(pod, events)
+	p.reason, _ = waitingReason(pod)
+	p.backoff = p.reason == reasonImagePullBackOff || p.reason == reasonErrImagePull
+	if p.kind == probNoRoom {
+		p.reason = scheduleFailure(pod)
+	}
+	return p
 }
 
 // subjectOf is what the person calls the pods of these namespaces.
@@ -324,7 +349,7 @@ func (r *run) checkPullStuck(ctx context.Context, namespaces []string, since map
 			since[key] = now
 		}
 		if now.Sub(since[key]) >= pullStuckAfter {
-			return &pullStuck{host: imageHost(p.image), action: r.pullAction(p.image), said: p.detail}
+			return &pullStuck{host: imageHost(p.image), action: r.pullAction(p.image), said: p.detail, pod: p.ns + "/" + p.name, reason: p.reason}
 		}
 	}
 	for k := range since {

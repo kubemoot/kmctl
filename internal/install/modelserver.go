@@ -81,7 +81,7 @@ func (r *run) startModelServer() error {
 // fetchModels waits for the model server to roll out (its image downloaded and started), then downloads the
 // embedding model and the chat model into it, so the operator finds them there.
 func (r *run) fetchModels(ctx context.Context, job *downloadJob) error {
-	if err := r.rollout(ctx, ollamaNS, true, "deployment/ollama"); err != nil {
+	if err := r.rollout(ctx, ollamaNS, true, map[string]string{"app.kubernetes.io/name": ollamaContainerName}, "deployment/ollama"); err != nil {
 		return err
 	}
 	if r.in.embed != "" {

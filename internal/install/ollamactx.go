@@ -1,9 +1,13 @@
 package install
 
 import (
+	"bufio"
+	"errors"
+	"io"
 	"strconv"
 	"strings"
 
+	yamlutil "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/yaml"
 )
 
@@ -14,21 +18,33 @@ const ollamaContainerName = "ollama"
 // serves its short default (4096 tokens on a small machine), though the Model declares more.
 const envContextLength = "OLLAMA_CONTEXT_LENGTH"
 
-// ollamaWithContext is the installer's ollama.yaml with the window without an accelerator (8192) set on the ollama container of its
-// Deployment, unless the release sets it already. A manifest that cannot be read, or has no such container, is
-// returned as it was: the release's own manifest decides.
+// ollamaWithContext is the installer's ollama.yaml with the window without an accelerator (contextNoAccelerator) set
+// on the ollama container of its Deployment, unless the release sets it already. The documents are read with the
+// YAML stream reader, so a leading "---" or a "---" inside a block is not mistaken for a separator, and every other
+// document is kept as it was. A manifest that cannot be read, or has no such container, is returned as it was: the
+// release's own manifest decides.
 func ollamaWithContext(manifest string) string {
-	docs := strings.Split(manifest, "\n---")
+	reader := yamlutil.NewYAMLReader(bufio.NewReader(strings.NewReader(manifest)))
+	var docs []string
 	changed := false
-	for i, doc := range docs {
-		if out, ok := deploymentWithContext(doc); ok {
-			docs[i], changed = out, true
+	for {
+		raw, err := reader.Read()
+		if errors.Is(err, io.EOF) {
+			break
 		}
+		if err != nil {
+			return manifest
+		}
+		doc := string(raw)
+		if out, ok := deploymentWithContext(doc); ok {
+			doc, changed = out, true
+		}
+		docs = append(docs, strings.TrimRight(doc, "\n")+"\n")
 	}
 	if !changed {
 		return manifest
 	}
-	return strings.Join(docs, "\n---")
+	return strings.Join(docs, "---\n")
 }
 
 // deploymentWithContext is one YAML document with OLLAMA_CONTEXT_LENGTH added to the container named ollama of a
@@ -53,7 +69,7 @@ func deploymentWithContext(doc string) (string, bool) {
 	if err != nil {
 		return doc, false
 	}
-	return "\n" + strings.TrimSpace(string(out)) + "\n", true
+	return string(out), true
 }
 
 // ollamaContainer is the container named ollama of a Deployment, nil when there is none.

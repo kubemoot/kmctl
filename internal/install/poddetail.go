@@ -99,6 +99,15 @@ type podWatch struct {
 	namespaces    []string
 	limit         time.Duration
 	strict, quiet bool
+	selector      map[string]string // labels of the pods the wait is for (nil: every pod of the namespaces)
+}
+
+// watchState is what a watch remembers between its looks: the deadline, the grace of back-off pulls, and the state of the
+// containers last seen.
+type watchState struct {
+	since    map[string]time.Time
+	deadline time.Time
+	print    string
 }
 
 // watched is withDetail with its switches.
@@ -112,14 +121,13 @@ func (r *run) watched(ctx context.Context, w podWatch, fn func(context.Context) 
 		defer close(stopped)
 		tick := time.NewTicker(detailEvery)
 		defer tick.Stop()
-		since := map[string]time.Time{}
-		deadline := r.in.D.Now().Add(w.limit)
+		st := &watchState{since: map[string]time.Time{}, deadline: r.in.D.Now().Add(w.limit)}
 		for {
 			select {
 			case <-done:
 				return
 			case <-tick.C:
-				if stuck = r.detailTick(inner, w, since, &deadline); stuck != nil {
+				if stuck = r.detailTick(inner, w, st); stuck != nil {
 					cancel()
 					return
 				}
@@ -138,30 +146,44 @@ func (r *run) watched(ctx context.Context, w podWatch, fn func(context.Context) 
 	return err
 }
 
-// detailTick is one look of withDetail: the progress of the downloads first, then the line, then what ends the wait.
-func (r *run) detailTick(ctx context.Context, w podWatch, since map[string]time.Time, deadline *time.Time) error {
+// detailTick is one look of a watch: progress first (bytes at the nodes, or a container that moved on), then what
+// ends the wait.
+func (r *run) detailTick(ctx context.Context, w podWatch, st *watchState) error {
 	var err error
-	if *deadline, err = r.downloadProgress(ctx, w.namespaces, *deadline, w.limit); err != nil {
+	if st.deadline, err = r.downloadProgress(ctx, w.namespaces, st.deadline, w.limit); err != nil {
 		return err
 	}
+	r.noteStatus(ctx, w, st)
 	if w.strict {
-		if err := r.blockedPod(ctx, w.namespaces); err != nil {
+		if err := r.blockedPod(ctx, w); err != nil {
 			return err
 		}
 	}
 	if !w.quiet {
 		r.in.UI.Detail(r.liveDetail(ctx, w.namespaces...))
 	}
-	if err := r.checkPullStuck(ctx, w.namespaces, since); err != nil {
+	if err := r.checkPullStuck(ctx, w.namespaces, st.since); err != nil {
 		return err
 	}
 	if err := r.backgroundFailed(); err != nil {
 		return err
 	}
-	if w.limit > 0 && !r.in.D.Now().Before(*deadline) {
+	if w.limit > 0 && !r.in.D.Now().Before(st.deadline) {
 		return fmt.Errorf("did not become ready within %s without progress (--readiness-timeout, a safety net)", w.limit)
 	}
 	return nil
+}
+
+// noteStatus counts a change in the state of the watched pods' containers as progress, with or without a byte
+// counter: the deadline moves out. A pod that waits unchanged (a volume or Secret that is not there) is none.
+func (r *run) noteStatus(ctx context.Context, w podWatch, st *watchState) {
+	seen := r.statusPrint(ctx, w)
+	if seen != "" && st.print != "" && seen != st.print && w.limit > 0 {
+		st.deadline = r.in.D.Now().Add(w.limit)
+	}
+	if seen != "" {
+		st.print = seen
+	}
 }
 
 // helmNamespace is the namespace a helm command acts on, from its arguments ("" when none).

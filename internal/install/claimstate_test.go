@@ -100,7 +100,6 @@ func TestBackgroundDownloadStopsOnAPendingClaim(t *testing.T) {
 	detailEvery = 5 * time.Millisecond
 	t.Cleanup(func() { detailEvery = old })
 	block := make(chan struct{})
-	t.Cleanup(func() { close(block) })
 	r := cpuRun(t, func(c call) (string, error) {
 		if len(c.Args) > 0 && c.Args[0] == "rollout" {
 			<-block
@@ -108,6 +107,8 @@ func TestBackgroundDownloadStopsOnAPendingClaim(t *testing.T) {
 		return "", nil
 	}, claim("Pending"), claimEvent("Warning", "storageclass.storage.k8s.io \"std\" not found"))
 	expect(t, r.startModelServer() == nil, "start")
+	// the background job must end before the next test changes the globals it reads
+	t.Cleanup(func() { close(block); <-r.job.done })
 	err := r.downloadModelServer(t.Context())
 	var stuck *claimStuck
 	expect(t, errors.As(err, &stuck) && strings.Contains(err.Error(), "not found"), "err = %v", err)
