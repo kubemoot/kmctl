@@ -310,3 +310,59 @@ func TestCrewGet_ContextColumnAndStatusAsIs(t *testing.T) {
 	}
 	assertContains(t, "json", out, `"promptChars": 4000`, `"lastPromptTokens": 3100`)
 }
+
+// cascadeOnCrewDelete stands in for the operator: when the Crew is deleted, its owned children are gone
+// before kmctl reaches them.
+func cascadeOnCrewDelete(s *fakeAPIServer, children ...string) {
+	s.refuse = func(r *http.Request) (int, string) {
+		if r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/crews/demo") {
+			s.mu.Lock()
+			for _, key := range children {
+				delete(s.objs, key)
+			}
+			s.mu.Unlock()
+		}
+		return 0, ""
+	}
+}
+
+// The operator removes a crew's children by owner reference once the Crew is deleted: a child kmctl
+// listed that is then NotFound has reached the wanted state, and is reported, not failed.
+func TestCrewDelete_AChildTheOperatorAlreadyRemovedCountsAsDeleted(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrew(s, contextNS)
+	cascadeOnCrewDelete(s, objKey("agents", contextNS, "demo-coordinator"), objKey("agents", contextNS, "demo-workloads"))
+	out, errOut, err := s.kmctl(t, "crew", "delete", "demo", "--yes")
+	if err != nil {
+		t.Fatalf("exit with %v, stderr %q", err, errOut)
+	}
+	for _, want := range []string{"crew/demo deleted", "agent/demo-coordinator already removed with its crew", "agent/demo-workloads already removed with its crew"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// Only a child the operator removed is excused: a missing crew still fails without the flag and passes
+// with it, and a real error on a child still fails.
+func TestCrewDelete_OnlyAnAlreadyRemovedChildIsExcused(t *testing.T) {
+	s := newFakeAPIServer(t)
+	stderr, code := s.run(t, "crew", "delete", "demo", "--yes")
+	if code != 1 || !strings.Contains(stderr, `no crew "demo"`) {
+		t.Errorf("a missing crew without the flag: exit %d, %q", code, stderr)
+	}
+	if _, code = s.run(t, "crew", "delete", "demo", "--yes", "--ignore-not-found"); code != 0 {
+		t.Errorf("a missing crew with --ignore-not-found: exit %d", code)
+	}
+	seedCrew(s, contextNS)
+	s.refuse = func(r *http.Request) (int, string) {
+		if r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/agents/demo-workloads") {
+			return http.StatusForbidden, "agents is forbidden"
+		}
+		return 0, ""
+	}
+	stderr, code = s.run(t, "crew", "delete", "demo", "--yes")
+	if code != 1 || !strings.Contains(stderr, "forbidden") {
+		t.Errorf("a Forbidden child: exit %d, %q", code, stderr)
+	}
+}

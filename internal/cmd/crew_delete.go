@@ -25,7 +25,9 @@ func newCrewDeleteCommand(f *client.Factory) *cobra.Command {
 		Long: `Delete removes the Crew and every Kubemoot object in its namespace that carries the label
 kubemoot.ai/crew=NAME (the crew's prompt modules, MCP servers, gateways, scheduling policy and
 agents, which "kmctl crew init" labels). It lists them one per line, asks, and deletes. The
-operator's finalizers and owner refs then remove what the crew owns.
+operator's finalizers and owner refs then remove what the crew owns, often before kmctl reaches
+it: an object it listed that is gone by then is reported as "already removed with its crew" and
+counts as deleted.
 
 The namespace is -n when given. Otherwise it is the current namespace if the crew is there, else
 the namespace named NAME, the one "kmctl crew init NAME" scaffolds for. kmctl manages Kubemoot
@@ -215,7 +217,7 @@ func runCrewDelete(cmd *cobra.Command, f *client.Factory, crew string, df delete
 		}
 		return err
 	}
-	if err := runDeletes(cmd, targets, df); err != nil {
+	if err := runDeletesOf(cmd, targets, df, true); err != nil {
 		return err
 	}
 	hintLeftovers(cmd, crew, ns, df)
