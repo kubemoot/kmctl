@@ -112,20 +112,19 @@ jobs:
   # Harbor is reachable only from the homelab runners (the Cilium Gateway hostAlias, plain HTTP), so
   # kubemoot's reusable workflow exports the Kubemoot release candidate there and the hosted e2e job
   # tests the export. One copy of the export, shared with Publish Release.
-  # TODO: repin both SHAs below to the merged kubemoot commit (now a branch commit of
-  # agent/rehearse-released-path).
+  # Pinned to kubemoot main (kubemoot#786); the uses: pin and ref move together.
   candidate:
     needs: plan
     if: inputs.e2e && needs.plan.outputs.mode == 'candidate'
     permissions:
       contents: read
       statuses: read # the reusable workflow's job asks for it
-    uses: kubemoot/kubemoot/.github/workflows/export-candidate.yaml@62a0579d5e8e6a8dd583f7801f8f61c9888e5dc8
+    uses: kubemoot/kubemoot/.github/workflows/export-candidate.yaml@741cc4ef883b6dd412d72b58c20b23ea376a24a5
     with:
       rc_tag: ${{ needs.plan.outputs.rc_tag }}
       format: tarball
       artifact: e2e-candidate
-      ref: 62a0579d5e8e6a8dd583f7801f8f61c9888e5dc8
+      ref: 741cc4ef883b6dd412d72b58c20b23ea376a24a5
       require_staging: false
       run_tests: true
     secrets:
