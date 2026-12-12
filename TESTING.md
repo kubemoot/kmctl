@@ -82,6 +82,14 @@ edit), `crew list/get/describe`, `moot get`, `crew delete`, `delete -f --ignore-
 cluster is deleted on exit. `make test-e2e-kind` runs it. It runs only in the Staging workflow
 (`.github/workflows/staging.yaml`, job `e2e`), never per push or pull request.
 
+Staging tests the next release: unless `kubemoot_version` pins another, the e2e job installs the newest
+Kubemoot release candidate (the newest `operator-chart-vX.Y.Z-rc.N` tag on main), which the `candidate`
+job exports from Harbor on a homelab runner and the hosted job loads into kind. `kubemoot_version`
+takes `X.Y.Z-rc.N`, `X.Y.Z` or `final` to reproduce a run (a pinned run is partial, never the full
+run a release needs). Exit codes of `e2e-kind.sh`: 0 passed, 1 failed, 2 a tool is missing, 3 skipped
+(it prints `SKIP: <reason>`; Staging fails the job, a skip is never green). Each run writes
+`kubemoot <version>` to its job summary and to the `e2e-target` artifact (`e2e-target.txt`).
+
 ## Tier 3 - e2e dogfood (manual; lives in Kubemoot's e2e)
 
 The real "does kmctl still work against real Kubemoot" check belongs in **Kubemoot's own
