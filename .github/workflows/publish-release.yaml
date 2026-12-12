@@ -60,7 +60,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up the release helpers
-        uses: kubemoot/release-actions/setup@2e4abc96ac64b259051eb467f4794d7408b7b9d2 # v0.12.6
+        uses: kubemoot/release-actions/setup@75c040721eec9b30753420c7f036e678e41bbebd # v0.13.4
 
       # Before anything is tagged: the candidate this run would release must make a crew
       # the Kubemoot it pins accepts. kmctl crew init's bundle and chart, every size, apply

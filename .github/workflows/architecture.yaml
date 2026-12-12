@@ -35,7 +35,7 @@ jobs:
           cache-dependency-path: go.sum
 
       - name: Set up the release helpers
-        uses: kubemoot/release-actions/setup@77017e17f344408ea83996348d7c52acaacbe80b # v0.13.1
+        uses: kubemoot/release-actions/setup@75c040721eec9b30753420c7f036e678e41bbebd # v0.13.4
 
       - name: Shellcheck the architecture scripts
         run: shellcheck -x -P SCRIPTDIR architecture/fitness/*.sh architecture/fitness/lib/*.sh architecture/verify/*.sh
