@@ -55,14 +55,14 @@ func TestDoor_EveryCrewOfTheNamespaceIsAskedAtTheSameDoor(t *testing.T) {
 	var asked []string
 	for _, crew := range []string{"demo", "other"} {
 		path := "moot-door/api/v1/discussions/" + crew
-		s.proxy[path] = func(w http.ResponseWriter, _ *http.Request) {
+		s.setProxy(path, func(w http.ResponseWriter, _ *http.Request) {
 			asked = append(asked, path)
 			writeJSON(w, http.StatusOK, map[string]string{"conversationId": convID})
-		}
-		s.proxy[path+"/"+convID+"/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+		})
+		s.setProxy(path+"/"+convID+"/stream", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/event-stream")
 			_, _ = io.WriteString(w, discussionEvents)
-		}
+		})
 	}
 	s.addMoot(mootAccessFields(map[string]any{"allowAnonymous": true}))
 	for _, crew := range []string{"demo", "other"} {

@@ -147,7 +147,9 @@ func deleteTargets(cmd *cobra.Command, targets []deleteTarget, df deleteFlags) (
 			return nil, err
 		}
 	}
-	return append(missing, gone...), nil
+	absent = make([]deleteTarget, 0, len(missing)+len(gone))
+	absent = append(absent, missing...)
+	return append(absent, gone...), nil
 }
 
 // absentError is the report of targets that did not exist: nil when there are none or

@@ -20,7 +20,7 @@ const (
 // withListingGateway serves a gateway that lists conversations convA and convB, starts
 // turns (recording the conversation ID it was sent), and streams convA's discussion.
 func withListingGateway(s *fakeAPIServer, sent *string) {
-	s.proxy[gatewayKey] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy(gatewayKey, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			writeJSON(w, http.StatusOK, map[string]any{"conversations": []map[string]any{
 				{"conversationId": convA, "question": "Describe the proxmox nodes.", "turns": 2, "lastTurnAt": "2026-10-15T09:00:00Z"},
@@ -32,26 +32,26 @@ func withListingGateway(s *fakeAPIServer, sent *string) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		*sent = body["conversationId"]
 		writeJSON(w, http.StatusOK, map[string]string{"conversationId": body["conversationId"]})
-	}
-	s.proxy[gatewayKey+"/"+convA+"/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+	})
+	s.setProxy(gatewayKey+"/"+convA+"/stream", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, discussionEvents)
-	}
+	})
 }
 
 // withOlderGateway serves a gateway that only starts turns: a GET on the list path is
 // answered 405, as Go's router answers a method it has no route for.
 func withOlderGateway(s *fakeAPIServer) {
-	s.proxy[gatewayKey] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy(gatewayKey, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"conversationId": convA})
-	}
-	s.proxy[gatewayKey+"/"+convA+"/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+	})
+	s.setProxy(gatewayKey+"/"+convA+"/stream", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, discussionEvents)
-	}
+	})
 }
 
 func TestConversationPrefixResolves(t *testing.T) {
@@ -144,10 +144,10 @@ func TestConversationIDCompletionOnAnOlderGatewayIsEmpty(t *testing.T) {
 func TestConversationWorkspace(t *testing.T) {
 	s := newFakeAPIServer(t)
 	var key string
-	s.proxy[gatewayKey+"/workspace"] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy(gatewayKey+"/workspace", func(w http.ResponseWriter, r *http.Request) {
 		key = r.URL.Query().Get("key")
 		_, _ = io.WriteString(w, "pve1 online\n")
-	}
+	})
 	out, _, err := s.kmctl(t, "conversation", "workspace", "demo", artifactID)
 	if err != nil || out != "pve1 online\n" || key != artifactID {
 		t.Fatalf("stdout: %q, key %q, %v", out, key, err)
@@ -166,7 +166,8 @@ func TestConversationWorkspaceGone(t *testing.T) {
 	gone := func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "workspace object not found"})
 	}
-	s.proxy[gatewayKey+"/workspace"], s.proxy[gatewayKey+"/artifact"] = gone, gone
+	s.setProxy(gatewayKey+"/workspace", gone)
+	s.setProxy(gatewayKey+"/artifact", gone)
 	_, _, err := s.kmctl(t, "conversation", "workspace", "demo", artifactID)
 	if err == nil || !strings.Contains(err.Error(), "deleted after the thread closes") {
 		t.Fatalf("got %v", err)
@@ -176,15 +177,15 @@ func TestConversationWorkspaceGone(t *testing.T) {
 // A gateway older than this kmctl has no workspace route; its old route answers.
 func TestConversationWorkspaceFallsBackToTheOldRoute(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.proxy[gatewayKey+"/workspace"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(gatewayKey+"/workspace", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such route"})
-	}
-	s.proxy[gatewayKey+"/artifact"] = func(w http.ResponseWriter, r *http.Request) {
+	})
+	s.setProxy(gatewayKey+"/artifact", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("key") != artifactID {
 			t.Errorf("key %q", r.URL.Query().Get("key"))
 		}
 		_, _ = io.WriteString(w, "old gateway\n")
-	}
+	})
 	out, _, err := s.kmctl(t, "conversation", "workspace", "demo", artifactID)
 	if err != nil || out != "old gateway\n" {
 		t.Fatalf("got %q, %v", out, err)
@@ -194,10 +195,10 @@ func TestConversationWorkspaceFallsBackToTheOldRoute(t *testing.T) {
 // The new route answers, so the old one is never asked.
 func TestConversationWorkspaceDoesNotAskTheOldRouteWhenTheNewOneAnswers(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.proxy[gatewayKey+"/workspace"] = func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "new\n") }
-	s.proxy[gatewayKey+"/artifact"] = func(_ http.ResponseWriter, _ *http.Request) {
+	s.setProxy(gatewayKey+"/workspace", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "new\n") })
+	s.setProxy(gatewayKey+"/artifact", func(_ http.ResponseWriter, _ *http.Request) {
 		t.Error("the old route was asked")
-	}
+	})
 	if out, _, err := s.kmctl(t, "conversation", "workspace", "demo", artifactID); err != nil || out != "new\n" {
 		t.Fatalf("got %q, %v", out, err)
 	}
@@ -206,7 +207,7 @@ func TestConversationWorkspaceDoesNotAskTheOldRouteWhenTheNewOneAnswers(t *testi
 // The old command name works and warns on stderr.
 func TestConversationArtifactAliasWarnsAndFetches(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.proxy[gatewayKey+"/workspace"] = func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "pve1 online\n") }
+	s.setProxy(gatewayKey+"/workspace", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "pve1 online\n") })
 	out, errOut, err := s.kmctl(t, "conversation", "artifact", "demo", artifactID)
 	if err != nil || out != "pve1 online\n" {
 		t.Fatalf("got %q, %v", out, err)
@@ -219,7 +220,7 @@ func TestConversationArtifactAliasWarnsAndFetches(t *testing.T) {
 // The workspace command warns about nothing.
 func TestConversationWorkspaceIsQuiet(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.proxy[gatewayKey+"/workspace"] = func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "x") }
+	s.setProxy(gatewayKey+"/workspace", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "x") })
 	if _, errOut, err := s.kmctl(t, "conversation", "workspace", "demo", artifactID); err != nil || errOut != "" {
 		t.Fatalf("stderr %q, %v", errOut, err)
 	}

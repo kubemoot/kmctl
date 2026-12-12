@@ -9,10 +9,10 @@ import (
 // The door answers a refusal as JSON, {"error": "..."}, as the discussion gateway does.
 func serveDoorError(s *fakeAPIServer, key string, code int, message string) *int {
 	calls := new(int)
-	s.proxy[key] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(key, func(w http.ResponseWriter, _ *http.Request) {
 		*calls++
 		writeJSON(w, code, map[string]string{"error": message})
-	}
+	})
 	return calls
 }
 
@@ -65,7 +65,7 @@ func TestConversationGet_AnotherCallersConversationIsNotAMissingRoute(t *testing
 
 func TestConversationGet_MissingRouteBlamesTheVersion(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.proxy[stateBase] = func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) }
+	s.setProxy(stateBase, func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) })
 	_, _, err := s.kmctl(t, "conversation", "get", "demo", convID)
 	assertContains(t, "missing route", errorText(err), "has no state read", "older than this kmctl")
 }
@@ -73,7 +73,7 @@ func TestConversationGet_MissingRouteBlamesTheVersion(t *testing.T) {
 func TestConversationGet_MissingRouteNamesTheMootDoor(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.addMoot(mootAccessFields(map[string]any{"allowAnonymous": true}))
-	s.proxy["moot-door/"+strings.TrimPrefix(stateBase, "demo-discussion/")] = func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) }
+	s.setProxy("moot-door/"+strings.TrimPrefix(stateBase, "demo-discussion/"), func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) })
 	_, _, err := s.kmctl(t, "conversation", "get", "demo", convID)
 	assertContains(t, "moot door", errorText(err), `the Moot door of namespace "team-a" has no state read`)
 }
@@ -90,7 +90,7 @@ func TestConversationAsk_DoorRefusalNamesTheMootDoor(t *testing.T) {
 func TestConversationList_AllOnAMissingRouteIsNotARefusal(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("crews", contextNS, "demo", nil)
-	s.proxy[gwBase] = func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) }
+	s.setProxy(gwBase, func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) })
 	stderr, exit := s.run(t, "conversation", "list", "demo", "--all", "--reason", "review")
 	wantInStderr(t, stderr, exit, []string{`the Moot door of namespace "team-a" was not found`}, []string{"refused to list"})
 }

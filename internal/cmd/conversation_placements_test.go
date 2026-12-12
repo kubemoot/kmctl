@@ -17,10 +17,10 @@ const placementsStream = "data: {\"type\":\"connected\"}\n\ndata: {\"type\":\"sy
 // withReceiptGateway serves conversation convA's stream, closing with the done event
 // given (a JSON object).
 func withReceiptGateway(s *fakeAPIServer, done string) {
-	s.proxy[gatewayKey+"/"+convA+"/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(gatewayKey+"/"+convA+"/stream", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, strings.Replace(placementsStream, "%s", done, 1))
-	}
+	})
 }
 
 func doneWithReceipt(t *testing.T) string {
@@ -109,9 +109,9 @@ func TestConversationPlacements_Errors(t *testing.T) {
 	if _, _, err := s.kmctl(t, "conversation", "placements", "demo", convA); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Errorf("an error event: %v", err)
 	}
-	s.proxy[gatewayKey+"/"+convA+"/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(gatewayKey+"/"+convA+"/stream", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "data: {\"type\":\"connected\"}\n\n")
-	}
+	})
 	_, _, err := s.kmctl(t, "conversation", "placements", "demo", convA)
 	if ce, ok := clierr.As(err); !ok || !strings.Contains(ce.Message, "closed before the crew answered") || !strings.HasPrefix(ce.Hint, "Reattach: kmctl ") || !strings.HasSuffix(ce.Hint, " conversation watch demo "+convA+" -n team-a") {
 		t.Errorf("a stream that ends early names how to reattach: %v", err)
@@ -137,14 +137,14 @@ func TestConversationPlacements_UsageErrors(t *testing.T) {
 // A turn that never closes ends at --timeout with the IDs and the reattach command.
 func TestConversationPlacements_Timeout(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.proxy[gatewayKey+"/"+convA+"/stream"] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy(gatewayKey+"/"+convA+"/stream", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: {\"type\":\"thread_found\",\"threadId\":\"t9\"}\n\n")
 		if fl, ok := w.(http.Flusher); ok {
 			fl.Flush()
 		}
 		<-r.Context().Done()
-	}
+	})
 	_, _, err := s.kmctl(t, "conversation", "placements", "demo", convA, "--timeout", "300ms")
 	if err == nil {
 		t.Fatal("want a timeout error")
@@ -168,12 +168,12 @@ func TestConversationPlacements_LatestReceiptWins(t *testing.T) {
 	s := newFakeAPIServer(t)
 	first := `{"type":"done","receipt":{"calls":[{"agent":"first-round","model":"m","server":"s","policy":"learned"}]}}`
 	second := `{"type":"done","receipt":{"calls":[{"agent":"second-round","model":"m","server":"s","policy":"algorithm"}]}}`
-	s.proxy[gatewayKey+"/"+convA+"/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(gatewayKey+"/"+convA+"/stream", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		for _, ev := range []string{`{"type":"thread_found","threadId":"t1"}`, first, `{"type":"thread_found","threadId":"t2"}`, second} {
 			_, _ = io.WriteString(w, "data: "+ev+"\n\n")
 		}
-	}
+	})
 	out, _, err := s.kmctl(t, "conversation", "placements", "demo", convA)
 	if err != nil || !strings.Contains(out, "second-round") || strings.Contains(out, "first-round") {
 		t.Fatalf("want the second thread's receipt only: %v\n%s", err, out)
