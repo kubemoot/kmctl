@@ -199,7 +199,8 @@ func (r *run) hostAddress(ctx context.Context) (string, int64, error) {
 	url := route.URL
 	r.hostURL = url
 	var memory int64
-	if reading, err := r.in.D.HostMemory(ctx); err == nil {
+	// the memory reading is this machine's: a server elsewhere has its own, which the install cannot read
+	if reading, err := r.in.D.HostMemory(ctx); err == nil && h.Local() {
 		memory = reading.FreeMiB
 	}
 	return url, memory, nil

@@ -330,8 +330,8 @@ func TestNvidiaWithoutAHostServerOffersOllamaOrTheCPUModel(t *testing.T) {
 		ce, ok := clierr.As(err)
 		expect(t, ok, "err = %v", err)
 		expectContains(t, ce.Message+ce.Hint, "Nothing was changed", "https://ollama.com/download", "run kmctl install again")
-		expectContains(t, flatten(rig.out.String()), "No model server (Ollama or an OpenAI-compatible server) answered on this machine, so Kubemoot cannot use the accelerator it found.",
-			"Install Ollama from https://ollama.com/download, then run kmctl install again", "Run a small model on the CPU in the cluster (slow")
+		expectContains(t, flatten(rig.out.String()), "No Ollama or OpenAI-compatible server answered on this machine, at the default addresses or at OLLAMA_HOST.", "Without a server, Kubemoot cannot use an accelerator.", "A model server at another address",
+			"Install Ollama from https://ollama.com/download, then run kmctl install again", "A small model on the CPU in the cluster (answers will be slow)")
 		expectAbsent(t, rig.out.String(), "vLLM")
 		expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm upgrade"), "changed something: %v", rig.runner.ran())
 	})

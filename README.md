@@ -100,7 +100,7 @@ kmctl uninstall                    # remove exactly what the install recorded
 **Questions and flags.** Where to install (a new kind cluster, the default, or one of your kubectl
 contexts, filterable with `/`), which model server, and one confirmation. Each has a flag, and a question
 a flag answers is not asked: `--context NAME` or `--new-kind` (`--kind-name`), `--model-server host|cpu`
-(`--model-endpoint URL` says where this machine reaches a host server), `--yes` (the confirmation),
+(`--model-endpoint URL` says where this machine reaches a host server, on this machine or another), `--yes` (the confirmation),
 `--model NAME` and `--accelerator-memory GiB` (below), `--ask "QUESTION"` (put a question to the crew at the end and wait for the answer, for CI), `--rerun` (go on into an install kmctl recorded), `--chart`, and `--version` (below). On a terminal the questions are arrow-key menus and slow steps show
 a spinner and, where progress can be measured, a bar. With `--plain`, or when stdin or stdout is not a terminal, they are plain prompts read from
 stdin, colour appears only on a terminal with `NO_COLOR` unset, and a question that cannot be asked stops
@@ -214,13 +214,22 @@ and stops with how much is free, how much is needed and what to do. It needs 3 G
 the machine and 9 GiB with the CPU model (3 GiB base, 6 GiB for the model). With less than 9 GiB and no host
 server it points to installing Ollama on the host.
 
-**Host model servers.** It looks for Ollama (`localhost:11434`, `/api/tags`) and an OpenAI-compatible server
-such as vLLM (`localhost:8000`, `/v1/models`), names what it found and its models, and registers it as the
-crew's ModelServer (`ollama-host`, or `vllm-host`) reached through `host.docker.internal` (Docker Desktop,
-macOS, WSL with Docker Desktop) or the gateway of the `kind` docker network (Linux). The server must listen
-on an address the cluster can reach (for Ollama, `OLLAMA_HOST=0.0.0.0`); a vLLM server runs with
-`--enable-sleep-mode` and `VLLM_SERVER_DEV_MODE=1`. With none found it offers the small CPU model and says
-answers will be slow. It never installs Ollama.
+**Host model servers.** It looks, in this order, at `--model-endpoint URL` (any host name or address, not only this
+machine; when given it is the only address looked at), then at the address the `OLLAMA_HOST` environment variable
+names (read the way Ollama reads it: a bare host, `host:port` or a URL; `0.0.0.0` or no host means this machine; the port is 11434
+when missing, and 80 or 443 for an `http://` or `https://` URL with none), then at Ollama (`localhost:11434`,
+`/api/tags`) and an OpenAI-compatible server such as vLLM (`localhost:8000`, `/v1/models`). Each server found is
+listed once, with its models. The question "which model server" always offers "A model server at another address":
+it asks for a URL or `host:port` (a bare host is taken as Ollama's port, 11434), probes it as the defaults are
+probed, and on a failure shows why and asks again or goes back to the menu. When nothing was found the menu says
+so in plain words. With `--yes` nothing is asked: `OLLAMA_HOST` is honored, and with no server found the CPU
+model is used, or `--model-server host` stops and names `--model-endpoint`. The server is registered as the
+crew's ModelServer (`ollama-host`, or `vllm-host`). A server on this machine is reached through
+`host.docker.internal` (Docker Desktop, macOS, WSL with Docker Desktop) or the gateway of the `kind` docker
+network (Linux), so it must listen on an address the cluster can reach (for Ollama, `OLLAMA_HOST=0.0.0.0`); a server on
+another machine is used at the address it was given, and the cluster's nodes must be able to reach it. A vLLM
+server runs with `--enable-sleep-mode` and `VLLM_SERVER_DEV_MODE=1`. With none found it offers the small CPU
+model and says answers will be slow. It never installs Ollama.
 
 **Refusals and the record.** It refuses an unreachable context, a context that already has Kubemoot (unless
 `--rerun` into an install it recorded, in the same cluster), and a cluster that lacks Kubernetes 1.35, a default

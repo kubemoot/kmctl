@@ -2,6 +2,9 @@ package install
 
 import (
 	"encoding/base64"
+	"errors"
+	"github.com/kubemoot/kmctl/internal/clierr"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -210,12 +213,35 @@ func TestExistingClusterNotes(t *testing.T) {
 	expectContains(t, rig.out.String(), "Warning: kmctl did not make prod")
 }
 
-func TestDockerDesktopNoteInARealRun(t *testing.T) {
+// A plan that cannot succeed stops at the plan, even with --yes: Docker Desktop's nodes cannot pull from a private registry.
+func TestDockerDesktopWithAPrivateRegistryStopsAtThePlan(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{contextDockerDesktop}})
 	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = contextDockerDesktop, "cpu", true })
 	err := rig.install("", o)
+	ce, ok := clierr.As(err)
+	expect(t, ok, "err = %v", err)
+	expectContains(t, ce.Message, "Docker Desktop's Kubernetes cannot download images from harbor.test", "Nothing was changed")
+	expectContains(t, ce.Hint, "Install into a new kind cluster instead.")
+	expectContains(t, flatten(rig.out.String()), "What the install will do")
+	expect(t, !rig.runner.has("helm upgrade") && !rig.runner.has("kubectl apply"), "changed something: %v", rig.runner.ran())
+}
+
+// Interactively the refusal offers going back or quitting; with no earlier question there is nothing to go back to.
+func TestStopAtPlanOffersBackOrQuit(t *testing.T) {
+	in := &Installer{UI: &UI{In: strings.NewReader("2\n"), Out: io.Discard, Plain: true, AllowBack: true}}
+	refusal := stop("cannot succeed.", "Do the other thing.")
+	expect(t, in.stopAtPlan(refusal) == refusal, "quit returns the refusal")
+	in = &Installer{UI: &UI{In: strings.NewReader("1\n"), Out: io.Discard, Plain: true, AllowBack: true}}
+	expect(t, errors.Is(in.stopAtPlan(refusal), ErrBack), "back goes back")
+	in = &Installer{UI: &UI{In: strings.NewReader(""), Out: io.Discard, Plain: true}}
+	expect(t, in.stopAtPlan(refusal) == refusal, "nothing to go back to: the refusal")
+}
+
+// A caution is only a row of the plan: the same registry on a cluster kmctl did not make still installs.
+func TestACautionStillProceeds(t *testing.T) {
+	rig, err := installWith(t, nil, nil, registryOptions(t, nil))
 	expect(t, err == nil, "install: %v", err)
-	expectContains(t, flatten(rig.out.String()), "Docker Desktop's Kubernetes cannot download images from harbor.test")
+	expectContains(t, rig.out.String(), "Warning: kmctl did not make prod")
 }
 
 func TestRegistryPlanLines(t *testing.T) {
@@ -248,14 +274,14 @@ func checkNodeExecs(t *testing.T, rig *installRig, o Options) {
 	}
 }
 
-// kmctl never logs Docker in: on Docker Desktop with a private source the plan carries a Warning row, and other
-// contexts carry none.
-func TestDockerDesktopPrivateSourceIsAWarningRowNotALogin(t *testing.T) {
+// kmctl never logs Docker in: on Docker Desktop with a private source it stops at the plan, and other contexts
+// carry no such stop.
+func TestDockerDesktopPrivateSourceStopsAndIsNotALogin(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{contextDockerDesktop}})
 	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = contextDockerDesktop, "cpu", true })
-	expect(t, rig.install("", o) == nil, "install failed\n%s", rig.out)
+	err := rig.install("", o)
+	expectContains(t, message(err), "Docker Desktop's Kubernetes cannot download images from harbor.test")
 	expect(t, !rig.runner.has("docker", "login"), "kmctl does not log Docker in: %v", rig.runner.ran())
-	expectContains(t, flatten(rig.out.String()), "Warning Docker Desktop's Kubernetes cannot download images from harbor.test")
 
 	other := newRig(t, "ollama-local", depsOpts{contexts: []string{"prod"}})
 	o2 := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = "prod", "cpu", true })

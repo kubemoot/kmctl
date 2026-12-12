@@ -293,13 +293,18 @@ func (r *run) noteExistingRegistry(ctx context.Context) {
 
 // dockerDesktop says the target is Docker Desktop's Kubernetes: its context name, or nodes named desktop-*.
 func (r *run) dockerDesktop(ctx context.Context) bool {
-	if isDockerDesktop(r.target.Context, false) {
+	return desktopCluster(ctx, r.target.Context, r.cluster)
+}
+
+// desktopCluster says the context is Docker Desktop's Kubernetes: by its name, or because every node is named desktop-*.
+func desktopCluster(ctx context.Context, contextName string, cluster Cluster) bool {
+	if isDockerDesktop(contextName, false) {
 		return true
 	}
-	if r.cluster == nil {
+	if cluster == nil {
 		return false
 	}
-	nodes, err := r.cluster.Nodes(ctx)
+	nodes, err := cluster.Nodes(ctx)
 	if err != nil || len(nodes) == 0 {
 		return false
 	}
@@ -318,8 +323,25 @@ func (o Options) dockerDesktopNote() string {
 	if !o.privateSource() {
 		return ""
 	}
+	return o.dockerDesktopMessage() + " " + dockerDesktopHint
+}
+
+// dockerDesktopHint is what to do instead.
+const dockerDesktopHint = "Install into a new kind cluster instead."
+
+// dockerDesktopMessage is the sentence that says why the install cannot succeed on Docker Desktop's Kubernetes.
+func (o Options) dockerDesktopMessage() string {
 	return "Docker Desktop's Kubernetes cannot download images from " + registryHost(o.Source) +
-		": its nodes pull through Docker's registry mirror, which kmctl cannot set up. Install into a new kind cluster instead."
+		": its nodes pull through Docker's registry mirror, which kmctl cannot set up."
+}
+
+// certainFailure is the refusal for a plan that cannot succeed, nil for one that can: a warning of this kind stops
+// the install at the plan, where a caution (the install may still work) only stays a row of it.
+func (in *Installer) certainFailure(ctx context.Context, t Target, cluster Cluster) error {
+	if t.New || !in.O.privateSource() || !desktopCluster(ctx, t.Context, cluster) {
+		return nil
+	}
+	return stop(in.O.dockerDesktopMessage()+" Nothing was changed.", dockerDesktopHint)
 }
 
 // privateSource is true when the images come from a registry that needs credentials or is not verified.

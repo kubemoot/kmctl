@@ -54,9 +54,25 @@ func (h HostServer) CanCallTools(model string) bool {
 	return !ok || c.Tools
 }
 
-// Where names the server and where it runs, with no model count: "Ollama on this machine (http://localhost:11434)".
+// Local is true for a server on this machine, which the cluster reaches by another name; any other
+// server is used at the address it was given.
+func (h HostServer) Local() bool { return isLoopbackURL(h.URL) }
+
+// Where names the server and where it runs, with no model count: "Ollama on this machine (http://localhost:11434)",
+// or "Ollama at http://gaming-pc:11434" for a server that is not on this machine.
 func (h HostServer) Where() string {
+	if !h.Local() {
+		return fmt.Sprintf("%s at %s", h.Name(), h.URL)
+	}
 	return fmt.Sprintf("%s on this machine (%s)", h.Name(), h.URL)
+}
+
+// Place is where the server runs, as a phrase after its name.
+func (h HostServer) Place() string {
+	if !h.Local() {
+		return "at " + h.URL
+	}
+	return "on this machine"
 }
 
 // Name is the label with the version when it is known: "Ollama 0.9.1".
@@ -84,15 +100,48 @@ func (h HostServer) Describe() string {
 	return fmt.Sprintf("%s at %s with %s", h.Name(), h.URL, modelCount(len(h.Models)))
 }
 
-// DetectHostServers looks for model servers on this machine: at override when it is given, else at
-// the default Ollama and OpenAI-compatible addresses. A server that does not answer is not an error.
-func (d *Deps) DetectHostServers(ctx context.Context, override string) []HostServer {
-	probes := defaultProbes
+// probeAddresses are the addresses to look at, in order: the --model-endpoint alone when it is given (a
+// person's explicit address is never replaced by another server); else the one OLLAMA_HOST names, then the
+// defaults. An address is listed once, whichever way it is named.
+func probeAddresses(override, ollamaHost string) []string {
 	if override != "" {
-		probes = []string{strings.TrimRight(override, "/")}
+		return []string{strings.TrimRight(override, "/")}
 	}
+	var out []string
+	seen := map[string]bool{}
+	candidates := defaultProbes
+	if env, ok := OllamaHostURL(ollamaHost); ok {
+		candidates = append([]string{env}, defaultProbes...)
+	}
+	for _, c := range candidates {
+		if key := addressKey(c); !seen[key] {
+			seen[key] = true
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// addressKey names an address so that two spellings of it match: scheme, host (every name of this
+// machine as one) and port.
+func addressKey(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	host := u.Hostname()
+	if isLoopbackHost(host) {
+		host = thisMachine
+	}
+	return u.Scheme + schemeSeparator + net.JoinHostPort(host, u.Port())
+}
+
+// DetectHostServers looks for model servers: at override when it is given, else at the address
+// ollamaHost (the OLLAMA_HOST value) names and at the default Ollama and OpenAI-compatible addresses
+// on this machine. A server that does not answer is not an error.
+func (d *Deps) DetectHostServers(ctx context.Context, override, ollamaHost string) []HostServer {
 	var found []HostServer
-	for _, base := range probes {
+	for _, base := range probeAddresses(override, ollamaHost) {
 		if srv, ok := d.probe(ctx, base); ok {
 			found = append(found, srv)
 		}

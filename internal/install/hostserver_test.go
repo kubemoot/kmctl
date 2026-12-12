@@ -13,7 +13,7 @@ import (
 func TestDetectHostServers(t *testing.T) {
 	ctx := context.Background()
 	find := func(routes map[string]string) []HostServer {
-		return newTestDeps(t, depsOpts{http: hostRoutes(routes)}).DetectHostServers(ctx, "")
+		return newTestDeps(t, depsOpts{http: hostRoutes(routes)}).DetectHostServers(ctx, "", "")
 	}
 	oll := find(map[string]string{"/api/tags": ollamaTags})
 	expect(t, len(oll) == 1 && oll[0].Engine == EngineOllama && oll[0].Label == "Ollama" && oll[0].URL == "http://localhost:11434" &&
@@ -82,12 +82,12 @@ func TestDetectHostServersOverrideAndBoth(t *testing.T) {
 		}
 		return "", false
 	})})
-	got := d.DetectHostServers(ctx, "http://gpu-box:9000/")
+	got := d.DetectHostServers(ctx, "http://gpu-box:9000/", "")
 	if len(got) != 1 || got[0].URL != "http://gpu-box:9000" {
 		t.Errorf("override: %+v", got)
 	}
 	d = newTestDeps(t, depsOpts{http: hostRoutes(map[string]string{"/api/tags": ollamaTags, "/v1/models": vllmModels})})
-	if got := d.DetectHostServers(ctx, ""); len(got) != 2 || got[0].Engine != EngineOllama || got[1].Engine != EngineOpenAI {
+	if got := d.DetectHostServers(ctx, "", ""); len(got) != 2 || got[0].Engine != EngineOllama || got[1].Engine != EngineOpenAI {
 		t.Errorf("both: %+v", got)
 	}
 }

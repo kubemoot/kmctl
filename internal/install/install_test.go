@@ -255,17 +255,17 @@ func plainDecline(t *testing.T) {
 func TestInstallOffersTheCPUModelWhenNoServerIsFound(t *testing.T) {
 	t.Run("accepted", func(t *testing.T) {
 		rig := newRig(t, "ollama-local", depsOpts{})
-		if err := rig.install("y\ny\n", Options{Context: "prod"}); err != nil {
+		if err := rig.install("2\ny\n", Options{Context: "prod"}); err != nil {
 			t.Fatalf("%v\n%s", err, rig.out)
 		}
-		if !strings.Contains(rig.out.String(), "No Ollama or OpenAI-compatible server was found") || !strings.Contains(rig.out.String(), "slow") {
+		if !strings.Contains(rig.out.String(), "No Ollama or OpenAI-compatible server answered on this machine") || !strings.Contains(rig.out.String(), "slow") {
 			t.Errorf("the CPU offer must say answers will be slow:\n%s", rig.out)
 		}
 	})
 	t.Run("declined", func(t *testing.T) {
 		rig := newRig(t, "ollama-local", depsOpts{})
-		err := rig.install("n\n", Options{Context: "prod"})
-		if ce, ok := clierr.As(err); !ok || !strings.Contains(ce.Hint, "ollama serve") {
+		err := rig.install("1\n", Options{Context: "prod"})
+		if ce, ok := clierr.As(err); !ok || !strings.Contains(ce.Hint, "ollama.com/download") {
 			t.Errorf("err = %#v", err)
 		}
 		if rig.runner.has("helm upgrade") {
@@ -445,7 +445,7 @@ func TestInstallMemoryNeedFollowsTheModelChoice(t *testing.T) {
 	})
 	t.Run("a host server fits in 5 GiB and is the only offer", func(t *testing.T) {
 		rig := newRig(t, "ollama-host", depsOpts{meminfo: five, http: ollamaHost.http})
-		if err := rig.install("\ny\n", Options{NewKind: true}); err != nil {
+		if err := rig.install("\n\ny\n", Options{NewKind: true}); err != nil {
 			t.Fatalf("%v\n%s", err, rig.out)
 		}
 		if strings.Contains(rig.out.String(), "CPU in the cluster (answers") {
