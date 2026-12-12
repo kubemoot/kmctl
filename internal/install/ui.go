@@ -129,7 +129,7 @@ func (u *UI) askPlain(groups []*huh.Group, pending []Question) error { // One re
 		}
 		out := &defaultWriter{w: u.writer(), def: pending[i].Default}
 		form := huh.NewForm(g).WithAccessible(true).WithInput(u.lines).WithOutput(out)
-		if err := u.finish(form.Run()); err != nil {
+		if err := u.finish(u.runPlain(form)); err != nil {
 			return err
 		}
 		if u.lines.back {
@@ -140,6 +140,21 @@ func (u *UI) askPlain(groups []*huh.Group, pending []Question) error { // One re
 		}
 	}
 	return nil
+}
+
+// runPlain runs a plain form. When the input ends after a wrong answer, huh's select reads an empty answer it has
+// no index for and panics; that is the same "input ended" as any other question, so it is recovered here, for every
+// select, and the caller refuses it with missingAnswers.
+func (u *UI) runPlain(form *huh.Form) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if !u.lines.empty {
+				panic(r)
+			}
+			err = nil // lines.empty says the input ended
+		}
+	}()
+	return form.Run()
 }
 
 // askForm shows the groups as one menu form. Esc goes back when the question may (and clears a filter first); the
