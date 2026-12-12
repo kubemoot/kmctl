@@ -26,7 +26,9 @@ const (
 	// dockerConfigSecretType is the type of that Secret.
 	dockerConfigSecretType = "kubernetes.io/dockerconfigjson"
 	// kindConfigFile is the kind cluster config the install writes into its private directory.
-	kindConfigFile = "kind-config.yaml"
+	kindConfigFile   = "kind-config.yaml"
+	flagRegistryAuth = "--registry-auth "
+	flagName         = "--name"
 )
 
 // hostRe is a registry host with an optional port: letters, digits, dots and dashes.
@@ -98,13 +100,13 @@ func authKeys(host string) []string {
 func registryAuthJSON(readFile func(string) ([]byte, error), path, host string) ([]byte, error) {
 	data, err := readFile(path)
 	if err != nil {
-		return nil, stop("--registry-auth "+path+" cannot be read. Nothing was changed.", "Give the path of a Docker config.json (a file `docker login` wrote) that the current user can read.")
+		return nil, stop(flagRegistryAuth+path+" cannot be read. Nothing was changed.", "Give the path of a Docker config.json (a file `docker login` wrote) that the current user can read.")
 	}
 	var cfg struct {
 		Auths map[string]dockerAuth `json:"auths"`
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return nil, stop("--registry-auth "+path+" is not a Docker config.json (it is not valid JSON with an \"auths\" map). Nothing was changed.",
+		return nil, stop(flagRegistryAuth+path+" is not a Docker config.json (it is not valid JSON with an \"auths\" map). Nothing was changed.",
 			"Give a file shaped like {\"auths\": {\""+host+"\": {\"auth\": \"BASE64 of user:password\"}}}.")
 	}
 	for _, key := range authKeys(host) {
@@ -112,7 +114,7 @@ func registryAuthJSON(readFile func(string) ([]byte, error), path, host string) 
 			return json.Marshal(map[string]any{"auths": map[string]dockerAuth{host: entry}})
 		}
 	}
-	return nil, stop("--registry-auth "+path+" has no credentials for "+host+" (the host of --source). Nothing was changed.",
+	return nil, stop(flagRegistryAuth+path+" has no credentials for "+host+" (the host of --source). Nothing was changed.",
 		"Run `docker login "+host+"` against a config file of its own, or add an \"auths\" entry for "+host+" with an \"auth\" value; a credential helper (credsStore) is not read.")
 }
 
@@ -197,7 +199,7 @@ func (o Options) hostsDir() string { return containerdCertsDir + "/" + registryH
 
 // writeNodeRegistry writes the registry's hosts.toml into every node of the new kind cluster.
 func (r *run) writeNodeRegistry(ctx context.Context) error {
-	out, err := r.in.D.Run.Run(ctx, "", toolKind, "get", "nodes", "--name", r.target.KindName)
+	out, err := r.in.D.Run.Run(ctx, "", toolKind, "get", "nodes", flagName, r.target.KindName)
 	if err != nil {
 		return err
 	}
@@ -218,7 +220,7 @@ func (r *run) writeNodeRegistry(ctx context.Context) error {
 // kindCreateArgs are the arguments of `kind create cluster`: with a registry the nodes must reach, the
 // config that turns on containerd's certs.d.
 func (r *run) kindCreateArgs(ctx context.Context) ([]string, error) {
-	args := []string{verbCreate, "cluster", "--name", r.target.KindName, "--wait", r.timeoutSeconds()}
+	args := []string{verbCreate, "cluster", flagName, r.target.KindName, "--wait", r.timeoutSeconds()}
 	// The plan names the node image; passing it makes the plan true, whatever default the installed kind has.
 	if image, ok := kindNodeImages[r.in.D.kindRelease(ctx)]; ok {
 		args = append(args, "--image", image)
@@ -339,7 +341,7 @@ func (r *run) checkNodeRegistry(ctx context.Context) {
 		return
 	}
 	name := r.rec.Get(keyKindName)
-	out, err := r.in.D.Run.Run(ctx, "", toolKind, "get", "nodes", "--name", name)
+	out, err := r.in.D.Run.Run(ctx, "", toolKind, "get", "nodes", flagName, name)
 	if err != nil {
 		r.in.UI.Note("Warning: kmctl could not list the nodes of " + r.target.Context + " to check that they allow " + registryHost(o.Source) + ".")
 		return

@@ -25,6 +25,9 @@ import (
 // spinEvery is the time of one frame of the running mark.
 const spinEvery = 80 * time.Millisecond
 
+// lineFmt is one indented trail line: a glyph and its text.
+const lineFmt = "  %s  %s\n"
+
 // trailGlyphs are the marks of the trail: Unicode, or ASCII for a console that cannot show them.
 type trailGlyphs struct {
 	open, bar, done, failed, closer string
@@ -133,7 +136,7 @@ func wrapText(text string, width int) []string {
 
 // printDetail prints a line of the live detail of a step on the bar line, in plain mode.
 func (u *UI) printDetail(text string) {
-	_, _ = fmt.Fprintf(u.writer(), "  %s  %s\n", u.color("63", u.glyphs().bar), text)
+	_, _ = fmt.Fprintf(u.writer(), lineFmt, u.color("63", u.glyphs().bar), text)
 }
 
 // trailFrame is the two lines drawn while a step runs: the step with its time, and under it the bar of a
@@ -207,10 +210,10 @@ func (u *UI) TrailChecks(title, opener, closer string, lines []CheckLine) {
 	_, _ = fmt.Fprintf(out, "  %s  %s\n  %s\n", u.color("63", g.open), opener, u.color("63", g.bar))
 	for _, l := range lines {
 		if l.Detail {
-			_, _ = fmt.Fprintf(out, "  %s  %s\n", u.color("63", g.bar), l.Text)
+			_, _ = fmt.Fprintf(out, lineFmt, u.color("63", g.bar), l.Text)
 			continue
 		}
-		_, _ = fmt.Fprintf(out, "  %s  %s\n", u.color("2", g.done), l.Text)
+		_, _ = fmt.Fprintf(out, lineFmt, u.color("2", g.done), l.Text)
 	}
 	_, _ = fmt.Fprintf(out, "  %s\n  %s  %s\n", u.color("63", g.bar), u.color("63", g.closer), closer)
 }
