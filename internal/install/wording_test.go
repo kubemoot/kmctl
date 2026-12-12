@@ -194,6 +194,7 @@ func TestModelServerLabels(t *testing.T) {
 		"vLLM on this machine (http://localhost:8000)",
 		"An OpenAI-compatible server on this machine (http://localhost:1234)",
 		"A small model on the CPU in the cluster (answers will be slow)",
+		otherServerLine,
 	}
 	if strings.Join(labels, "|") != strings.Join(want, "|") {
 		t.Errorf("labels = %q", labels)
@@ -203,7 +204,7 @@ func TestModelServerLabels(t *testing.T) {
 			t.Errorf("model count in %q", l)
 		}
 	}
-	if got := len(modelOptions(found[:1], false)); got != 1 {
+	if got := len(modelOptions(found[:1], false)); got != 2 {
 		t.Errorf("without room for the CPU model: %d options", got)
 	}
 	if upperFirst("") != "" || upperFirst("a b") != "A b" || upperFirst("vLLM x") != "vLLM x" {

@@ -1,8 +1,10 @@
 package install
 
 import (
+	"charm.land/huh/v2"
 	"context"
 	"errors"
+	"github.com/kubemoot/kmctl/internal/clierr"
 )
 
 // flow is what the questions have decided so far, and which of them showed a menu.
@@ -82,8 +84,8 @@ func (in *Installer) stepWhere(ctx context.Context, f *flow) error {
 	return nil
 }
 
-func (in *Installer) stepServer(_ context.Context, f *flow) error {
-	model, err := in.chooseModelServer(in.checked.hosts, f.reading)
+func (in *Installer) stepServer(ctx context.Context, f *flow) error {
+	model, err := in.chooseModelServer(ctx, in.checked.hosts, f.reading)
 	f.model = model
 	return err
 }
@@ -101,6 +103,9 @@ func (in *Installer) stepProceed(ctx context.Context, f *flow) error {
 		return err
 	}
 	in.summarize(ctx, f.target, f.model, f.res, f.reading, f.cluster)
+	if err := in.certainFailure(ctx, f.target, f.cluster); err != nil {
+		return in.stopAtPlan(err)
+	}
 	if in.O.DryRun {
 		in.dryRun(f.target, f.model, route)
 		f.dryRun = true
@@ -108,3 +113,33 @@ func (in *Installer) stepProceed(ctx context.Context, f *flow) error {
 	}
 	return in.confirm(f.target, f.model)
 }
+
+// stopAtPlan ends the flow at a plan that cannot succeed. With --yes or --dry-run (nobody to ask) it is the refusal itself;
+// otherwise it says so and offers only going back to choose again, or quitting.
+func (in *Installer) stopAtPlan(refusal error) error {
+	if in.O.Yes || in.O.DryRun || !in.UI.AllowBack {
+		return refusal // nobody to ask, or no earlier question to go back to: the flags chose this
+	}
+	ce, _ := clierr.As(refusal)
+	pick := answerMenu
+	q := Question{
+		ID: "plan-refused", Hint: "--new-kind", Note: ce.Message + " " + ce.Hint,
+		Answered: func() bool { return false },
+		Field: func() huh.Field {
+			return huh.NewSelect[string]().Title("This install cannot succeed as planned.").Description(ce.Message+" "+ce.Hint).Options(
+				huh.NewOption("Go back and choose again", answerMenu),
+				huh.NewOption("Quit (nothing was changed)", answerQuit),
+			).Value(&pick)
+		},
+	}
+	if err := in.UI.Ask([]Question{q}); err != nil {
+		return err
+	}
+	if pick == answerMenu {
+		return ErrBack
+	}
+	return refusal
+}
+
+// answerQuit is the answer that ends the install at a plan that cannot succeed.
+const answerQuit = "quit"

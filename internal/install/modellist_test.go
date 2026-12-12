@@ -14,7 +14,7 @@ func TestOllamaVersionIsNamed(t *testing.T) {
 	ctx := context.Background()
 	find := func(routes map[string]string) HostServer {
 		t.Helper()
-		got := newTestDeps(t, depsOpts{http: hostRoutes(routes)}).DetectHostServers(ctx, "")
+		got := newTestDeps(t, depsOpts{http: hostRoutes(routes)}).DetectHostServers(ctx, "", "")
 		if len(got) != 1 {
 			t.Fatalf("found %+v", got)
 		}

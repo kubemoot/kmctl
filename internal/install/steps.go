@@ -256,7 +256,7 @@ func (r *run) waitOperator(ctx context.Context) error {
 	}
 	look := "kubectl describe modelserver " + r.msName + " -n " + operatorNS
 	if r.model.Host != nil {
-		look += ". " + hostReachHint(r.hostURL, r.in.D.GOOS)
+		look += ". " + r.hostReachLine()
 	}
 	if err := r.waitFor(ctx, wait{
 		what: "The model server", look: look, measure: pods, pods: []string{operatorNS},
@@ -399,4 +399,13 @@ func (r *run) rolloutRelease(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+// hostReachLine says what to check when the cluster cannot reach the model server: the OLLAMA_HOST advice is
+// for a server on this machine only; any other address is used as it was given.
+func (r *run) hostReachLine() string {
+	if r.model.Host.Local() {
+		return hostReachHint(r.hostURL, r.in.D.GOOS)
+	}
+	return fmt.Sprintf("The cluster tried %s, the address you gave: check that the cluster's nodes can reach that host and port (a firewall, or a server bound to its own loopback address only).", r.hostURL)
 }

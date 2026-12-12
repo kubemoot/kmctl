@@ -22,10 +22,13 @@ type Options struct {
 	KindName      string // --kind-name
 	ModelServer   string // --model-server host|cpu
 	ModelEndpoint string // --model-endpoint: where this machine reaches the host model server
-	Rerun         bool   // --rerun: go on into an install kmctl recorded
-	Yes           bool   // --yes: do not ask for confirmation
-	Ask           string // --ask: a question to put to the crew at the end (CI); none by default
-	Chart         string // --chart: a chart path or OCI reference
+	// OllamaHost is the OLLAMA_HOST environment variable: the address Ollama itself is told to use, looked at
+	// after --model-endpoint.
+	OllamaHost string
+	Rerun      bool   // --rerun: go on into an install kmctl recorded
+	Yes        bool   // --yes: do not ask for confirmation
+	Ask        string // --ask: a question to put to the crew at the end (CI); none by default
+	Chart      string // --chart: a chart path or OCI reference
 	// Version is the Kubemoot release: the chart and its installer manifests together (--version).
 	Version string
 	// DryRun runs every check, prints the plan and changes nothing (--dry-run).
@@ -104,10 +107,11 @@ const choicesTitle = "Your choices"
 
 // Answers of the two question phases.
 const (
-	choiceKind = "kind"
-	choiceCPU  = "cpu"
-	prefixCtx  = "ctx:"
-	prefixHost = "host:"
+	choiceKind  = "kind"
+	choiceCPU   = "cpu"
+	choiceOther = "other"
+	prefixCtx   = "ctx:"
+	prefixHost  = "host:"
 )
 
 // chooseTarget decides where to install: from the flags, or by asking. A kubeconfig with no contexts
@@ -249,42 +253,31 @@ type ModelChoice struct {
 
 // chooseModelServer decides the model server from --model-server, the --yes default, or by asking. A
 // decision nobody was asked about is printed as one line.
-func (in *Installer) chooseModelServer(found []HostServer, mem MemoryReading) (ModelChoice, error) {
+func (in *Installer) chooseModelServer(ctx context.Context, found []HostServer, mem MemoryReading) (ModelChoice, error) {
 	cpuFits := mem.FreeMiB >= in.memoryNeedMiB(true)
-	in.noteUnusedAccelerator(found)
-	if !cpuFits && cpuOnlyOption(in.O.ModelServer, found) {
-		return ModelChoice{}, noRoomForCPU(mem, in.cpu.Model, in.memoryNeedMiB(true))
+	asking := !in.O.Yes && in.O.ModelServer == ""
+	if !asking {
+		in.noteUnusedAccelerator(found)
+		if !cpuFits && cpuOnlyOption(in.O.ModelServer, found) {
+			return ModelChoice{}, noRoomForCPU(mem, in.cpu.Model, in.memoryNeedMiB(true))
+		}
 	}
-	if choice, decided, err := in.serverWithoutAsking(found, cpuFits); decided || err != nil {
+	if choice, decided, err := in.serverWithoutAsking(found); decided || err != nil {
 		return choice, err
 	}
-	if len(found) == 0 {
-		return in.askNoServer()
-	}
-	pick := in.recall(questionModelServer, defaultPick(found))
-	q := Question{
-		ID: questionModelServer, Hint: "--model-server host|cpu", Note: modelServerNote,
-		Default:  cmp.Or(optionIndex(modelOptions(found, cpuFits), pick), 1),
-		Answered: func() bool { return false },
-		Field:    func() huh.Field { return modelSelect(found, cpuFits, &pick) },
-	}
-	if err := in.UI.Ask([]Question{q}); err != nil {
-		return ModelChoice{}, err
-	}
-	in.remember(questionModelServer, pick)
-	return in.modelFor(pick, found), nil
+	return in.askServer(ctx, found, cpuFits)
 }
 
 // serverWithoutAsking is the choice --model-server or --yes (or no room for the CPU model) gives, printed
 // as one decision line; decided is false when the person has to be asked.
-func (in *Installer) serverWithoutAsking(found []HostServer, cpuFits bool) (choice ModelChoice, decided bool, err error) {
+func (in *Installer) serverWithoutAsking(found []HostServer) (choice ModelChoice, decided bool, err error) {
 	if choice, decided, err = in.modelFromFlag(found); decided || err != nil {
 		if decided {
 			in.UI.Decided("Model server", serverLine(choice), "set by --model-server")
 		}
 		return choice, decided, err
 	}
-	if in.O.Yes || (!cpuFits && len(found) == 1) {
+	if in.O.Yes {
 		choice = in.modelFor(defaultPick(found), found)
 		in.UI.Decided("Model server", serverLine(choice), "suggested; set with --model-server")
 		return choice, true, nil
@@ -334,79 +327,38 @@ func (in *Installer) modelFromFlag(found []HostServer) (choice ModelChoice, deci
 // modelServerNote is the text under the "which model server" menu: this prompt picks a server, not a model.
 const modelServerNote = "Next you choose the model it runs."
 
-// modelSelect is the "which model server" menu.
-func modelSelect(found []HostServer, cpuFits bool, pick *string) huh.Field {
-	return huh.NewSelect[string]().Title("Which model server should the crew use?").
-		Description(modelServerNote).
-		Options(modelOptions(found, cpuFits)...).Value(pick)
+// noServerNote is the text under the menu when nothing answered: it says so, and what the choices are.
+const noServerNote = "No Ollama or OpenAI-compatible server answered on this machine, at the default addresses or at OLLAMA_HOST. " +
+	"If one runs on another machine, choose the address option. Without a server, Kubemoot cannot use an accelerator."
+
+// serverMenuText is the title and the note under the menu; with no server found the note says so.
+func serverMenuText(found []HostServer) (title, note string) {
+	if len(found) == 0 {
+		return "What should the crew's models run on?", noServerNote
+	}
+	return "Which model server should the crew use?", modelServerNote
 }
 
+// modelSelect is the "which model server" menu.
+func modelSelect(found []HostServer, cpuFits bool, pick *string) huh.Field {
+	title, note := serverMenuText(found)
+	return huh.NewSelect[string]().Title(title).Description(note).Options(modelOptions(found, cpuFits)...).Value(pick)
+}
+
+// modelOptions are the servers found, then (when none was) the stop to install Ollama, the CPU model when
+// it fits, and always the model server at another address.
 func modelOptions(found []HostServer, cpuFits bool) []huh.Option[string] {
 	var opts []huh.Option[string]
 	for i, h := range found {
 		opts = append(opts, huh.NewOption(upperFirst(h.Where()), prefixHost+strconv.Itoa(i)))
 	}
-	if !cpuFits {
-		return opts
+	if len(found) == 0 {
+		opts = append(opts, huh.NewOption("Install Ollama from https://ollama.com/download, then run kmctl install again (nothing is changed now)", choiceOllama))
 	}
-	return append(opts, huh.NewOption(upperFirst(cpuServerLine), choiceCPU))
-}
-
-func btoi(b bool) int {
-	if b {
-		return 1
+	if cpuFits {
+		opts = append(opts, huh.NewOption(upperFirst(cpuServerLine), choiceCPU))
 	}
-	return 0
-}
-
-// askNoServer is the question when no server was found. With an accelerator on the machine the choice is to
-// install Ollama first or to run the CPU model; with none it is the CPU model alone.
-func (in *Installer) askNoServer() (ModelChoice, error) {
-	if in.acc.Kind == accel.None {
-		return in.askCPUOnly()
-	}
-	pick := in.recall("no-server", choiceOllama)
-	q := Question{
-		ID: questionModelServer, Hint: "--model-server cpu (or --yes)", Default: 1 + btoi(pick == choiceCPU),
-		Answered: func() bool { return false },
-		Field: func() huh.Field {
-			return huh.NewSelect[string]().Title("What should the crew's models run on?").Options(
-				huh.NewOption("Install Ollama from https://ollama.com/download, then run kmctl install again (nothing is changed now)", choiceOllama),
-				huh.NewOption("Run a small model on the CPU in the cluster (slow: the accelerator is not used)", choiceCPU),
-			).Value(&pick)
-		},
-	}
-	if err := in.UI.Ask([]Question{q}); err != nil {
-		return ModelChoice{}, err
-	}
-	in.remember("no-server", pick)
-	if pick == choiceOllama {
-		return ModelChoice{}, stop("Nothing was changed. Install Ollama, then run kmctl install again.",
-			"Download Ollama from https://ollama.com/download, start it, and run kmctl install again: it finds Ollama and uses your accelerator.")
-	}
-	return ModelChoice{}, nil
-}
-
-// askCPUOnly is the question when no server was found: the CPU model, with a warning.
-func (in *Installer) askCPUOnly() (ModelChoice, error) {
-	use := true
-	q := Question{
-		ID: questionModelServer, Hint: "--model-server cpu (or --yes)",
-		Answered: func() bool { return false },
-		Field: func() huh.Field {
-			return huh.NewConfirm().
-				Title("No Ollama or OpenAI-compatible server was found on this machine. Run a small model on the CPU in the cluster instead? Answers will be slow.").
-				Value(&use)
-		},
-	}
-	if err := in.UI.Ask([]Question{q}); err != nil {
-		return ModelChoice{}, err
-	}
-	if !use {
-		return ModelChoice{}, stop("Nothing was changed: there is no model server to use.",
-			"Start Ollama (ollama serve) or a vLLM server and run kmctl install again, or use --model-server cpu.")
-	}
-	return ModelChoice{}, nil
+	return append(opts, huh.NewOption(otherServerLine, choiceOther))
 }
 
 func (in *Installer) modelFor(pick string, found []HostServer) ModelChoice {
@@ -431,7 +383,7 @@ func (in *Installer) confirm(t Target, m ModelChoice) error {
 	}
 	what := "a CPU model"
 	if m.Host != nil {
-		what = m.Host.Name() + " on this machine"
+		what = m.Host.Name() + " " + m.Host.Place()
 	}
 	in.UI.blank()
 	ok, err := in.UI.Confirm("proceed", "--yes", "Install Kubemoot into "+where+", with "+what+"?", func() bool { return in.O.Yes }, true)
@@ -450,7 +402,7 @@ func (in *Installer) detect(ctx context.Context) []HostServer {
 	if in.O.ModelServer == flagCPU {
 		return nil // the CPU model was asked for: no server to look for
 	}
-	found := in.D.DetectHostServers(ctx, in.O.ModelEndpoint)
+	found := in.D.DetectHostServers(ctx, in.O.ModelEndpoint, in.O.OllamaHost)
 	if len(found) == 0 {
 		return nil
 	}

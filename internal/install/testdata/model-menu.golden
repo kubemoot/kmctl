@@ -2,7 +2,7 @@
 ┃ Next you choose the model it runs.
 ┃ > Ollama on this machine (http://localhost:11434)
 ┃   A small model on the CPU in the cluster (answers will be slow)
-
+┃   A model server at another address
 
 
 
