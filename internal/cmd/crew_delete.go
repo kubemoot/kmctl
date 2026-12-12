@@ -217,9 +217,45 @@ func runCrewDelete(cmd *cobra.Command, f *client.Factory, crew string, df delete
 		}
 		return err
 	}
-	if err := runDeletesOf(cmd, targets, df, true); err != nil {
+	absent, err := deleteTargets(cmd, targets, df)
+	if err != nil {
+		return err
+	}
+	// Deleting the Crew lets the operator remove the children by owner reference, so a child that is
+	// gone has reached the wanted state. The Crew itself being absent keeps the not-found rules.
+	head, children := splitCrewHead(absent)
+	if err := reportRemovedWithCrew(cmd, children, df); err != nil {
+		return err
+	}
+	if err := absentError(head, df); err != nil {
 		return err
 	}
 	hintLeftovers(cmd, crew, ns, df)
+	return nil
+}
+
+// splitCrewHead separates the Crew's own target from its children.
+func splitCrewHead(absent []deleteTarget) (head, children []deleteTarget) {
+	for _, t := range absent {
+		if t.kind == nounCrew {
+			head = append(head, t)
+		} else {
+			children = append(children, t)
+		}
+	}
+	return head, children
+}
+
+// reportRemovedWithCrew says plainly which children the operator had already removed with their
+// crew. A dry run deletes nothing, so nothing was removed by the operator, and -o prints objects only.
+func reportRemovedWithCrew(cmd *cobra.Command, children []deleteTarget, df deleteFlags) error {
+	if df.dryRun || df.outFmt != "" {
+		return nil
+	}
+	for _, t := range children {
+		if err := printLine(cmd.OutOrStdout(), t.label()+" already removed with its crew"); err != nil {
+			return err
+		}
+	}
 	return nil
 }

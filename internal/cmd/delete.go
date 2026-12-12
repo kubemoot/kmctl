@@ -120,58 +120,47 @@ func notFoundError(missing []string) error {
 		"Everything else was deleted. Pass --ignore-not-found to treat a missing object as already deleted", nil)
 }
 
-// runDeletes reads each target, says which do not exist, lists the ones that do, confirms (unless
-// --yes or --dry-run), then deletes them. A dry run has the API server check the delete and
-// changes nothing. An object that is gone is reported and skipped, never a reason to stop.
+// runDeletes deletes the targets and fails, unless --ignore-not-found, for any that did not exist.
 func runDeletes(cmd *cobra.Command, targets []deleteTarget, df deleteFlags) error {
-	return runDeletesOf(cmd, targets, df, false)
-}
-
-// runDeletesOf is runDeletes; with withCrew, a target that is not found was removed by the operator
-// with its crew (the Crew's delete cascades by owner reference), which is the state the command wanted:
-// it is reported and counts as deleted.
-func runDeletesOf(cmd *cobra.Command, targets []deleteTarget, df deleteFlags, withCrew bool) error {
-	found, missing, err := readTargets(cmd, targets)
+	absent, err := deleteTargets(cmd, targets, df)
 	if err != nil {
 		return err
+	}
+	return absentError(absent, df)
+}
+
+// deleteTargets reads each target, lists the ones that exist, confirms (unless --yes or --dry-run),
+// then deletes them. A dry run has the API server check the delete and changes nothing. It returns the
+// targets that were not there: missing when read, or gone by the time they were deleted. Such an object
+// is skipped, never a reason to stop.
+func deleteTargets(cmd *cobra.Command, targets []deleteTarget, df deleteFlags) (absent []deleteTarget, err error) {
+	found, missing, err := readTargets(cmd, targets)
+	if err != nil {
+		return nil, err
 	}
 	deleted, gone, err := confirmAndDelete(cmd, found, df)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if df.outFmt != "" {
 		if err := printObjects(cmd.OutOrStdout(), df.outFmt, deletedObjects(deleted)); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	absent := append(append([]deleteTarget{}, missing...), gone...)
-	if withCrew {
-		return reportRemovedWithCrew(cmd, absent, df)
-	}
-	if df.ignoreNotFound {
+	return append(missing, gone...), nil
+}
+
+// absentError is the report of targets that did not exist: nil when there are none or
+// --ignore-not-found says a missing object is already deleted.
+func absentError(absent []deleteTarget, df deleteFlags) error {
+	if df.ignoreNotFound || len(absent) == 0 {
 		return nil
 	}
-	var names []string
+	names := make([]string, 0, len(absent))
 	for _, t := range absent {
 		names = append(names, t.label())
 	}
-	if len(names) > 0 {
-		return notFoundError(names)
-	}
-	return nil
-}
-
-// reportRemovedWithCrew says plainly which targets the operator had already removed with their crew.
-func reportRemovedWithCrew(cmd *cobra.Command, absent []deleteTarget, df deleteFlags) error {
-	if df.outFmt != "" {
-		return nil
-	}
-	for _, t := range absent {
-		if err := printLine(cmd.OutOrStdout(), t.label()+" already removed with its crew"); err != nil {
-			return err
-		}
-	}
-	return nil
+	return notFoundError(names)
 }
 
 // confirmAndDelete lists the targets that exist, asks, and deletes them; it returns what was

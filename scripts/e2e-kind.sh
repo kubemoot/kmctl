@@ -27,8 +27,8 @@
 #   INSTALL_TIMEOUT          safety net for each wait of kmctl install (default 30m; the model download is slow on a slow link)
 #   WAIT_SECONDS             safety net for each wait (default 300); every wait polls state
 #
-# A release whose CRDs have no Moot (a Kubemoot older than 0.98) cannot run this walk: after the
-# install the script says so and exits 0, so a staging run against it stays green.
+# A release whose CRDs have no Moot (a Kubemoot older than 0.98) cannot run this walk: the script
+# checks the chart before it makes a cluster, says so and exits 0, so a staging run against it stays green.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -51,6 +51,14 @@ trap cleanup EXIT
 
 step() { printf '\n== %s ==\n' "$*"; }
 fail() { echo "e2e FAILED: $*" >&2; exit 1; }
+# skip WHY: the end-to-end test needs Kubemoot 0.98 or later; a staging run against an older one stays green.
+skip() {
+  local msg="$1; the end-to-end test needs Kubemoot 0.98 or later and is skipped"
+  echo "::notice::${msg}"
+  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "e2e skipped: ${msg}" >>"${GITHUB_STEP_SUMMARY}"
+  echo "e2e skipped: ${msg}"
+  exit 0
+}
 
 # wait_for LABEL COMMAND...: poll until COMMAND exits 0; the budget only stops a run that cannot finish.
 wait_for() {
@@ -68,8 +76,20 @@ if [ -z "${KMCTL:-}" ]; then
 fi
 km() { "${KMCTL}" "$@"; }
 
+context="kind-${cluster}"
+after_uninstall="remains after uninstall"
+
+# Moots arrive with Kubemoot 0.98: ask the chart before spending a cluster and a model download on it.
+chart_ref="${KUBEMOOT_CHART:-oci://ghcr.io/kubemoot/charts/kubemoot-operator}"
+chart_version_args=()
+[ -z "${KUBEMOOT_CHART_VERSION:-}" ] || chart_version_args=(--version "${KUBEMOOT_CHART_VERSION}")
+[ ! -d "${chart_ref}" ] || helm dependency build "${chart_ref}" >/dev/null
+if ! helm show crds "${chart_ref}" "${chart_version_args[@]}" | grep -q 'moots\.kubemoot\.ai'; then
+  skip "the chart ${chart_ref} ${KUBEMOOT_CHART_VERSION:-} has no Moot CRD"
+fi
+
 # The readiness timeout is a safety net for the model download, which is slow on a slow link.
-install_args=(--context "kind-${cluster}" --plain --yes --model-server cpu --readiness-timeout "${INSTALL_TIMEOUT:-30m}")
+install_args=(--context "${context}" --plain --yes --model-server cpu --readiness-timeout "${INSTALL_TIMEOUT:-30m}")
 [ -z "${KUBEMOOT_CHART:-}" ] || install_args+=(--chart "${KUBEMOOT_CHART}")
 [ -z "${KUBEMOOT_CHART_VERSION:-}" ] || install_args+=(--version "${KUBEMOOT_CHART_VERSION}")
 read -r -a extra_args <<<"${KMCTL_INSTALL_ARGS:-}"
@@ -77,19 +97,13 @@ install_args+=("${extra_args[@]}")
 
 step "kind cluster ${cluster}"
 kind create cluster --name "${cluster}" --kubeconfig "${KUBECONFIG}" --wait 120s --image "${KIND_NODE_IMAGE}"
-[ "$(kubectl config current-context)" = "kind-${cluster}" ] || fail "the context is not kind-${cluster}"
+[ "$(kubectl config current-context)" = "${context}" ] || fail "the context is not ${context}"
 
 step "kmctl install ${install_args[*]}"
 km install "${install_args[@]}"
 
 # Moots arrive with Kubemoot 0.98: an older release cannot run the walk.
-if ! kubectl get crd moots.kubemoot.ai >/dev/null 2>&1; then
-  msg="the installed Kubemoot has no Moot CRD; the end-to-end test needs Kubemoot 0.98 or later and is skipped"
-  echo "::notice::${msg}"
-  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "e2e skipped: ${msg}" >>"${GITHUB_STEP_SUMMARY}"
-  echo "e2e skipped: ${msg}"
-  exit 0
-fi
+kubectl get crd moots.kubemoot.ai >/dev/null 2>&1 || skip "the installed Kubemoot has no Moot CRD"
 
 moot=e2e
 dir="${work}/crews"
@@ -141,12 +155,12 @@ left="$(kubectl get moots,crews --all-namespaces --no-headers 2>/dev/null | grep
 [ -z "${left}" ] || fail "kubectl still shows: ${left}"
 
 step "kmctl uninstall, and the cluster is clean"
-km uninstall --plain --yes --include-others --context "kind-${cluster}"
+km uninstall --plain --yes --include-others --context "${context}"
 crds="$(kubectl get crd -o name | grep -E '\.(kubemoot\.ai|cnpg\.io)$' || true)"
-[ -z "${crds}" ] || fail "CRDs remain after uninstall: ${crds}"
+[ -z "${crds}" ] || fail "CRDs ${after_uninstall}: ${crds}"
 releases="$(helm list -A -q)"
-[ -z "${releases}" ] || fail "Helm releases remain after uninstall: ${releases}"
+[ -z "${releases}" ] || fail "Helm releases ${after_uninstall}: ${releases}"
 for ns in kubemoot nats cnpg-system hello; do
-  ! kubectl get namespace "${ns}" >/dev/null 2>&1 || fail "namespace ${ns} remains after uninstall"
+  ! kubectl get namespace "${ns}" >/dev/null 2>&1 || fail "namespace ${ns} ${after_uninstall}"
 done
 echo "e2e passed"

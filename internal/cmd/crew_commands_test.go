@@ -311,13 +311,19 @@ func TestCrewGet_ContextColumnAndStatusAsIs(t *testing.T) {
 	assertContains(t, "json", out, `"promptChars": 4000`, `"lastPromptTokens": 3100`)
 }
 
-// cascadeOnCrewDelete stands in for the operator: when the Crew is deleted, its owned children are gone
-// before kmctl reaches them.
-func cascadeOnCrewDelete(s *fakeAPIServer, children ...string) {
+const (
+	crewDemo        = "demo"
+	flagYes         = "--yes"
+	removedWithCrew = "already removed with its crew"
+)
+
+// cascadeOnCrewDelete stands in for the operator: when the Crew is deleted, the objects at keys are
+// gone before kmctl reaches them.
+func cascadeOnCrewDelete(s *fakeAPIServer, keys ...string) {
 	s.refuse = func(r *http.Request) (int, string) {
-		if r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/crews/demo") {
+		if r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/crews/"+crewDemo) {
 			s.mu.Lock()
-			for _, key := range children {
+			for _, key := range keys {
 				delete(s.objs, key)
 			}
 			s.mu.Unlock()
@@ -326,43 +332,106 @@ func cascadeOnCrewDelete(s *fakeAPIServer, children ...string) {
 	}
 }
 
+// refuseRequest answers the request for path (a suffix) of method with the HTTP code, once the rest is served.
+func refuseRequest(s *fakeAPIServer, method, suffix string, code int) {
+	s.refuse = func(r *http.Request) (int, string) {
+		if r.Method == method && strings.HasSuffix(r.URL.Path, suffix) {
+			return code, http.StatusText(code)
+		}
+		return 0, ""
+	}
+}
+
+func agentKey(name string) string { return objKey("agents", contextNS, name) }
+
 // The operator removes a crew's children by owner reference once the Crew is deleted: a child kmctl
 // listed that is then NotFound has reached the wanted state, and is reported, not failed.
 func TestCrewDelete_AChildTheOperatorAlreadyRemovedCountsAsDeleted(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seedCrew(s, contextNS)
-	cascadeOnCrewDelete(s, objKey("agents", contextNS, "demo-coordinator"), objKey("agents", contextNS, "demo-workloads"))
-	out, errOut, err := s.kmctl(t, "crew", "delete", "demo", "--yes")
+	cascadeOnCrewDelete(s, agentKey("demo-coordinator"), agentKey("demo-workloads"))
+	out, errOut, err := s.kmctl(t, "crew", verbDelete, crewDemo, flagYes)
 	if err != nil {
 		t.Fatalf("exit with %v, stderr %q", err, errOut)
 	}
-	for _, want := range []string{"crew/demo deleted", "agent/demo-coordinator already removed with its crew", "agent/demo-workloads already removed with its crew"} {
+	for _, want := range []string{"crew/demo deleted", "agent/demo-coordinator " + removedWithCrew, "agent/demo-workloads " + removedWithCrew} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
 		}
 	}
 }
 
-// Only a child the operator removed is excused: a missing crew still fails without the flag and passes
-// with it, and a real error on a child still fails.
-func TestCrewDelete_OnlyAnAlreadyRemovedChildIsExcused(t *testing.T) {
+// A child missing when it is read, between the list and the delete, counts the same way.
+func TestCrewDelete_AChildMissingAtReadTimeCounts(t *testing.T) {
 	s := newFakeAPIServer(t)
-	stderr, code := s.run(t, "crew", "delete", "demo", "--yes")
-	if code != 1 || !strings.Contains(stderr, `no crew "demo"`) {
-		t.Errorf("a missing crew without the flag: exit %d, %q", code, stderr)
-	}
-	if _, code = s.run(t, "crew", "delete", "demo", "--yes", "--ignore-not-found"); code != 0 {
-		t.Errorf("a missing crew with --ignore-not-found: exit %d", code)
-	}
 	seedCrew(s, contextNS)
 	s.refuse = func(r *http.Request) (int, string) {
-		if r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/agents/demo-workloads") {
-			return http.StatusForbidden, "agents is forbidden"
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/agents/demo-workloads") {
+			s.mu.Lock()
+			delete(s.objs, agentKey("demo-workloads"))
+			s.mu.Unlock()
 		}
 		return 0, ""
 	}
-	stderr, code = s.run(t, "crew", "delete", "demo", "--yes")
-	if code != 1 || !strings.Contains(stderr, "forbidden") {
+	out, errOut, err := s.kmctl(t, "crew", verbDelete, crewDemo, flagYes)
+	if err != nil || !strings.Contains(out, "agent/demo-workloads "+removedWithCrew) {
+		t.Errorf("%v, stdout %q, stderr %q", err, out, errOut)
+	}
+}
+
+// An object that was never one of the crew's targets is not reported, and -o and --dry-run print no report.
+func TestCrewDelete_ReportsOnlyListedChildrenInPlainOutput(t *testing.T) {
+	s := newFakeAPIServer(t)
+	seedCrew(s, contextNS)
+	cascadeOnCrewDelete(s, objKey("promptmodules", contextNS, "other-crews-prompt"))
+	out, _, err := s.kmctl(t, "crew", verbDelete, crewDemo, flagYes)
+	if err != nil || strings.Contains(out, removedWithCrew) {
+		t.Errorf("a never-listed object must not be reported: %v, %q", err, out)
+	}
+
+	s = newFakeAPIServer(t)
+	seedCrew(s, contextNS)
+	cascadeOnCrewDelete(s, agentKey("demo-workloads"))
+	out, _, err = s.kmctl(t, "crew", verbDelete, crewDemo, flagYes, "-o", "name")
+	if err != nil || strings.Contains(out, removedWithCrew) {
+		t.Errorf("-o prints objects only: %v, %q", err, out)
+	}
+
+	s = newFakeAPIServer(t)
+	seedCrew(s, contextNS)
+	delete(s.objs, agentKey("demo-workloads")) // missing at read time is not an operator removal in a dry run
+	out, _, err = s.kmctl(t, "crew", verbDelete, crewDemo, "--dry-run")
+	if err != nil || strings.Contains(out, removedWithCrew) {
+		t.Errorf("a dry run reports nothing as removed: %v, %q", err, out)
+	}
+}
+
+// Only a child is excused: a missing crew still fails without the flag and passes with it, the Crew
+// gone between the read and the delete follows the same rules, and a real error on a child still fails.
+func TestCrewDelete_OnlyAnAlreadyRemovedChildIsExcused(t *testing.T) {
+	s := newFakeAPIServer(t)
+	stderr, code := s.run(t, "crew", verbDelete, crewDemo, flagYes)
+	if code != 1 || !strings.Contains(stderr, `no crew "demo"`) {
+		t.Errorf("a missing crew without the flag: exit %d, %q", code, stderr)
+	}
+	if _, code = s.run(t, "crew", verbDelete, crewDemo, flagYes, "--ignore-not-found"); code != 0 {
+		t.Errorf("a missing crew with --ignore-not-found: exit %d", code)
+	}
+
+	seedCrew(s, contextNS)
+	refuseRequest(s, http.MethodDelete, "/crews/"+crewDemo, http.StatusNotFound)
+	stderr, code = s.run(t, "crew", verbDelete, crewDemo, flagYes)
+	if code != 1 || !strings.Contains(stderr, "crew/demo") {
+		t.Errorf("the Crew gone at delete time without the flag: exit %d, %q", code, stderr)
+	}
+	if _, code = s.run(t, "crew", verbDelete, crewDemo, flagYes, "--ignore-not-found"); code != 0 {
+		t.Errorf("the Crew gone at delete time with --ignore-not-found: exit %d", code)
+	}
+
+	seedCrew(s, contextNS) // the first run above deleted the children
+	refuseRequest(s, http.MethodDelete, "/agents/demo-workloads", http.StatusForbidden)
+	stderr, code = s.run(t, "crew", verbDelete, crewDemo, flagYes)
+	if code != 1 || !strings.Contains(strings.ToLower(stderr), "forbidden") {
 		t.Errorf("a Forbidden child: exit %d, %q", code, stderr)
 	}
 }
