@@ -1,7 +1,11 @@
 # Staging: every check that is not in the Short CI, run when a release is being staged and on
 # demand. Pull requests and pushes to main run only the Short CI; this workflow runs the rest:
 #   codeql          CodeQL for the chosen languages (codeql.yaml)
-#   e2e             kmctl against the Kubemoot operator in a kind cluster (scripts/e2e-kind.sh)
+#   e2e             kmctl against the Kubemoot operator in a kind cluster (scripts/e2e-kind.sh),
+#                   on the newest Kubemoot release candidate (the next release), not the last final.
+#                   A homelab runner exports the candidate from Harbor (candidate job); the hosted
+#                   e2e job loads it into kind. A skip (exit 3) fails the job, and the job records
+#                   the Kubemoot it tested in the summary and the e2e-target artifact.
 # All are selected by default: that is the full run. A check can be run alone, for a branch or a
 # commit, by narrowing it:
 #   gh workflow run staging.yaml -f ref=agent/x -f codeql_languages=go,actions
@@ -25,8 +29,12 @@ on:
         description: Run the kind end-to-end test (a full run needs it)
         type: boolean
         default: true
+      kubemoot_version:
+        description: 'Kubemoot for the end-to-end test: empty is the newest release candidate; X.Y.Z-rc.N pins a candidate; X.Y.Z pins a published final; final is the newest published final'
+        type: string
+        default: ''
       kubemoot_chart:
-        description: 'Operator chart for the end-to-end test: a chart reference, then a space and a version (default: the newest published chart)'
+        description: 'Operator chart for the end-to-end test, overriding kubemoot_version: a chart reference, then a space and a version'
         type: string
         default: ''
 
@@ -47,7 +55,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
-      full: ${{ steps.resolve.outputs.full }}
+      full: ${{ steps.target.outputs.full }}
+      mode: ${{ steps.target.outputs.mode }}
+      rc_tag: ${{ steps.target.outputs.rc_tag }}
+      version: ${{ steps.target.outputs.version }}
     steps:
       - name: Checkout the ref
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,6 +82,22 @@ jobs:
           echo "full=${full}" >> "$GITHUB_OUTPUT"
           echo "Staging $(git rev-parse HEAD) (full run: ${full})"
 
+      # candidate (exported from Harbor), published (the GHCR chart) or custom (kubemoot_chart).
+      - name: Decide which Kubemoot the end-to-end test runs against
+        id: target
+        env:
+          VERSION: ${{ inputs.kubemoot_version }}
+          CHART: ${{ inputs.kubemoot_chart }}
+          FULL: ${{ steps.resolve.outputs.full }}
+        run: |
+          out="$(bash .github/scripts/e2e-target.sh "${VERSION}" "${CHART}")"
+          echo "${out}" | tee -a "$GITHUB_OUTPUT"
+          # Only the newest candidate is the next release: a run pinned to another Kubemoot is a
+          # reproduction and never the full run Publish Release requires.
+          full="${FULL}"
+          [ "$(sed -n 's/^mode=//p' <<<"${out}")" = candidate ] && [ -z "${VERSION}" ] || full=false
+          echo "full=${full}" | tee -a "$GITHUB_OUTPUT"
+
   codeql:
     needs: plan
     uses: ./.github/workflows/codeql.yaml
@@ -82,10 +109,89 @@ jobs:
       ref: ${{ needs.plan.outputs.sha }}
       languages: ${{ inputs.codeql_languages }}
 
-  # The medium-tier end-to-end test: kmctl against the Kubemoot operator in a throwaway kind cluster.
-  e2e:
+  # Harbor is reachable only from the homelab runners (the Cilium Gateway hostAlias, plain HTTP), and
+  # a hosted runner cannot reach it: this job exports the Kubemoot release candidate (chart,
+  # component images, the quickstart files of its commit) with the scripts of the kubemoot
+  # repository that Publish Release uses, and the hosted e2e job tests that export.
+  candidate:
     needs: plan
-    if: inputs.e2e
+    if: inputs.e2e && needs.plan.outputs.mode == 'candidate'
+    runs-on: homelab-runners
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout this commit (the target and pick tests)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Checkout Kubemoot with its tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kubemoot/kubemoot
+          path: kubemoot
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Install crane
+        working-directory: kubemoot
+        run: bash .github/scripts/install-crane.sh
+
+      - name: Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: 'v3.19.0'
+
+      - name: Set up the release helpers
+        uses: kubemoot/release-actions/setup@2e4abc96ac64b259051eb467f4794d7408b7b9d2 # v0.12.6
+
+      - name: Test the target and the candidate pick
+        run: REQUIRE_PICK=1 bash .github/scripts/test-e2e-target.sh
+
+      # The same pull-only Harbor login Publish Release uses; nothing is pushed from here.
+      - name: Log in to Harbor
+        env:
+          REGISTRY: ${{ vars.REGISTRY }}
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
+        run: |
+          echo "${HARBOR_PASSWORD}" | crane auth login --insecure "${REGISTRY}" -u "${HARBOR_USERNAME}" --password-stdin
+          echo "${HARBOR_PASSWORD}" | helm registry login --insecure "${REGISTRY}" -u "${HARBOR_USERNAME}" --password-stdin
+
+      # Picks the newest operator-chart-vX.Y.Z-rc.N tag on main (or the pinned one) and pulls its chart and
+      # images from Harbor into the output directory.
+      - name: Export the candidate
+        id: export
+        working-directory: kubemoot
+        env:
+          RC_TAG: ${{ needs.plan.outputs.rc_tag }}
+          REGISTRY: ${{ vars.REGISTRY }}
+          OUT_DIR: ${{ runner.temp }}/candidate
+        run: bash .github/scripts/export-quickstart-candidate.sh
+
+      # The installer files the candidate's own commit ships, for kmctl install --manifests.
+      - name: Add the candidate's quickstart files
+        working-directory: kubemoot
+        env:
+          RC_TAG: ${{ steps.export.outputs.rc_tag }}
+          OUT_DIR: ${{ runner.temp }}/candidate
+        run: git archive "${RC_TAG}" quickstart | tar -x -C "${OUT_DIR}"
+
+      - name: Keep the candidate for the end-to-end test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-candidate
+          path: ${{ runner.temp }}/candidate/
+          retention-days: 1
+
+  # The medium-tier end-to-end test: kmctl against the Kubemoot operator in a throwaway kind cluster.
+  # A skip (exit 3 of e2e-kind.sh) fails the job: a test that cannot exercise its target proved nothing.
+  e2e:
+    needs: [plan, candidate]
+    if: ${{ !cancelled() && inputs.e2e && needs.plan.result == 'success' && (needs.candidate.result == 'success' || needs.candidate.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -122,20 +228,58 @@ jobs:
         with:
           version: 'v3.19.0'
 
+      - name: Download the exported candidate
+        if: needs.plan.outputs.mode == 'candidate'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-candidate
+          path: ${{ runner.temp }}/candidate
+
       - name: Run the end-to-end test
         env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          PINNED_VERSION: ${{ needs.plan.outputs.version }}
           CHART_INPUT: ${{ inputs.kubemoot_chart }}
+          CANDIDATE: ${{ runner.temp }}/candidate
+          E2E_TARGET_FILE: ${{ runner.temp }}/e2e-target/e2e-target.txt
         run: |
-          # An empty input keeps the script's default: the newest published operator chart.
-          if [ -n "${CHART_INPUT}" ]; then
-            read -r KUBEMOOT_CHART KUBEMOOT_CHART_VERSION <<<"${CHART_INPUT}"
-            export KUBEMOOT_CHART KUBEMOOT_CHART_VERSION
-          fi
-          scripts/e2e-kind.sh
+          mkdir -p "$(dirname "${E2E_TARGET_FILE}")"
+          case "${MODE}" in
+            candidate)
+              # The chart and images are the exported files; the installer files are the candidate's own.
+              export KUBEMOOT_CHART="${CANDIDATE}/chart.tgz" KUBEMOOT_IMAGES_DIR="${CANDIDATE}"
+              export KMCTL_INSTALL_ARGS="--manifests ${CANDIDATE}/quickstart" ;;
+            custom)
+              read -r KUBEMOOT_CHART KUBEMOOT_CHART_VERSION <<<"${CHART_INPUT}"
+              export KUBEMOOT_CHART KUBEMOOT_CHART_VERSION ;;
+            *)
+              # Empty: the newest published final.
+              [ -z "${PINNED_VERSION}" ] || export KUBEMOOT_CHART_VERSION="${PINNED_VERSION}" ;;
+          esac
+          rc=0
+          scripts/e2e-kind.sh || rc=$?
+          [ "${rc}" -ne 3 ] || echo "::error::The end-to-end test was SKIPPED (exit 3); a skip is a failure, the reason is in the log above"
+          exit "${rc}"
+
+      - name: Record what was tested
+        if: ${{ !cancelled() }}
+        run: |
+          [ -s "${E2E_TARGET_FILE}" ] || echo "kubemoot unknown" > "${E2E_TARGET_FILE}"
+          { echo "Tested: \`$(cat "${E2E_TARGET_FILE}")\`"; } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          E2E_TARGET_FILE: ${{ runner.temp }}/e2e-target/e2e-target.txt
+
+      - name: Keep e2e-target.txt
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-target
+          path: ${{ runner.temp }}/e2e-target/e2e-target.txt
+          if-no-files-found: error
 
   # Records the verdict on the commit. A full run records "staging"; a subset "staging/partial".
   record:
-    needs: [plan, codeql, e2e]
+    needs: [plan, codeql, candidate, e2e]
     if: always()
     runs-on: ubuntu-latest
     permissions:
