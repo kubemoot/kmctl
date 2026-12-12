@@ -600,8 +600,10 @@ that prints one line to stderr; it will not be removed in this release line.
 `apply -f` follows kubectl for the namespace: a manifest's own namespace is used, `-n` names the
 namespace for a manifest that has none, and the two disagreeing is an error. A namespace that does
 not exist gets the hint `kmctl moot create NAME`. `crew delete` lists what it will remove one per
-line, and takes `--yes` and `--dry-run`. It removes Kubemoot objects only; for a ServiceAccount,
-Role, RoleBinding or ConfigMap that carries the crew's label it prints the `kubectl` command.
+line, and takes `--yes` and `--dry-run`. A child the operator already removed with the crew is
+reported as `already removed with its crew` and counts as deleted. It removes Kubemoot objects
+only; for a ServiceAccount, Role, RoleBinding or ConfigMap that carries the crew's label it prints
+the `kubectl` command.
 
 Every `get`, `list` and `status` command, and `apply` and `delete`, takes the same `-o` set:
 `json`, `yaml` and `name` (`kind.group/name`), with `wide` where a table has more columns. The

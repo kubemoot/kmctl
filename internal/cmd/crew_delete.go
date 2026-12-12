@@ -25,7 +25,9 @@ func newCrewDeleteCommand(f *client.Factory) *cobra.Command {
 		Long: `Delete removes the Crew and every Kubemoot object in its namespace that carries the label
 kubemoot.ai/crew=NAME (the crew's prompt modules, MCP servers, gateways, scheduling policy and
 agents, which "kmctl crew init" labels). It lists them one per line, asks, and deletes. The
-operator's finalizers and owner refs then remove what the crew owns.
+operator's finalizers and owner refs then remove what the crew owns, often before kmctl reaches
+it: an object it listed that is gone by then is reported as "already removed with its crew" and
+counts as deleted.
 
 The namespace is -n when given. Otherwise it is the current namespace if the crew is there, else
 the namespace named NAME, the one "kmctl crew init NAME" scaffolds for. kmctl manages Kubemoot
@@ -215,9 +217,45 @@ func runCrewDelete(cmd *cobra.Command, f *client.Factory, crew string, df delete
 		}
 		return err
 	}
-	if err := runDeletes(cmd, targets, df); err != nil {
+	absent, err := deleteTargets(cmd, targets, df)
+	if err != nil {
+		return err
+	}
+	// Deleting the Crew lets the operator remove the children by owner reference, so a child that is
+	// gone has reached the wanted state. The Crew itself being absent keeps the not-found rules.
+	head, children := splitCrewHead(absent)
+	if err := reportRemovedWithCrew(cmd, children, df); err != nil {
+		return err
+	}
+	if err := absentError(head, df); err != nil {
 		return err
 	}
 	hintLeftovers(cmd, crew, ns, df)
+	return nil
+}
+
+// splitCrewHead separates the Crew's own target from its children.
+func splitCrewHead(absent []deleteTarget) (head, children []deleteTarget) {
+	for _, t := range absent {
+		if t.kind == nounCrew {
+			head = append(head, t)
+		} else {
+			children = append(children, t)
+		}
+	}
+	return head, children
+}
+
+// reportRemovedWithCrew says plainly which children the operator had already removed with their
+// crew. A dry run deletes nothing, so nothing was removed by the operator, and -o prints objects only.
+func reportRemovedWithCrew(cmd *cobra.Command, children []deleteTarget, df deleteFlags) error {
+	if df.dryRun || df.outFmt != "" {
+		return nil
+	}
+	for _, t := range children {
+		if err := printLine(cmd.OutOrStdout(), t.label()+" already removed with its crew"); err != nil {
+			return err
+		}
+	}
 	return nil
 }
