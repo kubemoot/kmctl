@@ -15,6 +15,8 @@ check "a full run with a failure records a failed staging" "failure|staging|fail
 check "a cancelled job is a failure" "failure|staging|failed: go" "$(v true '{"go":{"result":"cancelled"},"java":{"result":"success"}}')"
 check "a full run that skipped a job is a failure" "failure|staging|a full run skipped: fuzz" \
   "$(v true '{"go":{"result":"success"},"fuzz":{"result":"skipped"}}')"
+check "a failed candidate job is a failed full run" "failure|staging|failed: candidate" \
+  "$(v true '{"candidate":{"result":"failure"},"e2e":{"result":"skipped"},"codeql":{"result":"success"}}')"
 check "a partial run records staging/partial, never staging" "success|staging/partial|passed: go" \
   "$(v false '{"go":{"result":"success"},"fuzz":{"result":"skipped"}}')"
 check "a partial run with a failure records the failure under partial" "failure|staging/partial|failed: go" \
