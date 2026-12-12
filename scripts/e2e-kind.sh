@@ -20,6 +20,10 @@
 #   KUBEMOOT_CHART           the operator chart for --chart, a directory or an oci:// reference
 #                            (default: the published chart of the release)
 #   KUBEMOOT_CHART_VERSION   the release for --version (default: the newest final)
+#   KUBEMOOT_IMAGES_DIR      a release candidate exported from the in-cluster Harbor (images.tsv and the
+#                            tarballs it names): each image is loaded into the kind cluster under the
+#                            reference the chart uses, so the nodes pull nothing from Harbor
+#   E2E_TARGET_FILE          where to write "kubemoot <version>", the chart version this run tested
 #   KMCTL_INSTALL_ARGS       extra kmctl install arguments, split on spaces (for example --manifests DIR
 #                            with a local chart)
 #   KMCTL                    the kmctl binary (default: built from this checkout)
@@ -27,12 +31,21 @@
 #   INSTALL_TIMEOUT          safety net for each wait of kmctl install (default 30m; the model download is slow on a slow link)
 #   WAIT_SECONDS             safety net for each wait (default 300); every wait polls state
 #
-# A release whose CRDs have no Moot (a Kubemoot older than 0.98) cannot run this walk: the script
-# checks the chart before it makes a cluster, says so and exits 0, so a staging run against it stays green.
+# Exit codes:
+#   0  the walk ran and every assertion passed
+#   1  an assertion or a step failed
+#   2  a tool is missing
+#   3  SKIPPED: the target cannot be exercised (a chart with no Moot CRD, a Kubemoot older than 0.98).
+#      The script prints "SKIP: <reason>" first. A skip is never green: Staging fails the e2e job on it.
+#
+# What was tested: the Kubemoot chart version is written as "kubemoot <version>" to E2E_TARGET_FILE (when
+# set) and to the GitHub job summary, before anything else can stop the run, so a skip or a failure
+# still says what it looked at.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-KUBEMOOT_CHART="${KUBEMOOT_CHART:-oci://ghcr.io/kubemoot/charts/kubemoot-operator}"
+default_chart=oci://ghcr.io/kubemoot/charts/kubemoot-operator
+KUBEMOOT_CHART="${KUBEMOOT_CHART:-${default_chart}}"
 KIND_NODE_IMAGE="${KIND_NODE_IMAGE:-kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0}"
 WAIT_SECONDS="${WAIT_SECONDS:-300}"
 for t in kind kubectl helm docker go; do
@@ -51,13 +64,15 @@ trap cleanup EXIT
 
 step() { printf '\n== %s ==\n' "$*"; }
 fail() { echo "e2e FAILED: $*" >&2; exit 1; }
-# skip WHY: the end-to-end test needs Kubemoot 0.98 or later; a staging run against an older one stays green.
+# summary LINE: append to the GitHub job summary when there is one.
+summary() { [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$1" >>"${GITHUB_STEP_SUMMARY}"; }
+# skip WHY: the target cannot be exercised. Exit 3, never 0: a skipped test proved nothing.
 skip() {
-  local msg="$1; the end-to-end test needs Kubemoot 0.98 or later and is skipped"
-  echo "::notice::${msg}"
-  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "e2e skipped: ${msg}" >>"${GITHUB_STEP_SUMMARY}"
-  echo "e2e skipped: ${msg}"
-  exit 0
+  local msg="$1; the end-to-end test needs Kubemoot 0.98 or later and did not run"
+  echo "::error::SKIP: ${msg}"
+  summary "e2e SKIPPED (a failure, not a pass): ${msg}"
+  echo "SKIP: ${msg}"
+  exit 3
 }
 
 # wait_for LABEL COMMAND...: poll until COMMAND exits 0; the budget only stops a run that cannot finish.
@@ -80,19 +95,25 @@ context="kind-${cluster}"
 after_uninstall="remains after uninstall"
 
 # Moots arrive with Kubemoot 0.98: ask the chart before spending a cluster and a model download on it.
-chart_ref="${KUBEMOOT_CHART:-oci://ghcr.io/kubemoot/charts/kubemoot-operator}"
+chart_ref="${KUBEMOOT_CHART}"
 chart_version_args=()
 [ -z "${KUBEMOOT_CHART_VERSION:-}" ] || chart_version_args=(--version "${KUBEMOOT_CHART_VERSION}")
 [ ! -d "${chart_ref}" ] || helm dependency build "${chart_ref}" >/dev/null
 # Captured first: a helm failure (network, a bad reference, auth) stops the run here and is not read as "no Moot CRD".
+chart_info="$(helm show chart "${chart_ref}" "${chart_version_args[@]}")"
+tested="$(sed -n 's/^version: //p' <<<"${chart_info}" | head -n 1)"
+[ -n "${tested}" ] || fail "no chart version in ${chart_ref}"
+echo "e2e target: kubemoot ${tested}"
+[ -z "${E2E_TARGET_FILE:-}" ] || echo "kubemoot ${tested}" >"${E2E_TARGET_FILE}"
+summary "e2e target: Kubemoot chart ${tested} (${chart_ref})"
 chart_crds="$(helm show crds "${chart_ref}" "${chart_version_args[@]}")"
 if ! grep -q 'moots\.kubemoot\.ai' <<<"${chart_crds}"; then
-  skip "the chart ${chart_ref} ${KUBEMOOT_CHART_VERSION:-} has no Moot CRD"
+  skip "the chart ${chart_ref} ${tested} has no Moot CRD"
 fi
 
 # The readiness timeout is a safety net for the model download, which is slow on a slow link.
 install_args=(--context "${context}" --plain --yes --model-server cpu --readiness-timeout "${INSTALL_TIMEOUT:-30m}")
-[ -z "${KUBEMOOT_CHART:-}" ] || install_args+=(--chart "${KUBEMOOT_CHART}")
+[ "${KUBEMOOT_CHART}" = "${default_chart}" ] || install_args+=(--chart "${KUBEMOOT_CHART}")
 [ -z "${KUBEMOOT_CHART_VERSION:-}" ] || install_args+=(--version "${KUBEMOOT_CHART_VERSION}")
 read -r -a extra_args <<<"${KMCTL_INSTALL_ARGS:-}"
 install_args+=("${extra_args[@]}")
@@ -100,6 +121,20 @@ install_args+=("${extra_args[@]}")
 step "kind cluster ${cluster}"
 kind create cluster --name "${cluster}" --kubeconfig "${KUBECONFIG}" --wait 120s --image "${KIND_NODE_IMAGE}"
 [ "$(kubectl config current-context)" = "${context}" ] || fail "the context is not ${context}"
+
+# A release candidate exported from Harbor: load its images, so the cluster pulls nothing from Harbor.
+if [ -n "${KUBEMOOT_IMAGES_DIR:-}" ]; then
+  step "load the candidate images into kind"
+  while IFS=$'\t' read -r tarball ref; do
+    case "${ref}" in
+      *@*) kind load image-archive "${KUBEMOOT_IMAGES_DIR}/${tarball}" --name "${cluster}" ;;
+      *)
+        loaded="$(docker load --input "${KUBEMOOT_IMAGES_DIR}/${tarball}" | sed -n 's/^Loaded image: //p' | head -n 1)"
+        docker tag "${loaded}" "${ref}"
+        kind load docker-image "${ref}" --name "${cluster}" ;;
+    esac
+  done <"${KUBEMOOT_IMAGES_DIR}/images.tsv"
+fi
 
 step "kmctl install ${install_args[*]}"
 km install "${install_args[@]}"
