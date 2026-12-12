@@ -127,7 +127,7 @@ func TestEveryWaitingCommandCarriesTheReadinessTimeout(t *testing.T) {
 	for _, tc := range []struct {
 		o    Options
 		want string
-	}{{Options{}, "300s"}, {Options{ReadinessTimeout: 9 * time.Minute}, "540s"}} {
+	}{{Options{}, "2700s"}, {Options{ReadinessTimeout: 9 * time.Minute}, "540s"}} {
 		rig, err := installWith(t, nil, nil, tc.o)
 		expect(t, err == nil, "install: %v", err)
 		checked := 0

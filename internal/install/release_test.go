@@ -259,7 +259,7 @@ func TestTimeoutDefaultsAndFlagsReachTheirWaits(t *testing.T) {
 	rig, err := installWith(t, nil, nil, o)
 	expect(t, err == nil, "install: %v", err)
 	expect(t, rig.runner.has("helm upgrade --install kubemoot-operator", "--timeout 420s"), "readiness reaches helm: %v", rig.runner.ran())
-	expect(t, rig.runner.has("rollout status", "--timeout=420s"), "readiness reaches rollout")
+	expect(t, rig.runner.has("rollout status", "--timeout="+outerTimeout), "rollout runs on the far safety net; the readiness timeout bounds its time without progress")
 }
 
 func TestModelDownloadTimeoutNamesItsFlag(t *testing.T) {
@@ -284,7 +284,7 @@ func TestWaitThatSeesItsObjectButNeverReadySaysNotReady(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	r := &run{in: &Installer{D: rig.Deps, UI: &UI{Out: rig.out, Plain: true}}, target: Target{Context: "prod"}}
 	err := r.waitFor(context.Background(), wait{what: "The thing", look: "kubectl describe thing", ready: func(context.Context) (bool, error) { return false, nil }})
-	expectContains(t, err.Error(), "The thing did not become ready within 5m0s", "--readiness-timeout")
+	expectContains(t, err.Error(), "The thing did not become ready within 45m0s", "--readiness-timeout")
 }
 
 // A release that was there before the install is the user's: it is not recorded, not labelled, and so a

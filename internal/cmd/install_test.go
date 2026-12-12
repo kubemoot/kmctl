@@ -141,7 +141,7 @@ func TestInstallVersionFlagsAndAliases(t *testing.T) {
 func TestInstallTimeoutsAndOptInsDefaults(t *testing.T) {
 	c, _, _ := NewRootCommand().Find([]string{"install"})
 	fl := c.Flags()
-	for name, want := range map[string]string{"readiness-timeout": "5m0s", "download-timeout": "30m0s", "ask-timeout": "15m0s"} {
+	for name, want := range map[string]string{"readiness-timeout": "45m0s", "download-timeout": "30m0s", "ask-timeout": "15m0s"} {
 		if got := fl.Lookup(name).DefValue; got != want {
 			t.Errorf("--%s default %s, want %s", name, got, want)
 		}

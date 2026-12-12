@@ -11,7 +11,7 @@ import (
 // Defaults of the timeouts. None is hardcoded elsewhere: each is a flag, and each is a safety net, since
 // every wait ends on the state it waits for, not on the clock.
 const (
-	DefaultReadinessTimeout = 5 * time.Minute
+	DefaultReadinessTimeout = 45 * time.Minute
 	DefaultAskTimeout       = 15 * time.Minute
 	pollEvery               = 5 * time.Second
 )

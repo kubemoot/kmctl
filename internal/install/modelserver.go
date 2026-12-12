@@ -66,7 +66,7 @@ func (r *run) startModelServer() error {
 	if r.model.Host != nil {
 		return nil
 	}
-	if err := r.apply(r.runCtx, r.manifest("ollama.yaml")); err != nil {
+	if err := r.apply(r.runCtx, ollamaWithContext(r.manifest("ollama.yaml"))); err != nil {
 		return err
 	}
 	job := &downloadJob{done: make(chan struct{})}
@@ -81,7 +81,7 @@ func (r *run) startModelServer() error {
 // fetchModels waits for the model server to roll out (its image downloaded and started), then downloads the
 // embedding model and the chat model into it, so the operator finds them there.
 func (r *run) fetchModels(ctx context.Context, job *downloadJob) error {
-	if _, err := r.kubectl.Run(ctx, "", toolKubectl, "rollout", "status", "deployment/ollama", "-n", ollamaNS, "--timeout="+r.timeoutSeconds()); err != nil {
+	if err := r.rollout(ctx, ollamaNS, true, "deployment/ollama"); err != nil {
 		return err
 	}
 	if r.in.embed != "" {
@@ -121,14 +121,24 @@ func (r *run) jobDetail(ctx context.Context) string {
 	case phaseModel:
 		return "downloading " + r.model.Pick.Primary() + received
 	}
+	what := r.imageWords()
 	if received != "" {
-		return "downloading the model server image" + received
+		return "pulling " + what + received
 	}
 	size := ""
 	if gb := r.in.cpu.imageGB(); gb > 0 {
 		size = "about " + sizeWords(gb) + ", "
 	}
-	return "downloading the model server image (" + size + "this takes a few minutes)"
+	return "pulling " + what + " (" + size + "this takes a few minutes)"
+}
+
+// imageWords names the model server image the wait is for: "the ollama/ollama image", or "the model server image"
+// when the installer files do not say.
+func (r *run) imageWords() string {
+	if repo := imageRepo(r.in.cpu.Image); repo != "" {
+		return "the " + repo + " image"
+	}
+	return "the model server image"
 }
 
 // downloadModelServer waits for what is left of the background downloads; often they are done already. It ends

@@ -162,6 +162,7 @@ how to change the window (configure it again with another `num_ctx`, then edit `
 The file also holds a Model for the base tag with `disabled: true`: Ollama reports the base too, and
 Kubemoot's catalog would offer it at the short window Ollama serves it at, so the crew can use only the variant. A Model of another name that points at the base model would still run at
 Ollama's 4096 window.
+The in-cluster CPU Ollama is made with `OLLAMA_CONTEXT_LENGTH=8192` (unless the release's `ollama.yaml` sets it), and its Model declares the same `contextLength`.
 `kmctl uninstall` removes the configured variant only when this install made it, and never the base model.
 
 **The model file.** The model server and the model are written to `<config>/kubemoot/model.yaml` (under
@@ -201,9 +202,14 @@ is listed by `--dry-run`.
 **Dry run, values, timeouts.** `--dry-run` runs every check and prints the plan (cluster, model server,
 version, what would be created, the opt-ins) and changes nothing. `--set key=value` and `-f/--values FILE`
 (both repeatable, overlaid left to right, after kmctl's own values) go to the Kubemoot operator chart. Every
-wait ends on the state it waits for; the timeouts are safety nets, each a flag: `--readiness-timeout` (each
-wait, default 5m), `--download-timeout` (the manifests and the model download, 30m), `--ask-timeout` (the first
-question, 15m) and, for uninstall, `--timeout`. A timeout says in plain words what did not become ready, names
+wait ends on the state it waits for; the timeouts are safety nets, each a flag: `--readiness-timeout` (default
+45m, enough for a 6 GB download on a slow home link; it counts only time without progress), `--download-timeout`
+(the manifests and the model download, 30m), `--ask-timeout` (the first question, 15m) and, for uninstall,
+`--timeout`. A rollout waits while its pods progress (an image arriving, init containers running, a started
+container not yet Ready) and stops at once, naming the pod and the reason, on `ErrImagePull`,
+`ImagePullBackOff`, `InvalidImageName`, `CrashLoopBackOff`, `CreateContainerConfigError` or a pod no node can
+take (`Unschedulable`). While the model server image downloads, the live line says so ("pulling the
+ollama/ollama image"). A timeout says in plain words what did not become ready, names
 the flag, gives the `kubectl describe` line to look closer, and leaves the cluster as it is for you to inspect
 (`kmctl uninstall` removes it). Output shows `Step N of M` for each step; with `--plain` or in a CI log it
 prints a start line, a done line with the elapsed time, and an ASCII bar line at most every 10 percent or 15

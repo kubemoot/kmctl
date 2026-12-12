@@ -44,11 +44,11 @@ func classify(pod *unstructured.Unstructured, events []unstructured.Unstructured
 	warning := latestWarning(events, pod.GetName())
 	phase, _, _ := unstructured.NestedString(pod.Object, "status", "phase")
 	switch {
-	case waiting == "ErrImagePull" || waiting == "ImagePullBackOff":
+	case waiting == reasonErrImagePull || waiting == reasonImagePullBackOff:
 		return probPullFail, image, warning
 	case phase == "Pending" && scheduleFailure(pod) != "":
 		return probNoRoom, image, warning
-	case waiting == "CrashLoopBackOff" || waiting == "CreateContainerConfigError":
+	case waiting == reasonCrashLoop || waiting == "CreateContainerConfigError":
 		return probCrash, image, waiting
 	}
 	if m := missingRe.FindStringSubmatch(warning); m != nil {
@@ -83,7 +83,7 @@ func (r *run) notReady(ctx context.Context, namespaces ...string) (problems []po
 			p := podProblem{ns: ns, name: pods[i].GetName(), age: r.in.D.Now().Sub(pods[i].GetCreationTimestamp().Time)}
 			p.kind, p.image, p.detail = classify(&pods[i], events)
 			reason, _ := waitingReason(&pods[i])
-			p.backoff = reason == "ImagePullBackOff"
+			p.backoff = reason == reasonImagePullBackOff
 			problems = append(problems, p)
 		}
 	}
@@ -290,10 +290,14 @@ func (r *run) pullAction(image string) string {
 
 // pullStuck is the error of a pod whose image cannot be downloaded and keeps failing: back-off seen on two polls
 // running, with the cluster's own words. It is nil while the pull may still heal.
-type pullStuck struct{ host, action, said string }
+type pullStuck struct{ host, action, said, pod, reason string }
 
 func (e *pullStuck) Error() string {
-	msg := "Can't download images from " + e.host + ".\n" + e.action
+	msg := "Can't download images from " + e.host + "."
+	if e.pod != "" {
+		msg += " The pod " + e.pod + " is in " + e.reason + "."
+	}
+	msg += "\n" + e.action
 	if e.said != "" {
 		msg += "\nThe cluster said: " + tail(e.said, 300)
 	}

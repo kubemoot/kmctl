@@ -89,6 +89,20 @@ func scheduleFailure(pod *unstructured.Unstructured) string {
 // few seconds. fn ends on its own state; the deadline here counts only time without download progress (limit; 0 is
 // none), and a stall of the download, or a failed background download, ends it early.
 func (r *run) withDetail(ctx context.Context, namespaces []string, limit time.Duration, fn func(context.Context) error) error {
+	return r.watched(ctx, podWatch{namespaces: namespaces, limit: limit}, fn)
+}
+
+// podWatch is how a wait on pods is watched: the namespaces, the limit on time without download progress, and two
+// switches. strict ends the wait at once on a pod that cannot start (a bad image, a crash loop, no room); quiet
+// leaves the live line to another wait that paints it.
+type podWatch struct {
+	namespaces    []string
+	limit         time.Duration
+	strict, quiet bool
+}
+
+// watched is withDetail with its switches.
+func (r *run) watched(ctx context.Context, w podWatch, fn func(context.Context) error) error {
 	inner, cancel := context.WithCancel(ctx)
 	defer cancel()
 	done := make(chan struct{})
@@ -99,13 +113,13 @@ func (r *run) withDetail(ctx context.Context, namespaces []string, limit time.Du
 		tick := time.NewTicker(detailEvery)
 		defer tick.Stop()
 		since := map[string]time.Time{}
-		deadline := r.in.D.Now().Add(limit)
+		deadline := r.in.D.Now().Add(w.limit)
 		for {
 			select {
 			case <-done:
 				return
 			case <-tick.C:
-				if stuck = r.detailTick(inner, namespaces, since, &deadline, limit); stuck != nil {
+				if stuck = r.detailTick(inner, w, since, &deadline); stuck != nil {
 					cancel()
 					return
 				}
@@ -115,7 +129,9 @@ func (r *run) withDetail(ctx context.Context, namespaces []string, limit time.Du
 	err := fn(inner)
 	close(done)
 	<-stopped
-	r.in.UI.Detail("")
+	if !w.quiet {
+		r.in.UI.Detail("")
+	}
 	if stuck != nil {
 		return stuck
 	}
@@ -123,20 +139,27 @@ func (r *run) withDetail(ctx context.Context, namespaces []string, limit time.Du
 }
 
 // detailTick is one look of withDetail: the progress of the downloads first, then the line, then what ends the wait.
-func (r *run) detailTick(ctx context.Context, namespaces []string, since map[string]time.Time, deadline *time.Time, limit time.Duration) error {
+func (r *run) detailTick(ctx context.Context, w podWatch, since map[string]time.Time, deadline *time.Time) error {
 	var err error
-	if *deadline, err = r.downloadProgress(ctx, namespaces, *deadline, limit); err != nil {
+	if *deadline, err = r.downloadProgress(ctx, w.namespaces, *deadline, w.limit); err != nil {
 		return err
 	}
-	r.in.UI.Detail(r.liveDetail(ctx, namespaces...))
-	if err := r.checkPullStuck(ctx, namespaces, since); err != nil {
+	if w.strict {
+		if err := r.blockedPod(ctx, w.namespaces); err != nil {
+			return err
+		}
+	}
+	if !w.quiet {
+		r.in.UI.Detail(r.liveDetail(ctx, w.namespaces...))
+	}
+	if err := r.checkPullStuck(ctx, w.namespaces, since); err != nil {
 		return err
 	}
 	if err := r.backgroundFailed(); err != nil {
 		return err
 	}
-	if limit > 0 && !r.in.D.Now().Before(*deadline) {
-		return fmt.Errorf("did not become ready within %s without download progress", limit)
+	if w.limit > 0 && !r.in.D.Now().Before(*deadline) {
+		return fmt.Errorf("did not become ready within %s without progress (--readiness-timeout, a safety net)", w.limit)
 	}
 	return nil
 }
