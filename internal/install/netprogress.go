@@ -137,9 +137,9 @@ func (r *run) sample(ctx context.Context) bool {
 	return true
 }
 
-// onlyPulling is true when the pods of the namespaces are not ready only because their images are still arriving.
-func (r *run) onlyPulling(ctx context.Context, namespaces []string) bool {
-	problems, _ := r.notReady(ctx, namespaces...)
+// onlyPulling is true when the pods of the namespaces (those with the labels of selector, when it has any) are not ready only because their images are still arriving.
+func (r *run) onlyPulling(ctx context.Context, namespaces []string, selector map[string]string) bool {
+	problems, _ := r.notReadyIn(ctx, selector, namespaces...)
 	if len(problems) == 0 {
 		return false
 	}
@@ -154,8 +154,8 @@ func (r *run) onlyPulling(ctx context.Context, namespaces []string) bool {
 // downloadProgress is the one rule of a wait on pods: while the only thing they wait for is images, and bytes keep
 // arriving, the deadline moves out (it counts time without progress); when no bytes arrive for the stall window it
 // ends the wait with that said. Anything else, and a cluster that gives no counter, leaves the deadline as it is.
-func (r *run) downloadProgress(ctx context.Context, namespaces []string, deadline time.Time, limit time.Duration) (time.Time, error) {
-	if len(namespaces) == 0 || !r.onlyPulling(ctx, namespaces) || !r.sample(ctx) {
+func (r *run) downloadProgress(ctx context.Context, namespaces []string, selector map[string]string, deadline time.Time, limit time.Duration) (time.Time, error) {
+	if len(namespaces) == 0 || !r.onlyPulling(ctx, namespaces, selector) || !r.sample(ctx) {
 		return deadline, nil
 	}
 	w := r.watch()

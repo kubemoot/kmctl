@@ -60,6 +60,9 @@ func (j *downloadJob) current() int {
 	return j.phase
 }
 
+// ollamaPodLabels are the labels of the model server's pods in the release's ollama.yaml (its Deployment selector).
+var ollamaPodLabels = map[string]string{"app.kubernetes.io/name": ollamaContainerName}
+
 // startModelServer makes the CPU model server's Deployment and starts the downloads in the background. A model
 // server on the host has none of this. Every wait in it is on the cluster's state.
 func (r *run) startModelServer() error {
@@ -81,7 +84,7 @@ func (r *run) startModelServer() error {
 // fetchModels waits for the model server to roll out (its image downloaded and started), then downloads the
 // embedding model and the chat model into it, so the operator finds them there.
 func (r *run) fetchModels(ctx context.Context, job *downloadJob) error {
-	if err := r.rollout(ctx, ollamaNS, true, map[string]string{"app.kubernetes.io/name": ollamaContainerName}, "deployment/ollama"); err != nil {
+	if err := r.rollout(ctx, ollamaNS, true, ollamaPodLabels, "deployment/ollama"); err != nil {
 		return err
 	}
 	if r.in.embed != "" {
@@ -160,7 +163,7 @@ func (r *run) downloadModelServer(ctx context.Context) error {
 		case <-tick.C:
 			// the node's byte counter shows in every download wait, and a download that stopped ends this one
 			r.sample(ctx)
-			if _, err := r.downloadProgress(ctx, []string{ollamaNS}, time.Time{}, 0); err != nil {
+			if _, err := r.downloadProgress(ctx, []string{ollamaNS}, ollamaPodLabels, time.Time{}, 0); err != nil {
 				return err
 			}
 			r.in.UI.Detail(r.jobDetail(ctx))

@@ -72,7 +72,7 @@ func (r *run) endsWait(ctx context.Context, w wait, pulls map[string]time.Time, 
 	if err := r.backgroundFailed(); err != nil {
 		return deadline, err
 	}
-	return r.downloadProgress(ctx, w.pods, deadline, w.timeout)
+	return r.downloadProgress(ctx, w.pods, nil, deadline, w.timeout)
 }
 
 // pullStopsWait is the error that ends a wait whose pod cannot download its image, for a wait that asks for it.
