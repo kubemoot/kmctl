@@ -109,83 +109,28 @@ jobs:
       ref: ${{ needs.plan.outputs.sha }}
       languages: ${{ inputs.codeql_languages }}
 
-  # Harbor is reachable only from the homelab runners (the Cilium Gateway hostAlias, plain HTTP), and
-  # a hosted runner cannot reach it: this job exports the Kubemoot release candidate (chart,
-  # component images, the quickstart files of its commit) with the scripts of the kubemoot
-  # repository that Publish Release uses, and the hosted e2e job tests that export.
+  # Harbor is reachable only from the homelab runners (the Cilium Gateway hostAlias, plain HTTP), so
+  # kubemoot's reusable workflow exports the Kubemoot release candidate there and the hosted e2e job
+  # tests the export. One copy of the export, shared with Publish Release.
+  # TODO: repin both SHAs below to the merged kubemoot commit (now a branch commit of
+  # agent/rehearse-released-path).
   candidate:
     needs: plan
     if: inputs.e2e && needs.plan.outputs.mode == 'candidate'
-    runs-on: homelab-runners
-    timeout-minutes: 30
     permissions:
       contents: read
-    steps:
-      - name: Checkout this commit (the target and pick tests)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-          persist-credentials: false
-
-      - name: Checkout Kubemoot with its tags
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: kubemoot/kubemoot
-          path: kubemoot
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-
-      - name: Install crane
-        working-directory: kubemoot
-        run: bash .github/scripts/install-crane.sh
-
-      - name: Install Helm
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-        with:
-          version: 'v3.19.0'
-
-      - name: Set up the release helpers
-        uses: kubemoot/release-actions/setup@2e4abc96ac64b259051eb467f4794d7408b7b9d2 # v0.12.6
-
-      - name: Test the target and the candidate pick
-        run: REQUIRE_PICK=1 bash .github/scripts/test-e2e-target.sh
-
-      # The same pull-only Harbor login Publish Release uses; nothing is pushed from here.
-      - name: Log in to Harbor
-        env:
-          REGISTRY: ${{ vars.REGISTRY }}
-          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
-          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
-        run: |
-          echo "${HARBOR_PASSWORD}" | crane auth login --insecure "${REGISTRY}" -u "${HARBOR_USERNAME}" --password-stdin
-          echo "${HARBOR_PASSWORD}" | helm registry login --insecure "${REGISTRY}" -u "${HARBOR_USERNAME}" --password-stdin
-
-      # Picks the newest operator-chart-vX.Y.Z-rc.N tag on main (or the pinned one) and pulls its chart and
-      # images from Harbor into the output directory.
-      - name: Export the candidate
-        id: export
-        working-directory: kubemoot
-        env:
-          RC_TAG: ${{ needs.plan.outputs.rc_tag }}
-          REGISTRY: ${{ vars.REGISTRY }}
-          OUT_DIR: ${{ runner.temp }}/candidate
-        run: bash .github/scripts/export-quickstart-candidate.sh
-
-      # The installer files the candidate's own commit ships, for kmctl install --manifests.
-      - name: Add the candidate's quickstart files
-        working-directory: kubemoot
-        env:
-          RC_TAG: ${{ steps.export.outputs.rc_tag }}
-          OUT_DIR: ${{ runner.temp }}/candidate
-        run: git archive "${RC_TAG}" quickstart | tar -x -C "${OUT_DIR}"
-
-      - name: Keep the candidate for the end-to-end test
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-candidate
-          path: ${{ runner.temp }}/candidate/
-          retention-days: 1
+      statuses: read # the reusable workflow's job asks for it
+    uses: kubemoot/kubemoot/.github/workflows/export-candidate.yaml@62a0579d5e8e6a8dd583f7801f8f61c9888e5dc8
+    with:
+      rc_tag: ${{ needs.plan.outputs.rc_tag }}
+      format: tarball
+      artifact: e2e-candidate
+      ref: 62a0579d5e8e6a8dd583f7801f8f61c9888e5dc8
+      require_staging: false
+      run_tests: true
+    secrets:
+      HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+      HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
 
   # The medium-tier end-to-end test: kmctl against the Kubemoot operator in a throwaway kind cluster.
   # A skip (exit 3 of e2e-kind.sh) fails the job: a test that cannot exercise its target proved nothing.
@@ -235,12 +180,24 @@ jobs:
           name: e2e-candidate
           path: ${{ runner.temp }}/candidate
 
+      # The installer files of the candidate's own commit (the export holds the chart and images).
+      - name: Fetch the candidate's quickstart files
+        if: needs.plan.outputs.mode == 'candidate'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kubemoot/kubemoot
+          ref: ${{ needs.candidate.outputs.rc_tag }}
+          sparse-checkout: quickstart
+          path: ${{ runner.temp }}/kubemoot
+          persist-credentials: false
+
       - name: Run the end-to-end test
         env:
           MODE: ${{ needs.plan.outputs.mode }}
           PINNED_VERSION: ${{ needs.plan.outputs.version }}
           CHART_INPUT: ${{ inputs.kubemoot_chart }}
           CANDIDATE: ${{ runner.temp }}/candidate
+          KUBEMOOT_SRC: ${{ runner.temp }}/kubemoot
           E2E_TARGET_FILE: ${{ runner.temp }}/e2e-target/e2e-target.txt
         run: |
           mkdir -p "$(dirname "${E2E_TARGET_FILE}")"
@@ -248,7 +205,7 @@ jobs:
             candidate)
               # The chart and images are the exported files; the installer files are the candidate's own.
               export KUBEMOOT_CHART="${CANDIDATE}/chart.tgz" KUBEMOOT_IMAGES_DIR="${CANDIDATE}"
-              export KMCTL_INSTALL_ARGS="--manifests ${CANDIDATE}/quickstart" ;;
+              export KMCTL_INSTALL_ARGS="--manifests ${KUBEMOOT_SRC}/quickstart" ;;
             custom)
               read -r KUBEMOOT_CHART KUBEMOOT_CHART_VERSION <<<"${CHART_INPUT}"
               export KUBEMOOT_CHART KUBEMOOT_CHART_VERSION ;;
