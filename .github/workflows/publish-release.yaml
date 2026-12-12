@@ -51,6 +51,7 @@ jobs:
       statuses: read # the Staging verdict recorded on the candidate's commit
     outputs:
       final_tag: ${{ steps.tag.outputs.final_tag }}
+      commit: ${{ steps.gate.outputs.commit }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -258,3 +259,20 @@ jobs:
           gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber \
             "provenance/kmctl_${TAG#v}.intoto.jsonl"
           gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false --latest
+
+  # A dry run records its verdict on the candidate commit as the release/dry-run commit
+  # status, for the release preflight. A real publish records nothing. The commit is
+  # unknown only when the run failed before it resolved one; then nothing is recorded.
+  record-dry-run:
+    needs: [prepare]
+    if: ${{ always() && inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write # set the release/dry-run status on the candidate commit, this job only
+    steps:
+      - name: Record the dry run on the candidate commit
+        # Pinned to the record-status commit; repin to the release-actions tag that holds it.
+        uses: kubemoot/release-actions/record-status@d03342b3401d6fa6cd33fea30f97fc5468cd123b # record-status
+        with:
+          commits: ${{ needs.prepare.outputs.commit }}
+          needs: ${{ toJSON(needs) }}
