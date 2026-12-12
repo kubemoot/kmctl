@@ -2,6 +2,8 @@ package install
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,6 +22,12 @@ const (
 	serverOllamaLocal = "ollama-local"
 )
 
+// maxObjectName is the longest name a Model object may have; nameHashLen is the hash that ends a longer one.
+const (
+	maxObjectName = 63
+	nameHashLen   = 8
+)
+
 var nonName = regexp.MustCompile(`[^a-z0-9-]+`)
 
 // serverName is the name of the ModelServer the install registers for a choice.
@@ -36,8 +44,12 @@ func serverName(m ModelChoice) string {
 // modelObjectName is the name of a Model: the server's, then the model's, as the chart names it.
 func modelObjectName(server, model string) string {
 	name := server + "-" + nonName.ReplaceAllString(strings.ToLower(model), "-")
-	if len(name) > 63 {
-		name = name[:63]
+	if len(name) > maxObjectName {
+		// a cut name could equal another model's (a base and its copy differ only at the end): end it with a
+		// short hash of the whole name, so each model keeps its own
+		sum := sha256.Sum256([]byte(server + "/" + model))
+		suffix := "-" + hex.EncodeToString(sum[:])[:nameHashLen]
+		name = strings.TrimRight(name[:maxObjectName-len(suffix)], "-") + suffix
 	}
 	return strings.TrimRight(name, "-")
 }
@@ -225,7 +237,8 @@ func contextHeader(m ModelChoice) []string {
 	}
 	return []string{
 		fmt.Sprintf("# The last Model below, %s, is disabled on purpose: Ollama reports it too and would serve it at its short default", p.Base),
-		"# window, so Kubemoot's catalog leaves it out and the crew can only use the configured model.",
+		"# window, so Kubemoot's catalog leaves it out and the crew can only use the configured model. A Model of",
+		"# another name that points at the base model would still run at Ollama's 4096 window.",
 		"#",
 		fmt.Sprintf("# The crew uses %s, the Ollama model %s configured with its context window set to %d tokens.", p.Primary(), p.Base, p.Context),
 		"# Kubemoot reaches Ollama through its OpenAI-compatible API, which cannot set the window, so Ollama",

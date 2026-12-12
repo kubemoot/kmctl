@@ -160,7 +160,8 @@ the weights load into accelerator memory on the crew's first call. The crew's Mo
 the install stops before the cluster changes. The model file names both the base tag and the variant and says
 how to change the window (configure it again with another `num_ctx`, then edit `contextLength`).
 The file also holds a Model for the base tag with `disabled: true`: Ollama reports the base too, and
-Kubemoot's catalog would offer it at the short window Ollama serves it at, so the crew can use only the variant.
+Kubemoot's catalog would offer it at the short window Ollama serves it at, so the crew can use only the variant. A Model of another name that points at the base model would still run at
+Ollama's 4096 window.
 `kmctl uninstall` removes the configured variant only when this install made it, and never the base model.
 
 **The model file.** The model server and the model are written to `<config>/kubemoot/model.yaml` (under
@@ -223,7 +224,7 @@ listed once, with its models. The question "which model server" always offers "A
 it asks for a URL or `host:port` (a bare host is taken as Ollama's port, 11434), probes it as the defaults are
 probed, and on a failure shows why and asks again or goes back to the menu. When nothing was found the menu says
 so in plain words. With `--yes` nothing is asked: `OLLAMA_HOST` is honored, and with no server found the CPU
-model is used, or `--model-server host` stops and names `--model-endpoint`. The server is registered as the
+model is used, or `--model-server host` stops and names `--model-endpoint`. A dry run on Docker Desktop with a private `--source` stops with an error, as the install would. The server is registered as the
 crew's ModelServer (`ollama-host`, or `vllm-host`). A server on this machine is reached through
 `host.docker.internal` (Docker Desktop, macOS, WSL with Docker Desktop) or the gateway of the `kind` docker
 network (Linux), so it must listen on an address the cluster can reach (for Ollama, `OLLAMA_HOST=0.0.0.0`); a server on

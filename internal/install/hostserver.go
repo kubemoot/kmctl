@@ -105,7 +105,11 @@ func (h HostServer) Describe() string {
 // defaults. An address is listed once, whichever way it is named.
 func probeAddresses(override, ollamaHost string) []string {
 	if override != "" {
-		return []string{strings.TrimRight(override, "/")}
+		base, err := ParseServerAddress(override)
+		if err != nil {
+			base = strings.TrimRight(override, "/") // validated before the install starts; probe it as given
+		}
+		return []string{base}
 	}
 	var out []string
 	seen := map[string]bool{}

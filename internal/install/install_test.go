@@ -443,7 +443,7 @@ func TestInstallMemoryNeedFollowsTheModelChoice(t *testing.T) {
 			t.Error("--model-server cpu went ahead with 5 GiB")
 		}
 	})
-	t.Run("a host server fits in 5 GiB and is the only offer", func(t *testing.T) {
+	t.Run("a host server fits in 5 GiB and the CPU model is not offered", func(t *testing.T) {
 		rig := newRig(t, "ollama-host", depsOpts{meminfo: five, http: ollamaHost.http})
 		if err := rig.install("\n\ny\n", Options{NewKind: true}); err != nil {
 			t.Fatalf("%v\n%s", err, rig.out)

@@ -122,18 +122,9 @@ func (in *Installer) stopAtPlan(refusal error) error {
 		return refusal // nobody to ask, or no earlier question to go back to: the flags chose this
 	}
 	ce, _ := clierr.As(refusal)
-	pick := answerMenu
-	q := Question{
-		ID: "plan-refused", Hint: "--new-kind", Note: ce.Message + " " + ce.Hint,
-		Answered: func() bool { return false },
-		Field: func() huh.Field {
-			return huh.NewSelect[string]().Title("This install cannot succeed as planned.").Description(ce.Message+" "+ce.Hint).Options(
-				huh.NewOption("Go back and choose again", answerMenu),
-				huh.NewOption("Quit (nothing was changed)", answerQuit),
-			).Value(&pick)
-		},
-	}
-	if err := in.UI.Ask([]Question{q}); err != nil {
+	pick, err := in.askTwo("plan-refused", "--new-kind", "This install cannot succeed as planned.", ce.Message+" "+ce.Hint,
+		huh.NewOption("Go back and choose again", answerMenu), huh.NewOption("Quit (nothing was changed)", answerQuit))
+	if err != nil {
 		return err
 	}
 	if pick == answerMenu {
