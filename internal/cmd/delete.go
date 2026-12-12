@@ -124,6 +124,13 @@ func notFoundError(missing []string) error {
 // --yes or --dry-run), then deletes them. A dry run has the API server check the delete and
 // changes nothing. An object that is gone is reported and skipped, never a reason to stop.
 func runDeletes(cmd *cobra.Command, targets []deleteTarget, df deleteFlags) error {
+	return runDeletesOf(cmd, targets, df, false)
+}
+
+// runDeletesOf is runDeletes; with withCrew, a target that is not found was removed by the operator
+// with its crew (the Crew's delete cascades by owner reference), which is the state the command wanted:
+// it is reported and counts as deleted.
+func runDeletesOf(cmd *cobra.Command, targets []deleteTarget, df deleteFlags, withCrew bool) error {
 	found, missing, err := readTargets(cmd, targets)
 	if err != nil {
 		return err
@@ -137,15 +144,32 @@ func runDeletes(cmd *cobra.Command, targets []deleteTarget, df deleteFlags) erro
 			return err
 		}
 	}
+	absent := append(append([]deleteTarget{}, missing...), gone...)
+	if withCrew {
+		return reportRemovedWithCrew(cmd, absent, df)
+	}
 	if df.ignoreNotFound {
 		return nil
 	}
 	var names []string
-	for _, t := range append(missing, gone...) {
+	for _, t := range absent {
 		names = append(names, t.label())
 	}
 	if len(names) > 0 {
 		return notFoundError(names)
+	}
+	return nil
+}
+
+// reportRemovedWithCrew says plainly which targets the operator had already removed with their crew.
+func reportRemovedWithCrew(cmd *cobra.Command, absent []deleteTarget, df deleteFlags) error {
+	if df.outFmt != "" {
+		return nil
+	}
+	for _, t := range absent {
+		if err := printLine(cmd.OutOrStdout(), t.label()+" already removed with its crew"); err != nil {
+			return err
+		}
 	}
 	return nil
 }

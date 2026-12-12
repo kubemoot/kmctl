@@ -129,7 +129,7 @@ grep -q "demo-pods.*created" "${work}/apply4" || fail "the added agent was not c
 km agent list -n "${moot}" | grep -q kubernetes || fail "agent list does not show the category"
 
 step "crew delete, moot delete"
-km crew delete demo -n "${moot}" --yes --ignore-not-found   # the operator may have removed the agents already
+km crew delete demo -n "${moot}" --yes
 wait_for "the Crew to go" bash -c "! kubectl get crew demo -n ${moot}"
 km delete -f "${dir}/demo" --yes --ignore-not-found >/dev/null   # idempotent: nothing left to delete
 km moot delete "${moot}" --yes
