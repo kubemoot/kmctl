@@ -81,7 +81,6 @@ func TestBackgroundDownloadStopsOnAStuckPull(t *testing.T) {
 	pullStuckAfter, detailEvery = time.Minute, 5*time.Millisecond
 	t.Cleanup(func() { pullStuckAfter, detailEvery = old, oldEvery })
 	block := make(chan struct{})
-	t.Cleanup(func() { close(block) })
 	pod := pendingPod(ollamaNS, "ollama-1", "harbor.test/ollama/ollama:0.34.4", "ImagePullBackOff", time.Date(2026, 12, 10, 11, 0, 0, 0, time.UTC))
 	r := cpuRun(t, func(c call) (string, error) {
 		if len(c.Args) > 0 && c.Args[0] == "rollout" {
@@ -90,6 +89,8 @@ func TestBackgroundDownloadStopsOnAStuckPull(t *testing.T) {
 		return "", nil
 	}, pod)
 	expect(t, r.startModelServer() == nil, "start")
+	// the background job must end before the next test changes the globals it reads
+	t.Cleanup(func() { close(block); <-r.job.done })
 	err := r.downloadModelServer(t.Context())
 	var stuck *pullStuck
 	expect(t, errors.As(err, &stuck) && stuck.host == "harbor.test", "err = %v", err)

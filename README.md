@@ -205,10 +205,12 @@ version, what would be created, the opt-ins) and changes nothing. `--set key=val
 wait ends on the state it waits for; the timeouts are safety nets, each a flag: `--readiness-timeout` (default
 45m, enough for a 6 GB download on a slow home link; it counts only time without progress), `--download-timeout`
 (the manifests and the model download, 30m), `--ask-timeout` (the first question, 15m) and, for uninstall,
-`--timeout`. A rollout waits while its pods progress (an image arriving, init containers running, a started
-container not yet Ready) and stops at once, naming the pod and the reason, on `ErrImagePull`,
+`--timeout`. A rollout waits while its pods progress (bytes arriving at the nodes, or a container moving on: an init
+container completing, a container starting, restarting or becoming Ready; a pod that waits unchanged for a volume or
+Secret is no progress) and stops at once, naming the pod and the reason, on `ErrImagePull`,
 `ImagePullBackOff`, `InvalidImageName`, `CrashLoopBackOff`, `CreateContainerConfigError` or a pod no node can
-take (`Unschedulable`). While the model server image downloads, the live line says so ("pulling the
+take (`Unschedulable`), for the pods of the rolling workload only (an image that cannot be downloaded gets a minute's
+grace first, for a registry login being fixed). While the model server image downloads, the live line says so ("pulling the
 ollama/ollama image"). A timeout says in plain words what did not become ready, names
 the flag, gives the `kubectl describe` line to look closer, and leaves the cluster as it is for you to inspect
 (`kmctl uninstall` removes it). Output shows `Step N of M` for each step; with `--plain` or in a CI log it
