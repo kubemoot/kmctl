@@ -289,3 +289,30 @@ func TestDockerDesktopPrivateSourceStopsAndIsNotALogin(t *testing.T) {
 	expect(t, other.install("", o2) == nil, "install on another context failed")
 	expectAbsent(t, flatten(other.out.String()), "Warning Docker Desktop")
 }
+
+// Only a private source on Docker Desktop is a certain failure: a public source, or none, goes on, whether Docker
+// Desktop is known by its context name or by its desktop-* nodes.
+func TestCertainFailureNeedsDockerDesktopAndAPrivateSource(t *testing.T) {
+	ctx := t.Context()
+	private := Installer{O: Options{Source: testRegistrySource, InsecureRegistry: true}}
+	public := Installer{O: Options{Source: "oci://harbor.test/kubemoot"}}
+	none := Installer{}
+	desktopNodes := newTestCluster(t, clusterOpts{nodePrefix: "desktop-"})
+	plainNodes := newTestCluster(t, clusterOpts{})
+	byName := Target{Context: contextDockerDesktop}
+	byNodes := Target{Context: "renamed"}
+	expect(t, private.certainFailure(ctx, byName, nil) != nil, "private source on docker-desktop")
+	expect(t, private.certainFailure(ctx, byNodes, desktopNodes) != nil, "private source on desktop-* nodes")
+	for name, in := range map[string]Installer{"public": public, "no source": none} {
+		expect(t, in.certainFailure(ctx, byName, nil) == nil, "%s on docker-desktop by name must go on", name)
+		expect(t, in.certainFailure(ctx, byNodes, desktopNodes) == nil, "%s on desktop-* nodes must go on", name)
+	}
+	expect(t, private.certainFailure(ctx, byNodes, plainNodes) == nil, "private source on another cluster goes on")
+	expect(t, private.certainFailure(ctx, Target{New: true, Context: contextDockerDesktop}, nil) == nil, "a new kind cluster goes on")
+}
+
+func TestDockerDesktopDryRunWithAPrivateSourceStops(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{contextDockerDesktop}})
+	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.DryRun = contextDockerDesktop, "cpu", true })
+	expectContains(t, message(rig.install("", o)), "Docker Desktop's Kubernetes cannot download images from harbor.test")
+}

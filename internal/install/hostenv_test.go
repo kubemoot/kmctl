@@ -4,6 +4,9 @@ import "testing"
 
 const (
 	wantLocal11434 = "http://localhost:11434"
+	wantLocal11435 = "http://localhost:11435"
+	port11435      = "0.0.0.0:11435"
+	loopback11434  = "127.0.0.1:11434"
 	gamingPC       = "http://gaming-pc:11434"
 )
 
@@ -15,7 +18,7 @@ func TestOllamaHostURL(t *testing.T) {
 		{"empty", "", "", false},
 		{"blank", "   ", "", false},
 		{"any address", "0.0.0.0", wantLocal11434, true},
-		{"any address with port", "0.0.0.0:11435", "http://localhost:11435", true},
+		{"any address with port", port11435, wantLocal11435, true},
 		{"any address v6", "[::]", wantLocal11434, true},
 		{"port only", ":11436", "http://localhost:11436", true},
 		{"host only", "gaming-pc", gamingPC, true},
@@ -26,6 +29,9 @@ func TestOllamaHostURL(t *testing.T) {
 		{"https without port is 443", "https://ollama.example.org", "https://ollama.example.org:443", true},
 		{"https with port and path", "https://gaming-pc:8443/api", "https://gaming-pc:8443", true},
 		{"bad port falls back", "gaming-pc:notaport", gamingPC, true},
+		{"double quotes", `"gaming-pc:9999"`, "http://gaming-pc:9999", true},
+		{"single quotes", "'0.0.0.0'", wantLocal11434, true},
+		{"only quotes", `""`, "", false},
 		{"unknown scheme", "ftp://gaming-pc", "", false},
 		{"garbage with spaces", "not a host", "", false},
 		{"garbage with user info", "user@host", "", false},
@@ -58,6 +64,14 @@ func TestParseServerAddress(t *testing.T) {
 	}
 }
 
+// --model-endpoint goes through the same parser as a typed address.
+func TestEndpointFlagIsParsedLikeATypedAddress(t *testing.T) {
+	got := probeAddresses("gaming-pc", gamingPC)
+	expect(t, len(got) == 1 && got[0] == gamingPC, "got %v", got)
+	expect(t, (Options{ModelEndpoint: "ftp://x"}).validate() != nil, "a bad endpoint must be refused up front")
+	expect(t, (Options{ModelEndpoint: "gaming-pc:8000"}).validate() == nil, "a host:port endpoint is fine")
+}
+
 func TestProbeAddressesOrderAndDedupe(t *testing.T) {
 	cases := []struct {
 		name, override, env string
@@ -66,9 +80,9 @@ func TestProbeAddressesOrderAndDedupe(t *testing.T) {
 		{"defaults", "", "", defaultProbes},
 		{"endpoint alone", "http://gpu:9000/", gamingPC, []string{"http://gpu:9000"}},
 		{"env first", "", "gaming-pc", append([]string{gamingPC}, defaultProbes...)},
-		{"env equal to a default is listed once", "", "127.0.0.1:11434", []string{"http://127.0.0.1:11434", defaultProbes[1]}},
+		{"env equal to a default is listed once", "", loopback11434, []string{"http://" + loopback11434, defaultProbes[1]}},
 		{"any address is this machine", "", "0.0.0.0", defaultProbes},
-		{"env on another local port", "", "0.0.0.0:11435", append([]string{"http://localhost:11435"}, defaultProbes...)},
+		{"env on another local port", "", port11435, append([]string{wantLocal11435}, defaultProbes...)},
 		{"garbage env is ignored", "", "not a host", defaultProbes},
 	}
 	for _, c := range cases {

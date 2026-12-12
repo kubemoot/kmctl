@@ -157,6 +157,7 @@ type clusterOpts struct {
 	crds               []string
 	objects            []runtime.Object
 	cnpgNotEstablished bool     // the CloudNativePG Cluster definition exists but is not Established yet
+	nodePrefix         string   // the node names start with this ("node" when empty)
 	archs              []string // one node each, with this .status.nodeInfo.architecture (one amd64 node when empty)
 }
 
@@ -176,7 +177,7 @@ func newTestCluster(t *testing.T, o clusterOpts) *KubeCluster {
 	}
 	objs := []runtime.Object{&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: testUID}}}
 	for i, arch := range o.archs {
-		objs = append(objs, &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("node%d", i+1), Labels: map[string]string{minikubeLabel: "test"}}, Status: corev1.NodeStatus{
+		objs = append(objs, &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("%s%d", cmp.Or(o.nodePrefix, "node"), i+1), Labels: map[string]string{minikubeLabel: "test"}}, Status: corev1.NodeStatus{
 			NodeInfo:    corev1.NodeSystemInfo{Architecture: arch},
 			Allocatable: corev1.ResourceList{corev1.ResourceMemory: *resource.NewQuantity(o.memGiB<<30/int64(len(o.archs)), resource.BinarySI)}}})
 	}

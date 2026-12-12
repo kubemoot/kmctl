@@ -254,8 +254,10 @@ func hasTag(tags []string, want string) bool {
 	return slices.ContainsFunc(tags, func(t string) bool { return withTag(t) == withTag(want) })
 }
 
+// withTag is the name with its tag, :latest when it has none. A colon before the last "/" is a registry port
+// (host:5000/lib/m), not a tag.
 func withTag(name string) string {
-	if strings.Contains(name, ":") {
+	if strings.Contains(name[strings.LastIndex(name, "/")+1:], ":") {
 		return name
 	}
 	return name + ":latest"

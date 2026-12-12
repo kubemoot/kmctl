@@ -93,6 +93,17 @@ func (o Options) validateModel() error {
 	switch {
 	case o.ModelServer != "" && o.ModelServer != "host" && o.ModelServer != flagCPU:
 		return stop(fmt.Sprintf("--model-server %q is not host or cpu", o.ModelServer), "Use --model-server host or --model-server cpu.")
+	case o.ModelEndpoint != "":
+		if _, err := ParseServerAddress(o.ModelEndpoint); err != nil {
+			return stop("--model-endpoint "+err.Error()+". Nothing was changed.", "Give the address as http://HOST:PORT, or HOST:PORT.")
+		}
+	}
+	return o.validateModelName()
+}
+
+// validateModelName refuses an empty --model, which is a mistake and not "unset", and a name Ollama would not take.
+func (o Options) validateModelName() error {
+	switch {
 	case o.ModelSet && strings.TrimSpace(o.Model) == "":
 		return stop("--model was given with no model name. Nothing was changed.", "Give a model name such as qwen3:8b, or leave out --model to choose from a list.")
 	case o.Model != "" && !validModelName(o.Model):

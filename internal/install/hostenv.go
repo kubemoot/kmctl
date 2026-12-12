@@ -25,7 +25,7 @@ const (
 // scheme's own port (80, 443) for a URL. A server that listens on every address (0.0.0.0, ::) or on
 // none named is reached on this machine. ok is false for an empty value or one that names no address.
 func OllamaHostURL(value string) (string, bool) {
-	s := strings.TrimSpace(value)
+	s := strings.Trim(strings.TrimSpace(value), "\"'") // Ollama trims quotes too
 	if s == "" {
 		return "", false
 	}

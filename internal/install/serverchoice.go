@@ -130,22 +130,25 @@ func (in *Installer) probeTyped(ctx context.Context, base string) (srv HostServe
 
 // askTryAgain asks what to do after an address failed: type another, or go back to the menu.
 func (in *Installer) askTryAgain(problem string) (bool, error) {
-	pick := answerRetry
+	pick, err := in.askTwo("model-address-retry", "--model-endpoint URL", "That address did not work.", problem,
+		huh.NewOption("Type another address", answerRetry), huh.NewOption("Go back to the model server menu", answerMenu))
+	if errors.Is(err, ErrBack) {
+		return false, nil
+	}
+	return pick == answerRetry, err
+}
+
+// askTwo is a question with two answers and a note under the title; the first answer is the default. It returns the
+// value of the one chosen.
+func (in *Installer) askTwo(id, hint, title, note string, first, second huh.Option[string]) (string, error) {
+	pick := first.Value
 	q := Question{
-		ID: "model-address-retry", Hint: "--model-endpoint URL", Note: problem,
+		ID: id, Hint: hint, Note: note,
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
-			return huh.NewSelect[string]().Title("That address did not work.").Description(problem).Options(
-				huh.NewOption("Type another address", answerRetry),
-				huh.NewOption("Go back to the model server menu", answerMenu),
-			).Value(&pick)
+			return huh.NewSelect[string]().Title(title).Description(note).Options(first, second).Value(&pick)
 		},
 	}
-	if err := in.UI.Ask([]Question{q}); err != nil {
-		if errors.Is(err, ErrBack) {
-			return false, nil
-		}
-		return false, err
-	}
-	return pick == answerRetry, nil
+	err := in.UI.Ask([]Question{q})
+	return pick, err
 }
