@@ -84,7 +84,9 @@ chart_ref="${KUBEMOOT_CHART:-oci://ghcr.io/kubemoot/charts/kubemoot-operator}"
 chart_version_args=()
 [ -z "${KUBEMOOT_CHART_VERSION:-}" ] || chart_version_args=(--version "${KUBEMOOT_CHART_VERSION}")
 [ ! -d "${chart_ref}" ] || helm dependency build "${chart_ref}" >/dev/null
-if ! helm show crds "${chart_ref}" "${chart_version_args[@]}" | grep -q 'moots\.kubemoot\.ai'; then
+# Captured first: a helm failure (network, a bad reference, auth) stops the run here and is not read as "no Moot CRD".
+chart_crds="$(helm show crds "${chart_ref}" "${chart_version_args[@]}")"
+if ! grep -q 'moots\.kubemoot\.ai' <<<"${chart_crds}"; then
   skip "the chart ${chart_ref} ${KUBEMOOT_CHART_VERSION:-} has no Moot CRD"
 fi
 

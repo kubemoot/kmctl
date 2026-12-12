@@ -168,6 +168,14 @@ func (s *fakeAPIServer) addMoot(fields map[string]any) {
 	s.mirrorDoor()
 }
 
+// setProxy registers the handler for a service-proxy route. The tests set routes while the server
+// goroutines read them, so the write takes the server's lock, as the read in serveProxy does.
+func (s *fakeAPIServer) setProxy(key string, h http.HandlerFunc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.proxy[key] = h
+}
+
 // mirrorDoor serves the handlers registered for demo's own gateway at the Moot's door as well.
 // Call it again after a handler is replaced.
 func (s *fakeAPIServer) mirrorDoor() {

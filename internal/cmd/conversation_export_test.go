@@ -29,16 +29,16 @@ type exportSeen struct {
 // serveExport answers the report Service with body and records what it was asked.
 func serveExport(s *fakeAPIServer, body []byte) *exportSeen {
 	seen := &exportSeen{}
-	s.proxy[exportKey] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy(exportKey, func(w http.ResponseWriter, r *http.Request) {
 		seen.query, seen.headers = r.URL.Query(), r.Header.Clone()
 		w.Header().Set("Content-Type", "application/zip")
 		_, _ = w.Write(body)
-	}
+	})
 	return seen
 }
 
 func refuseExport(s *fakeAPIServer, code int, text string) {
-	s.proxy[exportKey] = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, text, code) }
+	s.setProxy(exportKey, func(w http.ResponseWriter, _ *http.Request) { http.Error(w, text, code) })
 }
 
 func TestConversationExport_OneConversation(t *testing.T) {
@@ -207,11 +207,11 @@ func TestConversationExport_ReportServiceUnreachable(t *testing.T) {
 
 func TestConversationExport_ResolvesPrefixesThroughTheGateway(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.proxy["demo-discussion/api/v1/discussions/demo"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy("demo-discussion/api/v1/discussions/demo", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"conversations": []map[string]any{
 			{"conversationId": exportID1, "turns": 1}, {"conversationId": exportID2, "turns": 1},
 		}})
-	}
+	})
 	seen := serveExport(s, zipWith(t, `{"kind":"kubemoot.conversation-export"}`))
 	out := filepath.Join(t.TempDir(), "p.zip")
 	if _, _, err := s.kmctl(t, "conversation", "export", "demo", "1111", exportID2, "--output-file", out); err != nil {
@@ -233,10 +233,10 @@ func noTempFiles(t *testing.T, dir string) {
 
 func TestConversationExport_StreamCutShort(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.proxy[exportKey] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(exportKey, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", "100000")
 		_, _ = w.Write([]byte("PK partial"))
-	}
+	})
 	dir := t.TempDir()
 	_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(dir, "cut.zip"))
 	if err == nil {
@@ -346,11 +346,11 @@ func TestConversationExport_DoesNotOverwriteWhenTheFileAppearsMidTransfer(t *tes
 	dir := t.TempDir()
 	out := filepath.Join(dir, "race.zip")
 	body := zipWith(t, `{"kind":"kubemoot.conversation-export"}`)
-	s.proxy[exportKey] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(exportKey, func(w http.ResponseWriter, _ *http.Request) {
 		// Another process creates the file after kmctl checked and before it publishes.
 		_ = os.WriteFile(out, []byte("theirs"), 0o600)
 		_, _ = w.Write(body)
-	}
+	})
 	_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", out)
 	if err == nil || !strings.Contains(errorText(err), "already exists") {
 		t.Fatalf("err = %v", err)

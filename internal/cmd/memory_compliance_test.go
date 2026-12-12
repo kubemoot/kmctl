@@ -109,11 +109,11 @@ var storeFactsFixture = []mootstore.Fact{
 
 func serveZip(s *fakeAPIServer, body []byte) *exportSeen {
 	seen := &exportSeen{}
-	s.proxy[memoryExportKey] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy(memoryExportKey, func(w http.ResponseWriter, r *http.Request) {
 		seen.query, seen.headers = r.URL.Query(), r.Header.Clone()
 		w.Header().Set("Content-Type", "application/zip")
 		_, _ = w.Write(body)
-	}
+	})
 	return seen
 }
 
@@ -281,11 +281,11 @@ func TestMemoryExport_MootScopeAndTheDefaultDirectory(t *testing.T) {
 func TestMemoryExport_ReportListsWhatWasLeftOutAndWritesNothing(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := &exportSeen{}
-	s.proxy[memoryExportKey] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy(memoryExportKey, func(w http.ResponseWriter, r *http.Request) {
 		seen.query = r.URL.Query()
 		writeJSON(w, http.StatusOK, map[string]any{"namespace": contextNS, "scope": "crew", "crew": "demo", "memories": 2,
 			"leftOut": []map[string]string{{"key": "team-a.demo.#ab12", "reason": "holds a credential"}}})
-	}
+	})
 	t.Chdir(t.TempDir())
 	out, _, err := s.kmctl(t, "memory", "export", "demo", "--report")
 	if err != nil {
@@ -383,7 +383,7 @@ func TestMemoryExport_OperatorRefusals(t *testing.T) {
 		{http.StatusBadGateway, "crew memory is not reachable", []string{"could not export the memory", "kubectl logs -n kubemoot deploy/kubemoot-operator"}},
 	} {
 		s := newFakeAPIServer(t)
-		s.proxy[memoryExportKey] = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, tc.text, tc.code) }
+		s.setProxy(memoryExportKey, func(w http.ResponseWriter, _ *http.Request) { http.Error(w, tc.text, tc.code) })
 		stderr, code := s.run(t, "memory", "export", "demo", "--dir", filepath.Join(t.TempDir(), "m"))
 		if tc.code == http.StatusBadRequest {
 			wantInStderrExit(t, stderr, code, 2, tc.wanted, nil)
@@ -411,7 +411,7 @@ func TestMemoryExport_UsageErrors(t *testing.T) {
 func TestMemoryExport_PersonScopeBuildsTheExportFromTheDoorsAnswer(t *testing.T) {
 	s := newFakeAPIServer(t)
 	var asked string
-	s.proxy[personExportKey] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy(personExportKey, func(w http.ResponseWriter, r *http.Request) {
 		asked = r.Method + " " + r.URL.Path
 		writeJSON(w, http.StatusOK, map[string]any{"facts": []map[string]string{
 			{"namespace": contextNS, "topic": "prefs", "key": "units", "value": "metric", "learnedBy": "demo-specialist-0",
@@ -419,7 +419,7 @@ func TestMemoryExport_PersonScopeBuildsTheExportFromTheDoorsAnswer(t *testing.T)
 			{"namespace": contextNS, "topic": "notes", "key": "blank", "value": "", "learnedAt": "2026-11-01T12:00:00Z", "scope": "person"},
 			{"namespace": contextNS, "topic": "ops", "key": "login", "value": "token=abcdefghijklmnop0123456789", "learnedAt": "2026-11-01T11:00:00Z", "scope": "person"},
 		}})
-	}
+	})
 	dir := filepath.Join(t.TempDir(), "mine")
 	out, _, err := s.kmctl(t, "memory", "export", "demo", "--scope", "person", "--dir", dir)
 	if err != nil {
@@ -456,7 +456,7 @@ func TestMemoryExport_PersonScopeFailures(t *testing.T) {
 	} {
 		s := newFakeAPIServer(t)
 		s.add("crews", contextNS, "demo", nil)
-		s.proxy[personExportKey] = tc.serve
+		s.setProxy(personExportKey, tc.serve)
 		dir := filepath.Join(t.TempDir(), "mine")
 		stderr, code := s.run(t, "memory", "export", "demo", "--scope", "person", "--dir", dir)
 		wantInStderr(t, stderr, code, tc.wanted, nil)
@@ -470,7 +470,7 @@ func TestMemoryExport_AMootBeingCreatedSendsNothing(t *testing.T) {
 	s := newFakeAPIServer(t)
 	delete(s.objs, objKey("moots", "", contextMoot))
 	called := false
-	s.proxy[personExportKey] = func(http.ResponseWriter, *http.Request) { called = true }
+	s.setProxy(personExportKey, func(http.ResponseWriter, *http.Request) { called = true })
 	stderr, code := s.run(t, "memory", "export", "demo", "--scope", "person")
 	wantInStderr(t, stderr, code, []string{"is being created, so nothing was sent"}, nil)
 	if called {
@@ -551,9 +551,9 @@ func TestMemoryExport_OriginIsForAPersonsExport(t *testing.T) {
 
 func TestMemoryExport_PersonAnswerTooLarge(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.proxy[personExportKey] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(personExportKey, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write(bytes.Repeat([]byte(" "), personMemoryLimit+10))
-	}
+	})
 	dir := filepath.Join(t.TempDir(), "mine")
 	stderr, code := s.run(t, "memory", "export", "demo", "--scope", "person", "--dir", dir)
 	wantInStderr(t, stderr, code, []string{"too large to read"}, nil)

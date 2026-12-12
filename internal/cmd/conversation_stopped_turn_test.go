@@ -25,13 +25,13 @@ data: {"type":"done","outcome":"stopped"}
 `
 
 func serveAsk(s *fakeAPIServer, stream string) {
-	s.proxy[askedBase] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(askedBase, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"conversationId": askedID})
-	}
-	s.proxy[askedBase+"/"+askedID+"/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+	})
+	s.setProxy(askedBase+"/"+askedID+"/stream", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, stream)
-	}
+	})
 }
 
 func TestConversationAsk_StoppedTurnIsNotAnAnswer(t *testing.T) {
@@ -61,10 +61,10 @@ func TestConversationAsk_StoppedTurnIsNotAnAnswer(t *testing.T) {
 
 func TestConversationWatch_AStoppedTurnWithoutSynthesis(t *testing.T) {
 	s := newFakeAPIServer(t)
-	s.proxy[askedBase+"/"+askedID+"/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(askedBase+"/"+askedID+"/stream", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: {\"type\":\"done\",\"outcome\":\"stopped\"}\n\n")
-	}
+	})
 	out, _, err := s.kmctl(t, "conversation", "watch", "demo", askedID, "-o", "plain")
 	if err == nil {
 		t.Fatal("a stopped turn exits non-zero")
@@ -84,7 +84,7 @@ func TestConversationAsk_ShowsTheQueuePosition(t *testing.T) {
 	serveAsk(s, "")
 	var polls atomic.Int32
 	release := make(chan struct{})
-	s.proxy[askedBase+"/"+askedID+"/state"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(askedBase+"/"+askedID+"/state", func(w http.ResponseWriter, _ *http.Request) {
 		position := 2
 		n := polls.Add(1)
 		if n > 2 {
@@ -99,14 +99,14 @@ func TestConversationAsk_ShowsTheQueuePosition(t *testing.T) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"conversationId": askedID, "state": "queued",
 			"turns": []map[string]any{{"question": "q", "state": "queued", "queuePosition": position}}})
-	}
-	s.proxy[askedBase+"/"+askedID+"/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+	})
+	s.setProxy(askedBase+"/"+askedID+"/stream", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: {\"type\":\"connected\"}\n\n")
 		w.(http.Flusher).Flush()
 		<-release
 		_, _ = io.WriteString(w, discussionEvents)
-	}
+	})
 	out, errOut, err := s.kmctl(t, "conversation", "ask", "demo", "hi", "-o", "plain")
 	if err != nil {
 		t.Fatal(err)

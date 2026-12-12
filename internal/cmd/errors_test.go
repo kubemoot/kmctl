@@ -75,9 +75,9 @@ func wantStderr(t *testing.T, label, got string, code int, want string) {
 
 // gatewayAnswers serves crew demo's gateway in contextNS with a fixed HTTP status.
 func gatewayAnswers(s *fakeAPIServer, code int) {
-	s.proxy["demo-discussion/api/v1/discussions/demo"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy("demo-discussion/api/v1/discussions/demo", func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "gateway says no", code)
-	}
+	})
 }
 
 func TestErrors_CrewInAnotherNamespace(t *testing.T) {
@@ -148,15 +148,15 @@ func TestErrors_GatewayHTTPError(t *testing.T) {
 func TestErrors_StreamCut(t *testing.T) {
 	defer discussion.SetResumeBounds(2, time.Millisecond)()
 	s := newFakeAPIServer(t)
-	s.proxy["demo-discussion/api/v1/discussions/demo"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy("demo-discussion/api/v1/discussions/demo", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"conversationId": "c-1"})
-	}
-	s.proxy["demo-discussion/api/v1/discussions/demo/c-1/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+	})
+	s.setProxy("demo-discussion/api/v1/discussions/demo/c-1/stream", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: {\"type\":\"connected\"}\n\n")
 		w.(http.Flusher).Flush()
 		panic(http.ErrAbortHandler) // drop the connection mid-stream
-	}
+	})
 	got, code := s.run(t, "conversation", "ask", "demo", "hi", "-o", "plain")
 	wantStderr(t, "stream cut", got, code,
 		"Error: the discussion stream closed before the crew answered; the discussion may still finish\n"+
@@ -436,9 +436,9 @@ func TestReport_CancelledIsNotAFailure(t *testing.T) {
 func TestErrors_GatewayNotReadyShowsItsOwnReason(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("crews", contextNS, "demo", nil)
-	s.proxy["demo-discussion/api/v1/discussions/demo"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy("demo-discussion/api/v1/discussions/demo", func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "the bus is not connected yet", http.StatusServiceUnavailable)
-	}
+	})
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "503 with a reason", got, code,
 		"Error: the Moot door of namespace \"team-a\" is not ready: the bus is not connected yet\n"+

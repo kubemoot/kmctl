@@ -259,14 +259,14 @@ func TestMemoryClear_EmptyAndRefusals(t *testing.T) {
 func TestMemoryWrite_ThroughTheReportServiceWhenNoAggregatedAPI(t *testing.T) {
 	s := newFakeAPIServer(t)
 	var seen []string
-	s.proxy["kubemoot-operator-report/memory/"+contextNS+"/demo/facts/hardware/gpu0"] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy("kubemoot-operator-report/memory/"+contextNS+"/demo/facts/hardware/gpu0", func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.Method+" "+r.URL.RawQuery)
 		_, _ = w.Write([]byte(`{"status":"accepted"}`))
-	}
-	s.proxy["kubemoot-operator-report/memory/"+contextNS+"/demo"] = func(w http.ResponseWriter, r *http.Request) {
+	})
+	s.setProxy("kubemoot-operator-report/memory/"+contextNS+"/demo", func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.Method+" "+r.URL.RawQuery)
 		_, _ = w.Write([]byte(`{"facts":1}`))
-	}
+	})
 	if _, _, err := s.kmctl(t, "memory", "add", "demo", "hardware", "gpu0", "v"); err != nil {
 		t.Fatal(err)
 	}

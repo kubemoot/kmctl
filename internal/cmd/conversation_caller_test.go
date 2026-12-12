@@ -31,10 +31,10 @@ func headersSeen(s *fakeAPIServer, paths ...string) *[]http.Header {
 	var seen []http.Header
 	for _, p := range paths {
 		next := s.proxy[p]
-		s.proxy[p] = func(w http.ResponseWriter, r *http.Request) {
+		s.setProxy(p, func(w http.ResponseWriter, r *http.Request) {
 			seen = append(seen, r.Header.Clone())
 			next(w, r)
-		}
+		})
 	}
 	return &seen
 }
@@ -149,7 +149,7 @@ func TestConversationAsk_GatewayRefusals(t *testing.T) {
 			if tc.cert {
 				s.withoutToken(t)
 			}
-			s.proxy[askPath] = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, tc.body, tc.code) }
+			s.setProxy(askPath, func(w http.ResponseWriter, _ *http.Request) { http.Error(w, tc.body, tc.code) })
 			stderr, code := s.run(t, append([]string{"conversation", "ask", "demo", "hi"}, tc.args...)...)
 			wantInStderr(t, stderr, code, tc.wanted, tc.absent)
 		})
@@ -210,11 +210,11 @@ const conversationList = `{"conversations":[
 
 func serveList(s *fakeAPIServer) *http.Request {
 	got := new(http.Request)
-	s.proxy[gwBase] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy(gwBase, func(w http.ResponseWriter, r *http.Request) {
 		*got = *r.Clone(r.Context())
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(conversationList))
-	}
+	})
 	return got
 }
 
@@ -259,9 +259,9 @@ func TestConversationList_AllNeedsAReasonAndShowsOwners(t *testing.T) {
 func TestConversationList_AllRefusedIsNotAnOlderGateway(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("crews", contextNS, "demo", nil)
-	s.proxy[gwBase] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy(gwBase, func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "conversation not found", http.StatusNotFound)
-	}
+	})
 	stderr, code := s.run(t, "conversation", "list", "demo", "--all", "--reason", "review")
 	if code != 1 || !strings.Contains(stderr, "refused to list the conversations of other callers") || strings.Contains(stderr, "does not list") {
 		t.Errorf("a refused --all (exit %d): want the refusal, not the older-gateway message:\n%s", code, stderr)

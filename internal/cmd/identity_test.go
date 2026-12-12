@@ -161,7 +161,7 @@ func TestConversation_ARefusedSignInSaysSignInAgain(t *testing.T) {
 	if _, _, err := s.kmctl(t, "login", "--crew", "demo"); err != nil {
 		t.Fatal(err)
 	}
-	s.proxy[askPath] = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusUnauthorized) }
+	s.setProxy(askPath, func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusUnauthorized) })
 	s.mirrorDoor()
 	stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantInStderr(t, stderr, code, []string{"did not accept your sign-in", "kmctl login --crew demo"}, []string{"Kubernetes token"})

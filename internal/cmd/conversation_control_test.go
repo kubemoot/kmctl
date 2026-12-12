@@ -58,7 +58,7 @@ type controlSeen struct {
 
 func serveControl(s *fakeAPIServer, key string, code int, body string) *controlSeen {
 	seen := &controlSeen{}
-	s.proxy[key] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy(key, func(w http.ResponseWriter, r *http.Request) {
 		seen.method, seen.query, seen.headers = r.Method, r.URL.Query(), r.Header.Clone()
 		seen.calls++
 		if code >= 400 && !strings.HasPrefix(body, "{") {
@@ -68,7 +68,7 @@ func serveControl(s *fakeAPIServer, key string, code int, body string) *controlS
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
 		_, _ = w.Write([]byte(body))
-	}
+	})
 	return seen
 }
 

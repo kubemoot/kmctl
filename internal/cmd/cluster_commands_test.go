@@ -478,9 +478,9 @@ func TestFitnessDownload_AgainstCluster(t *testing.T) {
 		"metadata": map[string]any{"name": "kubemoot-dashboard", "namespace": "kubemoot"},
 		"spec":     map[string]any{"ports": []any{map[string]any{"name": "http", "port": 80}}},
 	}}
-	s.proxy["kubemoot-dashboard/dashboard/api/kubemoot/crewfitnesssuites/team-a/starter/artifact"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy("kubemoot-dashboard/dashboard/api/kubemoot/crewfitnesssuites/team-a/starter/artifact", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "xlsx-bytes")
-	}
+	})
 	file := filepath.Join(t.TempDir(), "results.xlsx")
 	out, _, err := s.kmctl(t, "fitness", "download", "starter", "--output-file", file)
 	if err != nil {
@@ -513,16 +513,16 @@ data: {"type":"done"}
 // withGateway serves crew demo's discussion gateway: a turn starts conversation
 // 11111111-1111-4111-8111-111111111111, and its stream is discussionEvents.
 func withGateway(s *fakeAPIServer, asked *string) {
-	s.proxy["demo-discussion/api/v1/discussions/demo"] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy("demo-discussion/api/v1/discussions/demo", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		*asked = body["message"]
 		writeJSON(w, http.StatusOK, map[string]string{"conversationId": "11111111-1111-4111-8111-111111111111"})
-	}
-	s.proxy["demo-discussion/api/v1/discussions/demo/11111111-1111-4111-8111-111111111111/stream"] = func(w http.ResponseWriter, _ *http.Request) {
+	})
+	s.setProxy("demo-discussion/api/v1/discussions/demo/11111111-1111-4111-8111-111111111111/stream", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, discussionEvents)
-	}
+	})
 }
 
 func TestConversationAsk_AgainstCluster(t *testing.T) {
@@ -576,9 +576,9 @@ func TestConversationAsk_GatewayFailures(t *testing.T) {
 	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err == nil || !strings.Contains(err.Error(), `the Moot door of namespace "team-a" is not ready`) {
 		t.Errorf("no gateway: want a gateway-not-ready error, got %v", err)
 	}
-	s.proxy["demo-discussion/api/v1/discussions/demo"] = func(w http.ResponseWriter, _ *http.Request) {
+	s.setProxy("demo-discussion/api/v1/discussions/demo", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{})
-	}
+	})
 	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err == nil || !strings.Contains(err.Error(), "no conversationId") {
 		t.Errorf("a reply without a conversation: want a no-conversationId error, got %v", err)
 	}
@@ -610,7 +610,7 @@ const (
 // line every 20ms until the client leaves, or, when last is set, until until passes
 // and last ends the stream. The bound keeps a regression from hanging the test.
 func streamEvery(s *fakeAPIServer, line string, until time.Duration, last string) {
-	s.proxy["demo-discussion/api/v1/discussions/demo/11111111-1111-4111-8111-111111111111/stream"] = func(w http.ResponseWriter, r *http.Request) {
+	s.setProxy("demo-discussion/api/v1/discussions/demo/11111111-1111-4111-8111-111111111111/stream", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: {\"type\":\"connected\"}\n\ndata: {\"type\":\"thread_found\",\"threadId\":\"t-1\"}\n\n")
 		w.(http.Flusher).Flush()
@@ -629,7 +629,7 @@ func streamEvery(s *fakeAPIServer, line string, until time.Duration, last string
 				w.(http.Flusher).Flush()
 			}
 		}
-	}
+	})
 }
 
 // A crew that keeps reporting activity keeps kmctl waiting past the idle limit
