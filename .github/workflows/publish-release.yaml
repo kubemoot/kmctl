@@ -271,8 +271,7 @@ jobs:
       statuses: write # set the release/dry-run status on the candidate commit, this job only
     steps:
       - name: Record the dry run on the candidate commit
-        # Pinned to the record-status commit; repin to the release-actions tag that holds it.
-        uses: kubemoot/release-actions/record-status@d03342b3401d6fa6cd33fea30f97fc5468cd123b # record-status
+        uses: kubemoot/release-actions/record-status@4f6c5cbb9b7e2a2512f59a4a20faf13c70c400f7 # release-actions main (kubemoot/release-actions#28)
         with:
           commits: ${{ needs.prepare.outputs.commit }}
           needs: ${{ toJSON(needs) }}
