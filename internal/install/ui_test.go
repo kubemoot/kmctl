@@ -229,3 +229,45 @@ func TestTheBannerIsTheFirstLine(t *testing.T) {
 	expectAbsent(t, rig.out.String(), "needed with a model server on this machine", "downloading and verifying")
 	expectContains(t, flatten(rig.out.String()), "Cluster memory ")
 }
+
+// emptySelectPanic is huh's plain-select panic: a real runtime index error at -1.
+func emptySelectPanic() error {
+	var answers []string
+	at := -1
+	_ = answers[at] // panics with runtime error: index out of range [-1]
+	return nil
+}
+
+func TestRecoverEndedInputOnlyForTheEmptySelectPanic(t *testing.T) {
+	ended := &UI{lines: &lineReader{empty: true}}
+	open := &UI{lines: &lineReader{}}
+	other := func() error { panic("some other bug") }
+	otherRuntime := func() error {
+		answers := []string{"a"}
+		at := 3
+		_ = answers[at] // index out of range [3]: a runtime error that is not the select panic
+		return nil
+	}
+	cases := []struct {
+		name      string
+		ui        *UI
+		run       func() error
+		wantPanic bool
+	}{
+		{"the select panic once input ended is recovered", ended, emptySelectPanic, false},
+		{"the select panic while input remains is raised", open, emptySelectPanic, true},
+		{"another panic once input ended is raised", ended, other, true},
+		{"another runtime error once input ended is raised", ended, otherRuntime, true},
+		{"no panic returns the run's error", ended, func() error { return io.EOF }, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			defer func() {
+				if r := recover(); (r != nil) != c.wantPanic {
+					t.Fatalf("panic = %v, want panic %v", r, c.wantPanic)
+				}
+			}()
+			_ = c.ui.recoverEndedInput(c.run)
+		})
+	}
+}
