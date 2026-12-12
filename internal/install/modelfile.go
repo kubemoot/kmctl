@@ -48,7 +48,19 @@ func modelObjectNames(m ModelChoice) []string {
 	for _, n := range m.Pick.Names {
 		names = append(names, modelObjectName(serverName(m), n))
 	}
+	if base := disabledBase(m); base != "" {
+		names = append(names, modelObjectName(serverName(m), base))
+	}
 	return names
+}
+
+// disabledBase is the model Ollama reports that the crew must not call, or "" when there is none: with a
+// context copy in use, the base model it was made from, which Ollama would serve at its short default window.
+func disabledBase(m ModelChoice) string {
+	if m.Pick.Base == "" {
+		return ""
+	}
+	return withTag(m.Pick.Base)
 }
 
 // modelServerObject is the ModelServer for a choice, from the entry that describes it. url is the address
@@ -72,7 +84,9 @@ func modelServerObject(m ModelChoice, url string, memoryMiB int64, cpu CPUFacts)
 	return object("ModelServer", serverName(m), spec)
 }
 
-// modelObjects are the Models for a pick: the chosen one first, with its context length.
+// modelObjects are the Models for a pick: the chosen one first, with its context length. With a context
+// copy in use, the last is the disabled Model of its base model: Ollama reports the base too, and the
+// catalog would offer it at the short window Ollama serves it at.
 func modelObjects(m ModelChoice) []map[string]any {
 	objs := make([]map[string]any, 0, len(m.Pick.Names))
 	for _, n := range m.Pick.Names {
@@ -81,6 +95,10 @@ func modelObjects(m ModelChoice) []map[string]any {
 			spec["contextLength"] = cl
 		}
 		objs = append(objs, object("Model", modelObjectName(serverName(m), n), spec))
+	}
+	if base := disabledBase(m); base != "" {
+		spec := map[string]any{fieldModel: base, "serverRef": serverName(m), "disabled": true}
+		objs = append(objs, object("Model", modelObjectName(serverName(m), base), spec))
 	}
 	return objs
 }
@@ -205,6 +223,9 @@ func contextHeader(m ModelChoice) []string {
 		return nil
 	}
 	return []string{
+		fmt.Sprintf("# The last Model below, %s, is disabled on purpose: Ollama reports it too and would serve it at its short default", p.Base),
+		"# window, so Kubemoot's catalog leaves it out and the crew can only use the configured model.",
+		"#",
 		fmt.Sprintf("# The crew uses %s, the Ollama model %s configured with its context window set to %d tokens.", p.Primary(), p.Base, p.Context),
 		"# Kubemoot reaches Ollama through its OpenAI-compatible API, which cannot set the window, so Ollama",
 		"# would serve its short default. To change the window, configure the model again with another num_ctx,",
