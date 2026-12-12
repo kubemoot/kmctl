@@ -3,12 +3,13 @@ package install
 import (
 	"encoding/base64"
 	"errors"
-	"github.com/kubemoot/kmctl/internal/clierr"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kubemoot/kmctl/internal/clierr"
 )
 
 const (

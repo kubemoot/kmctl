@@ -1,9 +1,10 @@
 package install
 
 import (
-	"charm.land/huh/v2"
 	"context"
 	"errors"
+
+	"charm.land/huh/v2"
 	"github.com/kubemoot/kmctl/internal/clierr"
 )
 
