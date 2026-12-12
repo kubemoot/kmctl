@@ -13,7 +13,7 @@
        If a ship has every plank replaced over time, is it still the same ship?
        A third question?
 
-  2. Watch the crew discuss it in the dashboard (http://localhost:8080).
+  2. Watch the crew discuss it in the dashboard (http://localhost:8080/dashboard).
        kubectl --context kind-kubemoot port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80
 
   3. Change the model or add a model server: edit CONFIG_DIR/model.yaml, then apply it.
