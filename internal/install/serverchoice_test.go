@@ -2,9 +2,12 @@ package install
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
+
+	"charm.land/huh/v2"
 
 	"github.com/kubemoot/kmctl/internal/clierr"
 )
@@ -64,10 +67,29 @@ func TestABadAddressThenBackToTheMenuThenTheCPUModel(t *testing.T) {
 	expect(t, strings.Count(d.out.String(), "What should the crew's models run on?") >= 2, "the menu was not asked again:\n%s", d.out)
 }
 
-func TestAddressQuestionEndsWhenInputEnds(t *testing.T) {
-	in, _ := serverRig(t, remoteOllama(), "3\nnowhere:1\n", Options{})
-	_, err := in.chooseModelServer(context.Background(), nil, roomy)
-	expect(t, err != nil, "the question must end with an error when stdin ends")
+// stdin ending at any select ends the install with the one clean refusal, never a panic: at the retry menu, and at
+// the model server menu.
+func TestPlainSelectsEndCleanlyWhenInputEnds(t *testing.T) {
+	cases := map[string]string{
+		"the retry menu":        "3\nnowhere:1\n",
+		"after a wrong answer":  "3\nnowhere:1\nx\n",
+		"the model menu, wrong": "x\n",
+		"the model server menu": "",
+		"the address question":  "3\n",
+	}
+	for name, stdin := range cases {
+		in, _ := serverRig(t, remoteOllama(), stdin, Options{})
+		_, err := in.chooseModelServer(context.Background(), nil, roomy)
+		ce, ok := clierr.As(err)
+		expect(t, ok && strings.Contains(ce.Message, "A question needs an answer and none was given"), "%s: err = %v", name, err)
+	}
+}
+
+func TestTwoOptionQuestionEndsCleanlyWhenInputEnds(t *testing.T) {
+	in := &Installer{UI: &UI{In: strings.NewReader(""), Out: io.Discard, Plain: true}}
+	_, err := in.askTwo("x", "--x", "Title", "note", huh.NewOption("one", "1"), huh.NewOption("two", "2"))
+	ce, ok := clierr.As(err)
+	expect(t, ok && strings.Contains(ce.Message, "none was given"), "err = %v", err)
 }
 
 func TestNonInteractiveHonorsOllamaHost(t *testing.T) {
