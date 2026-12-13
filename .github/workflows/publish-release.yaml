@@ -61,6 +61,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up the release helpers
+        # TODO pin: repin this release-actions pin to the main commit with the highlights change (feat(release): lead the release notes with highlights); until then the pinned lib ignores RL_HIGHLIGHTS_FILE and the notes are the filtered list only.
         uses: kubemoot/release-actions/setup@2e4abc96ac64b259051eb467f4794d7408b7b9d2 # v0.12.6
 
       # Before anything is tagged: the candidate this run would release must make a crew
@@ -128,6 +129,7 @@ jobs:
           RC_TAG: ${{ inputs.rc_tag }}
           DRY_RUN: ${{ inputs.dry_run }}
           OUT_DIR: ${{ runner.temp }}/release-files
+          RL_HIGHLIGHTS_FILE: .github/release-highlights.md
         run: |
           if [ "${DRY_RUN:-false}" != true ]; then
             if [ -z "${GH_APP_TOKEN:-}" ]; then
