@@ -23,8 +23,8 @@ linters:
     dupl:
       threshold: 100
     goconst:
-      # Match SonarQube go:S1192 (duplicated string literals): 3 or more occurrences.
-      min-len: 3
+      # Mirrors SonarQube go:S1192 (3 occurrences, literal length 5).
+      min-len: 5
       min-occurrences: 3
     gocognit:
       # Match SonarQube go:S3776 (cognitive complexity): more than 15 is reported.
