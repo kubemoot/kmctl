@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -129,10 +130,15 @@ func (in *Installer) resumeRecorded() error {
 	return nil
 }
 
-// replay fills the questions no flag answered from the answers the stopped install was given.
+// replay fills the questions no flag answered from the answers the stopped install was given. The address and the
+// model belong to the server they were given for: a flag that chose another kind of server drops them.
 func (in *Installer) replay(rec *Record) {
+	recorded := rec.Get(keyAnswerServer)
 	if in.O.ModelServer == "" {
-		in.O.ModelServer = rec.Get(keyAnswerServer)
+		in.O.ModelServer = recorded
+	}
+	if in.O.ModelServer != recorded {
+		return
 	}
 	if in.O.ModelEndpoint == "" && in.O.OllamaHost == "" {
 		in.O.ModelEndpoint = rec.Get(keyAnswerEndpoint)
@@ -376,7 +382,7 @@ func (r *run) execute(ctx context.Context) error {
 	if asking {
 		askErr = r.in.UI.StepSoft(ctx, total, total, r.askLabel(), r.ask)
 	}
-	r.finish()
+	r.finish(askErr == nil)
 	r.summary(ctx)
 	if askErr != nil {
 		return fmt.Errorf("the install finished, but the crew did not answer: %w", askErr)
@@ -384,11 +390,14 @@ func (r *run) execute(ctx context.Context) error {
 	return nil
 }
 
-// finish marks the install finished in the record, then closes the trail. A record that cannot be written costs only
-// the "finished" line: a later --rerun then goes on into the install instead of saying there is nothing to resume.
-func (r *run) finish() {
+// finish marks the install finished in the record once the crew has answered (the readiness check and, with --ask,
+// the question), then closes the trail. A failed ask leaves the install resumable: --rerun retries the check. A record
+// that cannot be written costs only the stamp, so a later --rerun goes on instead of saying there is nothing to resume.
+func (r *run) finish(answered bool) {
 	now := r.in.D.Now()
-	_ = r.rec.SetOnce(keyFinished, now.UTC().Format(time.RFC3339))
+	if answered {
+		_ = r.rec.Set(keyFinished, now.UTC().Format(time.RFC3339))
+	}
 	r.in.UI.TrailClose(now.Sub(r.started))
 }
 
@@ -571,17 +580,27 @@ func (r *run) recordTarget() error {
 func (r *run) recordAnswers() error {
 	answers := [][2]string{{keyAnswerServer, "cpu"}}
 	if r.model.Host != nil {
-		answers = [][2]string{{keyAnswerServer, "host"}, {keyAnswerEndpoint, r.model.Host.URL}}
+		answers = [][2]string{{keyAnswerServer, "host"}}
+		if endpoint, ok := recordableEndpoint(r.model.Host.URL); ok {
+			answers = append(answers, [2]string{keyAnswerEndpoint, endpoint})
+		}
 	}
 	if name := cmp.Or(r.model.Pick.Base, r.model.Pick.Primary()); name != "" && validModelName(name) {
 		answers = append(answers, [2]string{keyAnswerModel, name})
 	}
-	for _, kv := range answers {
-		if err := r.rec.SetOnce(kv[0], kv[1]); err != nil {
-			return err
-		}
+	// This run's answers replace an earlier run's, and an old "finished" stamp goes: a new install is not finished.
+	return r.rec.Replace([]string{keyAnswerServer, keyAnswerEndpoint, keyAnswerModel, keyFinished}, answers)
+}
+
+// recordableEndpoint reduces a model server's address to scheme://host:port. An address that carries a user name or
+// password, a query or a fragment, or that does not parse as http(s) with a host, is not recorded at all: the
+// record is a file on disk, and a secret never goes in it. The install goes on without the address.
+func recordableEndpoint(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.Contains(raw, "@") {
+		return "", false
 	}
-	return nil
+	return u.Scheme + "://" + u.Host, true
 }
 
 // offerResume lets a failure screen say how to go on into the cluster the install recorded: a rerun into the same
