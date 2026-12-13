@@ -119,12 +119,12 @@ jobs:
     permissions:
       contents: read
       statuses: read # the reusable workflow's job asks for it
-    uses: kubemoot/kubemoot/.github/workflows/export-candidate.yaml@741cc4ef883b6dd412d72b58c20b23ea376a24a5
+    uses: kubemoot/kubemoot/.github/workflows/export-candidate.yaml@d92975cb8017f92625381cf3d2477a8a5ea7b596
     with:
       rc_tag: ${{ needs.plan.outputs.rc_tag }}
       format: tarball
       artifact: e2e-candidate
-      ref: 741cc4ef883b6dd412d72b58c20b23ea376a24a5
+      ref: d92975cb8017f92625381cf3d2477a8a5ea7b596
       require_staging: false
       run_tests: true
     secrets:
