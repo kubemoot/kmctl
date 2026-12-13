@@ -28,6 +28,8 @@ const (
 	// DefaultChart is the published operator chart.
 	DefaultChart = "oci://ghcr.io/kubemoot/charts/kubemoot-operator"
 	// CNPGChartVersion is the CloudNativePG chart (its operator is 1.30.x), as quickstart.sh pins it.
+	// Renovate updates this pin through the comment below; revise the operator version above with it.
+	// renovate: datasource=helm depName=cloudnative-pg registryUrl=https://cloudnative-pg.github.io/charts
 	CNPGChartVersion = "0.29.2"
 	cnpgRepo         = "https://cloudnative-pg.github.io/charts"
 	natsValuesMarker = "# ---- nats-values ----"
