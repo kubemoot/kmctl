@@ -23,14 +23,13 @@ import (
 // Where the pieces come from. The operator chart is the published one, at the newest final release
 // unless --chart-version says otherwise; no Kubemoot version is typed here. The two add-ons are
 // pinned (OpenSSF: dependencies pinned): CloudNativePG's chart as the quickstart pins it, and
-// NATS, the chart the release's installer files pin (nats-chart/Chart.yaml).
+// NATS, the chart (repository and version) the release's installer files pin (nats-chart/Chart.yaml).
 const (
 	// DefaultChart is the published operator chart.
 	DefaultChart = "oci://ghcr.io/kubemoot/charts/kubemoot-operator"
 	// CNPGChartVersion is the CloudNativePG chart (its operator is 1.30.x), as quickstart.sh pins it.
 	CNPGChartVersion = "0.29.2"
 	cnpgRepo         = "https://cloudnative-pg.github.io/charts"
-	natsRepo         = "https://nats-io.github.io/k8s/helm/charts/"
 	natsValuesMarker = "# ---- nats-values ----"
 	createdByLabel   = "kubemoot.ai/created-by=quickstart"
 )

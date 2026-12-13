@@ -83,7 +83,7 @@ func NewReleases() *Releases {
 // and a hostile answer must not send the install elsewhere.
 func checkHost(raw string, extra []string) error {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" {
+	if err != nil || u.Scheme != schemeHTTPS {
 		return fmt.Errorf("refusing to download %q: not an https address", raw)
 	}
 	h := u.Hostname()
