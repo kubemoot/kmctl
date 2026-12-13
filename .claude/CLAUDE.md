@@ -36,7 +36,7 @@ ASSERT loosely bound - no homelab topology baked in; discover model servers/mode
 DEFINE COMPONENT cli-quality
 DESCRIPTION Gates from day one
 
-ASSERT golangci-lint enforces gocyclo CC<=10 + dupl
+ASSERT golangci-lint enforces gocyclo CC<=10, gocognit 15 (tests included, go:S3776), goconst 3 occurrences of length 5 (tests excluded, go:S1192) and dupl
 ASSERT run gates: make lint (golangci-lint), make test (unit tests with coverage)
 ASSERT before every push run make verify (tidy check, build, tests, lint: what CI's short gate runs); the pre-push hook (.pre-commit-config.yaml, `pre-commit install --hook-type pre-push`) runs it
 ASSERT every command lands WITH its unit tests (Cobra command tests + fake-dynamic-client coverage of its cluster code path)
