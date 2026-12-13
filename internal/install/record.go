@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // The record is the same format the shell quickstart writes (kubemoot/quickstart/target.sh): one
@@ -30,6 +31,12 @@ const (
 	keyFingerprintSrv = "fingerprint_server"
 	keyVersion        = "version"
 	keyOptIn          = "optin"
+	// The answers the install was given (the model server, its address and the model) and when it finished: a
+	// rerun into a stopped install replays the answers, and into a finished one says so.
+	keyAnswerServer   = "answer_model_server"
+	keyAnswerEndpoint = "answer_model_endpoint"
+	keyAnswerModel    = "answer_model"
+	keyFinished       = "finished"
 	// The model server and models the model file made, the file itself, and the models an earlier file held
 	// that this install replaced.
 	keyModelServer   = "modelserver"
@@ -88,6 +95,10 @@ var allowedValues = map[string]func(string) bool{
 	keyFingerprintSrv: matches(serverRe),
 	keyVersion:        func(v string) bool { return finalRe.MatchString(v) || rcRe.MatchString(v) },
 	keyOptIn:          oneOf(optSource, optUnsigned, optInsecure, optManifestsDir),
+	keyAnswerServer:   oneOf("host", flagCPU),
+	keyAnswerEndpoint: matches(serverRe),
+	keyAnswerModel:    func(v string) bool { return validModelName(v) },
+	keyFinished:       func(v string) bool { _, err := time.Parse(time.RFC3339, v); return err == nil },
 	keyModelServer:    oneOf(serverOllamaHost, serverVLLMHost, serverOllamaLocal),
 	keyModel:          matches(objectRe),
 	keyModelFile:      matches(fileRe),

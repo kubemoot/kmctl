@@ -57,10 +57,19 @@ type Installer struct {
 // Run is the whole install, in the order the shell quickstart does it: look, check memory, ask,
 // then change.
 func (in *Installer) Run(ctx context.Context) error {
-	if err := in.checkFlags(); err != nil {
+	if err := in.install(ctx); !errors.Is(err, errNothingToResume) {
 		return err
 	}
-	in.UI.Title("Kubemoot Installer", "kmctl "+version.Version, "Installs Kubemoot, its message bus and a starter crew. kmctl uninstall removes everything it adds.")
+	return nil
+}
+
+// errNothingToResume ends a --rerun into a finished install: it is said, and it is a success.
+var errNothingToResume = errors.New("the install finished; nothing to resume")
+
+func (in *Installer) install(ctx context.Context) error {
+	if err := in.begin(); err != nil {
+		return err
+	}
 	if err := in.needTools(in.O.NewKind); err != nil {
 		return err
 	}
@@ -87,6 +96,52 @@ func (in *Installer) Run(ctx context.Context) error {
 	target, model, cluster, reading := f.target, f.model, f.cluster, f.reading
 	r := &run{in: in, tmp: tmp, target: target, model: model, cluster: cluster, memoryMiB: reading.FreeMiB, res: res, manifests: manifests}
 	return r.execute(ctx)
+}
+
+// begin refuses a wrong flag, shows the title and settles --rerun against the record; errNothingToResume means a
+// finished install was named.
+func (in *Installer) begin() error {
+	if err := in.checkFlags(); err != nil {
+		return err
+	}
+	in.UI.Title("Kubemoot Installer", "kmctl "+version.Version, "Installs Kubemoot, its message bus and a starter crew. kmctl uninstall removes everything it adds.")
+	return in.resumeRecorded()
+}
+
+// resumeRecorded handles --rerun by the state of the install the record names. A finished install has nothing to
+// resume: it says so, asks nothing and is done. A stopped one goes on with the answers it was given, for each
+// question no flag answers. No record leaves the run as it is (the target checks refuse it, or install fresh).
+func (in *Installer) resumeRecorded() error {
+	if !in.O.Rerun || in.O.Context == "" {
+		return nil
+	}
+	rec, err := LoadRecord(RecordPath(in.D.StateDir, in.O.Context))
+	if err != nil || !rec.Exists() {
+		return err
+	}
+	if at := rec.Get(keyFinished); at != "" {
+		when, _ := time.Parse(time.RFC3339, at)
+		in.UI.Printf("The install on %s finished at %s; nothing to resume. Run %s install without --rerun to change it.\n",
+			in.O.Context, when.Local().Format("2006-01-02 15:04"), in.D.Self())
+		return errNothingToResume
+	}
+	in.replay(rec)
+	return nil
+}
+
+// replay fills the questions no flag answered from the answers the stopped install was given.
+func (in *Installer) replay(rec *Record) {
+	if in.O.ModelServer == "" {
+		in.O.ModelServer = rec.Get(keyAnswerServer)
+	}
+	if in.O.ModelEndpoint == "" && in.O.OllamaHost == "" {
+		in.O.ModelEndpoint = rec.Get(keyAnswerEndpoint)
+	}
+	if !in.O.ModelSet {
+		if model := rec.Get(keyAnswerModel); model != "" {
+			in.O.Model, in.O.ModelSet = model, true
+		}
+	}
 }
 
 // remember keeps the answer to a question, and recall gives it back when the question is asked again.
@@ -163,7 +218,8 @@ func toolURL(tool string) string {
 // machine's free memory; an existing context against the cluster's allocatable memory and what it offers.
 func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReading, error) {
 	if !t.New {
-		return in.D.Preflight(ctx, t.Context, in.mayRerun(ctx, t.Context))
+		cluster, reading, err := in.D.Preflight(ctx, t.Context, in.mayRerun(ctx, t.Context))
+		return cluster, reading, in.rerunWithoutRecord(err, t.Context)
 	}
 	if in.toolMissing(toolDocker) {
 		// A dry run goes on, and the plan lists the missing tools. A failed host reading leaves FreeMiB at 0, which the
@@ -194,6 +250,20 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 			fmt.Sprintf("To use it, choose its context (kind-%s); for another cluster pass --kind-name.", t.KindName))
 	}
 	return nil, reading, nil
+}
+
+// rerunWithoutRecord says, for a --rerun refused because Kubemoot is installed and no install is recorded, that the
+// rerun had nothing to go on into; the usual hint offers --rerun, which was just given.
+func (in *Installer) rerunWithoutRecord(err error, contextName string) error {
+	var installed *installedError
+	if err == nil || !in.O.Rerun || !errors.As(err, &installed) {
+		return err
+	}
+	ce, ok := clierr.As(err)
+	if !ok {
+		return err
+	}
+	return clierr.New(ce.Message, fmt.Sprintf("--rerun found no install that kmctl recorded for this cluster (or the record is for another one), so there is nothing to go on into. To remove an install kmctl made: %s uninstall --context %s.", in.D.Self(), contextName), ce.Cause)
 }
 
 // toolMissing says whether a dry run found the tool missing.
@@ -306,12 +376,20 @@ func (r *run) execute(ctx context.Context) error {
 	if asking {
 		askErr = r.in.UI.StepSoft(ctx, total, total, r.askLabel(), r.ask)
 	}
-	r.in.UI.TrailClose(r.in.D.Now().Sub(r.started))
+	r.finish()
 	r.summary(ctx)
 	if askErr != nil {
 		return fmt.Errorf("the install finished, but the crew did not answer: %w", askErr)
 	}
 	return nil
+}
+
+// finish marks the install finished in the record, then closes the trail. A record that cannot be written costs only
+// the "finished" line: a later --rerun then goes on into the install instead of saying there is nothing to resume.
+func (r *run) finish() {
+	now := r.in.D.Now()
+	_ = r.rec.SetOnce(keyFinished, now.UTC().Format(time.RFC3339))
+	r.in.UI.TrailClose(now.Sub(r.started))
 }
 
 // waitLabel is the words of the step that waits for the operator's parts: it claims a download only when the
@@ -484,6 +562,24 @@ func (r *run) recordTarget() error {
 	}
 	if !r.target.New {
 		r.offerResume()
+	}
+	return r.recordAnswers()
+}
+
+// recordAnswers keeps the answers this install was given, so a rerun after a stop asks nothing again: the kind of
+// model server, the address of a host server and the model.
+func (r *run) recordAnswers() error {
+	answers := [][2]string{{keyAnswerServer, "cpu"}}
+	if r.model.Host != nil {
+		answers = [][2]string{{keyAnswerServer, "host"}, {keyAnswerEndpoint, r.model.Host.URL}}
+	}
+	if name := cmp.Or(r.model.Pick.Base, r.model.Pick.Primary()); name != "" && validModelName(name) {
+		answers = append(answers, [2]string{keyAnswerModel, name})
+	}
+	for _, kv := range answers {
+		if err := r.rec.SetOnce(kv[0], kv[1]); err != nil {
+			return err
+		}
 	}
 	return nil
 }
