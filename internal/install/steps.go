@@ -38,11 +38,15 @@ func (r *run) nats(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	chartVersion, err := natsChartVersion(r.manifests)
+	if err != nil {
+		return err
+	}
 	// --wait (Helm 4's default "watcher" mode, which waits on every resource of the release by its kstatus) is
 	// safe here: the NATS chart holds only workloads and Services, no custom resource whose Ready condition waits
 	// on something the install adds later.
 	err = r.retry(func() error {
-		return r.helm(ctx, "upgrade", flagInstall, "nats", "nats", "--repo", natsRepo, flagNamespace, natsNS, flagCreateNS,
+		return r.helm(ctx, "upgrade", flagInstall, "nats", "nats", "--repo", natsRepo, "--version", chartVersion, flagNamespace, natsNS, flagCreateNS,
 			flagValues, base, flagValues, trust, flagWait, flagTimeout, r.timeoutSeconds())
 	})
 	if err != nil {

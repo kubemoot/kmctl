@@ -200,6 +200,9 @@ func (in *Installer) release(ctx context.Context, tmp string) (Resolved, map[str
 		}
 		files[f] = string(data)
 	}
+	if _, err := natsChartVersion(files); err != nil {
+		return res, nil, err
+	}
 	var downloads []downloadSize
 	if in.models, downloads, err = loadKnownList(files, in.debugf); err != nil {
 		return res, nil, err
