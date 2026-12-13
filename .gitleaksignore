@@ -1,0 +1,4 @@
+# gitleaks findings reviewed as test fixtures and constants, none a credential (public-safety, Staging).
+# One fingerprint per line: COMMIT:FILE:RULE:LINE.
+a2ef2c0550d53897180da84d54d2be55e729e0c9:internal/cmd/memory_compliance_test.go:generic-api-key:416
+f0d11bc47a7cfb7cd2ed0eac42faa8c8405f7771:internal/install/dryrun_matrix_test.go:generic-api-key:290
