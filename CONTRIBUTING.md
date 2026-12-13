@@ -56,3 +56,24 @@ Every merge to `main` tags a release candidate; the version comes from conventio
 commits. A maintainer runs Publish Release to tag the final version, and `goreleaser`
 publishes the cross-platform binaries to a GitHub Release. See
 [Releases and Versioning](https://kubemoot.org/docs/community/releases/).
+
+## Dependency updates
+
+[Renovate](https://docs.renovatebot.com/) (Mend's hosted app) opens the pull requests that
+keep dependencies and pinned versions current. Its configuration is `renovate.json`, which
+extends the shared preset in `kubemoot/.github` (`default.json`). Dependabot version updates
+are off; GitHub's Dependabot security alerts stay on.
+
+- Renovate runs early on Mondays (US Eastern) and lists everything behind, pending or held
+  in the "Dependency Dashboard" issue of the repository.
+- Patch updates arrive as one grouped pull request per ecosystem, minor updates as another.
+  Security fixes open at once, outside the schedule, with the `security` label.
+- A pull request merges on its own only when it is a patch update or a security fix, its
+  required checks pass, it touches nothing under `.github/workflows` or `.github/actions`,
+  and no release sitting is under way (the organization variable `RELEASE_SITTING` is empty).
+  Renovate's own auto-merge is off; a repository workflow turns on GitHub auto-merge.
+- Minor updates wait for the maintainers' weekly pass. Major updates wait on the
+  dashboard until a maintainer approves them there. Workflow-file updates take a maintainer's
+  review and merge.
+- Renovate pull requests are exempt from the sign-off check, as Dependabot's are; a
+  maintainer reviews what they merge.
