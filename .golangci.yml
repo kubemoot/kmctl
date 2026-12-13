@@ -23,7 +23,8 @@ linters:
     dupl:
       threshold: 100
     goconst:
-      # Mirrors SonarQube go:S1192 (3 occurrences, literal length 5).
+      # Mirrors SonarQube go:S1192: it ignores literals shorter than 5 characters and flags 3 or
+      # more duplicates. Taken from Sonar's rule description, not checked on the server.
       min-len: 5
       min-occurrences: 3
     gocognit:
