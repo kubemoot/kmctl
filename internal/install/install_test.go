@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -507,6 +508,9 @@ func TestRerunFlagBeatsTheRecordedAnswer(t *testing.T) {
 	in := &Installer{O: o}
 	in.replay(rec)
 	expect(t, in.O.ModelServer == "host" && in.O.ModelEndpoint == "http://h:1" && in.O.Model == "x:1", "a flag was overwritten: %+v", in.O)
+	other := &Installer{O: Options{ModelServer: "host"}}
+	other.replay(rec)
+	expect(t, other.O.Model == "" && other.O.ModelEndpoint == "" && !other.O.ModelSet, "a recorded cpu model followed a host flag: %+v", other.O)
 	empty := &Installer{}
 	empty.replay(rec)
 	expect(t, empty.O.ModelServer == "cpu" && empty.O.ModelEndpoint == "http://other:2" && empty.O.Model == "y:2" && empty.O.ModelSet, "not replayed: %+v", empty.O)
@@ -545,4 +549,185 @@ func TestRecordAcceptsTheAnswerKeys(t *testing.T) {
 	for _, line := range []string{"answer_model_server=gpu", "answer_model=a b", "finished=yesterday", "answer_model_endpoint=file:///x"} {
 		expect(t, validLine(line) != nil, "%s accepted", line)
 	}
+}
+
+// A model server address with a secret in it is never written to the record: only scheme://host:port is, and an
+// address that cannot be reduced cleanly is left out. The install goes on either way.
+func TestRecordedEndpointCarriesNoSecret(t *testing.T) {
+	for raw, want := range map[string]string{
+		"http://gpu.lan:11434":            "http://gpu.lan:11434",
+		"https://gpu.lan:8000/v1/models":  "https://gpu.lan:8000",
+		"http://u:pw@gpu.lan:11434":       "",
+		"http://gpu.lan:11434/?token=abc": "",
+		"http://gpu.lan:11434/#frag":      "",
+		"ftp://gpu.lan":                   "",
+		"http://:11434":                   "",
+		"http://gpu.lan/p@th":             "",
+		"://nonsense":                     "",
+	} {
+		if got, ok := recordableEndpoint(raw); got != want || ok != (want != "") {
+			t.Errorf("recordableEndpoint(%q) = %q, %v; want %q", raw, got, ok, want)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "r.state")
+	r := &run{rec: &Record{Path: path}, model: ModelChoice{Host: &HostServer{URL: "http://user:s3cret@gpu.lan:11434/v1?key=s3cret"}, Pick: ModelPick{Names: []string{"qwen3:8b"}}}}
+	if err := r.recordAnswers(); err != nil {
+		t.Fatalf("a credentialed address stopped the install: %v", err)
+	}
+	data, _ := os.ReadFile(path)
+	expect(t, !strings.Contains(string(data), "s3cret") && !strings.Contains(string(data), "user") && !strings.Contains(string(data), "answer_model_endpoint"), "the record holds the address: %q", data)
+	expect(t, strings.Contains(string(data), "answer_model_server=host") && strings.Contains(string(data), "answer_model=qwen3:8b"), "the other answers are missing: %q", data)
+}
+
+// An answer that changed replaces the old one: after a rerun with a different answer, a bare rerun replays the new one.
+func TestRerunReplaysTheNewestAnswer(t *testing.T) {
+	o := ollamaHost
+	o.respond = failOperatorTimes(2)
+	rig := newRig(t, "ollama-host", o)
+	if err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}); err == nil {
+		t.Fatal("the install did not stop")
+	}
+	expect(t, rig.record(t, "prod").Get("answer_model_server") == "cpu", "first answer not recorded")
+	err := rig.install("", Options{Context: "prod", ModelServer: "host", Yes: true, Rerun: true})
+	if err == nil || !strings.Contains(err.Error(), "operator did not install") {
+		t.Fatalf("the rerun did not stop at the operator: %v", err)
+	}
+	rec := rig.record(t, "prod")
+	expect(t, rec.Get("answer_model_server") == "host" && len(rec.All("answer_model_server")) == 1, "the new answer did not replace the old: %v", rec.lines)
+	if err := rig.install("", Options{Context: "prod", Yes: true, Rerun: true}); err != nil {
+		t.Fatalf("a bare rerun: %v\n%s", err, rig.out)
+	}
+	expectContains(t, rig.modelFile(t), "name: ollama-host")
+}
+
+// A torn last line (an append cut short) is dropped with a warning and the rest of the record loads; the file is
+// rewritten whole so the next append is clean.
+func TestARecordWithATornLastLineLoads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prod.state")
+	if err := os.WriteFile(path, []byte("context=prod\ncluster_created=false\nanswer_model_ser"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := LoadRecord(path)
+	if err != nil || rec.Get("context") != "prod" || rec.Get("answer_model_server") != "" {
+		t.Fatalf("a torn last line made the record unreadable: %v %v", err, rec)
+	}
+	if err := rec.Add("version", "0.98.0"); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	expect(t, string(data) == "context=prod\ncluster_created=false\nversion=0.98.0\n", "file: %q", data)
+	// a bad line in the middle still makes it untrusted
+	if err := os.WriteFile(path, []byte("context=prod\nrm -rf /\ncluster_created=false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = LoadRecord(path)
+	expect(t, errors.Is(err, ErrRecordUntrusted), "a bad middle line was accepted: %v", err)
+}
+
+// Replace and Set write the whole file through a temporary file in the same directory and leave none behind.
+func TestRecordSetRewritesAtomically(t *testing.T) {
+	dir := t.TempDir()
+	rec := &Record{Path: filepath.Join(dir, "prod.state")}
+	_ = rec.Add("context", "prod")
+	_ = rec.Add("answer_model", "a:1")
+	_ = rec.Add("answer_model", "b:2")
+	if err := rec.Set("answer_model", "c:3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.Set("finished", "2026-12-13T10:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(rec.Path)
+	expect(t, string(data) == "context=prod\nanswer_model=c:3\nfinished=2026-12-13T10:00:00Z\n", "file: %q", data)
+	left, _ := filepath.Glob(filepath.Join(dir, ".record-*"))
+	expect(t, len(left) == 0, "temporary files left: %v", left)
+	expect(t, rec.Set("answer_model", "not a model") != nil, "an invalid value was recorded")
+	reloaded, err := LoadRecord(rec.Path)
+	expect(t, err == nil && reloaded.Get("answer_model") == "c:3", "after a refused value: %v %v", err, reloaded)
+}
+
+// Finished means the crew answered: a failed ask leaves the install resumable, and --rerun retries.
+func TestAFailedAskLeavesTheInstallResumable(t *testing.T) {
+	silent := func(c call) (string, error) {
+		if c.Name == "kubectl" && c.Args[0] == "get" && len(c.Args) > 1 && c.Args[1] == "--raw" {
+			return "data: {\"type\":\"phase\"}\n", nil
+		}
+		return "", nil
+	}
+	rig := newRig(t, "ollama-local", depsOpts{respond: silent})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Ask: testQuestion})
+	expect(t, err != nil && strings.Contains(err.Error(), "the crew did not answer"), "err = %v", err)
+	expect(t, rig.record(t, "prod").Get("finished") == "", "a failed ask stamped the install finished: %v", rig.record(t, "prod").lines)
+	before := len(*rig.runner.calls)
+	_ = rig.install("", Options{Context: "prod", Yes: true, Rerun: true, Ask: testQuestion})
+	expect(t, len(*rig.runner.calls) > before, "the rerun did nothing after a failed ask")
+
+	// the answered ask stamps it
+	ok := newRig(t, "ollama-local", depsOpts{})
+	expect(t, ok.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Ask: testQuestion}) == nil, "the answered install failed")
+	expect(t, ok.record(t, "prod").Get("finished") != "", "an answered ask did not stamp the install")
+}
+
+// The stamp and the answers of an earlier install are cleared by Forget, by a new (non-rerun) install of the
+// context, and by the uninstall.
+func TestStaleStampAndAnswersAreCleared(t *testing.T) {
+	rec := &Record{Path: filepath.Join(t.TempDir(), "prod.state")}
+	_ = rec.Add("context", "prod")
+	_ = rec.Set("answer_model_server", "host")
+	_ = rec.Set("finished", "2026-12-13T10:00:00Z")
+	expect(t, rec.Forget() == nil, "forget")
+	reloaded, _ := LoadRecord(rec.Path)
+	expect(t, !reloaded.Exists(), "Forget left a record: %v", reloaded.lines)
+
+	// a new install over a record that says finished, with no Kubemoot in the cluster: the stamp goes at once
+	o := depsOpts{respond: failOperatorTimes(1)}
+	rig := newRig(t, "ollama-local", o)
+	stale := &Record{Path: RecordPath(rig.StateDir, "prod")}
+	for _, kv := range [][2]string{{"context", "prod"}, {"cluster_created", "false"}, {"answer_model_server", "host"}, {"answer_model_endpoint", "http://old:1"}, {"finished", "2026-12-13T10:00:00Z"}} {
+		_ = stale.Add(kv[0], kv[1])
+	}
+	if err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}); err == nil {
+		t.Fatal("the install did not stop")
+	}
+	rec2 := rig.record(t, "prod")
+	expect(t, rec2.Get("finished") == "" && rec2.Get("answer_model_server") == "cpu" && rec2.Get("answer_model_endpoint") == "", "stale values stayed: %v", rec2.lines)
+
+	// the uninstall of a finished install removes the record
+	done := newRig(t, "ollama-local", depsOpts{})
+	if err := done.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, done.record(t, "prod").Get("finished") != "", "the install is not stamped")
+	if err := done.uninstall("", UninstallOptions{Yes: true, Context: "prod"}); err != nil {
+		t.Fatalf("uninstall: %v", err)
+	}
+	expect(t, !done.record(t, "prod").Exists(), "the uninstall left a record: %v", done.record(t, "prod").lines)
+}
+
+// A record written before the answers and the stamp existed still loads, and a rerun into it goes on as before.
+func TestARecordFromBeforeTheAnswersLoads(t *testing.T) {
+	crds := newTestCluster(t, clusterOpts{crds: []string{"crews.kubemoot.ai"}, objects: readyObjects("ollama-local")})
+	rig := newRig(t, "ollama-local", depsOpts{cluster: crds})
+	old := &Record{Path: RecordPath(rig.StateDir, "prod")}
+	for _, kv := range [][2]string{{"context", "prod"}, {"cluster_created", "false"}, {"fingerprint_uid", testUID}, {"fingerprint_server", testServer},
+		{"namespace", "kubemoot"}, {"release", "kubemoot-operator/kubemoot"}, {"modelserver", "ollama-local"}, {"model", "ollama-local-granite4-1-3b"}, {"version", "0.98.0"}} {
+		_ = old.Add(kv[0], kv[1])
+	}
+	rec := rig.record(t, "prod")
+	expect(t, rec.Exists() && rec.Get("finished") == "" && rec.Get("answer_model_server") == "", "old record: %v", rec.lines)
+	if err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Rerun: true}); err != nil {
+		t.Errorf("rerun into an old record: %v", err)
+	}
+}
+
+// --rerun into a finished install is over before any tool is looked for.
+func TestRerunIntoAFinishedInstallStopsBeforeTheTools(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{have: map[string]bool{"kubectl": false, "helm": false}})
+	rec := &Record{Path: RecordPath(rig.StateDir, "prod")}
+	_ = rec.Add("context", "prod")
+	_ = rec.Set("finished", "2026-12-13T10:00:00Z")
+	if err := rig.install("", Options{Context: "prod", Rerun: true}); err != nil {
+		t.Fatalf("a finished install with no tools: %v", err)
+	}
+	expectContains(t, rig.out.String(), "nothing to resume")
 }

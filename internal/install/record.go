@@ -137,7 +137,8 @@ func LoadRecord(path string) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i, line := range strings.Split(strings.TrimRight(string(data), "\n"), "\n") {
+	text, torn := dropTornLine(string(data))
+	for i, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
 		if line == "" {
 			continue
 		}
@@ -146,7 +147,85 @@ func LoadRecord(path string) (*Record, error) {
 		}
 		rec.lines = append(rec.lines, line)
 	}
-	return rec, rec.checkKind()
+	if err := rec.checkKind(); err != nil {
+		return rec, err
+	}
+	if torn != "" {
+		// A torn append (the process died mid-write) leaves a partial last line: the line is dropped, and the file is
+		// rewritten whole so the next append does not join it.
+		fmt.Fprintf(os.Stderr, "kmctl: dropped a partial last line of %s (%q); the record is otherwise intact\n", path, torn)
+		if err := rec.rewrite(); err != nil {
+			return nil, err
+		}
+	}
+	return rec, nil
+}
+
+// dropTornLine splits off a last line that has no newline: every complete line ends in one, so it is a torn append.
+func dropTornLine(data string) (kept, torn string) {
+	if data == "" || strings.HasSuffix(data, "\n") {
+		return data, ""
+	}
+	at := strings.LastIndex(data, "\n") + 1
+	return data[:at], data[at:]
+}
+
+// rewrite writes the whole record to a temporary file in the same directory, flushes it to disk and renames it over
+// the record, so a stop at any point leaves the old file or the new one, never a mix.
+func (r *Record) rewrite() error {
+	if r.Path == "" {
+		return nil
+	}
+	dir := filepath.Dir(r.Path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".record-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }() // gone after the rename; cleans up after a failure
+	if _, err := tmp.WriteString(strings.Join(r.lines, "\n") + "\n"); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), r.Path)
+}
+
+// Replace drops every line under the keys and adds the given key=value pairs, in one atomic rewrite: a value that
+// changed overwrites the old one (Add and SetOnce keep the first), and a key with no new value is gone.
+func (r *Record) Replace(keys []string, pairs [][2]string) error {
+	for _, kv := range pairs {
+		if err := validLine(kv[0] + "=" + kv[1]); err != nil {
+			return fmt.Errorf("refusing to record %q: %w", kv[0]+"="+kv[1], err)
+		}
+	}
+	kept := slices.DeleteFunc(slices.Clone(r.lines), func(line string) bool {
+		k, _, _ := strings.Cut(line, "=")
+		return slices.Contains(keys, k)
+	})
+	for _, kv := range pairs {
+		kept = append(kept, kv[0]+"="+kv[1])
+	}
+	old := r.lines
+	r.lines = kept
+	if err := r.rewrite(); err != nil {
+		r.lines = old
+		return err
+	}
+	return nil
+}
+
+// Set records a single-valued key, replacing any value it had.
+func (r *Record) Set(key, value string) error {
+	return r.Replace([]string{key}, [][2]string{{key, value}})
 }
 
 func validLine(line string) error {
