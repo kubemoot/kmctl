@@ -61,8 +61,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up the release helpers
-        # TODO pin: repin this release-actions pin to the main commit with the highlights change (feat(release): lead the release notes with highlights); until then the pinned lib ignores RL_HIGHLIGHTS_FILE.
-        uses: kubemoot/release-actions/setup@2e4abc96ac64b259051eb467f4794d7408b7b9d2 # v0.12.6
+        uses: kubemoot/release-actions/setup@e26d7c5cebc51b3f754d65aadab82dd8a289c93f # release-actions main (kubemoot/release-actions#32)
 
       # Before anything is tagged: the candidate this run would release must make a crew
       # the Kubemoot it pins accepts. kmctl crew init's bundle and chart, every size, apply
@@ -273,7 +272,7 @@ jobs:
       statuses: write # set the release/dry-run status on the candidate commit, this job only
     steps:
       - name: Record the dry run on the candidate commit
-        uses: kubemoot/release-actions/record-status@4f6c5cbb9b7e2a2512f59a4a20faf13c70c400f7 # release-actions main (kubemoot/release-actions#28)
+        uses: kubemoot/release-actions/record-status@e26d7c5cebc51b3f754d65aadab82dd8a289c93f # release-actions main (kubemoot/release-actions#32)
         with:
           commits: ${{ needs.prepare.outputs.commit }}
           needs: ${{ toJSON(needs) }}
