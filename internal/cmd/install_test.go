@@ -124,6 +124,27 @@ func TestDefaultUninstallTimeoutReadsTheShellsVariable(t *testing.T) {
 	}
 }
 
+func TestManifestsDirIsTheFlagThenTheVariable(t *testing.T) {
+	env := func(v string) func(string) string { return func(string) string { return v } }
+	for name, c := range map[string]struct{ flag, env, want string }{
+		"the variable alone":           {"", "/env", "/env"},
+		"the flag alone":               {"/flag", "", "/flag"},
+		"both, the flag wins":          {"/flag", "/env", "/flag"},
+		"an empty variable is ignored": {"", "", ""},
+	} {
+		if got := manifestsDir(c.flag, env(c.env)); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestInstallManifestsHelpNamesTheVariable(t *testing.T) {
+	out, err := runInstallCmd(t, "", "install", "--help")
+	if err != nil || !strings.Contains(out, "KMCTL_MANIFESTS") {
+		t.Fatalf("help lacks KMCTL_MANIFESTS (err %v)", err)
+	}
+}
+
 func TestInstallVersionFlagsAndAliases(t *testing.T) {
 	c, _, _ := NewRootCommand().Find([]string{"install"})
 	fl := c.Flags()
