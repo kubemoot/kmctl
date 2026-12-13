@@ -23,7 +23,7 @@ import (
 // Where the pieces come from. The operator chart is the published one, at the newest final release
 // unless --chart-version says otherwise; no Kubemoot version is typed here. The two add-ons are
 // pinned (OpenSSF: dependencies pinned): CloudNativePG's chart as the quickstart pins it, and
-// NATS, whichever chart the NATS repository publishes last.
+// NATS, the chart the release's installer files pin (nats-chart/Chart.yaml).
 const (
 	// DefaultChart is the published operator chart.
 	DefaultChart = "oci://ghcr.io/kubemoot/charts/kubemoot-operator"
