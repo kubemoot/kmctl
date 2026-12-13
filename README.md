@@ -192,7 +192,7 @@ OIDC issuer. Any failure refuses. By hand: `cosign verify-blob --bundle checksum
 `--version 0.98.0-rc.5` is refused unless `--source oci://HOST/PROJECT` names the registry that holds
 `charts/kubemoot-operator` and the images (kmctl sets `global.imageRegistry`), and `--manifests DIR` supplies
 the manifests (the `quickstart` directory of a checkout at the candidate's commit; no candidate manifests are
-published). `--manifests DIR` also serves air-gapped installs; it skips the checksum and says so. A Harbor
+published). `--manifests DIR` also serves air-gapped installs; it skips the checksum and says so. The `KMCTL_MANIFESTS` environment variable is the same as `--manifests` (the flag wins; an empty value is ignored). A Harbor
 registry is reachable only from inside the cluster, so candidate installs run there (an ARC runner or another
 in-cluster job). `--insecure-registry` allows plain HTTP (`--source oci+http://...`) or an unverified
 certificate; `--allow-unsigned` skips the signature check. None is on by default or inferred from the version.

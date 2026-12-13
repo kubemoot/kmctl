@@ -152,6 +152,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			o.Context = stringValue(f.ConfigFlags.Context)
 			o.OllamaHost = os.Getenv("OLLAMA_HOST")
+			o.Manifests = manifestsDir(o.Manifests, os.Getenv)
 			o.AcceleratorMemorySet = cmd.Flags().Changed("accelerator-memory")
 			o.ModelSet = cmd.Flags().Changed(flagModel)
 			o.RealCommand = realCommand(os.Args)
@@ -177,7 +178,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 	fl.BoolVar(&o.DryRun, "dry-run", false, "Run every check, print what would be created, and change nothing")
 	fl.StringArrayVar(&o.Sets, "set", nil, "Set a value of the Kubemoot chart, key=value (repeatable)")
 	fl.StringArrayVarP(&o.ValuesFiles, "values", "f", nil, "A values file for the Kubemoot chart (repeatable, overlaid left to right)")
-	fl.StringVar(&o.Manifests, "manifests", "", "Use the installer manifests in this directory instead of the download, without checking them (air-gapped installs, unreleased manifests)")
+	fl.StringVar(&o.Manifests, "manifests", "", "Use the installer manifests in this directory instead of the download, without checking them (air-gapped installs, unreleased manifests). The KMCTL_MANIFESTS environment variable is the same; this flag wins")
 	fl.StringVar(&o.Source, "source", "", "OPT-IN: take the charts and images from oci://HOST/PROJECT instead of the public release (a release candidate lives there)")
 	fl.BoolVar(&o.InsecureRegistry, "insecure-registry", false, "OPT-IN: allow plain HTTP (oci+http://) or an unverified TLS certificate for --source")
 	fl.StringVar(&o.RegistryAuth, "registry-auth", "", "A Docker config.json with the credentials of the --source registry (valid only with --source); kmctl never prints it")
@@ -256,4 +257,13 @@ func realCommand(args []string) string {
 		}
 	}
 	return strings.Join(out, " ")
+}
+
+// manifestsDir is the installer manifests directory: the --manifests flag when given, else the
+// KMCTL_MANIFESTS environment variable (empty is ignored). Either way the files are not verified.
+func manifestsDir(flagValue string, getenv func(string) string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	return getenv("KMCTL_MANIFESTS")
 }
