@@ -185,6 +185,13 @@ func (r *Record) rewrite() error {
 		return err
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }() // gone after the rename; cleans up after a failure
+	if info, err := os.Stat(r.Path); err == nil {
+		// Keep the record's mode: CreateTemp makes 0600, and the rename would replace a mode the user set.
+		if err := tmp.Chmod(info.Mode().Perm()); err != nil {
+			_ = tmp.Close()
+			return err
+		}
+	}
 	if _, err := tmp.WriteString(strings.Join(r.lines, "\n") + "\n"); err != nil {
 		_ = tmp.Close()
 		return err

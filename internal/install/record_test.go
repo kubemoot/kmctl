@@ -145,3 +145,19 @@ func TestPlanStopsAtMootsItDidNotCreate(t *testing.T) {
 		t.Error("the cnpg.io CRDs were recorded as this install's, so they are removed")
 	}
 }
+
+func TestRecordRewriteKeepsTheFileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX file modes")
+	}
+	path := RecordPath(t.TempDir(), "kind-kubemoot")
+	rec, _ := LoadRecord(path)
+	expect(t, rec.Add("context", "kind-kubemoot") == nil, "the first line is recorded")
+	expect(t, os.Chmod(path, 0o640) == nil, "the record's mode is set")
+	expect(t, rec.Replace([]string{"finished"}, [][2]string{{"finished", "2026-12-13T08:00:00Z"}}) == nil, "the rewrite succeeds")
+	info, err := os.Stat(path)
+	expect(t, err == nil, "the record exists after the rewrite")
+	expect(t, info.Mode().Perm() == 0o640, "the rewrite keeps the mode the user set, not CreateTemp's 0600")
+	again, _ := LoadRecord(path)
+	expect(t, again.Get("finished") == "2026-12-13T08:00:00Z", "the rewritten value is read back")
+}
