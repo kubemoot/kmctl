@@ -4,6 +4,10 @@ The process for issues, pull requests, and commit conventions is on
 [kubemoot.org](https://kubemoot.org/docs/community/contributing/). This page covers
 what is specific to this repository.
 
+## Release notes
+
+Release notes list only user-facing commits (breaking, `feat`, `fix`, `perf`). Add the trailer `Release-Notes: keep` to a commit of another kind that users should read about; see the release-actions README.
+
 ## Build from source
 
 You need the Go version named in `go.mod`.
