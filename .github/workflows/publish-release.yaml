@@ -114,7 +114,7 @@ jobs:
       # (Staging, the dry run, the walkthrough verdict) as commit statuses. A real run is refused
       # without them; a dry run only reports what is missing.
       - name: Require the release evidence recorded on the commit
-        uses: kubemoot/release-actions/require-release-evidence@25091a1dbd49a56f0da022076fb3e986a77529c6 # release-actions agent/release-preflight-gate, repin to main once merged
+        uses: kubemoot/release-actions/require-release-evidence@fb77f7deb98813cb429a0b3f025d6e4dfd51e65b # release-actions main
         with:
           commit: ${{ steps.gate.outputs.commit }}
           dry-run: ${{ inputs.dry_run }}
