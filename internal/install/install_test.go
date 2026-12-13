@@ -464,3 +464,85 @@ func TestInstallLabelsWhatItCreates(t *testing.T) {
 		expect(t, rig.runner.has(want), "no command %q in %v", want, rig.runner.ran())
 	}
 }
+
+// failOperatorTimes makes the first n helm commands that install the operator fail, as a stop at a later step does.
+func failOperatorTimes(n int) func(call) (string, error) {
+	return func(c call) (string, error) {
+		if c.Name == "helm" && n > 0 && strings.Contains(c.String(), "upgrade --install "+operatorRelease) {
+			n--
+			return "", errors.New("the operator did not install")
+		}
+		return "", nil
+	}
+}
+
+// A stopped install records the answers it was given, and --rerun replays them: with no flag and nobody to ask, it
+// goes on with the same model server and model instead of asking the questions again.
+func TestRerunReplaysTheRecordedAnswers(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{respond: failOperatorTimes(2)})
+	if err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}); err == nil {
+		t.Fatal("the install did not stop")
+	}
+	rec := rig.record(t, "prod")
+	expect(t, rec.Get("answer_model_server") == "cpu" && rec.Get("answer_model") != "" && rec.Get("finished") == "", "record: %v", rec.lines)
+	// without --rerun the question is asked again, and there is nobody to answer it
+	if err := rig.install("", Options{Context: "prod", Yes: true}); err == nil {
+		t.Fatal("the unflagged install did not ask the model server question")
+	}
+	if err := rig.install("", Options{Context: "prod", Yes: true, Rerun: true}); err != nil {
+		t.Fatalf("rerun with the recorded answers: %v\n%s", err, rig.out)
+	}
+	rec = rig.record(t, "prod")
+	expect(t, rec.Get("finished") != "", "the finished install is not marked: %v", rec.lines)
+	expect(t, strings.Contains(rig.modelFile(t), "ollama-local"), "the replayed answer was not used:\n%s", rig.modelFile(t))
+}
+
+// A flag still wins over a recorded answer.
+func TestRerunFlagBeatsTheRecordedAnswer(t *testing.T) {
+	o := Options{ModelServer: "host", Model: "x:1", ModelSet: true, ModelEndpoint: "http://h:1"}
+	rec := &Record{}
+	_ = rec.Add("answer_model_server", "cpu")
+	_ = rec.Add("answer_model_endpoint", "http://other:2")
+	_ = rec.Add("answer_model", "y:2")
+	in := &Installer{O: o}
+	in.replay(rec)
+	expect(t, in.O.ModelServer == "host" && in.O.ModelEndpoint == "http://h:1" && in.O.Model == "x:1", "a flag was overwritten: %+v", in.O)
+	empty := &Installer{}
+	empty.replay(rec)
+	expect(t, empty.O.ModelServer == "cpu" && empty.O.ModelEndpoint == "http://other:2" && empty.O.Model == "y:2" && empty.O.ModelSet, "not replayed: %+v", empty.O)
+}
+
+// A rerun into a finished install says so, exits 0 and asks and changes nothing.
+func TestRerunIntoAFinishedInstallHasNothingToResume(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{})
+	if err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	before := len(*rig.runner.calls)
+	rig.out.Reset()
+	if err := rig.install("", Options{Context: "prod", Rerun: true}); err != nil {
+		t.Fatalf("rerun into a finished install: %v", err)
+	}
+	expectContains(t, rig.out.String(), "The install on prod finished at ", "nothing to resume", "install without --rerun to change it")
+	expect(t, len(*rig.runner.calls) == before, "the rerun ran commands: %v", (*rig.runner.calls)[before:])
+}
+
+// A rerun with no record says there is nothing to go on into, whether Kubemoot is installed there or not.
+func TestRerunWithoutARecordIsClear(t *testing.T) {
+	crds := newTestCluster(t, clusterOpts{crds: []string{"crews.kubemoot.ai"}, objects: readyObjects("ollama-local")})
+	rig := newRig(t, "ollama-local", depsOpts{cluster: crds})
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Rerun: true})
+	ce, ok := clierr.As(err)
+	expect(t, ok && strings.Contains(ce.Message, "already installed") && strings.Contains(ce.Hint, "no install that kmctl recorded") && !strings.Contains(ce.Hint, "go on into one it recorded"), "err = %#v", err)
+	fresh := newRig(t, "ollama-local", depsOpts{})
+	expect(t, fresh.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Rerun: true}) == nil, "a rerun into a cluster with no Kubemoot and no record installs it")
+}
+
+func TestRecordAcceptsTheAnswerKeys(t *testing.T) {
+	for _, line := range []string{"answer_model_server=host", "answer_model_endpoint=http://h:11434", "answer_model=qwen3:8b", "finished=2026-12-13T10:00:00Z"} {
+		expect(t, validLine(line) == nil, "%s refused", line)
+	}
+	for _, line := range []string{"answer_model_server=gpu", "answer_model=a b", "finished=yesterday", "answer_model_endpoint=file:///x"} {
+		expect(t, validLine(line) != nil, "%s accepted", line)
+	}
+}
