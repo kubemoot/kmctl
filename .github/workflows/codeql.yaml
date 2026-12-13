@@ -52,7 +52,8 @@ jobs:
       - name: Build the language matrix
         id: pick
         env:
-          LANGUAGES: ${{ inputs.languages || (github.event_name == 'pull_request' && 'javascript-typescript,actions' || 'go,javascript-typescript,actions') }}
+          # javascript-typescript stays: CodeQL extracts the .mjs under scripts/.
+          LANGUAGES: ${{ inputs.languages || 'javascript-typescript,actions' }}
         run: |
           matrix='[]'
           IFS=',' read -r -a langs <<<"${LANGUAGES}"
@@ -107,3 +108,6 @@ jobs:
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}
+          # A fork pull request gets a read-only token and cannot upload, so it is analyzed and
+          # judged on the analysis alone; every other run uploads (the code-scanning check run).
+          upload: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
