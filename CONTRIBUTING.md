@@ -12,7 +12,7 @@ You need the Go version named in `go.mod`.
 make build      # build the ./kmctl binary
 make test       # unit tests with coverage
 make test-race  # unit tests with the race detector (needs CGO)
-make lint       # golangci-lint (cyclomatic complexity <= 10, dupl, fmt)
+make lint       # golangci-lint (cyclomatic complexity <= 10, cognitive complexity <= 15, repeated strings, dupl, fmt)
 make hooks      # install the pre-commit gate (gofmt + lint)
 make verify     # what CI's short gate runs: tidy check, build, tests, lint
 ```
@@ -27,7 +27,9 @@ released binaries carry the release version, stamped at build time.
 
 ## Quality gates
 
-- `golangci-lint` with `gocyclo` (cyclomatic complexity of 10 or less) and `dupl`, plus
+- `golangci-lint` with `gocyclo` (cyclomatic complexity of 10 or less), `gocognit` (cognitive
+  complexity of 15 or less, tests included), `goconst` (a string of 5 or more characters
+  3 times, tests excluded) and `dupl`, plus
   `gofmt` and `goimports`, enforced by the pre-commit hook and in CI.
 - A SonarQube quality report (`.github/workflows/quality.yaml`) runs in parallel with CI
   and never blocks builds.
