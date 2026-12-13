@@ -1,6 +1,7 @@
 # Staging: every check that is not in the Short CI, run when a release is being staged and on
 # demand. Pull requests and pushes to main run only the Short CI; this workflow runs the rest:
 #   codeql          CodeQL for the chosen languages (codeql.yaml)
+#   public-safety   names of one install and secrets in the tracked files and the history
 #   e2e             kmctl against the Kubemoot operator in a kind cluster (scripts/e2e-kind.sh),
 #                   on the newest Kubemoot release candidate (the next release), not the last final.
 #                   A homelab runner exports the candidate from Harbor (candidate job); the hosted
@@ -229,9 +230,28 @@ jobs:
           path: ${{ runner.temp }}/e2e-target/e2e-target.txt
           if-no-files-found: error
 
+  # The public-safety scan: no name that belongs to one install and no secret in a tracked file,
+  # and no gitleaks finding anywhere in the history (the allowlist is .public-safety-allow, the
+  # reviewed fixtures are in .gitleaksignore). Runs in every Staging run.
+  public-safety:
+    needs: plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the staged commit with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan for names of one install and for secrets
+        uses: kubemoot/release-actions/public-safety@25091a1dbd49a56f0da022076fb3e986a77529c6 # release-actions agent/release-preflight-gate, repin to main once merged
+
   # Records the verdict on the commit. A full run records "staging"; a subset "staging/partial".
   record:
-    needs: [plan, codeql, candidate, e2e]
+    needs: [plan, codeql, candidate, e2e, public-safety]
     if: always()
     runs-on: ubuntu-latest
     permissions:

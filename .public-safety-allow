@@ -1,0 +1,4 @@
+# PATH|PATTERN|REASON: a finding of public-safety that is not a leak. One entry covers one file and one pattern.
+internal/install/businit_test.go|dijure-domain|a test fixture: a Harbor image reference in a pull-failure scenario
+internal/install/businit_test.go|harbor-host|a test fixture: a Harbor image reference in a pull-failure scenario
+internal/install/registry_test.go|robot-account|a test fixture: a registry credential the redaction test must hide
