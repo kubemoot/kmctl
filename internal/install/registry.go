@@ -65,7 +65,7 @@ func (s ociSource) scheme() string {
 	if s.plain {
 		return "http"
 	}
-	return "https"
+	return schemeHTTPS
 }
 
 // registryHost is the host (and port) of a --source address, or "" when there is none or it is malformed.

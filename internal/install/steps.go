@@ -38,7 +38,7 @@ func (r *run) nats(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	chartVersion, err := natsChartVersion(r.manifests)
+	pin, err := natsChartPin(r.manifests)
 	if err != nil {
 		return err
 	}
@@ -46,7 +46,7 @@ func (r *run) nats(ctx context.Context) error {
 	// safe here: the NATS chart holds only workloads and Services, no custom resource whose Ready condition waits
 	// on something the install adds later.
 	err = r.retry(func() error {
-		return r.helm(ctx, "upgrade", flagInstall, "nats", "nats", "--repo", natsRepo, "--version", chartVersion, flagNamespace, natsNS, flagCreateNS,
+		return r.helm(ctx, "upgrade", flagInstall, "nats", "nats", "--repo", pin.Repository, "--version", pin.Version, flagNamespace, natsNS, flagCreateNS,
 			flagValues, base, flagValues, trust, flagWait, flagTimeout, r.timeoutSeconds())
 	})
 	if err != nil {
