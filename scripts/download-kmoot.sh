@@ -141,6 +141,9 @@ install_binary() {
   cp "$1" "$dest/.kmoot.$$"
   chmod 755 "$dest/.kmoot.$$"
   mv -f "$dest/.kmoot.$$" "$dest/kubectl-kmoot"
+  # kubectl completes `kubectl kmoot <Tab>` by running kubectl_complete-kmoot from PATH; the binary
+  # answers as that when started under the name.
+  ln -sf kubectl-kmoot "$dest/kubectl_complete-kmoot"
 }
 
 main() {
