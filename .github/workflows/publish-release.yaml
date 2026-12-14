@@ -254,7 +254,7 @@ jobs:
           TAG: ${{ needs.prepare.outputs.final_tag }}
         run: |
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir archives \
-            --pattern 'kmctl_*.tar.gz' --pattern 'kmctl_*.zip'
+            --pattern 'kubectl-kmoot_*.tar.gz' --pattern 'kubectl-kmoot_*.zip'
           for archive in archives/*; do
             gh attestation verify "${archive}" --repo "${GITHUB_REPOSITORY}" \
               --bundle "provenance/kmctl_${TAG#v}.intoto.jsonl" \

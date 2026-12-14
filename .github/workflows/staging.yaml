@@ -201,7 +201,7 @@ jobs:
             candidate)
               # The chart and images are the exported files; the installer files are the candidate's own.
               export KUBEMOOT_CHART="${CANDIDATE}/chart.tgz" KUBEMOOT_IMAGES_DIR="${CANDIDATE}"
-              export KMCTL_INSTALL_ARGS="--manifests ${KUBEMOOT_SRC}/quickstart" ;;
+              export KMOOT_INSTALL_ARGS="--manifests ${KUBEMOOT_SRC}/quickstart" ;;
             custom)
               read -r KUBEMOOT_CHART KUBEMOOT_CHART_VERSION <<<"${CHART_INPUT}"
               export KUBEMOOT_CHART KUBEMOOT_CHART_VERSION ;;

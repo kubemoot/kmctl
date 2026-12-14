@@ -35,7 +35,7 @@ setup-envtest: $(LOCALBIN) ## Install setup-envtest + the apiserver/etcd binarie
 	@test -x $(ENVTEST) || GOBIN=$(LOCALBIN) go install sigs.k8s.io/controller-runtime/tools/setup-envtest@$(ENVTEST_VERSION)
 
 .PHONY: test-integration
-test-integration: setup-envtest ## Tier 2 drift tests vs current CRDs (set KMCTL_CRD_DIR)
+test-integration: setup-envtest ## Tier 2 drift tests vs current CRDs (set KMOOT_CRD_DIR)
 	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
 		go test -tags=integration ./internal/integration/...
 
