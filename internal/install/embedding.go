@@ -24,10 +24,11 @@ func (in *Installer) embeddingSizeNote() string {
 const embeddingSetKey = "kubemootConfig.defaultEmbeddingModel.model="
 
 // embeddingModel is the Ollama model the chart's default EmbeddingModel names, read from the chart's values
-// (and --set) and never written down here. It is "" when the chart cannot be read. The answer is kept.
-func (in *Installer) embeddingModel(ctx context.Context, res Resolved) string {
+// (and --set) and never written down here. When the chart cannot be read, a dry run names a best guess from the
+// installer files and a real install stops with the failure. The answer is kept.
+func (in *Installer) embeddingModel(ctx context.Context, res Resolved) (string, error) {
 	if in.embedRead {
-		return in.embed
+		return in.embed, in.embedErr
 	}
 	in.embedRead = true
 	for _, kv := range in.O.Sets {
@@ -36,15 +37,20 @@ func (in *Installer) embeddingModel(ctx context.Context, res Resolved) string {
 		}
 	}
 	if in.embed != "" {
-		return in.embed
+		return in.embed, nil
 	}
 	args := append([]string{verbHelmShow, "values", res.Chart}, in.O.chartArgsFor(res.Version)...)
 	out, err := in.D.Run.Run(ctx, "", toolHelm, args...)
 	if err != nil {
+		if !in.O.DryRun {
+			in.embedErr = clierr.New(fmt.Sprintf("Kubemoot could not read the chart's values to find the embedding model: %v. Nothing was changed.", err),
+				"Check the chart source and your network, then run kubectl kmoot install again.", err)
+			return "", in.embedErr
+		}
 		// A dry run runs no pinned helm: the installer files name what a CPU install downloads besides the chat model.
 		in.embed = in.cpu.embeddingModel()
 		in.embedGuess = in.embed != ""
-		return in.embed
+		return in.embed, nil
 	}
 	var values struct {
 		KubemootConfig struct {
@@ -56,7 +62,7 @@ func (in *Installer) embeddingModel(ctx context.Context, res Resolved) string {
 	if yaml.Unmarshal([]byte(out), &values) == nil {
 		in.embed = values.KubemootConfig.DefaultEmbeddingModel.Model
 	}
-	return in.embed
+	return in.embed, nil
 }
 
 // embeddingModel is the first model the installer files list as a download besides the CPU server's chat model: the

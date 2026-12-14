@@ -52,6 +52,7 @@ type Installer struct {
 	embed      string            // the embedding model the chart names, "" until read or when it cannot be
 	embedGuess bool              // embed is a best guess from the installer files, not read from the chart
 	embedRead  bool              // embed was looked for
+	embedErr   error             // why the chart could not be read in a real install
 	noModels   []string          // model servers found that serve no models
 	checked    *machine          // what the first checks found, "" until they ran
 }

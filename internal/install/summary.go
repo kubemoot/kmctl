@@ -40,8 +40,10 @@ const (
 // summarize shows, before anything changes, what will happen in plain words: where Kubemoot goes, the
 // accelerator found, the model server, the models and the memory, and what is and is not installed. One idea
 // to a row.
-func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res Resolved, mem MemoryReading, cluster Cluster) {
-	in.embeddingModel(ctx, res)
+func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res Resolved, mem MemoryReading, cluster Cluster) error {
+	if _, err := in.embeddingModel(ctx, res); err != nil {
+		return err
+	}
 	rows := []Row{{rowWhere, t.Where()}}
 	rows = append(rows, in.kubernetesRow(ctx, t, cluster)...)
 	rows = append(rows, Row{"Tools", in.toolsRow(t.New)})
@@ -70,6 +72,7 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 		}
 	}
 	in.UI.Section("What the install will do", in.withDecisions(rows)...)
+	return nil
 }
 
 // kubernetesRow is the Kubernetes row: a new kind cluster's version from kind's node image, an existing
