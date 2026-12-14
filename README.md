@@ -131,7 +131,7 @@ profile: anonymous callers and a readable dashboard are allowed. Production is t
 authentication on the crew liaison (Kubernetes tokens, which the chart turns on by itself in production), network policies on NATS
 monitoring and the model servers, and the broad conversation grants shipped unbound. The interactive install asks the mode with demo
 preselected, and `--yes` takes demo. The plan, the dry run and the install record (`answer_mode`) show the mode, and `--rerun` goes on with
-the recorded one. Setting `global.mode` with `--set` is refused: use `--mode`. A starter install into production mode is for looking at the
+the recorded one. Setting `global.mode` with `--set` or in a `-f` values file is refused: use `--mode`. In production the installer applies the hello Moot with `allowAnonymous: false`, and `--ask` asks as an identified caller, the way `kubectl kmoot conversation ask` does (your kubeconfig's bearer token, a minted ServiceAccount token, or a saved sign-in); with no identity it says how to ask as one (`--token-service-account NAMESPACE/NAME`, or `kubectl kmoot login`). A starter install into production mode is for looking at the
 profile; the installer does not bind the access grants a person needs, so see the hardened production profile in the Kubemoot docs.
 
 **`--yes` and the flags print their decisions.** A question that `--yes` or a flag answers draws no menu; the install prints one

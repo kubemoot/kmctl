@@ -13,6 +13,9 @@ import (
 // proxy, so the only credential is the kubeconfig in use), waits for the discussion to reach its
 // synthesis, and keeps the answer for the summary.
 func (r *run) ask(ctx context.Context) error {
+	if r.mode == ModeProduction {
+		return r.askAsCaller(ctx)
+	}
 	proxy := fmt.Sprintf("/api/v1/namespaces/%s/services/moot-door:80/proxy/api/v1/discussions/%s", crewNamespace, crewName)
 	body, err := json.Marshal(map[string]string{"message": r.in.O.Ask})
 	if err != nil {

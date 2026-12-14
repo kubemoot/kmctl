@@ -2,6 +2,10 @@ package install
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -90,4 +94,88 @@ func TestRerunReplaysTheRecordedMode(t *testing.T) {
 	flagged := &Installer{O: Options{Mode: ModeDemo, ModeSet: true}}
 	flagged.replay(rec)
 	expect(t, flagged.O.Mode == ModeDemo, "the flag lost to the record: %+v", flagged.O)
+}
+
+func TestMootForModeKeepsDemoAndClosesProduction(t *testing.T) {
+	const moot = "apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: hello\nspec:\n  namespacePattern: \"*\"\n  door:\n    access:\n      allowAnonymous: true\n"
+	demo, err := mootForMode(moot, ModeDemo)
+	expect(t, err == nil && demo == moot, "demo changed the manifest: %v %q", err, demo)
+	prod, err := mootForMode(moot, ModeProduction)
+	expect(t, err == nil && strings.Contains(prod, "allowAnonymous: false") && strings.Contains(prod, "namespacePattern") && strings.Contains(prod, "name: hello"), "production: %v %q", err, prod)
+	_, err = mootForMode("a: [", ModeProduction)
+	expect(t, err != nil, "a manifest that does not parse was accepted")
+}
+
+// applied is the stdin of the kubectl apply calls.
+func applied(rig *installRig) string {
+	var all []string
+	for _, c := range *rig.runner.calls {
+		if c.Name == "kubectl" && len(c.Args) > 0 && c.Args[0] == "apply" {
+			all = append(all, c.Stdin)
+		}
+	}
+	return strings.Join(all, "\n---\n")
+}
+
+func TestTheHelloMootIsAnonymousInDemoAndClosedInProduction(t *testing.T) {
+	for mode, want := range map[string]string{ModeDemo: "allowAnonymous: true", ModeProduction: "allowAnonymous: false"} {
+		rig := newRig(t, "ollama-local", depsOpts{})
+		err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Mode: mode})
+		expect(t, err == nil, "%s: %v\n%s", mode, err, rig.out)
+		expectContains(t, applied(rig), want)
+		if mode == ModeProduction {
+			expectAbsent(t, applied(rig), "allowAnonymous: true")
+		}
+	}
+}
+
+func askRigAnswering(t *testing.T, fail bool) *installRig {
+	t.Helper()
+	return newRig(t, "ollama-local", depsOpts{respond: func(c call) (string, error) {
+		if !slices.Contains(c.Args, "conversation") {
+			return "", nil
+		}
+		if fail {
+			return "", errors.New("the kubeconfig has no bearer token")
+		}
+		return "Hello from the crew\n", nil
+	}})
+}
+
+func TestProductionAskUsesTheIdentifiedPath(t *testing.T) {
+	rig := askRigAnswering(t, false)
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Mode: ModeProduction, Ask: testQuestion})
+	expect(t, err == nil, "install: %v\n%s", err, rig.out)
+	expect(t, rig.runner.has("kmoot --context prod conversation ask hello", "-n hello", "-o quiet"), "no identified ask: %v", rig.runner.ran())
+	expect(t, !rig.runner.has("/proxy/api/v1/discussions"), "the anonymous service proxy was used")
+	expectContains(t, flatten(rig.out.String()), "Hello from the crew", "In production mode the door needs an identified caller")
+}
+
+func TestDemoAskKeepsTheServiceProxyAndNoIdentityNote(t *testing.T) {
+	rig := askRigAnswering(t, false)
+	_ = rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Ask: testQuestion})
+	expect(t, !rig.runner.has("conversation ask hello", "-o quiet"), "demo used the identified ask: %v", rig.runner.ran())
+	expectAbsent(t, rig.out.String(), "needs an identified caller")
+}
+
+func TestProductionAskWithNoIdentitySaysHowToAskAsOne(t *testing.T) {
+	rig := askRigAnswering(t, true)
+	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Mode: ModeProduction, Ask: testQuestion})
+	expect(t, err != nil, "the failed ask was not reported")
+	msg := message(err)
+	for _, want := range []string{"refuses an anonymous caller", "--token-service-account NAMESPACE/NAME", "login", "conversation ask hello"} {
+		expect(t, strings.Contains(msg+" "+flatten(rig.out.String()), want), "the message lacks %q: %v", want, err)
+	}
+}
+
+func TestAValuesFileOrASetWithoutEqualsCannotSetTheMode(t *testing.T) {
+	dir := t.TempDir()
+	bad, ok := filepath.Join(dir, "bad.yaml"), filepath.Join(dir, "ok.yaml")
+	_ = os.WriteFile(bad, []byte("global:\n  mode: production\n"), 0o600)
+	_ = os.WriteFile(ok, []byte("global:\n  imageRegistry: x\n"), 0o600)
+	err := Options{ValuesFiles: []string{bad}}.validate()
+	expect(t, err != nil && strings.Contains(message(err), "--mode"), "a values file set the mode: %v", err)
+	expect(t, Options{ValuesFiles: []string{ok}}.validate() == nil, "an ordinary values file was refused")
+	expect(t, Options{ValuesFiles: []string{filepath.Join(dir, "missing.yaml")}}.validate() == nil, "an unreadable file is helm's to report")
+	expect(t, Options{Sets: []string{"global.mode"}}.validate() != nil, "--set global.mode without = was accepted")
 }

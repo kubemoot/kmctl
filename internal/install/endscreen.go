@@ -55,6 +55,9 @@ func (r *run) askStep(ctx context.Context) {
 	first, others := shownQuestions(r.exampleQuestions(ctx), r.in.D.perm())
 	r.step("1. Ask the crew a question. The first answer loads the model, so allow a minute or two.")
 	r.in.UI.PrintCommandAt(stepIndent, r.askCommand(first))
+	if r.mode == ModeProduction {
+		r.in.UI.Text(stepBody, productionAskNote)
+	}
 	if len(others) == 0 {
 		return
 	}
