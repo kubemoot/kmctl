@@ -264,7 +264,11 @@ func (u *Uninstaller) showAndConfirm(rec *Record, plan []Action) error {
 		return nil
 	}
 	contextName := rec.Get(keyContext)
-	u.UI.Section("What the uninstall will do", planRows(plan, rec)...)
+	if u.D.Notice == nil {
+		u.D.Notice = u.UI.Notice
+	}
+	notePathTools(u.D, uninstallTools(plan))
+	u.UI.Section("What the uninstall will do", append(planRows(plan, rec), u.UI.noticeRows()...)...)
 	if u.O.PlanOnly {
 		return nil
 	}
