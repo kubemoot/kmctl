@@ -22,6 +22,7 @@ directory holds the rules that belong to kmctl (the kubemoot rule `memory-kmctl-
 | `memory-kmctl-commands` | kmctl keeps its memory commands: export (crew, Moot, person), import, add, edit, delete and clear | builds kmctl and reads each command's help for the command, its documented flags and the export scopes |
 | `memory-kmctl-ompi-compliance` | kmctl keeps its OMPI export and import compliance tests and the spec fixtures, and they pass | the named tests exist, the fixtures exist, `go test -run TestOMPICompliance_` passes |
 | `moot-kmctl-commands` | kmctl keeps its moot commands: list (with --output), create (with --namespace-pattern and --dry-run) and delete (with --yes and --dry-run) | builds kmctl and reads each command's help for the command and its documented flags |
+| `tools-pinned-not-path` | kmoot runs only its pinned, checksum-checked helm and kind (or the program KUBEMOOT_HELM or KUBEMOOT_KIND names), never one found on PATH | the named tests exist and pass: no code looks them up on PATH, the resolver ignores PATH, a dry run runs neither, every pin is HTTPS with a SHA-256 |
 
 ## The four checks
 
