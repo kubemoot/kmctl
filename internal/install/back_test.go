@@ -75,11 +75,10 @@ func TestPlainBackGoesToThePreviousQuestionWithItsAnswerPreselected(t *testing.T
 }
 
 func TestBackToWhereAndChangingTheTargetRunsThePreflightAgain(t *testing.T) {
-	ownTools(t)
 	rig, out, err := backRig(t, "2\nb\n3\n1\n1\n")
 	expect(t, err == nil, "install: %v\n%s", err, rig.out)
 	ran := strings.Join(rig.runner.ran(), "\n")
-	p, s := strings.Index(ran, "--kube-context prod "), strings.LastIndex(ran, "--kube-context staging ")
+	p, s := strings.Index(ran, "kubectl --context prod "), strings.LastIndex(ran, "kubectl --context staging ")
 	expect(t, p >= 0 && s > p, "the checks ran for prod, then again for staging:\n%s", ran)
 	expectContains(t, flatten(out), "Where the existing context staging")
 }

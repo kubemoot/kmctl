@@ -17,7 +17,6 @@ import (
 	"github.com/kubemoot/kmctl/internal/accel"
 	"github.com/kubemoot/kmctl/internal/clierr"
 	"github.com/kubemoot/kmctl/internal/selfcmd"
-	"github.com/kubemoot/kmctl/internal/toolcache"
 	"github.com/kubemoot/kmctl/internal/version"
 	"sigs.k8s.io/yaml"
 )
@@ -108,6 +107,9 @@ func (in *Installer) begin() error {
 	}
 	if in.O.DryRun {
 		in.D.Run = dryRunRunner{in.D.Run}
+	}
+	if in.D.Notice == nil {
+		in.D.Notice = in.UI.Notice
 	}
 	in.UI.Title("Kubemoot Installer", "kmoot "+version.Version, "Installs Kubemoot, its message bus and a starter crew. kubectl kmoot uninstall removes everything it adds.")
 	return in.resumeRecorded()
@@ -255,15 +257,14 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if _, refuse := in.D.kindArch(ctx); refuse {
 		return nil, reading, refuseARM("the Docker engine here and a new kind cluster's nodes")
 	}
-	if in.O.DryRun && toolcache.Override(toolKind) == "" {
-		// a dry run does not fetch kind, so it cannot ask whether the cluster name is taken
-		return nil, reading, nil
-	}
-	exists, err := in.D.kindClusterExists(ctx, t.KindName)
-	if err != nil {
+	taken, err := in.D.kindNameTaken(ctx, t.KindName)
+	switch {
+	case err != nil && in.O.DryRun:
+		// a dry run changes nothing, so it says it could not ask and goes on
+		in.UI.Notice("Cluster name", fmt.Sprintf("could not check whether a kind cluster named %s exists: %v", t.KindName, err))
+	case err != nil:
 		return nil, reading, err
-	}
-	if exists {
+	case taken:
 		return nil, reading, stop(fmt.Sprintf("A kind cluster named %s already exists. Nothing was changed.", t.KindName),
 			fmt.Sprintf("To use it, choose its context (kind-%s); for another cluster pass --kind-name.", t.KindName))
 	}
@@ -299,13 +300,26 @@ func (d *Deps) needDockerRunning(ctx context.Context) error {
 	return nil
 }
 
-// kindClusterExists asks kind whether it lists a cluster of that name.
+// kindClusterExists asks kind whether it lists a cluster of that name (the uninstall runs kind anyway).
 func (d *Deps) kindClusterExists(ctx context.Context, name string) (bool, error) {
 	out, err := d.Run.Run(ctx, "", toolKind, "get", "clusters")
 	if err != nil {
 		return false, clierr.New("kind could not list its clusters. Nothing was changed.", "Check that Docker answers and that kind works: kind get clusters", err)
 	}
 	return slices.Contains(strings.Fields(out), name), nil
+}
+
+// kindClusterLabel is the label kind puts on the node containers of a cluster, with the cluster's name as its value.
+const kindClusterLabel = "io.x-k8s.kind.cluster"
+
+// kindNameTaken asks Docker whether a node container of a kind cluster with that name exists, running or not. It needs
+// no kind program.
+func (d *Deps) kindNameTaken(ctx context.Context, name string) (bool, error) {
+	out, err := d.Run.Run(ctx, "", toolDocker, "ps", "-a", "--filter", "label="+kindClusterLabel+"="+name, "--format", "{{.Names}}")
+	if err != nil {
+		return false, clierr.New("Docker could not list the kind clusters' containers. Nothing was changed.", "Check that Docker answers: docker ps -a", err)
+	}
+	return strings.TrimSpace(out) != "", nil
 }
 
 func (in *Installer) mayRerun(ctx context.Context, contextName string) func(Cluster) error {

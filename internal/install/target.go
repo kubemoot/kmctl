@@ -120,7 +120,7 @@ func (d *Deps) refuseInstalled(ctx context.Context, cluster Cluster, contextName
 		return unreachable(contextName, err)
 	}
 	if !crds {
-		crds = exists(ctx, d.Run, toolHelm, "--kube-context", contextName, "status", operatorRelease, "-n", operatorNS)
+		crds = d.releaseRecorded(ctx, contextName)
 	}
 	if !crds {
 		return nil
@@ -133,6 +133,23 @@ func (d *Deps) refuseInstalled(ctx context.Context, cluster Cluster, contextName
 	return clierr.New(fmt.Sprintf("Kubemoot is already installed in context %s (its CRDs or the kubemoot-operator release exist). Nothing was changed.", contextName),
 		fmt.Sprintf("To remove an install kmoot made: %s uninstall --context %s. To go on into one it recorded: --rerun.", d.Self(), contextName),
 		&installedError{version: d.installedVersion(ctx, cluster, contextName)})
+}
+
+// helmReleaseType is the type of the Secret in which Helm records each revision of a release.
+const helmReleaseType = "helm.sh/release.v1"
+
+// releaseRecorded asks kubectl for the Secret Helm keeps for the kubemoot-operator release, so no helm program is
+// needed. When kubectl cannot answer, the plan says so and the CRD check alone has decided.
+func (d *Deps) releaseRecorded(ctx context.Context, contextName string) bool {
+	out, err := d.Run.Run(ctx, "", toolKubectl, "--context", contextName, "get", "secret", "-n", operatorNS,
+		"-l", "owner=helm,name="+operatorRelease, "--field-selector", "type="+helmReleaseType, "-o", "name")
+	if err != nil {
+		if d.Notice != nil {
+			d.Notice("Installed", fmt.Sprintf("could not check for a %s release in context %s: %v", operatorRelease, contextName, err))
+		}
+		return false
+	}
+	return strings.TrimSpace(out) != ""
 }
 
 // gvrDeployment is how the operator Deployment is read when no Helm release names the version.
