@@ -279,7 +279,7 @@ asked a question only with `--ask`, and its answer is shown. Your current kubect
 
 **A cleanup hook that cannot pull its image.** The operator chart runs a pre-delete hook Job that deletes every Kubemoot object while the
 operator still runs. `kubectl kmoot uninstall` deletes those objects itself first, then watches the hook's pod by its state: a pod that is
-still starting is waited on, and a pod in `ImagePullBackOff` or `ErrImagePull` is said (the image and why), after which kmoot deletes what is
+still starting is waited on, and a pod in `ImagePullBackOff` (an `ErrImagePull` first try is waited on) is said (the image and why), after which kmoot deletes what is
 left (the Kubemoot objects, the hook's Job, ServiceAccount, ClusterRole and ClusterRoleBinding) and uninstalls the release with `--no-hooks`.
 No timer decides. A plain `helm uninstall` still waits on a hook it cannot pull; clear that one with `helm uninstall --no-hooks` after
 deleting the Kubemoot objects.
