@@ -43,6 +43,7 @@ func (in *Installer) embeddingModel(ctx context.Context, res Resolved) string {
 	if err != nil {
 		// A dry run runs no pinned helm: the installer files name what a CPU install downloads besides the chat model.
 		in.embed = in.cpu.embeddingModel()
+		in.embedGuess = in.embed != ""
 		return in.embed
 	}
 	var values struct {
@@ -77,6 +78,19 @@ func embeddingMissing(m ModelChoice, name string) bool {
 
 // embeddingRow is the words of the summary's Embeddings row, or "" when there is none.
 func (in *Installer) embeddingRow(m ModelChoice) string {
+	row := in.embeddingDetail(m)
+	if row != "" && in.embedGuess {
+		// The name is a best guess from the installer files; a real run reads the chart with helm.
+		return strings.Replace(row, in.embed+" (", in.embed+" ("+embeddingExpected+"; ", 1)
+	}
+	return row
+}
+
+// embeddingExpected labels an embedding model named from the installer files, before the chart is read.
+const embeddingExpected = "expected; confirmed at install"
+
+// embeddingDetail is the row's words without the label of a guess.
+func (in *Installer) embeddingDetail(m ModelChoice) string {
 	name := in.embed
 	switch {
 	case name == "":

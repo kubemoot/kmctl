@@ -39,7 +39,8 @@
                   qwen3:8b-kubemoot (set by --model)
   Mode            demo: easy to use, anonymous callers and a readable dashboard
                   allowed (the default; set by --mode)
-  Embeddings      nomic-embed-text (already in Ollama)
+  Embeddings      nomic-embed-text (expected; confirmed at install; already in
+                  Ollama)
   Cluster memory  needs 3.0 GiB; 16.0 GiB free (Docker did not say how much it
                   may use)
   Model file      CONFIG_DIR/model.yaml (new)
