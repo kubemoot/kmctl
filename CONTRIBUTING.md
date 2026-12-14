@@ -1,4 +1,4 @@
-# Contributing to kmctl
+# Contributing to kubectl kmoot (the kmctl repository)
 
 The process for issues, pull requests, and commit conventions is on
 [kubemoot.org](https://kubemoot.org/docs/community/contributing/). This page covers
@@ -13,7 +13,7 @@ Release notes list only user-facing commits (breaking, `feat`, `fix`, `perf`). A
 You need the Go version named in `go.mod`.
 
 ```bash
-make build      # build the ./kmctl binary
+make build      # build the ./kubectl-kmoot binary
 make test       # unit tests with coverage
 make test-race  # unit tests with the race detector (needs CGO)
 make lint       # golangci-lint (cyclomatic complexity <= 10, cognitive complexity <= 15, repeated strings, dupl, fmt)
@@ -38,8 +38,8 @@ released binaries carry the release version, stamped at build time.
 - A SonarQube quality report (`.github/workflows/quality.yaml`) runs in parallel with CI
   and never blocks builds.
 - Every command ships with unit tests; see [TESTING.md](TESTING.md) for the test tiers.
-- **The scaffold applies.** `make test-scaffold-applies` proves that what `kmctl crew init`
-  writes (and `kmctl agent add` adds to it) is a crew the Kubemoot API accepts. For the default coordinator crew with one agent of each role, and for the kubernetes-reader starter of one to five agents, the bundle and
+- **The scaffold applies.** `make test-scaffold-applies` proves that what `kubectl kmoot crew init`
+  writes (and `kubectl kmoot agent add` adds to it) is a crew the Kubemoot API accepts. For the default coordinator crew with one agent of each role, and for the kubernetes-reader starter of one to five agents, the bundle and
   the chart (rendered with `helm template`) are applied to an ephemeral API server loaded
   with Kubemoot's CRDs, with strict field validation, so a field Kubemoot renamed or
   removed is an error rather than silently dropped, and each object is read back to check

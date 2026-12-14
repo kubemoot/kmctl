@@ -1,5 +1,5 @@
 name: Feature request
-description: Something new or different in kmctl, argued from the problem it solves.
+description: Something new or different in kubectl kmoot, argued from the problem it solves.
 labels:
   - enhancement
 body:

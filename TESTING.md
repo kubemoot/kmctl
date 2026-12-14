@@ -1,9 +1,9 @@
 # Testing strategy
 
-kmctl is a thin client over Kubemoot's Kubernetes CRDs (via the dynamic client, no
+kubectl kmoot is a thin client over Kubemoot's Kubernetes CRDs (via the dynamic client, no
 compile-time dependency on the operator's CRD Go types; `memory export` imports only
 the operator's public OMPI export package, `operator/pkg/crewmemory/ompi`). The risk that comes with that
-freedom is **drift**: if Kubemoot's CRDs change, kmctl can break silently. The testing
+freedom is **drift**: if Kubemoot's CRDs change, kmoot can break silently. The testing
 tiers below are designed around that risk and around one hard constraint:
 
 > **Per-push CI must stay fast, must not require a running Kubemoot operator, and must
@@ -55,17 +55,17 @@ tests run on a **schedule + manual dispatch**, not on every push. Status: runnin
 
 One envtest test is the exception and gates releases: `TestScaffoldApplies`
 (`scripts/scaffold-applies.sh`, `make test-scaffold-applies`). It applies everything
-`kmctl crew init` writes (bundle and chart: the coordinator crew, with and without an agent of each
-role that `kmctl agent add` writes, and the kubernetes-reader starter of one to five agents) with strict field
+`kubectl kmoot crew init` writes (bundle and chart: the coordinator crew, with and without an agent of each
+role that `kubectl kmoot agent add` writes, and the kubernetes-reader starter of one to five agents) with strict field
 validation and reads each object back, so it proves the scaffold makes a crew the Kubemoot
 API accepts. It runs on every push against Kubemoot `main`'s CRDs and in Publish Release
 (dry runs too) against the CRDs of the Kubemoot `go.mod` pins. The scripts set
-`KMCTL_REQUIRE_SCAFFOLD_APPLIES`, so a missing prerequisite (helm, CRDs, API server
+`KMOOT_REQUIRE_SCAFFOLD_APPLIES`, so a missing prerequisite (helm, CRDs, API server
 binaries) fails the gate instead of skipping it.
 
 The scaffold's editor files have a second gate, `scripts/scaffold-in-editor.sh OPERATOR_DIR`.
 It runs Red Hat's yaml-language-server (the engine of the Red Hat YAML extension) over a
-bundle and a chart with the settings kmctl wrote, against the JSON Schemas generated from a
+bundle and a chart with the settings kmoot wrote, against the JSON Schemas generated from a
 Kubemoot checkout's CRDs, and requires zero Problems. Two controls must show Problems (a
 misspelled field, and a chart's templates read as plain YAML), so a clean result is not
 vacuous. The schema is served from 127.0.0.1 and nothing else leaves the machine. It runs on
@@ -76,7 +76,7 @@ every push against Kubemoot `main`.
 `scripts/e2e-kind.sh` starts a kind cluster with its own throwaway `KUBECONFIG` (your `~/.kube` is
 never touched), installs the Kubemoot operator chart named by `KUBEMOOT_CHART` (a directory or an
 `oci://` reference; `KUBEMOOT_CHART_VERSION` and `KUBEMOOT_HELM_ARGS` adjust it), and walks a crew's
-life with kmctl: `moot create`, `crew init` (one coordinator), `apply`, `agent add` (created, unchanged, then configured after an
+life with kmoot: `moot create`, `crew init` (one coordinator), `apply`, `agent add` (created, unchanged, then configured after an
 edit), `crew list/get/describe`, `moot get`, `crew delete`, `delete -f --ignore-not-found`,
 `moot delete`, and a `kubectl` check that no Moot or Crew is left. Every wait polls a state; the
 cluster is deleted on exit. `make test-e2e-kind` runs it. It runs only in the Staging workflow
@@ -92,17 +92,17 @@ run a release needs). Exit codes of `e2e-kind.sh`: 0 passed, 1 failed, 2 a tool 
 
 ## Tier 3 - e2e dogfood (manual; lives in Kubemoot's e2e)
 
-The real "does kmctl still work against real Kubemoot" check belongs in **Kubemoot's own
+The real "does kmoot still work against real Kubemoot" check belongs in **Kubemoot's own
 e2e suite**, which already has a cluster context. Those tests should **drive Kubemoot via
-kmctl** (create a crew, run a fitness suite to completion, then delete all) - eating our
+kubectl kmoot** (create a crew, run a fitness suite to completion, then delete all) - eating our
 own dog food. This is long-running, runs against a live cluster deliberately (never in
-kmctl's per-push CI), and is self-isolating (own namespace + cleanup). Status: planned
+kubectl kmoot's per-push CI), and is self-isolating (own namespace + cleanup). Status: planned
 (a card in the kubemoot repo).
 
 ## Summary
 
 | Tier | Where | When | Needs cluster? | Needs operator? | Catches |
 |---|---|---|---|---|---|
-| 1 unit + mocks | kmctl CI | every push | no | no | logic, mechanics, client code paths |
-| 2 envtest | kmctl (scheduled; scaffold test every push and release) | nightly/dispatch | no (ephemeral) | no | CRD schema drift, real apply |
+| 1 unit + mocks | kmoot CI | every push | no | no | logic, mechanics, client code paths |
+| 2 envtest | kmoot (scheduled; scaffold test every push and release) | nightly/dispatch | no (ephemeral) | no | CRD schema drift, real apply |
 | 3 e2e dogfood | kubemoot e2e | manual | yes (live) | yes | end-to-end reality, real drift |
