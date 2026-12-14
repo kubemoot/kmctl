@@ -1,0 +1,5 @@
+# Tools: kmoot runs its own pinned helm and kind, or the program the person names, and never one it finds on PATH.
+DEFINE COMPONENT pinned-tools
+DESCRIPTION kmoot installs with a pinned, checksum-checked helm and kind fetched into its own cache, so every install runs the same versions; the person's own copy is used only when named
+PATHS internal/toolcache internal/install/fetchedtools.go
+ASSERT [tools-pinned-not-path] kmoot runs only its pinned, checksum-checked helm and kind, or the program named in KUBEMOOT_HELM or KUBEMOOT_KIND used as given, and never one found on PATH: no code looks them up there, the resolver answers with the cached pinned copy whatever PATH holds, a dry run fetches and runs neither, and every pin is an HTTPS URL with a SHA-256

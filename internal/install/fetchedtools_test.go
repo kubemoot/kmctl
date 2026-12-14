@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -107,4 +108,58 @@ func TestKindUnsupportedNamesTheOverrideAndTheContextFlag(t *testing.T) {
 	ce, ok := clierr.As(kindUnsupported(d))
 	expect(t, ok && strings.Contains(ce.Hint, "KUBEMOOT_KIND") && strings.Contains(ce.Hint, "--context"), "hint: %v", ce)
 	expect(t, kindUnsupported(&Deps{Have: func(string) bool { return true }}) == nil, "kind is there")
+}
+
+// A helm on PATH is never the one that runs: the resolver answers with the pinned copy in kmoot's cache.
+func TestPinnedToolIgnoresAHelmOnPATH(t *testing.T) {
+	if !toolcache.Pinned(toolHelm, runtime.GOOS, runtime.GOARCH) {
+		t.Skip("no pinned helm for this platform")
+	}
+	noOverrides(t)
+	cacheHome := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cacheHome)
+	t.Setenv("HOME", cacheHome)
+	t.Setenv("LocalAppData", cacheHome)
+	base, err := os.UserCacheDir()
+	if err != nil {
+		t.Skip("no user cache directory")
+	}
+	exe := ""
+	if runtime.GOOS == "windows" {
+		exe = ".exe"
+	}
+	pinned := filepath.Join(base, "kubemoot", "tools", toolHelm, toolcache.Version(toolHelm), toolHelm+exe)
+	decoyDir := t.TempDir()
+	for _, f := range []string{pinned, filepath.Join(decoyDir, toolHelm+exe)} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", decoyDir)
+	got, err := toolResolver()(t.Context(), toolHelm)
+	expect(t, err == nil && got == pinned, "helm resolved to %q (%v), want the pinned %q", got, err, pinned)
+}
+
+// No code under internal/ looks helm or kind up on PATH; the tests that name them as decoys are not code.
+func TestNoCodeLooksForHelmOrKindOnPath(t *testing.T) {
+	lookup := regexp.MustCompile(`LookPath\(\s*(toolHelm|toolKind|"helm"|"kind")`)
+	count := 0
+	err := filepath.WalkDir("..", func(path string, e os.DirEntry, err error) error {
+		if err != nil || e.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		count++
+		src, rerr := os.ReadFile(path)
+		if rerr != nil {
+			return rerr
+		}
+		if lookup.Match(src) {
+			t.Errorf("%s looks helm or kind up on PATH", path)
+		}
+		return nil
+	})
+	expect(t, err == nil && count > 10, "walked %d files: %v", count, err)
 }
