@@ -40,7 +40,7 @@ func TestDoor_AMootIsAskedAtItsDoorAndTheCrewIsNamedInTheCall(t *testing.T) {
 	s, seen := gatewayWithHeaders(t)
 	s.addMoot(mootAccessFields(map[string]any{"allowAnonymous": true}))
 	moveGatewayToService(s, "moot-door")
-	out, _, err := s.kmctl(t, "conversation", "ask", "demo", "how are the pods?")
+	out, _, err := s.kmoot(t, "conversation", "ask", "demo", "how are the pods?")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestDoor_EveryCrewOfTheNamespaceIsAskedAtTheSameDoor(t *testing.T) {
 	}
 	s.addMoot(mootAccessFields(map[string]any{"allowAnonymous": true}))
 	for _, crew := range []string{"demo", "other"} {
-		if _, _, err := s.kmctl(t, "conversation", "ask", crew, "hi"); err != nil {
+		if _, _, err := s.kmoot(t, "conversation", "ask", crew, "hi"); err != nil {
 			t.Fatalf("%s: %v", crew, err)
 		}
 	}
@@ -79,7 +79,7 @@ func TestDoor_TheServiceIsTheOneTheMootReports(t *testing.T) {
 	s, _ := gatewayWithHeaders(t)
 	moveGatewayToService(s, "front-door")
 	s.add("moots", "", contextMoot, mootWithDoor("http://front-door."+contextNS+".svc.cluster.local", false))
-	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "ask", "demo", "hi"); err != nil {
 		t.Fatalf("the Service named in status.doorAddress was not used: %v", err)
 	}
 }
@@ -88,7 +88,7 @@ func TestDoor_AnAddressThatIsNoServiceFallsBackToTheOperatorsDoorService(t *test
 	s, _ := gatewayWithHeaders(t)
 	moveGatewayToService(s, "moot-door")
 	s.add("moots", "", contextMoot, mootWithDoor("https://gateway.example.org/api/v1/namespaces/"+contextNS, false))
-	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "ask", "demo", "hi"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -97,7 +97,7 @@ func TestDoor_AMootWhoseDoorIsStartingIsSaidSoAndNotGuessedAt(t *testing.T) {
 	s, seen := gatewayWithHeaders(t)
 	s.add("moots", "", contextMoot, mootWithDoor("", false))
 	stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
-	wantInStderr(t, stderr, code, []string{"has no door address yet", "kmctl moot list"}, nil)
+	wantInStderr(t, stderr, code, []string{"has no door address yet", "kubectl kmoot moot list"}, nil)
 	if len(*seen) != 0 {
 		t.Error("a gateway was called without a door address")
 	}
@@ -146,7 +146,7 @@ func TestDoor_AMootThatIsBeingCreatedIsSaidSoAndNothingIsSent(t *testing.T) {
 		s, seen := gatewayWithHeaders(t)
 		moot(s)
 		stderr, code := s.run(t, "conversation", "ask", "demo", "hi")
-		wantInStderr(t, stderr, code, []string{`the Moot of namespace "team-a" is being created, so nothing was sent`, "kmctl moot list"}, []string{"demo-discussion"})
+		wantInStderr(t, stderr, code, []string{`the Moot of namespace "team-a" is being created, so nothing was sent`, "kubectl kmoot moot list"}, []string{"demo-discussion"})
 		if len(*seen) != 0 {
 			t.Errorf("%s: a gateway was called although the Moot is not there", name)
 		}

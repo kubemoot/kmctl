@@ -22,7 +22,7 @@ data:
         kubemoot.ai/crew: hello
     spec:
       crewRef: "hello"
-      description: "Starter fitness suite scaffolded by kmctl crew init: the crew reads its own namespace."
+      description: "Starter fitness suite scaffolded by kubectl kmoot crew init: the crew reads its own namespace."
       iterations: 1
       scripts:
         - testRef: pods-in-namespace

@@ -136,11 +136,11 @@ current-context: fake
 	return s
 }
 
-// kmctl runs one kmctl command line against the server and returns what it wrote
+// kmoot runs one kmoot command line against the server and returns what it wrote
 // to stdout and stderr.
-func (s *fakeAPIServer) kmctl(t *testing.T, args ...string) (stdout, stderr string, err error) {
+func (s *fakeAPIServer) kmoot(t *testing.T, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
-	return s.kmctlWithInput(t, "", args...)
+	return s.kmootWithInput(t, "", args...)
 }
 
 // add stores a kubemoot.ai object, keyed by its resource, namespace, and name.

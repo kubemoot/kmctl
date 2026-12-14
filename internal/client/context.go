@@ -107,5 +107,5 @@ func explainProbe(err error, name string) error {
 		return nil // the server answered; only a transport failure means unreachable
 	}
 	return clierr.New(fmt.Sprintf("cannot reach the Kubernetes API server (context %q)", name),
-		"Check that the cluster is running and the context points at it: kmctl status", err)
+		"Check that the cluster is running and the context points at it: kubectl kmoot status", err)
 }

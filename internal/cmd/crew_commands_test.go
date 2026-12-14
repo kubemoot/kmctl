@@ -39,7 +39,7 @@ func TestCrewDescribe_ShowsSpecStatusConditionsAgentsAndEvents(t *testing.T) {
 			"source": map[string]any{"component": "crew-controller"}, "involvedObject": map[string]any{"name": "demo", "kind": "Crew"}},
 		{"type": "Warning", "reason": "Unrelated", "message": "not ours", "involvedObject": map[string]any{"name": "other"}},
 	}}
-	out, _, err := s.kmctl(t, "crew", "describe", "demo")
+	out, _, err := s.kmoot(t, "crew", "describe", "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestCrewDescribe_ShowsSpecStatusConditionsAgentsAndEvents(t *testing.T) {
 func TestCrewDescribe_EventsAreBestEffortAndMissingCrewIsExplained(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seedCrew(s, contextNS)
-	out, _, err := s.kmctl(t, "crew", "describe", "demo")
+	out, _, err := s.kmoot(t, "crew", "describe", "demo")
 	if err != nil || !strings.Contains(out, "Events:  <none>") {
 		t.Errorf("no events is <none>: %q, %v", out, err)
 	}
@@ -66,12 +66,12 @@ func TestCrewDescribe_EventsAreBestEffortAndMissingCrewIsExplained(t *testing.T)
 		}
 		return 0, ""
 	}
-	out, _, err = s.kmctl(t, "crew", "describe", "demo")
+	out, _, err = s.kmoot(t, "crew", "describe", "demo")
 	if err != nil || !strings.Contains(out, "Events:  could not be read") || !strings.Contains(out, "Name:         demo") {
 		t.Errorf("an event read that fails is a note and the rest is printed: %q, %v", out, err)
 	}
 	s.refuse = nil
-	if _, _, err := s.kmctl(t, "crew", "describe", "absent"); err == nil {
+	if _, _, err := s.kmoot(t, "crew", "describe", "absent"); err == nil {
 		t.Error("a missing crew is an error")
 	}
 	if _, code := s.run(t, "crew", "describe"); code != 2 {
@@ -90,7 +90,7 @@ func TestMootDescribeAndGet(t *testing.T) {
 	s.events = map[string][]map[string]any{"default": {{"type": "Normal", "reason": "NamespaceCreated", "message": "made team-a",
 		"involvedObject": map[string]any{"name": contextMoot, "kind": "Moot"}}}}
 
-	out, _, err := s.kmctl(t, "moot", "describe", contextMoot)
+	out, _, err := s.kmoot(t, "moot", "describe", contextMoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,20 +103,20 @@ func TestMootDescribeAndGet(t *testing.T) {
 
 func TestMootGet_FormatsAndMissing(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "moot", "get", contextMoot)
+	out, _, err := s.kmoot(t, "moot", "get", contextMoot)
 	assertContainsAll(t, out, err, "NAME", "NAMESPACE", contextMoot, contextNS)
-	out, _, err = s.kmctl(t, "moot", "get", contextMoot, "-o", "name")
+	out, _, err = s.kmoot(t, "moot", "get", contextMoot, "-o", "name")
 	if err != nil || out != "moot.kubemoot.ai/project\n" {
 		t.Errorf("-o name: %q, %v", out, err)
 	}
-	out, _, err = s.kmctl(t, "moot", "get", contextMoot, "-o", "yaml")
+	out, _, err = s.kmoot(t, "moot", "get", contextMoot, "-o", "yaml")
 	if err != nil || !strings.Contains(out, "kind: Moot") || strings.Contains(out, "managedFields") {
 		t.Errorf("-o yaml: %q, %v", out, err)
 	}
-	if _, _, err := s.kmctl(t, "moot", "get", contextMoot, "-o", "wide"); err != nil {
+	if _, _, err := s.kmoot(t, "moot", "get", contextMoot, "-o", "wide"); err != nil {
 		t.Errorf("-o wide: %v", err)
 	}
-	if _, _, err := s.kmctl(t, "moot", "get", "absent"); err == nil || !strings.Contains(err.Error(), `no Moot named "absent"`) {
+	if _, _, err := s.kmoot(t, "moot", "get", "absent"); err == nil || !strings.Contains(err.Error(), `no Moot named "absent"`) {
 		t.Errorf("a missing Moot is explained, got %v", err)
 	}
 	if _, code := s.run(t, "moot", "get"); code != 2 {
@@ -153,7 +153,7 @@ func TestMootCommands_ClusterWithoutMoots(t *testing.T) {
 func TestCrewDelete_RemovesTheCrewAndWhatIsLabeledForIt(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seedCrew(s, contextNS)
-	out, errOut, err := s.kmctlWithInput(t, "y\n", "crew", "delete", "demo")
+	out, errOut, err := s.kmootWithInput(t, "y\n", "crew", "delete", "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,11 +179,11 @@ func TestCrewDelete_RemovesTheCrewAndWhatIsLabeledForIt(t *testing.T) {
 func TestCrewDelete_DryRunYesAndIgnoreNotFound(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seedCrew(s, contextNS)
-	out, errOut, err := s.kmctl(t, "crew", "delete", "demo", "--dry-run")
+	out, errOut, err := s.kmoot(t, "crew", "delete", "demo", "--dry-run")
 	if err != nil || !strings.Contains(out, "crew/demo deleted (dry run)") || strings.Contains(errOut, "[y/N]") || s.get("crews", "demo") == nil {
 		t.Errorf("dry run: %q %q %v", out, errOut, err)
 	}
-	if _, _, err := s.kmctl(t, "crew", "delete", "demo", "--yes"); err != nil || s.get("agents", "demo-workloads") != nil {
+	if _, _, err := s.kmoot(t, "crew", "delete", "demo", "--yes"); err != nil || s.get("agents", "demo-workloads") != nil {
 		t.Errorf("--yes: %v", err)
 	}
 }
@@ -207,16 +207,16 @@ func TestCrewDelete_AGoneCrewIsExplainedOrIgnored(t *testing.T) {
 func TestCrewDelete_NamespaceResolution(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seedCrew(s, "demo") // scaffolded as project demo, while the kubeconfig is in team-a
-	if _, _, err := s.kmctl(t, "crew", "delete", "demo", "--yes"); err != nil || s.objs[objKey("crews", "demo", "demo")] != nil {
+	if _, _, err := s.kmoot(t, "crew", "delete", "demo", "--yes"); err != nil || s.objs[objKey("crews", "demo", "demo")] != nil {
 		t.Errorf("the namespace named for the crew is the default: %v", err)
 	}
 	seedCrew(s, "elsewhere")
-	if _, _, err := s.kmctl(t, "crew", "delete", "demo", "-n", "elsewhere", "--yes"); err != nil || s.objs[objKey("crews", "elsewhere", "demo")] != nil {
+	if _, _, err := s.kmoot(t, "crew", "delete", "demo", "-n", "elsewhere", "--yes"); err != nil || s.objs[objKey("crews", "elsewhere", "demo")] != nil {
 		t.Errorf("-n names the namespace: %v", err)
 	}
 	seedCrew(s, contextNS)
 	seedCrew(s, "demo")
-	if _, _, err := s.kmctl(t, "crew", "delete", "demo", "--yes"); err != nil || s.get("crews", "demo") != nil || s.objs[objKey("crews", "demo", "demo")] == nil {
+	if _, _, err := s.kmoot(t, "crew", "delete", "demo", "--yes"); err != nil || s.get("crews", "demo") != nil || s.objs[objKey("crews", "demo", "demo")] == nil {
 		t.Errorf("the current namespace is tried first: %v", err)
 	}
 }
@@ -225,7 +225,7 @@ func TestCrewDelete_NamespaceResolution(t *testing.T) {
 func TestWarningsFromTheServerAreRenderedOnStderr(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.warning = "crews v1alpha1 will change"
-	out, errOut, err := s.kmctl(t, "crew", "list")
+	out, errOut, err := s.kmoot(t, "crew", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestCrewDelete_MissingCrewRefusesUnlessForced(t *testing.T) {
 	if _, code := s.run(t, "crew", "delete", "demo", "-n", "elsewhere", "--yes", "--ignore-not-found"); code != 0 {
 		t.Errorf("--ignore-not-found: exit %d", code)
 	}
-	if out, errOut, err := s.kmctl(t, "crew", "delete", "demo", "-n", "elsewhere", "--yes", "--force"); err != nil ||
+	if out, errOut, err := s.kmoot(t, "crew", "delete", "demo", "-n", "elsewhere", "--yes", "--force"); err != nil ||
 		s.objs[objKey("agents", "elsewhere", "demo-workloads")] != nil || strings.Contains(out+errOut, "crew/demo deleted") {
 		t.Errorf("--force: %v %q %q", err, out, errOut)
 	}
@@ -285,7 +285,7 @@ func seedCrewContext(s *fakeAPIServer, ns string) {
 func TestCrewDescribe_ShowsContextCostPerAgent(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seedCrewContext(s, contextNS)
-	out, _, err := s.kmctl(t, "crew", "describe", "demo")
+	out, _, err := s.kmoot(t, "crew", "describe", "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,12 +299,12 @@ func TestCrewDescribe_ShowsContextCostPerAgent(t *testing.T) {
 func TestCrewGet_ContextColumnAndStatusAsIs(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seedCrewContext(s, contextNS)
-	out, _, err := s.kmctl(t, "crew", "list")
+	out, _, err := s.kmoot(t, "crew", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, "get", out, "CONTEXT", "12.4k chars")
-	out, _, err = s.kmctl(t, "crew", "get", "demo", "-o", "json")
+	out, _, err = s.kmoot(t, "crew", "get", "demo", "-o", "json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ const (
 )
 
 // cascadeOnCrewDelete stands in for the operator: when the Crew is deleted, the objects at keys are
-// gone before kmctl reaches them.
+// gone before kmoot reaches them.
 func cascadeOnCrewDelete(s *fakeAPIServer, keys ...string) {
 	s.refuse = func(r *http.Request) (int, string) {
 		if r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/crews/"+crewDemo) {
@@ -344,13 +344,13 @@ func refuseRequest(s *fakeAPIServer, method, suffix string, code int) {
 
 func agentKey(name string) string { return objKey("agents", contextNS, name) }
 
-// The operator removes a crew's children by owner reference once the Crew is deleted: a child kmctl
+// The operator removes a crew's children by owner reference once the Crew is deleted: a child kmoot
 // listed that is then NotFound has reached the wanted state, and is reported, not failed.
 func TestCrewDelete_AChildTheOperatorAlreadyRemovedCountsAsDeleted(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seedCrew(s, contextNS)
 	cascadeOnCrewDelete(s, agentKey("demo-coordinator"), agentKey("demo-workloads"))
-	out, errOut, err := s.kmctl(t, "crew", verbDelete, crewDemo, flagYes)
+	out, errOut, err := s.kmoot(t, "crew", verbDelete, crewDemo, flagYes)
 	if err != nil {
 		t.Fatalf("exit with %v, stderr %q", err, errOut)
 	}
@@ -373,7 +373,7 @@ func TestCrewDelete_AChildMissingAtReadTimeCounts(t *testing.T) {
 		}
 		return 0, ""
 	}
-	out, errOut, err := s.kmctl(t, "crew", verbDelete, crewDemo, flagYes)
+	out, errOut, err := s.kmoot(t, "crew", verbDelete, crewDemo, flagYes)
 	if err != nil || !strings.Contains(out, "agent/demo-workloads "+removedWithCrew) {
 		t.Errorf("%v, stdout %q, stderr %q", err, out, errOut)
 	}
@@ -384,7 +384,7 @@ func TestCrewDelete_ReportsOnlyListedChildrenInPlainOutput(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seedCrew(s, contextNS)
 	cascadeOnCrewDelete(s, objKey("promptmodules", contextNS, "other-crews-prompt"))
-	out, _, err := s.kmctl(t, "crew", verbDelete, crewDemo, flagYes)
+	out, _, err := s.kmoot(t, "crew", verbDelete, crewDemo, flagYes)
 	if err != nil || strings.Contains(out, removedWithCrew) {
 		t.Errorf("a never-listed object must not be reported: %v, %q", err, out)
 	}
@@ -392,7 +392,7 @@ func TestCrewDelete_ReportsOnlyListedChildrenInPlainOutput(t *testing.T) {
 	s = newFakeAPIServer(t)
 	seedCrew(s, contextNS)
 	cascadeOnCrewDelete(s, agentKey("demo-workloads"))
-	out, _, err = s.kmctl(t, "crew", verbDelete, crewDemo, flagYes, "-o", "name")
+	out, _, err = s.kmoot(t, "crew", verbDelete, crewDemo, flagYes, "-o", "name")
 	if err != nil || strings.Contains(out, removedWithCrew) {
 		t.Errorf("-o prints objects only: %v, %q", err, out)
 	}
@@ -400,7 +400,7 @@ func TestCrewDelete_ReportsOnlyListedChildrenInPlainOutput(t *testing.T) {
 	s = newFakeAPIServer(t)
 	seedCrew(s, contextNS)
 	delete(s.objs, agentKey("demo-workloads")) // missing at read time is not an operator removal in a dry run
-	out, _, err = s.kmctl(t, "crew", verbDelete, crewDemo, "--dry-run")
+	out, _, err = s.kmoot(t, "crew", verbDelete, crewDemo, "--dry-run")
 	if err != nil || strings.Contains(out, removedWithCrew) {
 		t.Errorf("a dry run reports nothing as removed: %v, %q", err, out)
 	}

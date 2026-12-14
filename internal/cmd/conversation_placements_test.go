@@ -44,7 +44,7 @@ func TestConversationPlacementsCommand_Registered(t *testing.T) {
 func TestConversationPlacements_Table(t *testing.T) {
 	s := newFakeAPIServer(t)
 	withReceiptGateway(s, doneWithReceipt(t))
-	out, _, err := s.kmctl(t, "conversation", "placements", "demo", convA)
+	out, _, err := s.kmoot(t, "conversation", "placements", "demo", convA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestConversationPlacements_Table(t *testing.T) {
 func TestConversationPlacements_JSONPassesCallsThrough(t *testing.T) {
 	s := newFakeAPIServer(t)
 	withReceiptGateway(s, doneWithReceipt(t))
-	out, _, err := s.kmctl(t, "conversation", "placements", "demo", convA, "-o", "json")
+	out, _, err := s.kmoot(t, "conversation", "placements", "demo", convA, "-o", "json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestConversationPlacements_JSONPassesCallsThrough(t *testing.T) {
 	if got.Calls[0]["reason"] == nil || got.Calls[1]["coldStart"] != true {
 		t.Errorf("calls were not passed through: %+v", got.Calls[:2])
 	}
-	if _, _, err := s.kmctl(t, "conversation", "placements", "demo", convA, "-o", "yaml"); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "placements", "demo", convA, "-o", "yaml"); err != nil {
 		t.Errorf("yaml: %v", err)
 	}
 }
@@ -84,11 +84,11 @@ func TestConversationPlacements_JSONPassesCallsThrough(t *testing.T) {
 func TestConversationPlacements_NoCallsNote(t *testing.T) {
 	s := newFakeAPIServer(t)
 	withReceiptGateway(s, `{"type":"done","receipt":{"totalMs":5}}`)
-	out, _, err := s.kmctl(t, "conversation", "placements", "demo", convA)
+	out, _, err := s.kmoot(t, "conversation", "placements", "demo", convA)
 	if err != nil || !strings.Contains(out, "no placement calls") || strings.Count(out, "\n") != 1 {
 		t.Fatalf("want a one-line note: %v\n%s", err, out)
 	}
-	out, _, err = s.kmctl(t, "conversation", "placements", "demo", convA, "-o", "json")
+	out, _, err = s.kmoot(t, "conversation", "placements", "demo", convA, "-o", "json")
 	if err != nil || !strings.Contains(out, `"calls": []`) {
 		t.Fatalf("json without calls has an empty array: %v\n%s", err, out)
 	}
@@ -97,7 +97,7 @@ func TestConversationPlacements_NoCallsNote(t *testing.T) {
 func TestConversationPlacements_NoReceipt(t *testing.T) {
 	s := newFakeAPIServer(t)
 	withReceiptGateway(s, `{"type":"done"}`)
-	out, _, err := s.kmctl(t, "conversation", "placements", "demo", convA)
+	out, _, err := s.kmoot(t, "conversation", "placements", "demo", convA)
 	if err != nil || !strings.Contains(out, "closed without a receipt") {
 		t.Fatalf("want the no-receipt note: %v\n%s", err, out)
 	}
@@ -106,18 +106,18 @@ func TestConversationPlacements_NoReceipt(t *testing.T) {
 func TestConversationPlacements_Errors(t *testing.T) {
 	s := newFakeAPIServer(t)
 	withReceiptGateway(s, `{"type":"error","error":"boom"}`)
-	if _, _, err := s.kmctl(t, "conversation", "placements", "demo", convA); err == nil || !strings.Contains(err.Error(), "boom") {
+	if _, _, err := s.kmoot(t, "conversation", "placements", "demo", convA); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Errorf("an error event: %v", err)
 	}
 	s.setProxy(gatewayKey+"/"+convA+"/stream", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "data: {\"type\":\"connected\"}\n\n")
 	})
-	_, _, err := s.kmctl(t, "conversation", "placements", "demo", convA)
-	if ce, ok := clierr.As(err); !ok || !strings.Contains(ce.Message, "closed before the crew answered") || !strings.HasPrefix(ce.Hint, "Reattach: kmctl ") || !strings.HasSuffix(ce.Hint, " conversation watch demo "+convA+" -n team-a") {
+	_, _, err := s.kmoot(t, "conversation", "placements", "demo", convA)
+	if ce, ok := clierr.As(err); !ok || !strings.Contains(ce.Message, "closed before the crew answered") || !strings.HasPrefix(ce.Hint, "Reattach: kubectl kmoot ") || !strings.HasSuffix(ce.Hint, " conversation watch demo "+convA+" -n team-a") {
 		t.Errorf("a stream that ends early names how to reattach: %v", err)
 	}
 	withReceiptGateway(s, `{"type":"error"}`)
-	_, _, err = s.kmctl(t, "conversation", "placements", "demo", convA)
+	_, _, err = s.kmoot(t, "conversation", "placements", "demo", convA)
 	if err == nil || strings.Contains(err.Error(), "Reattach") || !strings.Contains(err.Error(), "reported an error") {
 		t.Errorf("an error event without a message is a reported error, not a cut stream: %v", err)
 	}
@@ -126,10 +126,10 @@ func TestConversationPlacements_Errors(t *testing.T) {
 func TestConversationPlacements_UsageErrors(t *testing.T) {
 	s := newFakeAPIServer(t)
 	withReceiptGateway(s, `{"type":"done"}`)
-	if _, _, err := s.kmctl(t, "conversation", "placements", "demo", convA, "-o", "bogus"); err == nil {
+	if _, _, err := s.kmoot(t, "conversation", "placements", "demo", convA, "-o", "bogus"); err == nil {
 		t.Error("an unknown output format is an error")
 	}
-	if _, _, err := s.kmctl(t, "conversation", "placements", "demo"); err == nil {
+	if _, _, err := s.kmoot(t, "conversation", "placements", "demo"); err == nil {
 		t.Error("the conversation ID is required")
 	}
 }
@@ -145,7 +145,7 @@ func TestConversationPlacements_Timeout(t *testing.T) {
 		}
 		<-r.Context().Done()
 	})
-	_, _, err := s.kmctl(t, "conversation", "placements", "demo", convA, "--timeout", "300ms")
+	_, _, err := s.kmoot(t, "conversation", "placements", "demo", convA, "--timeout", "300ms")
 	if err == nil {
 		t.Fatal("want a timeout error")
 	}
@@ -174,7 +174,7 @@ func TestConversationPlacements_LatestReceiptWins(t *testing.T) {
 			_, _ = io.WriteString(w, "data: "+ev+"\n\n")
 		}
 	})
-	out, _, err := s.kmctl(t, "conversation", "placements", "demo", convA)
+	out, _, err := s.kmoot(t, "conversation", "placements", "demo", convA)
 	if err != nil || !strings.Contains(out, "second-round") || strings.Contains(out, "first-round") {
 		t.Fatalf("want the second thread's receipt only: %v\n%s", err, out)
 	}
@@ -183,7 +183,7 @@ func TestConversationPlacements_LatestReceiptWins(t *testing.T) {
 func TestConversationPlacements_MalformedReceipt(t *testing.T) {
 	s := newFakeAPIServer(t)
 	withReceiptGateway(s, `{"type":"done","receipt":{"calls":[5]}}`)
-	if _, _, err := s.kmctl(t, "conversation", "placements", "demo", convA); err == nil || !strings.Contains(err.Error(), "placement call 1") {
+	if _, _, err := s.kmoot(t, "conversation", "placements", "demo", convA); err == nil || !strings.Contains(err.Error(), "placement call 1") {
 		t.Errorf("a call that is not an object: %v", err)
 	}
 }
@@ -194,7 +194,7 @@ func TestConversationPlacements_UnlistedIDFailsAtOnce(t *testing.T) {
 	s := newFakeAPIServer(t)
 	var sent string
 	withListingGateway(s, &sent)
-	_, _, err := s.kmctl(t, "conversation", "placements", "demo", "90bea1a0-0e48-4afd-b7f9-e25c65f88858")
+	_, _, err := s.kmoot(t, "conversation", "placements", "demo", "90bea1a0-0e48-4afd-b7f9-e25c65f88858")
 	if err == nil || !strings.Contains(err.Error(), "no recent conversation or thread has that ID") {
 		t.Fatalf("want an unknown-conversation error, got %v", err)
 	}

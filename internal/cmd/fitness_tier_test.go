@@ -12,7 +12,7 @@ func TestFitnessRun_TierCreatesASuiteFromTheTierAndWaits(t *testing.T) {
 	s.react = func(obj map[string]any) {
 		obj["status"] = map[string]any{"phase": "Completed", "iterationsCompleted": 8, "iterationsTotal": 8, "passed": 8}
 	}
-	out, _, err := s.kmctl(t, "fitness", "run", "--tier", "smoke", "--crew", "demo")
+	out, _, err := s.kmoot(t, "fitness", "run", "--tier", "smoke", "--crew", "demo")
 	if err != nil {
 		t.Fatalf("a tier whose gates passed exits 0, got %v", err)
 	}
@@ -30,7 +30,7 @@ func TestFitnessRun_TierCreatesASuiteFromTheTierAndWaits(t *testing.T) {
 func TestFitnessRun_TierNameAndIterations(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.react = func(obj map[string]any) { obj["status"] = map[string]any{"phase": "Completed"} }
-	if _, _, err := s.kmctl(t, "fitness", "run", "--tier", "full", "--crew", "demo", "--name", "my-run", "--iterations", "3"); err != nil {
+	if _, _, err := s.kmoot(t, "fitness", "run", "--tier", "full", "--crew", "demo", "--name", "my-run", "--iterations", "3"); err != nil {
 		t.Fatal(err)
 	}
 	spec, _ := s.get("crewfitnesssuites", "my-run")["spec"].(map[string]any)
@@ -44,7 +44,7 @@ func TestFitnessRun_TierSuiteThatFailsItsGatesExitsNonZero(t *testing.T) {
 	s.react = func(obj map[string]any) {
 		obj["status"] = map[string]any{"phase": "Error", "error": "spec.tier smoke from ConfigMap demo-fitness: no scenario carries tier \"smoke\""}
 	}
-	_, _, err := s.kmctl(t, "fitness", "run", "--tier", "smoke", "--crew", "demo")
+	_, _, err := s.kmoot(t, "fitness", "run", "--tier", "smoke", "--crew", "demo")
 	if err == nil || !strings.Contains(err.Error(), "no scenario carries tier") {
 		t.Errorf("the operator's reason reaches the terminal, got %v", err)
 	}
@@ -65,7 +65,7 @@ func TestFitnessRun_TierRefusesWhatCannotStartBeforeCreatingAnything(t *testing.
 	}
 	for name, c := range cases {
 		s := newFakeAPIServer(t)
-		_, _, err := s.kmctl(t, append([]string{"fitness", "run"}, c.args...)...)
+		_, _, err := s.kmoot(t, append([]string{"fitness", "run"}, c.args...)...)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: want an error containing %q, got %v", name, c.want, err)
 		}
@@ -89,7 +89,7 @@ func TestTierRunSuiteGeneratesANameFromCrewAndTier(t *testing.T) {
 
 func TestFitnessRun_TierDryRunCreatesNothingAndDoesNotWait(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "fitness", "run", "--tier", "smoke", "--crew", "demo", "--dry-run")
+	out, _, err := s.kmoot(t, "fitness", "run", "--tier", "smoke", "--crew", "demo", "--dry-run")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestFitnessRun_TierDryRunCreatesNothingAndDoesNotWait(t *testing.T) {
 	if strings.Contains(out, "Completed") || strings.Contains(out, "Pending") {
 		t.Errorf("a dry run does not wait for a run that was never started: %q", out)
 	}
-	if _, _, err = s.kmctl(t, "fitness", "run", "starter", "--dry-run"); err == nil || !strings.Contains(err.Error(), "--tier only") {
+	if _, _, err = s.kmoot(t, "fitness", "run", "starter", "--dry-run"); err == nil || !strings.Contains(err.Error(), "--tier only") {
 		t.Errorf("--dry-run without --tier is refused, got %v", err)
 	}
 }
@@ -110,7 +110,7 @@ func TestFitnessGet_ShowsTierAndPathCoverage(t *testing.T) {
 			"tier":         map[string]any{"name": "smoke", "source": "demo-fitness", "available": 77, "scenarios": []any{"a", "b"}},
 			"pathCoverage": map[string]any{"calls": 9, "transcripts": 2, "gaps": []any{"no simple call"}}},
 	})
-	out, _, err := s.kmctl(t, "fitness", "get", "smoky")
+	out, _, err := s.kmoot(t, "fitness", "get", "smoky")
 	if err != nil {
 		t.Fatal(err)
 	}

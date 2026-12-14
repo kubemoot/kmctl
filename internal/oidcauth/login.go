@@ -185,7 +185,7 @@ func (c *callback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(c.state)) != 1 {
-		http.Error(w, "This sign-in was not started by kmctl. Close this window.", http.StatusBadRequest)
+		http.Error(w, "This sign-in was not started by kmoot. Close this window.", http.StatusBadRequest)
 		return
 	}
 	res := callbackResult{code: q.Get("code")}
@@ -202,10 +202,10 @@ func (c *callback) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res.err != nil {
-		http.Error(w, "Sign-in failed. Return to kmctl.", http.StatusBadRequest)
+		http.Error(w, "Sign-in failed. Return to kmoot.", http.StatusBadRequest)
 		return
 	}
-	_, _ = io.WriteString(w, "Signed in. You can close this window and return to kmctl.\n")
+	_, _ = io.WriteString(w, "Signed in. You can close this window and return to kmoot.\n")
 }
 
 func (c *callback) wait(ctx context.Context) (string, error) {

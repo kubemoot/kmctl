@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// -o means one thing across kmctl: the output format of a command that prints
+// -o means one thing across kmoot: the output format of a command that prints
 // (table, yaml, json, ...). A command that writes a file or a directory names it
 // with its own flag; the old -o/--output spelling still works for one release,
 // prints a deprecation message, and is hidden from help.
@@ -44,7 +44,7 @@ func (p pathFlag) check(value string) error {
 // spelling was used (cobra hides pflag's own message), then rejects "-".
 func checkPath(cmd *cobra.Command, p pathFlag, value string) error {
 	if cmd.Flags().Changed("output") {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Flag -o/--output is deprecated, use --%s (-o names the output format in kmctl); it will be removed in the next release\n", p.name)
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Flag -o/--output is deprecated, use --%s (-o names the output format in kmoot); it will be removed in the next release\n", p.name)
 	}
 	return p.check(value)
 }

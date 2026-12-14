@@ -379,7 +379,7 @@ func (r *run) busInitError(err error) error {
 	if errors.As(err, &stuck) {
 		return err
 	}
-	hint := "Kubemoot " + r.version + " may predate bus-init, which kmctl install needs; try --version with a newer release."
+	hint := "Kubemoot " + r.version + " may predate bus-init, which kubectl kmoot install needs; try --version with a newer release."
 	if msg := err.Error(); strings.Contains(msg, "did not become ready") || strings.Contains(msg, "did not appear") {
 		hint = "The pod did not finish within the readiness timeout, usually because the operator image is pulled over a slow network: raise --readiness-timeout."
 	}

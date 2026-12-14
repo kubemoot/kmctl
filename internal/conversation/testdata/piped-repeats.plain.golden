@@ -14,8 +14,8 @@ A long answer on one line that must come out whole and unwrapped, past the width
 
 **How this answer was made**
 
-- Total time (as received by kmctl): 13.0s; first signal after 11.0s
+- Total time (as received by kmoot): 13.0s; first signal after 11.0s
 - Agents: 1 took part (hello-coordinator)
 - Signals: 1 agree (the agent agrees with the answer)
 
-Next: kmctl conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251
+Next: kubectl kmoot conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251

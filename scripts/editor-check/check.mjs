@@ -1,7 +1,7 @@
 // Opens a scaffolded crew the way VS Code does and reports every Problem it would show.
 //
 // It runs Red Hat's yaml-language-server, the engine of the Red Hat YAML extension, over
-// the crew's files with the settings `kmctl crew init` wrote to .vscode/settings.json: the
+// the crew's files with the settings `kubectl kmoot crew init` wrote to .vscode/settings.json: the
 // schema mapping (yaml.schemas) and the Helm association (files.associations), which
 // keeps a chart's templates out of the YAML checks as VS Code does. Nothing leaves this
 // machine: the schema comes from a local directory over 127.0.0.1 and the schema store
@@ -33,7 +33,7 @@ const walk = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 
 // The files VS Code gives to the YAML language: *.yaml that no files.associations entry claims.
-// path.matchesGlob is Node's experimental glob match; the one association kmctl writes is plain.
+// path.matchesGlob is Node's experimental glob match; the one association kmoot writes is plain.
 function yamlFiles(settings) {
   const associations = useHelmAssociation ? Object.keys(settings['files.associations'] ?? {}) : [];
   return walk(crewDir)

@@ -31,7 +31,7 @@ const (
 	reportPort               = "8082"
 )
 
-// conversationExportOptions are the flags of kmctl conversation export.
+// conversationExportOptions are the flags of kubectl kmoot conversation export.
 type conversationExportOptions struct {
 	crew, namespace string
 	ids             []string
@@ -96,22 +96,22 @@ zip on request from its stores and keeps no copy.
 One ID gives that conversation's zip, named <crew>-conversation-<id>.zip. Several IDs
 (at most %d) give a zip of zips, named <crew>-conversations.zip, with a manifest that says
 which conversations are included and which are refused (you may not read them), expired
-(Kubemoot no longer holds them) or failed (a store could not be read); kmctl prints each
+(Kubemoot no longer holds them) or failed (a store could not be read); kmoot prints each
 of those after the download. The file is written whole or not at all, and an existing
 file is never overwritten.
 
 --report asks for the manifest only, with no zip: what would be included and what left out.
 
-When the operator serves its aggregated report API (reports.kubemoot.ai), kmctl reaches it
+When the operator serves its aggregated report API (reports.kubemoot.ai), kmoot reaches it
 through the API server with your own kubeconfig, whatever it signs in with. Otherwise, or
-with --operator-namespace, --operator-service or --token-service-account, kmctl port-forwards
+with --operator-namespace, --operator-service or --token-service-account, kmoot port-forwards
 to the operator's report Service with your kubeconfig token, as the dashboard does for you.
 You need get on the Crew, and the operator checks it. Pass the full
-conversation IDs that "kmctl conversation list" prints, or a unique prefix of each.`, conversationexport.MaxBundle),
-		Example: `  kmctl conversation export homelab-pilot 6733c361-aa0c-4bde-85c6-e143af23b251 -n crew-homelab-pilot
-  kmctl conv export homelab-pilot 6733c361 9f1e22a0 --output-file review.zip
-  kmctl conv export homelab-pilot 6733c361 9f1e22a0 --report
-  kmctl conv export homelab-pilot 6733c361 --report --json`,
+conversation IDs that "kubectl kmoot conversation list" prints, or a unique prefix of each.`, conversationexport.MaxBundle),
+		Example: `  kubectl kmoot conversation export homelab-pilot 6733c361-aa0c-4bde-85c6-e143af23b251 -n crew-homelab-pilot
+  kubectl kmoot conv export homelab-pilot 6733c361 9f1e22a0 --output-file review.zip
+  kubectl kmoot conv export homelab-pilot 6733c361 9f1e22a0 --report
+  kubectl kmoot conv export homelab-pilot 6733c361 --report --json`,
 		Args:              cobra.MinimumNArgs(2),
 		ValidArgsFunction: completeCrewThenConversation(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -268,7 +268,7 @@ func printZipManifest(w io.Writer, path string) error {
 	return werr
 }
 
-// manifestLimit bounds how much of a manifest kmctl reads.
+// manifestLimit bounds how much of a manifest kmoot reads.
 const manifestLimit = 4 << 20
 
 func readZipManifest(path string) ([]byte, error) {
@@ -312,7 +312,7 @@ func decodeManifest(raw []byte) (any, error) {
 		var m conversationexport.Manifest
 		return m, json.Unmarshal(raw, &m)
 	}
-	return nil, fmt.Errorf("the manifest is of kind %q, which kmctl does not know", clean(kind.Kind))
+	return nil, fmt.Errorf("the manifest is of kind %q, which kmoot does not know", clean(kind.Kind))
 }
 
 // printLeftOut prints what a manifest says was not included: the refused, expired and
@@ -407,7 +407,7 @@ func explainReportOpen(f *client.Factory, err error, o conversationExportOptions
 	where := o.opNamespace + "/" + o.opService
 	if apierrors.IsForbidden(err) {
 		return clierr.New(fmt.Sprintf("you are not allowed to reach the operator's report service %s", where),
-			"kmctl port-forwards to it, which takes get on services, list on pods, and create on pods/portforward in "+o.opNamespace+"; check yours with: kubectl auth can-i create pods/portforward -n "+o.opNamespace, err)
+			"kmoot port-forwards to it, which takes get on services, list on pods, and create on pods/portforward in "+o.opNamespace+"; check yours with: kubectl auth can-i create pods/portforward -n "+o.opNamespace, err)
 	}
 	return clierr.New(fmt.Sprintf("could not reach the operator's report service %s", where),
 		"Check that Kubemoot is installed there, or name its report Service with --operator-namespace and --operator-service.", err)
@@ -457,7 +457,7 @@ func explainReport(err error, routes reportRoutes, o conversationExportOptions) 
 		return clierr.New(fmt.Sprintf("the operator refused the export of crew %q in namespace %q: %s", o.crew, o.namespace, text), routes.forbiddenHint(o), err)
 	case http.StatusNotFound:
 		return clierr.New(fmt.Sprintf("Kubemoot holds no such conversation of crew %q: %s", o.crew, text),
-			"It does not exist or has expired. List the crew's conversations with: kmctl conversation list "+o.crew+" -n "+o.namespace, err)
+			"It does not exist or has expired. List the crew's conversations with: kubectl kmoot conversation list "+o.crew+" -n "+o.namespace, err)
 	case http.StatusBadRequest:
 		return usageError{errors.New(text)}
 	}

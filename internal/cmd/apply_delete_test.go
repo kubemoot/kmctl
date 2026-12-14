@@ -30,17 +30,17 @@ func TestApply_ReportsCreatedConfiguredUnchanged(t *testing.T) {
 		{crewManifest, "crew/demo unchanged"},
 		{crewManifest + "", "crew/demo unchanged"},
 	} {
-		out, _, err := s.kmctl(t, "apply", "-f", writeManifest(t, step.manifest))
+		out, _, err := s.kmoot(t, "apply", "-f", writeManifest(t, step.manifest))
 		if err != nil || strings.TrimSpace(out) != step.want {
 			t.Fatalf("got %q, %v; want %q", out, err, step.want)
 		}
 	}
 	changed := strings.Replace(crewManifest, "spec: {}", "spec:\n  description: changed", 1)
-	out, _, err := s.kmctl(t, "apply", "-f", writeManifest(t, changed))
+	out, _, err := s.kmoot(t, "apply", "-f", writeManifest(t, changed))
 	if err != nil || strings.TrimSpace(out) != "crew/demo configured" {
 		t.Errorf("a changed object is configured: %q, %v", out, err)
 	}
-	out, _, _ = s.kmctl(t, "apply", "-f", path, "--dry-run")
+	out, _, _ = s.kmoot(t, "apply", "-f", path, "--dry-run")
 	if !strings.Contains(out, "(dry run)") {
 		t.Errorf("a dry run says so: %q", out)
 	}
@@ -48,7 +48,7 @@ func TestApply_ReportsCreatedConfiguredUnchanged(t *testing.T) {
 
 func TestApply_OutputFormats(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "apply", "-f", writeManifest(t, twoCrewManifest), "-o", "name")
+	out, _, err := s.kmoot(t, "apply", "-f", writeManifest(t, twoCrewManifest), "-o", "name")
 	if err != nil || out != "crew.kubemoot.ai/one\ncrew.kubemoot.ai/two\n" {
 		t.Errorf("-o name: %q, %v", out, err)
 	}
@@ -56,7 +56,7 @@ func TestApply_OutputFormats(t *testing.T) {
 
 func TestApply_OutputStructured(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "apply", "-f", writeManifest(t, twoCrewManifest), "-o", "json")
+	out, _, err := s.kmoot(t, "apply", "-f", writeManifest(t, twoCrewManifest), "-o", "json")
 	var list struct {
 		Kind  string           `json:"kind"`
 		Items []map[string]any `json:"items"`
@@ -64,11 +64,11 @@ func TestApply_OutputStructured(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &list) != nil || list.Kind != "List" || len(list.Items) != 2 {
 		t.Errorf("two objects print one List: %q, %v", out, err)
 	}
-	out, _, err = s.kmctl(t, "apply", "-f", writeManifest(t, crewManifest), "-o", "yaml")
+	out, _, err = s.kmoot(t, "apply", "-f", writeManifest(t, crewManifest), "-o", "yaml")
 	if err != nil || !strings.Contains(out, "kind: Crew") || strings.Contains(out, "managedFields") {
 		t.Errorf("one object prints itself: %q, %v", out, err)
 	}
-	if _, _, err := s.kmctl(t, "apply", "-f", writeManifest(t, crewManifest), "-o", "bogus"); err == nil {
+	if _, _, err := s.kmoot(t, "apply", "-f", writeManifest(t, crewManifest), "-o", "bogus"); err == nil {
 		t.Error("an unknown -o is refused")
 	}
 }
@@ -77,13 +77,13 @@ func TestApply_OutputStructured(t *testing.T) {
 func TestApply_NamespaceAsKubectlChooses(t *testing.T) {
 	s := newFakeAPIServer(t)
 	named := strings.Replace(crewManifest, "name: demo", "name: demo\n  namespace: project-x", 1)
-	if _, _, err := s.kmctl(t, "apply", "-f", writeManifest(t, named)); err != nil {
+	if _, _, err := s.kmoot(t, "apply", "-f", writeManifest(t, named)); err != nil {
 		t.Fatal(err)
 	}
 	if s.objs[objKey("crews", "project-x", "demo")] == nil || s.get("crews", "demo") != nil {
 		t.Error("the manifest's namespace, not the kubeconfig's, must be used")
 	}
-	if _, _, err := s.kmctl(t, "apply", "-f", writeManifest(t, crewManifest)); err != nil || s.get("crews", "demo") == nil {
+	if _, _, err := s.kmoot(t, "apply", "-f", writeManifest(t, crewManifest)); err != nil || s.get("crews", "demo") == nil {
 		t.Errorf("a manifest with no namespace uses the kubeconfig's: %v", err)
 	}
 }
@@ -91,14 +91,14 @@ func TestApply_NamespaceAsKubectlChooses(t *testing.T) {
 func TestApply_ExplicitNamespaceMustAgree(t *testing.T) {
 	s := newFakeAPIServer(t)
 	named := strings.Replace(crewManifest, "name: demo", "name: demo\n  namespace: project-x", 1)
-	if _, _, err := s.kmctl(t, "apply", "-n", "project-x", "-f", writeManifest(t, named)); err != nil {
+	if _, _, err := s.kmoot(t, "apply", "-n", "project-x", "-f", writeManifest(t, named)); err != nil {
 		t.Errorf("-n that agrees with the manifest is fine: %v", err)
 	}
-	_, _, err := s.kmctl(t, "apply", "-n", "other", "-f", writeManifest(t, named))
+	_, _, err := s.kmoot(t, "apply", "-n", "other", "-f", writeManifest(t, named))
 	if err == nil || !strings.Contains(err.Error(), `names namespace "project-x" but -n says "other"`) {
 		t.Errorf("-n that disagrees is a conflict, got %v", err)
 	}
-	if _, _, err := s.kmctl(t, "apply", "-n", "other", "-f", writeManifest(t, crewManifest)); err != nil || s.objs[objKey("crews", "other", "demo")] == nil {
+	if _, _, err := s.kmoot(t, "apply", "-n", "other", "-f", writeManifest(t, crewManifest)); err != nil || s.objs[objKey("crews", "other", "demo")] == nil {
 		t.Errorf("-n sets the namespace of a manifest that names none: %v", err)
 	}
 }
@@ -107,10 +107,10 @@ func TestApply_ExplicitNamespaceMustAgree(t *testing.T) {
 func TestApply_ScaffoldLandsInItsOwnNamespace(t *testing.T) {
 	s := newFakeAPIServer(t)
 	dir := t.TempDir()
-	if _, _, err := s.kmctl(t, "crew", "init", "hello", "--no-input", "--dir", dir); err != nil {
+	if _, _, err := s.kmoot(t, "crew", "init", "hello", "--no-input", "--dir", dir); err != nil {
 		t.Fatal(err)
 	}
-	out, _, err := s.kmctl(t, "apply", "-f", filepath.Join(dir, "hello"))
+	out, _, err := s.kmoot(t, "apply", "-f", filepath.Join(dir, "hello"))
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -135,7 +135,7 @@ func TestApply_MissingNamespaceHintsTheMoot(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.missingNS = map[string]bool{contextNS: true}
 	stderr, code := s.run(t, "apply", "-f", writeManifest(t, crewManifest))
-	if code != 1 || !strings.Contains(stderr, `namespace "team-a" does not exist`) || !strings.Contains(stderr, "kmctl moot create team-a") {
+	if code != 1 || !strings.Contains(stderr, `namespace "team-a" does not exist`) || !strings.Contains(stderr, "kubectl kmoot moot create team-a") {
 		t.Errorf("exit %d, stderr %q", code, stderr)
 	}
 }
@@ -173,7 +173,7 @@ func TestDelete_ListsOneObjectPerLineAndSupportsOutput(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("crews", contextNS, "one", nil)
 	s.add("crews", contextNS, "two", nil)
-	out, errOut, err := s.kmctlWithInput(t, "y\n", "delete", "-f", writeManifest(t, twoCrewManifest), "-o", "name")
+	out, errOut, err := s.kmootWithInput(t, "y\n", "delete", "-f", writeManifest(t, twoCrewManifest), "-o", "name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestDelete_ListsOneObjectPerLineAndSupportsOutput(t *testing.T) {
 func TestDelete_DryRunAndUsageErrors(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("crews", contextNS, "one", nil)
-	out, errOut, err := s.kmctl(t, "delete", "crew", "one", "--dry-run")
+	out, errOut, err := s.kmoot(t, "delete", "crew", "one", "--dry-run")
 	if err != nil || out != "crew/one deleted (dry run)\n" || strings.Contains(errOut, "[y/N]") || s.get("crews", "one") == nil {
 		t.Errorf("dry run: %q %q %v", out, errOut, err)
 	}

@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// invocation is one `kmctl ...` command found in text. runnable marks a command
+// invocation is one `kubectl kmoot ...` command found in text. runnable marks a command
 // written to be run as is (a line of a fenced code block, or a help Example), so
 // its argument count is checked too; a mention in prose or a code span is
 // checked for its command path and flags.
@@ -23,22 +23,22 @@ type invocation struct {
 }
 
 func (i invocation) String() string {
-	return fmt.Sprintf("%s: kmctl %s", i.where, strings.Join(i.args, " "))
+	return fmt.Sprintf("%s: kubectl kmoot %s", i.where, strings.Join(i.args, " "))
 }
 
-// kmctlWord finds "kmctl " as a word: not inside a path, a flag, or another word.
-var kmctlWord = regexp.MustCompile(`(^|[^A-Za-z0-9_./-])kmctl\s`)
+// kmootWord finds "kubectl kmoot " as a word: not inside a path, a flag, or another word.
+var kmootWord = regexp.MustCompile(`(^|[^A-Za-z0-9_./-])kubectl kmoot\s`)
 
 // commandEnd holds the characters that end a shell command outside quotes: a
 // closing backtick or parenthesis, a separator, a pipe, or a redirection.
 const commandEnd = "`);|&>"
 
-// continuedLine finds a kmctl command continued onto the next line.
-var continuedLine = regexp.MustCompile(`(?m)kmctl .*\\$`)
+// continuedLine finds a kubectl kmoot command continued onto the next line.
+var continuedLine = regexp.MustCompile(`(?m)kubectl kmoot .*\\$`)
 
-// kmctlInvocations finds every `kmctl ...` in a file's text. allRunnable treats
+// kmootInvocations finds every `kubectl kmoot ...` in a file's text. allRunnable treats
 // every line as runnable (help Examples); otherwise only fenced code lines are.
-func kmctlInvocations(file, text string, allRunnable bool) []invocation {
+func kmootInvocations(file, text string, allRunnable bool) []invocation {
 	var out []invocation
 	fenced := false
 	for n, line := range strings.Split(text, "\n") {
@@ -47,19 +47,19 @@ func kmctlInvocations(file, text string, allRunnable bool) []invocation {
 			fenced = !fenced
 			continue
 		}
-		runnable := allRunnable || (fenced && strings.HasPrefix(trimmed, "kmctl "))
-		for _, seg := range kmctlSegments(line) {
+		runnable := allRunnable || (fenced && strings.HasPrefix(trimmed, "kubectl kmoot "))
+		for _, seg := range kmootSegments(line) {
 			out = append(out, invocation{where: fmt.Sprintf("%s:%d", file, n+1), args: tokenize(seg), runnable: runnable})
 		}
 	}
 	return out
 }
 
-// kmctlSegments returns the text after each "kmctl " on a line; tokenize finds
+// kmootSegments returns the text after each "kubectl kmoot " on a line; tokenize finds
 // where each command ends.
-func kmctlSegments(line string) []string {
+func kmootSegments(line string) []string {
 	var segs []string
-	for _, m := range kmctlWord.FindAllStringIndex(line, -1) {
+	for _, m := range kmootWord.FindAllStringIndex(line, -1) {
 		segs = append(segs, line[m[1]:])
 	}
 	return segs
@@ -70,7 +70,7 @@ func kmctlSegments(line string) []string {
 // character or a # comment. Prose ends it too: an unquoted word with trailing
 // punctuation (kept without it), or a quote that never closes (a YAML string
 // around the mention). A mention in prose of a command without subcommands
-// ("kmctl apply takes only ...") is checked for its path and flags, not its
+// ("kubectl kmoot apply takes only ...") is checked for its path and flags, not its
 // arguments.
 func tokenize(seg string) []string {
 	var toks []string
@@ -191,8 +191,8 @@ var scaffoldCases = map[string]scaffoldCase{
 	"chart-5":     {scaffold.Options{Name: "hello", Members: 5, Chart: true}, chartSteps},
 }
 
-// renderedInvocations renders one scaffold and returns its kmctl invocations,
-// failing on a kmctl line continued with a backslash (the extractor reads one line).
+// renderedInvocations renders one scaffold and returns its kubectl kmoot invocations,
+// failing on a kubectl kmoot line continued with a backslash (the extractor reads one line).
 func renderedInvocations(t *testing.T, name string, o scaffold.Options) []invocation {
 	t.Helper()
 	files, err := scaffold.Generate(o)
@@ -207,20 +207,20 @@ func renderedInvocations(t *testing.T, name string, o scaffold.Options) []invoca
 	var invs []invocation
 	for _, p := range paths {
 		if continuedLine.MatchString(files[p]) {
-			t.Errorf("%s/%s: a kmctl line continues with a backslash; keep each command on one line", name, p)
+			t.Errorf("%s/%s: a kubectl kmoot line continues with a backslash; keep each command on one line", name, p)
 		}
-		invs = append(invs, kmctlInvocations(name+"/"+p, files[p], false)...)
+		invs = append(invs, kmootInvocations(name+"/"+p, files[p], false)...)
 	}
 	return invs
 }
 
-// commandPath is the resolved command path of a valid invocation, without "kmctl".
+// commandPath is the resolved command path of a valid invocation, without "kubectl kmoot".
 func commandPath(inv invocation) string {
 	cmd, _, _ := NewRootCommand().Find(inv.args)
-	return strings.TrimPrefix(cmd.CommandPath(), "kmctl ")
+	return strings.TrimPrefix(cmd.CommandPath(), "kubectl kmoot ")
 }
 
-// Every kmctl command the starter crew's README, chart, and manifests tell a
+// Every kubectl kmoot command the starter crew's README, chart, and manifests tell a
 // reader to run is a real command with real flags, and each README walks
 // through its runnable steps.
 func TestScaffoldNamesOnlyRealCommands(t *testing.T) {
@@ -237,7 +237,7 @@ func TestScaffoldNamesOnlyRealCommands(t *testing.T) {
 		}
 		sort.Strings(steps)
 		if !slices.Equal(steps, c.want) {
-			t.Errorf("%s: runnable kmctl steps = %v, want %v", name, steps, c.want)
+			t.Errorf("%s: runnable kubectl kmoot steps = %v, want %v", name, steps, c.want)
 		}
 	}
 }
@@ -246,7 +246,7 @@ func TestScaffoldNamesOnlyRealCommands(t *testing.T) {
 func TestExamplesNameOnlyRealCommands(t *testing.T) {
 	var walk func(*cobra.Command)
 	walk = func(c *cobra.Command) {
-		for _, inv := range kmctlInvocations(c.CommandPath()+" example", c.Example, true) {
+		for _, inv := range kmootInvocations(c.CommandPath()+" example", c.Example, true) {
 			if err := checkInvocation(inv); err != nil {
 				t.Errorf("%s: %v", inv, err)
 			}
@@ -277,7 +277,7 @@ func TestCheckInvocationRejects(t *testing.T) {
 	for _, c := range bad {
 		inv := invocation{args: tokenize(c.line), runnable: c.runnable}
 		if checkInvocation(inv) == nil {
-			t.Errorf("kmctl %s: want an error", c.line)
+			t.Errorf("kubectl kmoot %s: want an error", c.line)
 		}
 	}
 	good := invocation{args: tokenize("crew get hello -n crew-hello"), runnable: true}
@@ -288,9 +288,9 @@ func TestCheckInvocationRejects(t *testing.T) {
 
 // The wordings the scaffold used to ship are caught end to end.
 func TestOldScaffoldWordingIsRejected(t *testing.T) {
-	text := "```bash\nkmctl crew status hello -n crew-hello   # wait for Ready\n```\n" +
-		"# kmctl applies only kubemoot.ai kinds, so apply this file with kubectl:\n"
-	invs := kmctlInvocations("old", text, false)
+	text := "```bash\nkubectl kmoot crew status hello -n crew-hello   # wait for Ready\n```\n" +
+		"# kubectl kmoot applies only kubemoot.ai kinds, so apply this file with kubectl:\n"
+	invs := kmootInvocations("old", text, false)
 	if len(invs) != 2 {
 		t.Fatalf("want 2 invocations, got %v", invs)
 	}
@@ -320,7 +320,7 @@ func TestTokenize(t *testing.T) {
 		"get x>out":                      {"get", "x"},
 		"get x 2> err":                   {"get", "x"},
 		"get x # note":                   {"get", "x"},
-		"get x && kmctl y":               {"get", "x"},
+		"get x && kubectl kmoot y":       {"get", "x"},
 	}
 	for in, want := range cases {
 		if got := tokenize(in); !slices.Equal(got, want) {
@@ -331,33 +331,33 @@ func TestTokenize(t *testing.T) {
 
 func TestKmctlInvocationsExtraction(t *testing.T) {
 	text := strings.Join([]string{
-		"Scaffolded by `kmctl create`: a guide.",
-		"description: \"scaffolded by kmctl create.\"",
-		"# pointing at a server (kmctl model list):",
+		"Scaffolded by `kubectl kmoot create`: a guide.",
+		"description: \"scaffolded by kubectl kmoot create.\"",
+		"# pointing at a server (kubectl kmoot model list):",
 		"```bash",
-		"kmctl conversation ask hello \"What is up? Tell me.\" -n ns   # comment",
-		"$ kmctl apply -n ns -f . && kmctl crew get hello; echo done",
-		"kmctl fitness run -f f.yaml > out.txt 2> err.txt",
+		"kubectl kmoot conversation ask hello \"What is up? Tell me.\" -n ns   # comment",
+		"$ kubectl kmoot apply -n ns -f . && kubectl kmoot crew get hello; echo done",
+		"kubectl kmoot fitness run -f f.yaml > out.txt 2> err.txt",
 		"```",
-		"Apply it again (`kmctl apply -n ns -f .`); then",
-		"Quoted 'kmctl crew list' and [kmctl agent list].",
-		"notkmctl x, /usr/bin/kmctl y, --kmctl z",
+		"Apply it again (`kubectl kmoot apply -n ns -f .`); then",
+		"Quoted 'kubectl kmoot crew list' and [kubectl kmoot agent list].",
+		"notkubectl kmoot x, /usr/bin/kubectl kmoot y, --kubectl kmoot z",
 	}, "\n")
-	got := kmctlInvocations("f", text, false)
+	got := kmootInvocations("f", text, false)
 	want := []struct {
 		line     string
 		runnable bool
 	}{
-		{"f:1: kmctl create", false},
-		{"f:2: kmctl create", false},
-		{"f:3: kmctl model list", false},
-		{"f:5: kmctl conversation ask hello What is up? Tell me. -n ns", true},
-		{"f:6: kmctl apply -n ns -f .", true},
-		{"f:6: kmctl crew get hello", true},
-		{"f:7: kmctl fitness run -f f.yaml", true},
-		{"f:9: kmctl apply -n ns -f .", false},
-		{"f:10: kmctl crew list", false},
-		{"f:10: kmctl agent list", false},
+		{"f:1: kubectl kmoot create", false},
+		{"f:2: kubectl kmoot create", false},
+		{"f:3: kubectl kmoot model list", false},
+		{"f:5: kubectl kmoot conversation ask hello What is up? Tell me. -n ns", true},
+		{"f:6: kubectl kmoot apply -n ns -f .", true},
+		{"f:6: kubectl kmoot crew get hello", true},
+		{"f:7: kubectl kmoot fitness run -f f.yaml", true},
+		{"f:9: kubectl kmoot apply -n ns -f .", false},
+		{"f:10: kubectl kmoot crew list", false},
+		{"f:10: kubectl kmoot agent list", false},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d invocations %v, want %d", len(got), got, len(want))

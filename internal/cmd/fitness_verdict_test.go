@@ -69,15 +69,15 @@ func checkVerdict(t *testing.T, name string, want []string, err error) {
 			t.Errorf("%s: %q lacks %q", name, err.Error(), w)
 		}
 	}
-	if ce, ok := clierr.As(err); !ok || !strings.Contains(ce.Hint, "kmctl fitness get s") {
-		t.Errorf("%s: the hint names kmctl fitness get: %v", name, err)
+	if ce, ok := clierr.As(err); !ok || !strings.Contains(ce.Hint, "kubectl kmoot fitness get s") {
+		t.Errorf("%s: the hint names kubectl kmoot fitness get: %v", name, err)
 	}
 }
 
 func TestScenarioVerdict(t *testing.T) {
 	cf := func(status map[string]any) *unstructured.Unstructured {
 		return &unstructured.Unstructured{Object: map[string]any{
-			"metadata": map[string]any{"name": "starter-pods-kmctl-x"}, "status": status}}
+			"metadata": map[string]any{"name": "starter-pods-kmoot-x"}, "status": status}}
 	}
 	for _, phase := range []string{"Passed", "Running", ""} {
 		if err := scenarioVerdict(cf(map[string]any{"phase": phase}), "pods"); err != nil {

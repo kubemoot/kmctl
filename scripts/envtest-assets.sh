@@ -2,7 +2,7 @@
 # Prints the directory of the envtest API server binaries (KUBEBUILDER_ASSETS),
 # installing setup-envtest into ./bin and downloading the binaries on first use.
 # go.mod is the version source: setup-envtest comes from the release branch of the
-# controller-runtime kmctl builds with, and the API server is the Kubernetes minor
+# controller-runtime kmoot builds with, and the API server is the Kubernetes minor
 # of its client-go.
 set -euo pipefail
 cd "$(dirname "$0")/.."

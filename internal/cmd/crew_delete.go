@@ -24,16 +24,16 @@ func newCrewDeleteCommand(f *client.Factory) *cobra.Command {
 		Short:       "Delete a crew and every Kubemoot object labeled for it",
 		Long: `Delete removes the Crew and every Kubemoot object in its namespace that carries the label
 kubemoot.ai/crew=NAME (the crew's prompt modules, MCP servers, gateways, scheduling policy and
-agents, which "kmctl crew init" labels). It lists them one per line, asks, and deletes. The
-operator's finalizers and owner refs then remove what the crew owns, often before kmctl reaches
+agents, which "kubectl kmoot crew init" labels). It lists them one per line, asks, and deletes. The
+operator's finalizers and owner refs then remove what the crew owns, often before kmoot reaches
 it: an object it listed that is gone by then is reported as "already removed with its crew" and
 counts as deleted.
 
 The namespace is -n when given. Otherwise it is the current namespace if the crew is there, else
-the namespace named NAME, the one "kmctl crew init NAME" scaffolds for. kmctl manages Kubemoot
+the namespace named NAME, the one "kubectl kmoot crew init NAME" scaffolds for. kmoot manages Kubemoot
 objects only: a ServiceAccount, Role or ConfigMap the scaffold also labeled is left, and the
 command says how to remove them with kubectl. It does not delete a Moot or its namespace;
-"kmctl moot delete" does.
+"kubectl kmoot moot delete" does.
 
 When the Crew itself is already gone, the command refuses rather than delete what it left behind
 (a name given wrongly would otherwise remove another crew's leftovers); --force deletes the
@@ -41,10 +41,10 @@ labeled leftovers anyway.
 
 Pass --yes to skip the question, --dry-run to have the API server check the deletes and change
 nothing, or --ignore-not-found to succeed when the crew is already gone.`,
-		Example: `  kmctl crew delete demo
-  kmctl crew delete demo -n team-a --dry-run
-  kmctl crew delete demo --yes --ignore-not-found
-  kmctl crew delete demo -n team-a --force   # the Crew is gone; remove what it left`,
+		Example: `  kubectl kmoot crew delete demo
+  kubectl kmoot crew delete demo -n team-a --dry-run
+  kubectl kmoot crew delete demo --yes --ignore-not-found
+  kubectl kmoot crew delete demo -n team-a --force   # the Crew is gone; remove what it left`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeNames(f, resource.Crew),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -190,7 +190,7 @@ func hasVerbs(have []string, want ...string) bool {
 	return true
 }
 
-// hintLeftovers says how to remove what the scaffold labeled that kmctl does not manage.
+// hintLeftovers says how to remove what the scaffold labeled that kmoot does not manage.
 func hintLeftovers(cmd *cobra.Command, crew, ns string, df deleteFlags) {
 	if df.dryRun || df.outFmt != "" {
 		return

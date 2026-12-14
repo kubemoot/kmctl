@@ -23,7 +23,7 @@
 
   1. Ask the crew a question. The first answer loads the model, so allow a
      minute or two.
-       kmctl --context kind-kubemoot conversation ask hello '<your question>' -n hello
+       kubectl kmoot --context kind-kubemoot conversation ask hello '<your question>' -n hello
 
   2. Watch the crew discuss it in the dashboard
      (http://localhost:8080/dashboard).
@@ -34,6 +34,6 @@
        kubectl --context kind-kubemoot apply -f CONFIG_DIR/model.yaml
 
   4. Remove it. The model file stays.
-       kmctl uninstall --context kind-kubemoot
+       kubectl kmoot uninstall --context kind-kubemoot
 
   More: https://kubemoot.org/docs/introduction/next-steps/

@@ -34,7 +34,7 @@ func TestModelAddition_Validate(t *testing.T) {
 	}
 }
 
-// dns1123 is a DNS-1123 subdomain made of labels without dots, as kmctl writes them.
+// dns1123 is a DNS-1123 subdomain made of labels without dots, as kmoot writes them.
 var dns1123 = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 
 func TestModelObjectName(t *testing.T) {
@@ -107,7 +107,7 @@ func TestModelAddition_ObjectWithoutOptions(t *testing.T) {
 func TestModelAdd_AppliesInTheServersNamespace(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("modelservers", "kubemoot", "vllm-gpu", nil)
-	out, _, err := s.kmctl(t, "model", "add", "qwen3-14b", "--model-server", "vllm-gpu", "--parameters", "14B", "--capabilities", "tool-calling")
+	out, _, err := s.kmoot(t, "model", "add", "qwen3-14b", "--model-server", "vllm-gpu", "--parameters", "14B", "--capabilities", "tool-calling")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestModelAdd_KeepsTheGlobalServerFlag(t *testing.T) {
 func TestModelAdd_DryRunStoresNothing(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("modelservers", "kubemoot", "ollama-gpu", nil)
-	out, _, err := s.kmctl(t, "model", "add", "qwen3:8b", "--model-server", "ollama-gpu", "--dry-run", "--capabilities", "tool-calling, reasoning")
+	out, _, err := s.kmoot(t, "model", "add", "qwen3:8b", "--model-server", "ollama-gpu", "--dry-run", "--capabilities", "tool-calling, reasoning")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,20 +156,20 @@ func TestModelAdd_DryRunStoresNothing(t *testing.T) {
 
 func TestModelAdd_FindsTheServerOrSaysWhy(t *testing.T) {
 	s := newFakeAPIServer(t)
-	if _, _, err := s.kmctl(t, "model", "add", "m", "--model-server", "nowhere"); err == nil || !strings.Contains(err.Error(), `no model server "nowhere" in the cluster`) {
+	if _, _, err := s.kmoot(t, "model", "add", "m", "--model-server", "nowhere"); err == nil || !strings.Contains(err.Error(), `no model server "nowhere" in the cluster`) {
 		t.Errorf("want a no-such-server error, got %v", err)
 	}
 	s.add("modelservers", "a", "gpu", nil)
 	s.add("modelservers", "b", "gpu", nil)
-	if _, _, err := s.kmctl(t, "model", "add", "m", "--model-server", "gpu"); err == nil || !strings.Contains(err.Error(), "several namespaces: a, b") {
+	if _, _, err := s.kmoot(t, "model", "add", "m", "--model-server", "gpu"); err == nil || !strings.Contains(err.Error(), "several namespaces: a, b") {
 		t.Errorf("want an ambiguous-server error, got %v", err)
 	}
-	out, _, err := s.kmctl(t, "model", "add", "m", "--model-server", "gpu", "-n", "b")
+	out, _, err := s.kmoot(t, "model", "add", "m", "--model-server", "gpu", "-n", "b")
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, "-n picks", out, "applied in namespace b")
-	if _, _, err := s.kmctl(t, "model", "add", "m", "--model-server", "gpu", "-n", "c"); err == nil {
+	if _, _, err := s.kmoot(t, "model", "add", "m", "--model-server", "gpu", "-n", "c"); err == nil {
 		t.Error("-n c has no such server: want an error")
 	}
 }
@@ -183,7 +183,7 @@ func TestModelAdd_RejectsBadInputBeforeTheCluster(t *testing.T) {
 		"unknown capability":                      {"model", "add", "m", "--model-server", "s", "--capabilities", "flying"},
 	}
 	for want, args := range cases {
-		if _, _, err := s.kmctl(t, args...); err == nil || !strings.Contains(err.Error(), want) {
+		if _, _, err := s.kmoot(t, args...); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%v: want an error saying %q, got %v", args, want, err)
 		}
 	}

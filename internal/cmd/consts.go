@@ -55,7 +55,9 @@ const (
 
 // Program.
 const (
-	programName = "kmctl"
+	programName = "kmoot"
+	// pluginDisplayName is how help, usage and errors name the root command: kubectl runs the plugin as `kubectl kmoot`.
+	pluginDisplayName = "kubectl kmoot"
 )
 
 // Resource names.

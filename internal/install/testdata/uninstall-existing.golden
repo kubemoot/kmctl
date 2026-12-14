@@ -1,7 +1,7 @@
 
-── Kubemoot Uninstaller ────────────────────────────────────────────────────────────── kmctl dev ──
+── Kubemoot Uninstaller ────────────────────────────────────────────────────────────── kmoot dev ──
 
-  Removes what kmctl install added to prod.
+  Removes what kubectl kmoot install added to prod.
 
 ── What the uninstall will do ─────────────────────────────────────────────────────────────────────
 
@@ -35,7 +35,7 @@
 ── Next steps ─────────────────────────────────────────────────────────────────────────────────────
 
   1. Install again.
-       kmctl install
+       kubectl kmoot install
 
   2. Delete the model file when you no longer need it.
        rm 'CONFIG_DIR/model.yaml'

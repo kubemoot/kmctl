@@ -19,7 +19,7 @@ import (
 	"k8s.io/client-go/rest"
 )
 
-// factNamePattern is what a topic and a key may be: the operator refuses anything else, so kmctl
+// factNamePattern is what a topic and a key may be: the operator refuses anything else, so kmoot
 // refuses it first, before it calls.
 var factNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
@@ -143,19 +143,19 @@ func newPutSpec(add bool) putSpec {
 		return putSpec{"add CREW TOPIC KEY [VALUE]", "Add a fact to a crew's or the Moot's memory",
 			`Add a fact under TOPIC and KEY to the memory of CREW, or to the Moot's with --scope moot,
 which every crew of the namespace shares. It fails when that fact already exists; replace an
-existing one with "kmctl memory edit". The value is the VALUE argument, or the content of
+existing one with "kubectl kmoot memory edit". The value is the VALUE argument, or the content of
 --from-file (- reads stdin).`,
-			`  kmctl memory add homelab-pilot hardware gpu0 "RTX 5090, 32 GiB" -n crew-homelab-pilot
-  kmctl memory add homelab-pilot notes rack --from-file rack.txt -n crew-homelab-pilot
-  kmctl memory add homelab-pilot policy backups "restores are tested monthly" --scope moot -n crew-homelab-pilot`,
+			`  kubectl kmoot memory add homelab-pilot hardware gpu0 "RTX 5090, 32 GiB" -n crew-homelab-pilot
+  kubectl kmoot memory add homelab-pilot notes rack --from-file rack.txt -n crew-homelab-pilot
+  kubectl kmoot memory add homelab-pilot policy backups "restores are tested monthly" --scope moot -n crew-homelab-pilot`,
 			"add", "added"}
 	}
 	return putSpec{"edit CREW TOPIC KEY [VALUE]", "Change a fact in a crew's or the Moot's memory",
 		`Replace the value of a fact the memory already holds, under TOPIC and KEY. It fails when
-the fact does not exist; add one with "kmctl memory add". The value is the VALUE argument, or the
+the fact does not exist; add one with "kubectl kmoot memory add". The value is the VALUE argument, or the
 content of --from-file (- reads stdin).`,
-		`  kmctl memory edit homelab-pilot hardware gpu0 "RTX 5090, 32 GiB, water cooled" -n crew-homelab-pilot
-  echo "new text" | kmctl memory edit homelab-pilot notes rack --from-file - -n crew-homelab-pilot`,
+		`  kubectl kmoot memory edit homelab-pilot hardware gpu0 "RTX 5090, 32 GiB, water cooled" -n crew-homelab-pilot
+  echo "new text" | kubectl kmoot memory edit homelab-pilot notes rack --from-file - -n crew-homelab-pilot`,
 		"edit", "changed"}
 }
 
@@ -169,7 +169,7 @@ func newMemoryPutCommand(f *client.Factory, add bool) *cobra.Command {
 
 A topic and a key are 1 to 64 letters, digits, dots, hyphens or underscores, starting with a letter
 or digit. Agents read and trust facts, so the store refuses a value that holds a credential (a bearer
-token, an API key, a password in a URL, a private key header) and kmctl prints the reason; there is
+token, an API key, a password in a URL, a private key header) and kmoot prints the reason; there is
 no way around it. The fact is recorded as written by "administrator", and the change is audited
 without its text. You need update on the Crew, or on the Moot with --scope moot. Nothing is sent
 with --dry-run.`,
@@ -271,9 +271,9 @@ func newMemoryDeleteCommand(f *client.Factory) *cobra.Command {
 KEY. It fails when there is no such fact. It asks first unless --yes is given, and sends nothing
 with --dry-run. You need update on the Crew, or on the Moot with --scope moot. The change is
 audited without the fact's text.`,
-		Example: `  kmctl memory delete homelab-pilot hardware gpu0 -n crew-homelab-pilot
-  kmctl memory delete homelab-pilot hardware gpu0 --yes -n crew-homelab-pilot
-  kmctl memory delete homelab-pilot policy backups --scope moot --dry-run -n crew-homelab-pilot`,
+		Example: `  kubectl kmoot memory delete homelab-pilot hardware gpu0 -n crew-homelab-pilot
+  kubectl kmoot memory delete homelab-pilot hardware gpu0 --yes -n crew-homelab-pilot
+  kubectl kmoot memory delete homelab-pilot policy backups --scope moot --dry-run -n crew-homelab-pilot`,
 		Args:              cobra.ExactArgs(3),
 		ValidArgsFunction: completeCrewArg(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -324,12 +324,12 @@ func newMemoryClearCommand(f *client.Factory) *cobra.Command {
 		Long: `Delete every fact of one scope: the memory of CREW, or with --scope moot the Moot's, which every
 crew of the namespace shares. A crew of the same name in another namespace, and a crew whose
 name only starts with this one, keep their facts, and a person's facts are never touched. This
-cannot be undone: export the memory first with "kmctl memory export" to keep a copy. It asks first
+cannot be undone: export the memory first with "kubectl kmoot memory export" to keep a copy. It asks first
 unless --yes is given, and sends nothing with --dry-run. You need update on the Crew, or on the
 Moot with --scope moot. The change is audited without the facts' text.`,
-		Example: `  kmctl memory export homelab-pilot -n crew-homelab-pilot && kmctl memory clear homelab-pilot -n crew-homelab-pilot
-  kmctl memory clear homelab-pilot --scope moot --yes -n crew-homelab-pilot
-  kmctl memory clear homelab-pilot --dry-run -n crew-homelab-pilot`,
+		Example: `  kubectl kmoot memory export homelab-pilot -n crew-homelab-pilot && kubectl kmoot memory clear homelab-pilot -n crew-homelab-pilot
+  kubectl kmoot memory clear homelab-pilot --scope moot --yes -n crew-homelab-pilot
+  kubectl kmoot memory clear homelab-pilot --dry-run -n crew-homelab-pilot`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeCrewArg(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -371,7 +371,7 @@ func runMemoryClear(cmd *cobra.Command, f *client.Factory, t memoryTarget, o mem
 	}
 	if err := json.Unmarshal(raw, &res); err != nil {
 		return clierr.New("the operator's answer to the clear is not readable",
-			"The memory may have been cleared; check with: kmctl memory export "+t.crew+" --report --scope "+t.scope+" -n "+t.namespace, err)
+			"The memory may have been cleared; check with: kubectl kmoot memory export "+t.crew+" --report --scope "+t.scope+" -n "+t.namespace, err)
 	}
 	if res.Facts == 0 {
 		_, err = fmt.Fprintf(w, "%s holds no facts\n", t.owner())
@@ -398,7 +398,7 @@ func explainMemoryChange(err error, routes reportRoutes, t memoryTarget, action 
 	case http.StatusBadRequest:
 		return usageError{errors.New(text)}
 	case http.StatusConflict:
-		return clierr.New("the fact already exists: "+t.fact()+" of "+t.owner(), `Replace it with "kmctl memory edit".`, err)
+		return clierr.New("the fact already exists: "+t.fact()+" of "+t.owner(), `Replace it with "kubectl kmoot memory edit".`, err)
 	case http.StatusNotFound:
 		return explainMemoryNotFound(err, t, action)
 	case http.StatusUnprocessableEntity:
@@ -410,10 +410,10 @@ func explainMemoryChange(err error, routes reportRoutes, t memoryTarget, action 
 
 func explainMemoryNotFound(err error, t memoryTarget, action string) error {
 	if action == "clear" {
-		return clierr.New("the operator does not know "+t.owner(), "Check the crew name and the namespace with: kmctl crew list -n "+t.namespace, err)
+		return clierr.New("the operator does not know "+t.owner(), "Check the crew name and the namespace with: kubectl kmoot crew list -n "+t.namespace, err)
 	}
 	return clierr.New("no such fact: "+t.fact()+" of "+t.owner(),
-		`See what the memory holds with "kmctl memory export", or add the fact with "kmctl memory add". If the fact is there, check the crew name and the namespace.`, err)
+		`See what the memory holds with "kubectl kmoot memory export", or add the fact with "kubectl kmoot memory add". If the fact is there, check the crew name and the namespace.`, err)
 }
 
 // explainMemoryServer explains the operator's 502 and 503. The audit-trail 502 is told apart by its
@@ -429,7 +429,7 @@ func explainMemoryServer(err error, se *apierrors.StatusError, t memoryTarget, t
 			"The store may be down; see the operator's logs with: kubectl logs -n "+defaultOperatorNamespace+operatorDeploy, err)
 	case http.StatusServiceUnavailable:
 		return clierr.New("the operator cannot change memory: "+text,
-			"The namespace's Moot store may not be configured; check the Moots you may see with: kmctl moot list", err)
+			"The namespace's Moot store may not be configured; check the Moots you may see with: kubectl kmoot moot list", err)
 	}
 	return clierr.New("the operator could not change the memory: "+text, "See the operator's logs with: kubectl logs -n "+defaultOperatorNamespace+operatorDeploy, err)
 }

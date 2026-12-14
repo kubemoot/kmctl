@@ -7,7 +7,7 @@ import (
 )
 
 // newPromptCommand groups the PromptModule subcommands. Authoring stays in
-// CrewForge / kmctl apply; these are read-focused (use -o yaml to read the ADL).
+// CrewForge / kubectl kmoot apply; these are read-focused (use -o yaml to read the ADL).
 func newPromptCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "prompt",

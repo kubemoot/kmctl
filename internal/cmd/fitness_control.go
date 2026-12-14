@@ -29,7 +29,7 @@ var suiteControls = []suiteControl{
 	{
 		verb: "pause", past: "paused", short: "Pause a fitness suite",
 		long: `Pause sets spec.suspend on the suite. The iteration that is running finishes, no new
-one starts, and the suite's phase becomes Paused. Resume it with "kmctl fitness resume".`,
+one starts, and the suite's phase becomes Paused. Resume it with "kubectl kmoot fitness resume".`,
 		spec: map[string]any{"suspend": true}, refuseWhenFinished: true,
 	},
 	{
@@ -41,7 +41,7 @@ one starts, and the suite's phase becomes Paused. Resume it with "kmctl fitness 
 		verb: verbStop, past: "stopped", short: "Stop a fitness suite",
 		long: `Stop sets spec.cancel on the suite. The operator deletes the iteration in flight,
 the suite's phase becomes Cancelled, and a partial XLSX report is written. A stopped
-suite cannot be resumed; run it again, or delete it with "kmctl delete crewfitnesssuite".
+suite cannot be resumed; run it again, or delete it with "kubectl kmoot delete crewfitnesssuite".
 It asks first unless --yes is given.`,
 		spec:    map[string]any{"cancel": true},
 		confirm: "Stop suite %s? Its running iteration is deleted and the suite ends Cancelled.", refuseWhenFinished: true,
@@ -67,7 +67,7 @@ func newSuiteControlCommand(f *client.Factory, dyn func() (dynamic.Interface, er
 It changes the suite with your kubeconfig credentials, so you need patch on
 crewfitnesssuites in the suite's namespace. With --dry-run the API server checks the
 change and your access and stores nothing.`,
-		Example:           fmt.Sprintf("  kmctl fitness %s demo-starter\n  kmctl fitness %s demo-starter --dry-run", c.verb, c.verb),
+		Example:           fmt.Sprintf("  kubectl kmoot fitness %s demo-starter\n  kubectl kmoot fitness %s demo-starter --dry-run", c.verb, c.verb),
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeNames(f, resource.CrewFitnessSuite),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -114,7 +114,7 @@ func checkSuiteState(suite *unstructured.Unstructured, c suiteControl) error {
 	phase, _, _ := unstructured.NestedString(suite.Object, "status", "phase")
 	if c.refuseWhenFinished && isTerminalPhase(phase) {
 		return clierr.New(fmt.Sprintf("suite %s is already %s; there is nothing to %s", suite.GetName(), phase, c.verb),
-			`Run it again with "kmctl fitness run", or remove it with "kmctl delete crewfitnesssuite".`, nil)
+			`Run it again with "kubectl kmoot fitness run", or remove it with "kubectl kmoot delete crewfitnesssuite".`, nil)
 	}
 	return nil
 }

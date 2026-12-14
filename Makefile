@@ -1,4 +1,4 @@
-BINARY  := kmctl
+BINARY  := kubectl-kmoot
 MODULE  := github.com/kubemoot/kmctl
 VERSION ?= dev
 LDFLAGS := -s -w -X $(MODULE)/internal/version.Version=$(VERSION)
@@ -8,7 +8,7 @@ GOLANGCI_LINT := $(LOCALBIN)/golangci-lint
 GOLANGCI_LINT_VERSION ?= v2.14.0
 
 .PHONY: build
-build: ## Build the kmctl binary
+build: ## Build the kubectl-kmoot binary
 	CGO_ENABLED=0 go build -ldflags="$(LDFLAGS)" -o $(BINARY) .
 
 .PHONY: build-all
@@ -25,7 +25,7 @@ test-race: ## Run unit tests with the race detector (requires CGO)
 
 ENVTEST := $(LOCALBIN)/setup-envtest
 # go.mod is the version source, as in the integration workflow: setup-envtest from
-# the controller-runtime release branch kmctl builds with, and the API server at
+# the controller-runtime release branch kmoot builds with, and the API server at
 # the Kubernetes minor of its client-go.
 ENVTEST_VERSION ?= $(shell go list -m -f '{{.Version}}' sigs.k8s.io/controller-runtime | sed -E 's/^v([0-9]+)\.([0-9]+)\..*/release-\1.\2/')
 ENVTEST_K8S_VERSION ?= $(shell go list -m -f '{{.Version}}' k8s.io/client-go | sed -E 's/^v0\.([0-9]+)\..*/1.\1/')
@@ -40,11 +40,11 @@ test-integration: setup-envtest ## Tier 2 drift tests vs current CRDs (set KMCTL
 		go test -tags=integration ./internal/integration/...
 
 .PHONY: test-scaffold-applies
-test-scaffold-applies: ## kmctl crew init's output applies to the Kubemoot API (CRDs from go.mod's pin; CRD_DIR=... to choose)
+test-scaffold-applies: ## kubectl kmoot crew init's output applies to the Kubemoot API (CRDs from go.mod's pin; CRD_DIR=... to choose)
 	scripts/scaffold-applies.sh $(CRD_DIR)
 
 .PHONY: test-e2e-kind
-test-e2e-kind: ## Medium tier: kmctl against the Kubemoot operator in a throwaway kind cluster (KUBEMOOT_CHART=...)
+test-e2e-kind: ## Medium tier: kubectl kmoot against the Kubemoot operator in a throwaway kind cluster (KUBEMOOT_CHART=...)
 	scripts/e2e-kind.sh
 
 .PHONY: test-businit-kind

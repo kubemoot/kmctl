@@ -118,7 +118,7 @@ func (e Event) AcceleratorName() string { return firstSet(e.Accelerator, e.GPU) 
 func (a Activity) AcceleratorName() string { return firstSet(a.Accelerator, a.GPU) }
 
 // fillAcceleratorNames sets Accelerator and the deprecated GPU of the event and its agents to
-// the same name, so a reader of either field, and the JSON kmctl prints, see the name whichever
+// the same name, so a reader of either field, and the JSON kmoot prints, see the name whichever
 // one the gateway sent. Remove it with the deprecated GPU fields in the release after this one.
 func (e *Event) fillAcceleratorNames() {
 	e.Accelerator = e.AcceleratorName()

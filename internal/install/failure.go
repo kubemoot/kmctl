@@ -156,7 +156,7 @@ func (l *CommandLog) Failed(command, stdout, stderr string, err error) {
 		if os.MkdirAll(l.dir, 0o700) != nil {
 			return
 		}
-		l.path = filepath.Join(l.dir, "kmctl-"+l.now().Format("20060102-150405")+".log")
+		l.path = filepath.Join(l.dir, "kmoot-"+l.now().Format("20060102-150405")+".log")
 	}
 	f, openErr := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if openErr != nil {

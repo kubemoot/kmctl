@@ -6,7 +6,7 @@ import (
 )
 
 // stateAnnotation marks a command that changes Kubemoot state in a cluster.
-const stateAnnotation = "kmctl.kubemoot.org/changes-state"
+const stateAnnotation = "kmoot.kubemoot.org/changes-state"
 
 // changesState declares that a command writes Kubemoot state. The root command
 // runs requireContext before any such command, so a new command opts in by

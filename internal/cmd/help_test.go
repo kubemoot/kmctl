@@ -25,7 +25,7 @@ func TestCommandsHaveExamples(t *testing.T) {
 	}
 }
 
-// get should offer dynamic name completion so `kmctl crew get <TAB>` works.
+// get should offer dynamic name completion so `kubectl kmoot crew get <TAB>` works.
 func TestGetCommand_HasCompletion(t *testing.T) {
 	if newGetCommand(client.NewFactory(), "crew", resource.Crew).ValidArgsFunction == nil {
 		t.Error("get command has no ValidArgsFunction for name completion")

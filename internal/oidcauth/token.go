@@ -88,12 +88,12 @@ func endedSignIn(err error) bool {
 	}
 	refused := re.Response.StatusCode == http.StatusBadRequest || re.Response.StatusCode == http.StatusUnauthorized
 	// invalid_grant is the issuer saying the refresh token is spent or revoked; another error code is a
-	// problem with kmctl's client or request, which signing in again does not cure.
+	// problem with kmoot's client or request, which signing in again does not cure.
 	return refused && (re.ErrorCode == "" || re.ErrorCode == "invalid_grant")
 }
 
-// refreshedElsewhere finds the sign-in another kmctl saved while this one refused: refresh
-// tokens rotate, so of two kmctl processes that refresh at once the second is refused although
+// refreshedElsewhere finds the sign-in another kmoot saved while this one refused: refresh
+// tokens rotate, so of two kmoot processes that refresh at once the second is refused although
 // the first just saved a fresh one.
 func (s *Source) refreshedElsewhere(iss *Issuer, used *Entry) (string, bool) {
 	cur, err := s.Cache.Load(iss)

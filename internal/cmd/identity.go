@@ -60,12 +60,12 @@ func registerOIDCFlags(cmd *cobra.Command, f *client.Factory) {
 	pf.StringVar(&f.Caller.OIDCIssuer, "oidc-issuer", "",
 		"OpenID Connect issuer URL, instead of the one in the namespace Moot's spec.door.access.oidc")
 	pf.StringVar(&f.Caller.OIDCClientID, "oidc-client-id", oidcauth.DefaultClientID,
-		"kmctl's client id at the issuer (a public client with no secret)")
+		"kmoot's client id at the issuer (a public client with no secret)")
 }
 
 // lookupMoot finds the namespace's Moot (the one whose status.namespace is the namespace), which every namespace with a crew has. A Moot that does not
 // exist yet (the operator is still creating it) is an error that says so, and nothing is sent. A
-// Moot that cannot be read is an error that says what to check: kmctl cannot tell which door serves
+// Moot that cannot be read is an error that says what to check: kmoot cannot tell which door serves
 // the crew without it.
 func lookupMoot(ctx context.Context, f *client.Factory, namespace string) (*unstructured.Unstructured, error) {
 	moot, err := door.Lookup(ctx, f.Moots, namespace)
@@ -84,7 +84,7 @@ func lookupMoot(ctx context.Context, f *client.Factory, namespace string) (*unst
 // mootBeingCreated explains a namespace whose Moot is not there yet.
 func mootBeingCreated(namespace string, err error) error {
 	return clierr.New(fmt.Sprintf("the Moot of namespace %q is being created, so nothing was sent", namespace),
-		"The operator creates the namespace's Moot when a crew appears and none is declared. Check the Moots you may see with: kmctl moot list; then try again", err)
+		"The operator creates the namespace's Moot when a crew appears and none is declared. Check the Moots you may see with: kubectl kmoot moot list; then try again", err)
 }
 
 func mootUnreadable(namespace string, err error) error {
@@ -97,14 +97,14 @@ func mootAccess(moot *unstructured.Unstructured, f *client.Factory) oidcauth.Acc
 	return oidcauth.AccessFromMoot(moot, oidcauth.Overrides{IssuerURL: f.Caller.OIDCIssuer, ClientID: f.Caller.OIDCClientID})
 }
 
-// chooseIdentity decides who kmctl is at the namespace's door, once, before the gateway is
+// chooseIdentity decides who kmoot is at the namespace's door, once, before the gateway is
 // opened. moot is the namespace's Moot. In order of preference:
 //
 //  1. --token-service-account: a token minted for that ServiceAccount (tokenReview doors).
 //  2. The person's saved OIDC sign-in, when the Moot has an oidc block or --oidc-issuer
 //     is given. It is never started from here: with none saved, a door that takes the
 //     kubeconfig's token too (tokenReview) and a kubeconfig that has one keep that token;
-//     otherwise the person is told to run kmctl login.
+//     otherwise the person is told to run kubectl kmoot login.
 //  3. The kubeconfig's bearer token.
 //
 // The OIDC token goes to the door only; Kubernetes never sees it.
@@ -141,7 +141,7 @@ func savedIDToken(ctx context.Context, iss *oidcauth.Issuer) (string, error) {
 }
 
 func loginCommand(crew, namespace string) string {
-	return fmt.Sprintf("kmctl login --crew %s -n %s", crew, namespace)
+	return fmt.Sprintf("kubectl kmoot login --crew %s -n %s", crew, namespace)
 }
 
 func notSignedIn(crew, namespace string, iss *oidcauth.Issuer) error {
@@ -155,28 +155,28 @@ func newLoginCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in to the identity provider of a namespace's door",
-		Long: `Sign in through the OpenID Connect issuer a namespace's door verifies, so kmctl can
+		Long: `Sign in through the OpenID Connect issuer a namespace's door verifies, so kmoot can
 ask its crews as you.
 
-kmctl reads the issuer, the audience and the CA bundle from the namespace Moot's
+kubectl kmoot reads the issuer, the audience and the CA bundle from the namespace Moot's
 spec.door.access.oidc through your kubeconfig (--crew names a crew of the namespace given with
 -n, and -n says whose Moot it is: the Moot, not the crew, says who may ask), opens your browser to sign in
 (authorization code with PKCE, redirected to a port on 127.0.0.1 only) and prints
 the address too, for a shell without a browser. --device uses the device flow
 instead, when the issuer offers it, for a machine that has no browser at all.
 
-The ID token is kept in your user config directory under kmctl/tokens (the
+The ID token is kept in your user config directory under kmoot/tokens (the
 directory is readable by you only, as are its files) and refreshed when it
-expires. It goes to the namespace's door only: Kubernetes never sees it, and kmctl never
-prints it. "kmctl logout" removes it.
+expires. It goes to the namespace's door only: Kubernetes never sees it, and kmoot never
+prints it. "kubectl kmoot logout" removes it.
 
-Your identity provider needs a public client for kmctl (id "kmctl" unless you
+Your identity provider needs a public client for kmoot (id "kmctl" unless you
 pass --oidc-client-id) that allows redirects to http://127.0.0.1 on any port, and,
-when the Moot's audience is another client, trust from that client to kmctl's so
+when the Moot's audience is another client, trust from that client to kmoot's so
 the issuer will name the door as the token's audience.`,
-		Example: `  kmctl login --crew demo -n crew-demo
-  kmctl login --crew demo -n crew-demo --device
-  kmctl login --oidc-issuer https://dex.example.org/dex --oidc-client-id kmctl`,
+		Example: `  kubectl kmoot login --crew demo -n crew-demo
+  kubectl kmoot login --crew demo -n crew-demo --device
+  kubectl kmoot login --oidc-issuer https://dex.example.org/dex --oidc-client-id kmctl`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runLogin(cmd, f, crew, device, noBrowser)
@@ -192,7 +192,7 @@ the issuer will name the door as the token's audience.`,
 func runLogin(cmd *cobra.Command, f *client.Factory, crew string, device, noBrowser bool) error {
 	if crew == "" && f.Caller.OIDCIssuer == "" {
 		return clierr.New("name a crew of the namespace to sign in to, or the issuer",
-			"Run: kmctl login --crew NAME -n NAMESPACE, or kmctl login --oidc-issuer URL", nil)
+			"Run: kubectl kmoot login --crew NAME -n NAMESPACE, or kubectl kmoot login --oidc-issuer URL", nil)
 	}
 	iss, err := loginIssuer(cmd.Context(), f, crew)
 	if err != nil {
@@ -208,7 +208,7 @@ func runLogin(cmd *cobra.Command, f *client.Factory, crew string, device, noBrow
 	}
 	res, err := l.Run(cmd.Context(), iss)
 	if err != nil {
-		return clierr.New(fmt.Sprintf("sign-in failed: %v", err), "Check the issuer, that kmctl's client is registered there, and try again", nil)
+		return clierr.New(fmt.Sprintf("sign-in failed: %v", err), "Check the issuer, that kmoot's client is registered there, and try again", nil)
 	}
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Signed in as %s (token valid until %s, refreshed automatically).\n", who(res), res.Expiry.Local().Format("15:04 MST"))
 	return nil
@@ -225,7 +225,7 @@ func loginIssuer(ctx context.Context, f *client.Factory, crew string) (*oidcauth
 		return nil, err
 	}
 	return nil, clierr.New(fmt.Sprintf("the Moot of namespace %q does not verify OIDC sign-ins (spec.door.access.oidc is not set)", ns),
-		"Check it with: kmctl moot list -o yaml; or give the issuer with --oidc-issuer (crew "+crew+" is asked through that door)", nil)
+		"Check it with: kubectl kmoot moot list -o yaml; or give the issuer with --oidc-issuer (crew "+crew+" is asked through that door)", nil)
 }
 
 func who(r *oidcauth.Result) string {
@@ -240,11 +240,11 @@ func newLogoutCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logout",
 		Short: "Forget the saved sign-in",
-		Long: `Delete the ID and refresh tokens kmctl saved at login. With --crew (and -n) or
+		Long: `Delete the ID and refresh tokens kmoot saved at login. With --crew (and -n) or
 --oidc-issuer only that issuer's sign-in is deleted; with neither, every saved
 sign-in is deleted. It does not sign you out of the identity provider.`,
-		Example: `  kmctl logout --crew demo -n crew-demo
-  kmctl logout`,
+		Example: `  kubectl kmoot logout --crew demo -n crew-demo
+  kubectl kmoot logout`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runLogout(cmd, f, crew)
@@ -273,7 +273,7 @@ func runLogout(cmd *cobra.Command, f *client.Factory, crew string) error {
 	access := mootAccess(moot, f)
 	if access.Issuer == nil {
 		return clierr.New(fmt.Sprintf("the Moot of namespace %q has no oidc block to find the sign-in of crew %q by", f.Namespace(), crew),
-			"Give the issuer with --oidc-issuer, or run kmctl logout with no flags", nil)
+			"Give the issuer with --oidc-issuer, or run kubectl kmoot logout with no flags", nil)
 	}
 	had, err := cache.Delete(access.Issuer)
 	if err != nil {

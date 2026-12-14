@@ -1,8 +1,8 @@
 
-── Kubemoot Installer ──────────────────────────────────────────── kmctl dev ──
+── Kubemoot Installer ──────────────────────────────────────────── kmoot dev ──
 
-  Installs Kubemoot, its message bus and a starter crew. kmctl uninstall
-  removes everything it adds.
+  Installs Kubemoot, its message bus and a starter crew. kubectl kmoot
+  uninstall removes everything it adds.
 
 ── Checking this machine ──────────────────────────────────────────────────────
 
@@ -53,4 +53,4 @@
   this machine at the gateway of kind's Docker network, read once the cluster
   exists.
   To install for real, run:
-  kmctl install (with the same flags, without --dry-run)
+  kubectl kmoot install (with the same flags, without --dry-run)

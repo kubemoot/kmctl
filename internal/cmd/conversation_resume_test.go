@@ -94,7 +94,7 @@ func TestFollowStreamThatCannotResumeIsAnErrorNotAnEmptyResult(t *testing.T) {
 		t.Fatalf("an empty result was written:\n%s", out)
 	}
 	explained, ok := clierr.As(err)
-	if !errors.Is(err, discussion.ErrStreamLost) || !ok || !strings.Contains(explained.Hint, "kmctl conversation watch") {
+	if !errors.Is(err, discussion.ErrStreamLost) || !ok || !strings.Contains(explained.Hint, "kubectl kmoot conversation watch") {
 		t.Fatalf("error does not say how to reattach: %#v", err)
 	}
 }

@@ -18,17 +18,17 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-// DefaultClientID is kmctl's own client at the issuer: a public client, so it holds no secret.
+// DefaultClientID is the OIDC client id of the CLI at the issuer (it keeps the name kmctl, which issuers already register): a public client, so it holds no secret.
 const DefaultClientID = "kmctl"
 
-// Issuer is what kmctl needs to sign a person in and to use the token at a crew's door.
+// Issuer is what kmoot needs to sign a person in and to use the token at a crew's door.
 type Issuer struct {
 	// URL is the issuer's URL, exactly as in the tokens' iss claim.
 	URL string
-	// ClientID is kmctl's client at the issuer.
+	// ClientID is kmoot's client at the issuer.
 	ClientID string
 	// Audience is the client id the door requires in the token's aud claim. It is the
-	// ClientID when the door trusts kmctl's own client, and another client's id when the
+	// ClientID when the door trusts kmoot's own client, and another client's id when the
 	// issuer issues cross-client tokens.
 	Audience string
 	// CABundle is PEM certificates that sign the issuer's TLS certificate, added to the
@@ -42,7 +42,7 @@ type Overrides struct {
 	ClientID  string
 }
 
-// Access is what a Moot's spec.door.access says that kmctl needs.
+// Access is what a Moot's spec.door.access says that kmoot needs.
 type Access struct {
 	// Issuer is nil when the Moot has no oidc block and no override was given.
 	Issuer *Issuer

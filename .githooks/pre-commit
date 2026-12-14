@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# kmctl pre-commit gate: gofmt + golangci-lint (CC<=10, dupl) on staged Go files.
+# kubectl-kmoot pre-commit gate: gofmt + golangci-lint (CC<=10, dupl) on staged Go files.
 # Enable with: make hooks   (sets core.hooksPath to .githooks)
 set -euo pipefail
 

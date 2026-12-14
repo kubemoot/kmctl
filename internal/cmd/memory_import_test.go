@@ -70,7 +70,7 @@ func TestMemoryImport_SendsTheZipAsItIsAndPrintsTheCountsAndEachRefusal(t *testi
 	s := newFakeAPIServer(t)
 	seen := serveImport(s, 200, importReceipt)
 	archive := operatorZip(t, crewscope.Scope{Namespace: contextNS, Crew: "demo"}, "crew", "demo", storeFactsFixture)
-	out, _, err := s.kmctl(t, "memory", "import", "demo", "-f", writeTemp(t, "m.zip", archive))
+	out, _, err := s.kmoot(t, "memory", "import", "demo", "-f", writeTemp(t, "m.zip", archive))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestMemoryImport_SendsTheZipAsItIsAndPrintsTheCountsAndEachRefusal(t *testi
 func TestMemoryImport_DryRunAsksTheOperatorToChangeNothing(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveImport(s, 200, strings.Replace(importReceipt, `"dryRun":false`, `"dryRun":true`, 1))
-	out, _, err := s.kmctl(t, "memory", "import", "demo", "--scope", "moot", "--dry-run", "-f", writeTemp(t, "m.json", []byte(`[]`)))
+	out, _, err := s.kmoot(t, "memory", "import", "demo", "--scope", "moot", "--dry-run", "-f", writeTemp(t, "m.json", []byte(`[]`)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,13 +104,13 @@ func TestMemoryImport_DryRunAsksTheOperatorToChangeNothing(t *testing.T) {
 	assertContains(t, "moot", out, "the Moot of namespace "+contextNS)
 }
 
-// The spec's own examples are imported as they are: kmctl sends the bytes of a JSON file untouched, so the
-// operator reads the spec's field names and kmctl invents none.
+// The spec's own examples are imported as they are: kmoot sends the bytes of a JSON file untouched, so the
+// operator reads the spec's field names and kmoot invents none.
 func TestOMPICompliance_ImportSendsTheSpecsOwnExamplesUntouched(t *testing.T) {
 	for _, name := range []string{"appendix-a-memory.json", "appendix-b-memory.json", "appendix-a-manifest.json"} {
 		s := newFakeAPIServer(t)
 		seen := serveImport(s, 200, importReceipt)
-		if _, _, err := s.kmctl(t, "memory", "import", "demo", "-f", filepath.Join("testdata", "ompi", name)); err != nil {
+		if _, _, err := s.kmoot(t, "memory", "import", "demo", "-f", filepath.Join("testdata", "ompi", name)); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if seen.contentType != "application/json" || !bytes.Equal(seen.body, fixture(t, name)) {
@@ -125,12 +125,12 @@ func TestOMPICompliance_ExportThenImportSendsTheSameObjects(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveZip(s, operatorZip(t, crewscope.Scope{Namespace: contextNS, Crew: "demo"}, "crew", "demo", storeFactsFixture[:2]))
 	dir := filepath.Join(t.TempDir(), "mem")
-	if _, _, err := s.kmctl(t, "memory", "export", "demo", "--dir", dir); err != nil {
+	if _, _, err := s.kmoot(t, "memory", "export", "demo", "--dir", dir); err != nil {
 		t.Fatal(err)
 	}
 	exported := readTree(t, dir)
 	seen := serveImport(s, 200, importReceipt)
-	if _, _, err := s.kmctl(t, "memory", "import", "demo", "-f", dir); err != nil {
+	if _, _, err := s.kmoot(t, "memory", "import", "demo", "-f", dir); err != nil {
 		t.Fatal(err)
 	}
 	if seen.contentType != "application/zip" {
@@ -172,7 +172,7 @@ func TestMemoryImport_ADirectoryWithAMarkdownProjectionSendsTheInterchangeFormOn
 	}
 	s := newFakeAPIServer(t)
 	seen := serveImport(s, 200, importReceipt)
-	if _, _, err := s.kmctl(t, "memory", "import", "demo", "-f", dir); err != nil {
+	if _, _, err := s.kmoot(t, "memory", "import", "demo", "-f", dir); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range zipNames(t, seen.body) {
@@ -199,7 +199,7 @@ func TestMemoryImport_RefusesBeforeItCalls(t *testing.T) {
 		"too large":                         {[]string{"-f", writeTemp(t, "big.json", bytes.Repeat([]byte("a"), memoryImportLimit+1))}, "larger than the 16 MiB"},
 	}
 	for name, c := range cases {
-		_, _, err := s.kmctl(t, append([]string{"memory", "import", "demo"}, c.args...)...)
+		_, _, err := s.kmoot(t, append([]string{"memory", "import", "demo"}, c.args...)...)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
@@ -216,14 +216,14 @@ func TestMemoryImport_ADirectoryAboveTheLimitOrWithALinkIsRefusedBeforeAnythingI
 	if err := os.WriteFile(filepath.Join(big, "memories"), bytes.Repeat([]byte("a"), memoryImportLimit+1), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.kmctl(t, "memory", "import", "demo", "-f", big); err == nil || !strings.Contains(err.Error(), "holds more than the 16 MiB") {
+	if _, _, err := s.kmoot(t, "memory", "import", "demo", "-f", big); err == nil || !strings.Contains(err.Error(), "holds more than the 16 MiB") {
 		t.Errorf("a directory above the limit: %v", err)
 	}
 	linked := t.TempDir()
 	if err := os.Symlink("/etc/hostname", filepath.Join(linked, ompi.ManifestFile)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.kmctl(t, "memory", "import", "demo", "-f", linked); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+	if _, _, err := s.kmoot(t, "memory", "import", "demo", "-f", linked); err == nil || !strings.Contains(err.Error(), "not a regular file") {
 		t.Errorf("a directory with a link: %v", err)
 	}
 	if seen.calls != 0 {
@@ -249,7 +249,7 @@ func TestMemoryImport_ExplainsTheOperatorsRefusals(t *testing.T) {
 	for _, c := range cases {
 		s := newFakeAPIServer(t)
 		serveImport(s, c.code, c.body)
-		_, _, err := s.kmctl(t, "memory", "import", "demo", "-f", writeTemp(t, "m.json", []byte(`[]`)))
+		_, _, err := s.kmoot(t, "memory", "import", "demo", "-f", writeTemp(t, "m.json", []byte(`[]`)))
 		if err == nil || !strings.Contains(err.Error()+hintOf(err), c.want) {
 			t.Errorf("%s: %v (%s), want %q", c.name, err, hintOf(err), c.want)
 		}
@@ -260,11 +260,11 @@ func TestMemoryImport_IsInTheMemoryCommandAndNeedsAContext(t *testing.T) {
 	root := NewRootCommand()
 	cmd, _, err := root.Find([]string{"memory", "import"})
 	if err != nil || cmd.Name() != "import" {
-		t.Fatalf("kmctl memory import is not a command: %v", err)
+		t.Fatalf("kubectl kmoot memory import is not a command: %v", err)
 	}
 	for _, flag := range []string{"file", "scope", "dry-run"} {
 		if cmd.Flags().Lookup(flag) == nil {
-			t.Errorf("kmctl memory import lost the flag --%s", flag)
+			t.Errorf("kubectl kmoot memory import lost the flag --%s", flag)
 		}
 	}
 	if cmd.Annotations[stateAnnotation] != "true" {

@@ -25,7 +25,7 @@ const (
 	statusFalse = "False"
 )
 
-// Condition is one status condition, reduced to what kmctl shows.
+// Condition is one status condition, reduced to what kmoot shows.
 type Condition struct {
 	Status  string
 	Reason  string

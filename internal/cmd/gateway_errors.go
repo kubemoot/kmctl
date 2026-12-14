@@ -95,7 +95,7 @@ func statusText(se *apierrors.StatusError) string {
 	return st.Message
 }
 
-// gatewayUnauthorized explains a 401 from the gateway by what kmctl sent.
+// gatewayUnauthorized explains a 401 from the gateway by what kmoot sent.
 func gatewayUnauthorized(f *client.Factory, d doorRef, err error) *clierr.Error {
 	crew, namespace := d.crew, d.namespace
 	switch {
@@ -144,7 +144,7 @@ func controlAction(verb string) gatewayAction {
 
 // conversationRefused explains the door's 404 for a conversation. The door answers it the same
 // whether the conversation does not exist, has expired, or belongs to another caller, so an id
-// cannot be probed; kmctl says no more than that.
+// cannot be probed; kmoot says no more than that.
 func conversationRefused(crew string, act gatewayAction, err error) *clierr.Error {
 	return clierr.New(fmt.Sprintf("no conversation with that id that you may see on crew %q", crew),
 		fmt.Sprintf(`It does not exist, has expired, or belongs to another caller. An operator with %s on crews/conversations (the ClusterRole %s) can %s it with --reason "<why>"`,
@@ -184,7 +184,7 @@ func openGateway(ctx context.Context, f *client.Factory, crew, namespace string)
 	}
 	target, err := door.For(moot, namespace)
 	if err != nil {
-		return nil, nil, clierr.New(err.Error(), "Check the door with: kmctl moot list -o yaml", err)
+		return nil, nil, clierr.New(err.Error(), "Check the door with: kubectl kmoot moot list -o yaml", err)
 	}
 	if err := chooseIdentity(ctx, f, crew, namespace, moot); err != nil {
 		return nil, nil, err
@@ -210,7 +210,7 @@ func explainGatewayOpen(ctx context.Context, f *client.Factory, err error, crew,
 	switch {
 	case apierrors.IsForbidden(err):
 		return clierr.New(fmt.Sprintf("you are not allowed to reach %s", doorRef{crew: crew, namespace: namespace}.name()),
-			"kmctl port-forwards to it, which takes get on services, list on pods, and create on pods/portforward; check yours with: kubectl auth can-i create pods/portforward -n "+namespace, err)
+			"kmoot port-forwards to it, which takes get on services, list on pods, and create on pods/portforward; check yours with: kubectl auth can-i create pods/portforward -n "+namespace, err)
 	case apierrors.IsNotFound(err):
 		return explainGateway(ctx, f, err, crew, namespace)
 	case errors.Is(err, svcforward.ErrNoReadyPod):
@@ -220,10 +220,10 @@ func explainGatewayOpen(ctx context.Context, f *client.Factory, err error, crew,
 			"A Service without a selector has nothing to forward to; the operator defines the Moot's door "+target.Service, err)
 	}
 	return clierr.New(fmt.Sprintf("could not reach %s", doorRef{crew: crew, namespace: namespace}.name()),
-		"kmctl port-forwards to it, as kubectl port-forward does; check that you can with: kubectl port-forward -n "+namespace+" svc/"+target.Service+" 8080:"+target.Port, err)
+		"kmoot port-forwards to it, as kubectl port-forward does; check that you can with: kubectl port-forward -n "+namespace+" svc/"+target.Service+" 8080:"+target.Port, err)
 }
 
-// explainCaller explains why kmctl could not be the caller asked for: the account it
+// explainCaller explains why kmoot could not be the caller asked for: the account it
 // may not mint a token for, or a flag that is not valid.
 func explainCaller(f *client.Factory, err *client.CallerError) error {
 	if apierrors.IsForbidden(err.Err) {
@@ -236,7 +236,7 @@ func explainCaller(f *client.Factory, err *client.CallerError) error {
 // gatewayStatus explains the gateway's HTTP status once the crew is known to be
 // in the namespace (or cannot be looked up).
 func gatewayStatus(code int, d doorRef, service string, err error) *clierr.Error {
-	check := fmt.Sprintf("Check the crew with: kmctl crew get %s -n %s", d.crew, d.namespace)
+	check := fmt.Sprintf("Check the crew with: kubectl kmoot crew get %s -n %s", d.crew, d.namespace)
 	namespace := d.namespace
 	switch code {
 	case http.StatusNotFound:
@@ -250,7 +250,7 @@ func gatewayStatus(code int, d doorRef, service string, err error) *clierr.Error
 }
 
 // notReadyMessage says the door is not ready and, without -v, why, in the gateway's own words: its
-// answer when it gave one, else what kmctl found when it looked for a pod to forward to.
+// answer when it gave one, else what kmoot found when it looked for a pod to forward to.
 func notReadyMessage(d doorRef, err error) string {
 	msg := d.name() + " is not ready"
 	reason := ""
@@ -299,7 +299,7 @@ func namespacesWithCrew(ctx context.Context, dc dynamic.Interface, crew string) 
 }
 
 // crewNotFound says the crew is not in the namespace and where to find it:
-// the namespaces that hold it, or, when kmctl may not list crews across the
+// the namespaces that hold it, or, when kmoot may not list crews across the
 // cluster (listErr), how to look.
 func crewNotFound(crew, namespace string, found []string, listErr error) *clierr.Error {
 	noun := kindNouns[resource.Crew.Plural]

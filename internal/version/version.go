@@ -29,7 +29,7 @@ var (
 	Date = unknownDate
 )
 
-// Info is the resolved build metadata reported by `kmctl version`.
+// Info is the resolved build metadata reported by `kubectl kmoot version`.
 type Info struct {
 	Version string
 	Commit  string

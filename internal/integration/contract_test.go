@@ -3,7 +3,7 @@
 // Package integration holds drift-detection tests (Tier 2). They run against the
 // CURRENT Kubemoot CRDs, not a live cluster, so they catch CRD/GVR/schema drift
 // without the operator. Build-tagged `integration` so per-push CI never runs them;
-// a scheduled workflow does. Point KMCTL_CRD_DIR at the kubemoot CRD bases dir.
+// a scheduled workflow does. Point KMOOT_CRD_DIR at the kubemoot CRD bases dir.
 package integration
 
 import (
@@ -20,9 +20,9 @@ import (
 
 func crdDir(t *testing.T) string {
 	t.Helper()
-	d := os.Getenv("KMCTL_CRD_DIR")
+	d := os.Getenv("KMOOT_CRD_DIR")
 	if d == "" {
-		t.Skip("KMCTL_CRD_DIR not set; point it at the kubemoot operator CRD bases dir")
+		t.Skip("KMOOT_CRD_DIR not set; point it at the kubemoot operator CRD bases dir")
 	}
 	return d
 }
@@ -40,7 +40,7 @@ func loadCRD(t *testing.T, dir, file string) apiext.CustomResourceDefinition {
 	return crd
 }
 
-// kindCRD pairs a kmctl Kind with its CRD file.
+// kindCRD pairs a kmoot Kind with its CRD file.
 type kindCRD struct {
 	kind resource.Kind
 	file string
@@ -59,7 +59,7 @@ func allKinds() []kindCRD {
 	}
 }
 
-// TestContract_GVR asserts kmctl's GroupVersionResource for each kind still
+// TestContract_GVR asserts kmoot's GroupVersionResource for each kind still
 // matches the CRD (catches plural/group/version renames that silently break the
 // dynamic client).
 func TestContract_GVR(t *testing.T) {
@@ -68,10 +68,10 @@ func TestContract_GVR(t *testing.T) {
 		crd := loadCRD(t, dir, kc.file)
 		gvr := kc.kind.GVR()
 		if crd.Spec.Group != gvr.Group {
-			t.Errorf("%s: group drift - kmctl %q, CRD %q", kc.kind.Singular, gvr.Group, crd.Spec.Group)
+			t.Errorf("%s: group drift - kmoot %q, CRD %q", kc.kind.Singular, gvr.Group, crd.Spec.Group)
 		}
 		if crd.Spec.Names.Plural != gvr.Resource {
-			t.Errorf("%s: plural drift - kmctl %q, CRD %q", kc.kind.Singular, gvr.Resource, crd.Spec.Names.Plural)
+			t.Errorf("%s: plural drift - kmoot %q, CRD %q", kc.kind.Singular, gvr.Resource, crd.Spec.Names.Plural)
 		}
 		if !servesVersion(crd, gvr.Version) {
 			t.Errorf("%s: CRD no longer serves version %q", kc.kind.Singular, gvr.Version)
@@ -79,7 +79,7 @@ func TestContract_GVR(t *testing.T) {
 	}
 }
 
-// TestContract_Columns asserts every kmctl table-column field-path still exists
+// TestContract_Columns asserts every kmoot table-column field-path still exists
 // in the CRD's openAPI schema (catches status-field renames like status.ready ->
 // status.isReady that would render every cell as <none>).
 func TestContract_Columns(t *testing.T) {
@@ -103,7 +103,7 @@ func TestContract_Columns(t *testing.T) {
 }
 
 // TestContract_SuiteResults asserts every CrewFitnessSuite status field
-// `kmctl fitness get` reads for its results section exists in the CRD schema.
+// `kubectl kmoot fitness get` reads for its results section exists in the CRD schema.
 func TestContract_SuiteResults(t *testing.T) {
 	dir := crdDir(t)
 	crd := loadCRD(t, dir, "kubemoot.ai_crewfitnesssuites.yaml")
@@ -118,7 +118,7 @@ func TestContract_SuiteResults(t *testing.T) {
 	}
 }
 
-// TestContract_Calibration asserts every ModelServer status field `kmctl model get`
+// TestContract_Calibration asserts every ModelServer status field `kubectl kmoot model get`
 // reads for its calibration section exists in the CRD schema.
 func TestContract_Calibration(t *testing.T) {
 	dir := crdDir(t)
@@ -134,7 +134,7 @@ func TestContract_Calibration(t *testing.T) {
 	}
 }
 
-// TestContract_CrewDetails asserts every Crew status field `kmctl crew get` reads
+// TestContract_CrewDetails asserts every Crew status field `kubectl kmoot crew get` reads
 // for its capacity and retention sections exists in the CRD schema.
 func TestContract_CrewDetails(t *testing.T) {
 	dir := crdDir(t)
@@ -150,8 +150,8 @@ func TestContract_CrewDetails(t *testing.T) {
 	}
 }
 
-// TestContract_Catalog asserts every ModelServer status field `kmctl model list`
-// and the `kmctl crew init` catalog check read exists in the CRD schema.
+// TestContract_Catalog asserts every ModelServer status field `kubectl kmoot model list`
+// and the `kubectl kmoot crew init` catalog check read exists in the CRD schema.
 func TestContract_Catalog(t *testing.T) {
 	dir := crdDir(t)
 	crd := loadCRD(t, dir, "kubemoot.ai_modelservers.yaml")
@@ -166,7 +166,7 @@ func TestContract_Catalog(t *testing.T) {
 	}
 }
 
-// TestContract_ModelAdd asserts the Model fields `kmctl model add` writes exist,
+// TestContract_ModelAdd asserts the Model fields `kubectl kmoot model add` writes exist,
 // and that its check of --parameters is the CRD's own pattern.
 func TestContract_ModelAdd(t *testing.T) {
 	dir := crdDir(t)
@@ -182,7 +182,7 @@ func TestContract_ModelAdd(t *testing.T) {
 	}
 	params := schema.Properties["spec"].Properties["parameters"]
 	if params.Pattern != resource.ParameterCountPattern {
-		t.Errorf("model: spec.parameters pattern is %q in the CRD, kmctl checks %q", params.Pattern, resource.ParameterCountPattern)
+		t.Errorf("model: spec.parameters pattern is %q in the CRD, kmoot checks %q", params.Pattern, resource.ParameterCountPattern)
 	}
 }
 

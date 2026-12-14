@@ -126,5 +126,5 @@ func checkBusInitOutput(out string, existing bool) error {
 		return nil
 	}
 	return clierr.New(fmt.Sprintf("bus-init printed no Secret (%d bytes of output, marker found: %t)", len(out), found),
-		"The operator image did not print what kmctl install needs; try --version with a newer release, or run again.", nil)
+		"The operator image did not print what kubectl kmoot install needs; try --version with a newer release, or run again.", nil)
 }

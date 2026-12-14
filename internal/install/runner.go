@@ -1,4 +1,4 @@
-// Package install is the logic behind `kmctl install` and `kmctl uninstall`: the questions, the
+// Package install is the logic behind `kubectl kmoot install` and `kubectl kmoot uninstall`: the questions, the
 // memory check, the host model server detection, the install steps and the record of what they
 // create. Everything that touches the machine (commands, files, HTTP, the cluster) is behind a
 // small interface in Deps, so the decisions are tested once with fakes.

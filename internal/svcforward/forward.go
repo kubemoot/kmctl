@@ -1,4 +1,4 @@
-// Package svcforward reaches a Service in the cluster from the machine kmctl runs
+// Package svcforward reaches a Service in the cluster from the machine kmoot runs
 // on, with the credentials of the active kubeconfig context. It opens a
 // port-forward to a ready pod behind the Service, as kubectl port-forward does,
 // and gives back a local address. The traffic goes through the kubelet, so a

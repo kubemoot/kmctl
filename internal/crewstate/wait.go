@@ -14,7 +14,7 @@ type Question int
 
 const (
 	// ForAnswer waits until the crew can answer: reconciled, phase Ready, and
-	// CapacityAvailable True. Use it wherever kmctl is about to depend on an answer.
+	// CapacityAvailable True. Use it wherever kmoot is about to depend on an answer.
 	ForAnswer Question = iota
 	// ForReconciled waits only until the crew is reconciled as declared (status.ready,
 	// current generation), whether or not a model is available. Use it for a rollout.

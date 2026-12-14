@@ -50,7 +50,7 @@ func newAgentAddCommand(_ *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add NAME",
 		Short: "Add an agent to a crew's files, one at a time",
-		Long: `Add writes one more agent into a crew's directory, the way "kmctl crew init" wrote the crew: files
+		Long: `Add writes one more agent into a crew's directory, the way "kubectl kmoot crew init" wrote the crew: files
 only, nothing in a cluster. It writes an Agent and its system prompt, which it builds in ADL from the
 purpose you give in plain words, to agent-NAME.yaml (templates/agent-NAME.yaml in a chart). Apply the
 crew again to deploy it. The crew's coordinator, which init wrote, is never added this way: a crew has one.
@@ -61,20 +61,20 @@ A tooler calls tools from an MCP server: add an MCPServer to the crew and list t
 in the agent's enabledTools.
 
 --category is a word of your own, kept as the label ` + scaffold.CategoryLabel + `. Only people read it, in
-"kmctl agent list" and "kmctl crew describe"; Kubemoot ignores it.
+"kubectl kmoot agent list" and "kubectl kmoot crew describe"; Kubemoot ignores it.
 
 The purpose and the role are asked on a terminal when not given as flags; with --no-input, with CI
 set, or when stdin is not a terminal they are required flags. The category is never asked.`,
-		Example: `  kmctl agent add pod-reader --crew ./demo --role tooler --purpose "Reads the pods of this namespace and says which are unhealthy" --category kubernetes
-  kmctl agent add summarizer --crew ./demo --role analyst --purpose "Draws one conclusion from what the others found"
-  kmctl agent add web-search --crew ./demo --role researcher --purpose "Adds current background from the web" --no-input
-  kmctl agent add helper --crew ./demo`,
+		Example: `  kubectl kmoot agent add pod-reader --crew ./demo --role tooler --purpose "Reads the pods of this namespace and says which are unhealthy" --category kubernetes
+  kubectl kmoot agent add summarizer --crew ./demo --role analyst --purpose "Draws one conclusion from what the others found"
+  kubectl kmoot agent add web-search --crew ./demo --role researcher --purpose "Adds current background from the web" --no-input
+  kubectl kmoot agent add helper --crew ./demo`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runAgentAdd(cmd, args[0], in.withoutPrompts(!canPrompt(cmd, in.noInput)), &huhPrompter{})
 		},
 	}
-	cmd.Flags().StringVar(&in.crew, flagCrew, "", "The crew's directory, as kmctl crew init wrote it (required)")
+	cmd.Flags().StringVar(&in.crew, flagCrew, "", "The crew's directory, as kubectl kmoot crew init wrote it (required)")
 	cmd.Flags().StringVar(&in.purpose, "purpose", "", "What the agent is for, in plain words (prompted if unset)")
 	cmd.Flags().StringVar(&in.role, "role", "", "How Kubemoot sees the agent: "+strings.Join(scaffold.RoleNames(), ", ")+" (prompted if unset)")
 	cmd.Flags().StringVar(&in.category, "category", "", "A word of your own that groups agents; only people read it (optional)")
@@ -86,7 +86,7 @@ set, or when stdin is not a terminal they are required flags. The category is ne
 
 func runAgentAdd(cmd *cobra.Command, name string, in agentAddInputs, p prompter) error {
 	if in.crew == "" {
-		return usageError{errors.New("--crew is required: the directory kmctl crew init wrote")}
+		return usageError{errors.New("--crew is required: the directory kubectl kmoot crew init wrote")}
 	}
 	o := scaffold.AgentOptions{Dir: in.crew, Name: name, Purpose: in.purpose, Role: in.role, Category: in.category}
 	if err := o.Validate(); err != nil && !askable(err, in.noInput) {

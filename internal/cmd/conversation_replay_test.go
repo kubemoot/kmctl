@@ -36,7 +36,7 @@ func TestConversationReplayAsksTheFirstQuestionInANewConversation(t *testing.T) 
 	s := newFakeAPIServer(t)
 	var asked []map[string]string
 	withReplayGateway(s, &asked)
-	out, _, err := s.kmctl(t, "conversation", "replay", "demo", "6733c", "-o", "plain")
+	out, _, err := s.kmoot(t, "conversation", "replay", "demo", "6733c", "-o", "plain")
 	if err != nil {
 		t.Fatalf("replay: %v\n%s", err, out)
 	}
@@ -58,7 +58,7 @@ func TestConversationReplayErrors(t *testing.T) {
 		"unknown prefix":       {"conversation", "replay", "demo", "ffff"},
 		"missing id":           {"conversation", "replay", "demo"},
 	} {
-		if _, _, err := s.kmctl(t, args...); err == nil {
+		if _, _, err := s.kmoot(t, args...); err == nil {
 			t.Errorf("%s: want an error", name)
 		}
 	}
@@ -70,7 +70,7 @@ func TestConversationReplayErrors(t *testing.T) {
 func TestConversationReplayNeedsAGatewayThatLists(t *testing.T) {
 	s := newFakeAPIServer(t)
 	withOlderGateway(s)
-	_, _, err := s.kmctl(t, "conversation", "replay", "demo", convA)
+	_, _, err := s.kmoot(t, "conversation", "replay", "demo", convA)
 	if err == nil || !strings.Contains(err.Error(), "does not list conversations") {
 		t.Fatalf("err = %v", err)
 	}

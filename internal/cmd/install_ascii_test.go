@@ -29,8 +29,8 @@ func TestUseASCIIByOSConsoleAndEnvironment(t *testing.T) {
 		{"LC_ALL wins over LANG", "linux", true, map[string]string{"LC_ALL": "C", "LANG": "en_US.UTF-8"}, true},
 		{"darwin piped utf-8", "darwin", false, map[string]string{"LC_CTYPE": "en_US.UTF-8"}, false},
 		{"dumb terminal", "linux", true, map[string]string{"TERM": "dumb"}, true},
-		{"override", "linux", true, map[string]string{"KMCTL_ASCII": "1", "LANG": "en_US.UTF-8"}, true},
-		{"override on windows", "windows", true, map[string]string{"KMCTL_ASCII": "1"}, true},
+		{"override", "linux", true, map[string]string{"KMOOT_ASCII": "1", "LANG": "en_US.UTF-8"}, true},
+		{"override on windows", "windows", true, map[string]string{"KMOOT_ASCII": "1"}, true},
 	} {
 		got := useASCII(tc.goos, tc.console, func(k string) string { return tc.env[k] })
 		if got != tc.want {

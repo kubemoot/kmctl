@@ -2,7 +2,7 @@
 # namespace's resources and nothing else. Secrets are left out: Kubernetes cannot
 # grant their names without their data, so the crew names Secrets from the
 # references in pod specs instead.
-# kmctl apply takes only kubemoot.ai kinds, so apply this file with kubectl:
+# kubectl kmoot apply takes only kubemoot.ai kinds, so apply this file with kubectl:
 #
 #   kubectl apply -f access/
 apiVersion: v1

@@ -7,7 +7,7 @@ import (
 
 func TestDashboardToken_PrintsTheKubeconfigToken(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "dashboard", "token")
+	out, _, err := s.kmoot(t, "dashboard", "token")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestDashboardToken_PrintsTheKubeconfigToken(t *testing.T) {
 func TestDashboardToken_MintsForAServiceAccountForEightHours(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.withoutToken(t)
-	out, _, err := s.kmctl(t, "dashboard", "token", "--token-service-account", "kubemoot/dash-user", "--token-audience", "api")
+	out, _, err := s.kmoot(t, "dashboard", "token", "--token-service-account", "kubemoot/dash-user", "--token-audience", "api")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,10 +42,10 @@ func TestDashboardToken_Refuses(t *testing.T) {
 	stderr, code := s.run(t, "dashboard", "token")
 	wantInStderr(t, stderr, code, []string{"holds no bearer token", "--token-service-account NAMESPACE/NAME"}, nil)
 
-	if _, _, err := s.kmctl(t, "dashboard", "token", "--token-service-account", "no-slash"); err == nil || !strings.Contains(err.Error(), "NAMESPACE/NAME") {
+	if _, _, err := s.kmoot(t, "dashboard", "token", "--token-service-account", "no-slash"); err == nil || !strings.Contains(err.Error(), "NAMESPACE/NAME") {
 		t.Errorf("a malformed account: want a format error, got %v", err)
 	}
-	if _, _, err := s.kmctl(t, "dashboard", "token", "--token-service-account", "ns/sa", "--duration", "1m"); err == nil || !strings.Contains(err.Error(), "nothing shorter") {
+	if _, _, err := s.kmoot(t, "dashboard", "token", "--token-service-account", "ns/sa", "--duration", "1m"); err == nil || !strings.Contains(err.Error(), "nothing shorter") {
 		t.Errorf("a too short duration: want an error, got %v", err)
 	}
 	s.denyTokens = true

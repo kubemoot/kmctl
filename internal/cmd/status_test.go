@@ -29,7 +29,7 @@ func TestStatusCommand_RejectsArgs(t *testing.T) {
 
 func TestStatus_StructuredOutput(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "status", "-o", "json")
+	out, _, err := s.kmoot(t, "status", "-o", "json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,15 +44,15 @@ func TestStatus_StructuredOutput(t *testing.T) {
 
 func TestStatus_YAMLRefusesNameAndNotesNoKubemoot(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "status", "-o", "yaml")
+	out, _, err := s.kmoot(t, "status", "-o", "yaml")
 	if err != nil || !strings.Contains(out, "installed: true") {
 		t.Errorf("status -o yaml: %q, %v", out, err)
 	}
-	if _, _, err := s.kmctl(t, "status", "-o", "name"); err == nil {
+	if _, _, err := s.kmoot(t, "status", "-o", "name"); err == nil {
 		t.Error("status has no names: -o name is refused")
 	}
 	s.noKubemoot = true
-	out, _, _ = s.kmctl(t, "status", "-o", "json")
+	out, _, _ = s.kmoot(t, "status", "-o", "json")
 	if !strings.Contains(out, `"installed": false`) {
 		t.Errorf("a cluster without Kubemoot says so: %s", out)
 	}
@@ -61,20 +61,20 @@ func TestStatus_YAMLRefusesNameAndNotesNoKubemoot(t *testing.T) {
 func TestListsAcceptNameAndWide(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("crews", contextNS, "demo", nil)
-	out, _, err := s.kmctl(t, "crew", "list", "-o", "name")
+	out, _, err := s.kmoot(t, "crew", "list", "-o", "name")
 	if err != nil || out != "crew.kubemoot.ai/demo\n" {
 		t.Errorf("crew list -o name: %q, %v", out, err)
 	}
-	out, _, err = s.kmctl(t, "crew", "get", "demo", "-o", "name")
+	out, _, err = s.kmoot(t, "crew", "get", "demo", "-o", "name")
 	if err != nil || out != "crew.kubemoot.ai/demo\n" {
 		t.Errorf("crew get -o name: %q, %v", out, err)
 	}
 	for _, args := range [][]string{{"model", "list"}, {"moot", "list"}, {"conversation", "list", "demo"}} {
-		if _, _, err := s.kmctl(t, append(args, "-o", "wide")...); err != nil && strings.Contains(err.Error(), "unsupported output") {
+		if _, _, err := s.kmoot(t, append(args, "-o", "wide")...); err != nil && strings.Contains(err.Error(), "unsupported output") {
 			t.Errorf("%v -o wide is refused: %v", args, err)
 		}
 	}
-	if _, _, err := s.kmctl(t, "model", "list", "-o", "name"); err != nil {
+	if _, _, err := s.kmoot(t, "model", "list", "-o", "name"); err != nil {
 		t.Errorf("model list -o name: %v", err)
 	}
 }

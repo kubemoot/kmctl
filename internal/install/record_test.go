@@ -93,7 +93,7 @@ func planText(plan []Action) string {
 }
 
 // uninstall removes only what was recorded: an existing cluster's own namespaces and releases are not in
-// the plan, and the cluster itself is deleted only when kmctl made it.
+// the plan, and the cluster itself is deleted only when kmoot made it.
 func TestPlanRemovesOnlyWhatWasRecorded(t *testing.T) {
 	rec := recordWith(t, "context=prod", "cluster_created=false", "namespace=nats", "namespace=hello",
 		"release=nats/nats", "release=kubemoot-operator/kubemoot", "moot=hello", "crd_group=kubemoot.ai", "secret=kubemoot/kubemoot-nats-trust")

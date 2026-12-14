@@ -38,7 +38,7 @@ func TestConversationAsk_StoppedTurnIsNotAnAnswer(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveAsk(s, stoppedEvents)
 
-	out, _, err := s.kmctl(t, "conversation", "ask", "demo", "gpu temperatures?", "-o", "plain")
+	out, _, err := s.kmoot(t, "conversation", "ask", "demo", "gpu temperatures?", "-o", "plain")
 	if err == nil || !strings.Contains(err.Error(), "stopped before the crew answered") {
 		t.Fatalf("a stopped turn is not a success, got %v", err)
 	}
@@ -47,13 +47,13 @@ func TestConversationAsk_StoppedTurnIsNotAnAnswer(t *testing.T) {
 		t.Errorf("a stopped turn is shown as an answer:\n%s", out)
 	}
 
-	out, _, err = s.kmctl(t, "conversation", "ask", "demo", "again", "-o", "json")
+	out, _, err = s.kmoot(t, "conversation", "ask", "demo", "again", "-o", "json")
 	if err == nil {
 		t.Fatal("json: a stopped turn exits non-zero")
 	}
 	assertContains(t, "json", out, `"type":"result"`, `"answer":""`, `"outcome":"stopped"`, `"message":"Stopped by you.`)
 
-	out, _, err = s.kmctl(t, "conversation", "ask", "demo", "again", "-q")
+	out, _, err = s.kmoot(t, "conversation", "ask", "demo", "again", "-q")
 	if err == nil || out != "" {
 		t.Errorf("quiet prints no answer for a stopped turn: %q, %v", out, err)
 	}
@@ -65,7 +65,7 @@ func TestConversationWatch_AStoppedTurnWithoutSynthesis(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: {\"type\":\"done\",\"outcome\":\"stopped\"}\n\n")
 	})
-	out, _, err := s.kmctl(t, "conversation", "watch", "demo", askedID, "-o", "plain")
+	out, _, err := s.kmoot(t, "conversation", "watch", "demo", askedID, "-o", "plain")
 	if err == nil {
 		t.Fatal("a stopped turn exits non-zero")
 	}
@@ -107,7 +107,7 @@ func TestConversationAsk_ShowsTheQueuePosition(t *testing.T) {
 		<-release
 		_, _ = io.WriteString(w, discussionEvents)
 	})
-	out, errOut, err := s.kmctl(t, "conversation", "ask", "demo", "hi", "-o", "plain")
+	out, errOut, err := s.kmoot(t, "conversation", "ask", "demo", "hi", "-o", "plain")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestConversationAsk_NoStateReadIsNoNoise(t *testing.T) {
 	s := newFakeAPIServer(t)
 	var asked string
 	withGateway(s, &asked) // serves no /state: an older gateway
-	_, errOut, err := s.kmctl(t, "conversation", "ask", "demo", "hi", "-o", "plain")
+	_, errOut, err := s.kmoot(t, "conversation", "ask", "demo", "hi", "-o", "plain")
 	if err != nil || errOut != "" {
 		t.Errorf("an older gateway runs as before: %q, %v", errOut, err)
 	}
@@ -159,13 +159,13 @@ func TestConversationAsk_EveryAgentFailedExits3(t *testing.T) {
 			t.Errorf("%s: exit %d, stderr %q; want 3 and the reason", mode, code, stderr)
 		}
 	}
-	out, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi", "-o", "plain")
+	out, _, err := s.kmoot(t, "conversation", "ask", "demo", "hi", "-o", "plain")
 	if err == nil || !strings.Contains(out, "I could not answer.") {
 		t.Errorf("the answer is still printed: %q, %v", out, err)
 	}
 
 	serveAsk(s, agreedEvents)
-	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi", "-o", "plain"); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "ask", "demo", "hi", "-o", "plain"); err != nil {
 		t.Errorf("a plain answer exits 0 even when one agent failed: %v", err)
 	}
 }

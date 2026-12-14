@@ -13,15 +13,15 @@ import (
 )
 
 // ErrNotSignedIn means there is no usable sign-in: none saved, or it expired and could not be
-// refreshed. The person runs kmctl login.
+// refreshed. The person runs kubectl kmoot login.
 var ErrNotSignedIn = errors.New("not signed in")
 
-// expirySkew is how long before an ID token expires kmctl stops sending it, so it does not
+// expirySkew is how long before an ID token expires kmoot stops sending it, so it does not
 // expire on the way to the door.
 const expirySkew = 30 * time.Second
 
-// scopes kmctl asks for. The cross-client scope is added when the door's audience is not
-// kmctl's own client id.
+// scopes kmoot asks for. The cross-client scope is added when the door's audience is not
+// kmoot's own client id.
 var baseScopes = []string{oidc.ScopeOpenID, "profile", "email", "groups", oidc.ScopeOfflineAccess}
 
 // CrossClientScope is the scope (Dex's, and the de facto standard) that asks the issuer for

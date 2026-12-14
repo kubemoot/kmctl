@@ -93,7 +93,7 @@ func TestInstallFullyFlaggedAsksNothing(t *testing.T) {
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Get("cluster_created") == "true" && rec.Get("kind_name") == "kubemoot" && rec.Get("fingerprint_uid") == testUID, "record: %v", rec.lines)
 	expect(t, !rec.Has("namespace", "ollama") && !rec.Has("manifest", "ollama.yaml"), "the host install did not make the Ollama manifest: %v", rec.lines)
-	expectContains(t, rig.out.String(), "is installed (kind-kubemoot)", "Ollama", "kmctl uninstall --context kind-kubemoot")
+	expectContains(t, rig.out.String(), "is installed (kind-kubemoot)", "Ollama", "kubectl kmoot uninstall --context kind-kubemoot")
 }
 
 // Every command after the cluster exists talks to a private kubeconfig, never the user's.
@@ -153,7 +153,7 @@ func TestInstallVLLMHostServer(t *testing.T) {
 }
 
 // The chart and the manifests are one release: the newest final that publishes the installer manifests
-// (no version is typed in kmctl), or the one --version names.
+// (no version is typed in kmoot), or the one --version names.
 func TestInstallVersionIsTheNewestFinalOrTheOneAsked(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	if err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}); err != nil {
@@ -329,7 +329,7 @@ func TestInstallRefusals(t *testing.T) {
 	}
 }
 
-// A rerun goes on into an install kmctl recorded, in the same cluster only.
+// A rerun goes on into an install kmoot recorded, in the same cluster only.
 func TestInstallRerun(t *testing.T) {
 	record := func(rig *installRig, uid string) {
 		rec := &Record{Path: RecordPath(rig.StateDir, "prod")}
@@ -537,7 +537,7 @@ func TestRerunWithoutARecordIsClear(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{cluster: crds})
 	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Rerun: true})
 	ce, ok := clierr.As(err)
-	expect(t, ok && strings.Contains(ce.Message, "already installed") && strings.Contains(ce.Hint, "no install that kmctl recorded") && !strings.Contains(ce.Hint, "go on into one it recorded"), "err = %#v", err)
+	expect(t, ok && strings.Contains(ce.Message, "already installed") && strings.Contains(ce.Hint, "no install that kmoot recorded") && !strings.Contains(ce.Hint, "go on into one it recorded"), "err = %#v", err)
 	fresh := newRig(t, "ollama-local", depsOpts{})
 	expect(t, fresh.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, Rerun: true}) == nil, "a rerun into a cluster with no Kubemoot and no record installs it")
 }

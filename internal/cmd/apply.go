@@ -33,16 +33,16 @@ object whether it was created, configured or unchanged.
 
 It manages kubemoot.ai resources only (Crew, Agent, PromptModule, and the rest);
 other kinds are refused - use kubectl for those. Lifecycle (namespaces, jobs,
-cascading cleanup) belongs to the operator's finalizers, not kmctl.
+cascading cleanup) belongs to the operator's finalizers, not kmoot.
 
 The namespace is the one the manifest names (metadata.namespace), else the kubeconfig's current
 namespace, as kubectl does. -n must agree with a manifest that names another namespace. The
-scaffold "kmctl crew init" writes its namespace into every manifest, so "kmctl apply -f DIR" needs
-no -n. A namespace that does not exist is created by its Moot: kmctl moot create NAME.`,
-		Example: `  kmctl apply -f crew.yaml
-  kmctl apply -f ./demo/
-  kmctl apply -f ./demo/ --dry-run -o name
-  kmctl crew init demo && kmctl apply -f demo/`,
+scaffold "kubectl kmoot crew init" writes its namespace into every manifest, so "kubectl kmoot apply -f DIR" needs
+no -n. A namespace that does not exist is created by its Moot: kubectl kmoot moot create NAME.`,
+		Example: `  kubectl kmoot apply -f crew.yaml
+  kubectl kmoot apply -f ./demo/
+  kubectl kmoot apply -f ./demo/ --dry-run -o name
+  kubectl kmoot crew init demo && kubectl kmoot apply -f demo/`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if filename == "" {
@@ -151,7 +151,7 @@ func applyObject(ctx context.Context, dyn dynamic.Interface, mapper meta.RESTMap
 func applyOne(ctx context.Context, dyn dynamic.Interface, mapper meta.RESTMapper, obj unstructured.Unstructured, ao applyOpts) (applyResult, error) {
 	gvk := obj.GroupVersionKind()
 	if gvk.Group != client.KubemootGroup {
-		return applyResult{}, fmt.Errorf("refusing to apply %s (group %q): kmctl only manages %s resources - use kubectl for others",
+		return applyResult{}, fmt.Errorf("refusing to apply %s (group %q): kmoot only manages %s resources - use kubectl for others",
 			gvk.Kind, gvk.Group, client.KubemootGroup)
 	}
 	mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
@@ -217,7 +217,7 @@ func verbFor(before *unstructured.Unstructured, known bool, applied *unstructure
 	return verbConfigured
 }
 
-// serverSideApply applies obj as kmctl's field manager, as a dry run or forcing
+// serverSideApply applies obj as kmoot's field manager, as a dry run or forcing
 // ownership of conflicting fields when ao says so.
 func serverSideApply(ctx context.Context, ri dynamic.ResourceInterface, obj *unstructured.Unstructured, ao applyOpts) (*unstructured.Unstructured, error) {
 	opts := metav1.ApplyOptions{FieldManager: programName, Force: ao.force}

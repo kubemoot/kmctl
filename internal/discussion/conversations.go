@@ -14,17 +14,17 @@ import (
 	"k8s.io/client-go/rest"
 )
 
-// ListLimit is how many recent conversations kmctl asks the gateway for, its maximum.
+// ListLimit is how many recent conversations kmoot asks the gateway for, its maximum.
 const ListLimit = 100
 
 // ErrListUnsupported means the crew's gateway does not list conversations: it is
-// older than this kmctl, or the crew has no gateway.
+// older than this kmoot, or the crew has no gateway.
 var ErrListUnsupported = errors.New("the crew's discussion gateway does not list conversations " +
-	"(it is older than this kmctl, or the crew has no gateway)")
+	"(it is older than this kmoot, or the crew has no gateway)")
 
 // ErrWorkspaceNotFound means the gateway has no workspace object under the key.
 var ErrWorkspaceNotFound = errors.New("workspace object not found: a thread's workspace is deleted after the thread " +
-	"closes, and a gateway older than this kmctl cannot fetch workspace objects")
+	"closes, and a gateway older than this kmoot cannot fetch workspace objects")
 
 // ConversationInfo is one recent conversation of a crew, as the gateway lists it.
 type ConversationInfo struct {
@@ -77,7 +77,7 @@ func parseList(raw []byte) ([]ConversationInfo, error) {
 }
 
 // Gateway routes that serve a workspace object: the current one, then the name a gateway
-// older than this kmctl answers to.
+// older than this kmoot answers to.
 const (
 	workspaceRoute       = "workspace"
 	legacyWorkspaceRoute = "artifact"
@@ -112,11 +112,11 @@ func missingEndpoint(err error) bool {
 	return err != nil && (apierrors.IsNotFound(err) || apierrors.IsMethodNotSupported(err))
 }
 
-// fullID matches a conversation ID the gateway generates (a UUID), which kmctl uses
+// fullID matches a conversation ID the gateway generates (a UUID), which kmoot uses
 // as given without asking the gateway.
 var fullID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// IsFullID reports whether id is a whole conversation ID, which kmctl uses as given.
+// IsFullID reports whether id is a whole conversation ID, which kmoot uses as given.
 func IsFullID(id string) bool { return fullID.MatchString(id) }
 
 // ResolveConversationID turns a conversation ID or a unique prefix of one into the
@@ -152,7 +152,7 @@ func CheckKnown(id string, list func() ([]ConversationInfo, error)) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: %s (kmctl conversation list shows the recent ones; the gateway keeps about a day)",
+	return fmt.Errorf("%w: %s (kubectl kmoot conversation list shows the recent ones; the gateway keeps about a day)",
 		ErrUnknownConversation, id)
 }
 

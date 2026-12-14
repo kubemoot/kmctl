@@ -138,7 +138,7 @@ func (d *Deps) HostMemory(ctx context.Context) (MemoryReading, error) {
 	case goosWindows:
 		return d.windowsMemory()
 	}
-	return MemoryReading{}, fmt.Errorf("%w: kmctl install runs on Linux, macOS and Windows", ErrMemoryUnknown)
+	return MemoryReading{}, fmt.Errorf("%w: kubectl kmoot install runs on Linux, macOS and Windows", ErrMemoryUnknown)
 }
 
 // windowsMemory is the free physical memory of a native Windows machine; Deps.NativeMemory stands in for the
@@ -198,7 +198,7 @@ func (m *MemoryShortfall) Advice() string {
 	case "macos", memorySourceDocker:
 		return "Raise the memory Docker may use (Docker Desktop: Settings, Resources, Memory), or close other programs, or install into a bigger cluster with --context."
 	case memorySourceCluster:
-		return "Add nodes or memory to the cluster, or choose another context (--context), or let kmctl make a small kind cluster (--new-kind)."
+		return "Add nodes or memory to the cluster, or choose another context (--context), or let kmoot make a small kind cluster (--new-kind)."
 	}
 	return "Close other programs to free memory, or install into a bigger cluster with --context."
 }

@@ -16,14 +16,14 @@ func newInfoCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "info",
 		Short: "Show the resolved context, namespace, and cluster connection",
-		Long: `Show the connection kmctl will use: the active context and namespace
+		Long: `Show the connection kmoot will use: the active context and namespace
 (after applying --context / --namespace), the API server address, and the
 server version if the cluster is reachable.
 
 When there is no cluster to reach (none configured, or the server does not answer), info still
 prints what it resolved, then says "no cluster" on stderr and exits 1, so a script can tell.`,
-		Example: `  kmctl info
-  kmctl info -o json | jq -r .server`,
+		Example: `  kubectl kmoot info
+  kubectl kmoot info -o json | jq -r .server`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkDataOutput(outFmt); err != nil {

@@ -34,7 +34,7 @@ type UI struct {
 	Environ []string
 	// ASCII draws the rules and the trail with ASCII marks, for a console that cannot show Unicode.
 	ASCII bool
-	// Command is what to say can be run in a terminal ("kmctl install").
+	// Command is what to say can be run in a terminal ("kubectl kmoot install").
 	Command string
 
 	// LogPath, when set, says where the full output of failed commands was written ("" before any failed).
@@ -222,7 +222,7 @@ func (u *UI) missingAnswers(pending []Question) error {
 		hints = append(hints, "  "+q.ID+": "+q.Hint)
 	}
 	return clierr.New("A question needs an answer and none was given (no terminal, or the input ended). Nothing was changed.",
-		"Answer it with a flag:\n"+strings.Join(hints, "\n")+"\nor run "+cmp.Or(u.Command, "kmctl install")+" in a terminal.", nil)
+		"Answer it with a flag:\n"+strings.Join(hints, "\n")+"\nor run "+cmp.Or(u.Command, "kubectl kmoot install")+" in a terminal.", nil)
 }
 
 // formOutput is where a form draws. The screen-drawing form must get the terminal itself: wrapped, it does

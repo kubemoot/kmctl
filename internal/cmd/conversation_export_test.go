@@ -47,7 +47,7 @@ func TestConversationExport_OneConversation(t *testing.T) {
 	seen := serveExport(s, zipWith(t, manifest))
 	dir := t.TempDir()
 	out := filepath.Join(dir, "one.zip")
-	stdout, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", out, "--time-zone", "America/New_York")
+	stdout, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", out, "--time-zone", "America/New_York")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestConversationExport_OneConversation(t *testing.T) {
 	if got := seen.headers.Get("Authorization"); got != "Bearer fake-token" {
 		t.Errorf("Authorization = %q, want the kubeconfig token", got)
 	}
-	if left, _ := filepath.Glob(filepath.Join(dir, ".kmctl-export-*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(dir, ".kmoot-export-*")); len(left) != 0 {
 		t.Errorf("temporary files left: %v", left)
 	}
 }
@@ -73,13 +73,13 @@ func TestConversationExport_DefaultNames(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveExport(s, zipWith(t, `{"kind":"kubemoot.conversation-export-bundle"}`))
 	t.Chdir(t.TempDir())
-	if _, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat("demo-conversation-" + exportID1 + ".zip"); err != nil {
 		t.Error(err)
 	}
-	if _, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, exportID2); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, exportID2); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat("demo-conversations.zip"); err != nil {
@@ -97,7 +97,7 @@ func TestConversationExport_BundleListsRefusedAndExpired(t *testing.T) {
 	})
 	serveExport(s, zipWith(t, string(m)))
 	out := filepath.Join(t.TempDir(), "b.zip")
-	stdout, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, exportID2, exportID3, "--output-file", out)
+	stdout, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, exportID2, exportID3, "--output-file", out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestConversationExport_Report(t *testing.T) {
 		"refused":  []map[string]string{{"conversationId": exportID2, "reason": "not yours"}},
 	})
 	seen := serveExport(s, m)
-	out, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, exportID2, "--report")
+	out, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, exportID2, "--report")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestConversationExport_Report(t *testing.T) {
 	if seen.query["report"][0] != "true" {
 		t.Errorf("report param = %v", seen.query["report"])
 	}
-	js, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--report", "--json")
+	js, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--report", "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestConversationExport_SingleReport(t *testing.T) {
 	serveExport(s, []byte(`{"kind":"kubemoot.conversation-export","conversationId":"`+exportID1+`","turns":3,`+
 		`"parts":[{"path":"memory","status":"not-kept","count":0,"reason":"this installation keeps none"}],`+
 		`"leftOut":[{"key":"k","reason":"credential"}]}`))
-	out, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--report")
+	out, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--report")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestConversationExport_Errors(t *testing.T) {
 	}{
 		"401": {http.StatusUnauthorized, "unauthorized", []string{"did not accept your Kubernetes token"}},
 		"403": {http.StatusForbidden, "export refused", []string{"refused the export", "export refused", "kubectl auth can-i get crews.kubemoot.ai/demo"}},
-		"404": {http.StatusNotFound, "conversation not held", []string{"holds no such conversation", "conversation not held", "kmctl conversation list demo"}},
+		"404": {http.StatusNotFound, "conversation not held", []string{"holds no such conversation", "conversation not held", "kubectl kmoot conversation list demo"}},
 		"400": {http.StatusBadRequest, "ask for at most 50 conversations at once", []string{"ask for at most 50"}},
 		"502": {http.StatusBadGateway, "the conversation stores are not reachable", []string{"could not export", "stores are not reachable"}},
 	}
@@ -162,7 +162,7 @@ func TestConversationExport_Errors(t *testing.T) {
 			s := newFakeAPIServer(t)
 			refuseExport(s, c.code, c.text)
 			out := filepath.Join(t.TempDir(), "x.zip")
-			_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", out)
+			_, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", out)
 			if err == nil {
 				t.Fatal("want an error")
 			}
@@ -181,17 +181,17 @@ func TestConversationExport_RefusesToOverwriteAndBadFlags(t *testing.T) {
 	if err := os.WriteFile(out, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", out)
+	_, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", out)
 	if err == nil || !strings.Contains(errorText(err), "already exists") {
 		t.Fatalf("err = %v", err)
 	}
 	if b, _ := os.ReadFile(out); string(b) != "keep" {
 		t.Error("the existing file was overwritten")
 	}
-	if _, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--json"); err == nil {
+	if _, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--json"); err == nil {
 		t.Error("--json without --report should fail")
 	}
-	if _, _, err := s.kmctl(t, "conversation", "export", "demo"); err == nil {
+	if _, _, err := s.kmoot(t, "conversation", "export", "demo"); err == nil {
 		t.Error("an export with no ID should fail")
 	}
 }
@@ -199,7 +199,7 @@ func TestConversationExport_RefusesToOverwriteAndBadFlags(t *testing.T) {
 func TestConversationExport_ReportServiceUnreachable(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.openErr = http.ErrServerClosed
-	_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1)
+	_, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1)
 	if err == nil || !strings.Contains(errorText(err), "could not reach the operator's report service kubemoot/kubemoot-operator-report") {
 		t.Fatalf("err = %v", err)
 	}
@@ -214,7 +214,7 @@ func TestConversationExport_ResolvesPrefixesThroughTheGateway(t *testing.T) {
 	})
 	seen := serveExport(s, zipWith(t, `{"kind":"kubemoot.conversation-export"}`))
 	out := filepath.Join(t.TempDir(), "p.zip")
-	if _, _, err := s.kmctl(t, "conversation", "export", "demo", "1111", exportID2, "--output-file", out); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "export", "demo", "1111", exportID2, "--output-file", out); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(seen.query["id"], ","); got != exportID1+","+exportID2 {
@@ -238,7 +238,7 @@ func TestConversationExport_StreamCutShort(t *testing.T) {
 		_, _ = w.Write([]byte("PK partial"))
 	})
 	dir := t.TempDir()
-	_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(dir, "cut.zip"))
+	_, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(dir, "cut.zip"))
 	if err == nil {
 		t.Fatal("a cut transfer is an error")
 	}
@@ -248,7 +248,7 @@ func TestConversationExport_StreamCutShort(t *testing.T) {
 func TestConversationExport_OutputInMissingDirectory(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveExport(s, zipWith(t, `{}`))
-	_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "missing", "x.zip"))
+	_, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "missing", "x.zip"))
 	if err == nil || !strings.Contains(errorText(err), "cannot write") {
 		t.Fatalf("err = %v", err)
 	}
@@ -272,7 +272,7 @@ func TestConversationExport_InvalidInputsAskNothing(t *testing.T) {
 			s := newFakeAPIServer(t)
 			seen := serveExport(s, zipWith(t, `{}`))
 			t.Chdir(t.TempDir())
-			if _, _, err := s.kmctl(t, args...); err == nil {
+			if _, _, err := s.kmoot(t, args...); err == nil {
 				t.Fatal("want an error")
 			}
 			if seen.query != nil {
@@ -302,7 +302,7 @@ func TestConversationExport_UnreadableManifestIsANoteNotAFailure(t *testing.T) {
 			s := newFakeAPIServer(t)
 			serveExport(s, c.body)
 			out := filepath.Join(t.TempDir(), "x.zip")
-			stdout, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", out)
+			stdout, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -333,7 +333,7 @@ func TestConversationExport_ReportThatIsNotAManifest(t *testing.T) {
 			s := newFakeAPIServer(t)
 			serveExport(s, []byte(body))
 			args := append([]string{"conversation", "export", "demo", exportID1, "--report"}, extra...)
-			out, _, err := s.kmctl(t, args...)
+			out, _, err := s.kmoot(t, args...)
 			if err == nil || out != "" {
 				t.Errorf("%s %v: err %v, out %q", name, extra, err, out)
 			}
@@ -347,11 +347,11 @@ func TestConversationExport_DoesNotOverwriteWhenTheFileAppearsMidTransfer(t *tes
 	out := filepath.Join(dir, "race.zip")
 	body := zipWith(t, `{"kind":"kubemoot.conversation-export"}`)
 	s.setProxy(exportKey, func(w http.ResponseWriter, _ *http.Request) {
-		// Another process creates the file after kmctl checked and before it publishes.
+		// Another process creates the file after kmoot checked and before it publishes.
 		_ = os.WriteFile(out, []byte("theirs"), 0o600)
 		_, _ = w.Write(body)
 	})
-	_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", out)
+	_, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", out)
 	if err == nil || !strings.Contains(errorText(err), "already exists") {
 		t.Fatalf("err = %v", err)
 	}

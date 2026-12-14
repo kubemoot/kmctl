@@ -206,7 +206,7 @@ func TestOldLayoutManifestsDryRun(t *testing.T) {
 	expectAbsent(t, out, "0 MB", "granite")
 }
 
-// A field a release adds to models.yaml, at the top or in an entry, never breaks this kmctl; the fields it knows are
+// A field a release adds to models.yaml, at the top or in an entry, never breaks this kmoot; the fields it knows are
 // still checked entry by entry.
 func TestUnknownModelsYamlFieldsAreIgnored(t *testing.T) {
 	files := testFiles(t, "testdata/manifests-granite")

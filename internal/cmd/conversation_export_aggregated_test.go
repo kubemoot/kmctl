@@ -32,7 +32,7 @@ func TestConversationExport_UsesTheAggregatedAPIWithTheKubeconfigCredentials(t *
 	s.openErr = errors.New("the report Service must not be forwarded to")
 	seen := serveAggregatedExport(s, zipWith(t, `{"kind":"kubemoot.conversation-export"}`))
 	out := filepath.Join(t.TempDir(), "one.zip")
-	stdout, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", out, "--reason", "audit of a complaint")
+	stdout, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", out, "--reason", "audit of a complaint")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestConversationExport_AggregatedReport(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"kind":"kubemoot.conversation-export","conversationId":"` + exportID1 + `","turns":2,"parts":[],"leftOut":[]}`))
 	}
-	stdout, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--report")
+	stdout, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--report")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestConversationExport_FallsBackToTheServiceWhenTheAPIIsNotInstalled(t *tes
 	s := newFakeAPIServer(t) // no aggregated API: its discovery answers 404
 	seen := serveExport(s, zipWith(t, `{"kind":"kubemoot.conversation-export"}`))
 	out := filepath.Join(t.TempDir(), "one.zip")
-	if _, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", out); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", out); err != nil {
 		t.Fatal(err)
 	}
 	if got := seen.query["id"]; len(got) != 1 {
@@ -87,7 +87,7 @@ func TestConversationExport_NamingTheServiceOrAServiceAccountSkipsTheAggregatedA
 		s.reports = func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
 		seen := serveExport(s, zipWith(t, `{"kind":"kubemoot.conversation-export"}`))
 		args := append([]string{"conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "o.zip")}, flags...)
-		if _, _, err := s.kmctl(t, args...); err != nil {
+		if _, _, err := s.kmoot(t, args...); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 		if s.reportsProbes != 0 {
@@ -108,7 +108,7 @@ func TestConversationExport_AnAPIServerThatRefusesDiscoveryIsAnErrorNotAFallback
 		}
 		return 0, ""
 	}
-	_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "o.zip"))
+	_, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "o.zip"))
 	ce, ok := clierr.As(err)
 	if !ok || !strings.Contains(ce.Message, "report API") {
 		t.Fatalf("err = %v, want an explained error naming the report API", err)
@@ -118,7 +118,7 @@ func TestConversationExport_AnAPIServerThatRefusesDiscoveryIsAnErrorNotAFallback
 func TestConversationExport_AggregatedUnauthorizedNamesTheCredentials(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.reports = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusUnauthorized) }
-	_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "o.zip"))
+	_, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "o.zip"))
 	ce, ok := clierr.As(err)
 	if !ok || !strings.Contains(ce.Message, "API server did not accept your credentials") {
 		t.Fatalf("err = %v", err)
@@ -128,7 +128,7 @@ func TestConversationExport_AggregatedUnauthorizedNamesTheCredentials(t *testing
 func TestConversationExport_AnOverlongReasonIsRefusedOnTheAggregatedPathToo(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.reports = func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
-	_, _, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "o.zip"), "--reason", strings.Repeat("x", 201))
+	_, _, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "o.zip"), "--reason", strings.Repeat("x", 201))
 	if err == nil || !strings.Contains(err.Error(), "--reason") {
 		t.Errorf("err = %v, want the reason refused", err)
 	}
@@ -139,7 +139,7 @@ func TestConversationExport_AggregatedRefusalNamesTheDoorRole(t *testing.T) {
 	s.reports = func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "forbidden by the API server", http.StatusForbidden)
 	}
-	_, stderr, err := s.kmctl(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "o.zip"))
+	_, stderr, err := s.kmoot(t, "conversation", "export", "demo", exportID1, "--output-file", filepath.Join(t.TempDir(), "o.zip"))
 	if err == nil {
 		t.Fatal("want a refusal")
 	}

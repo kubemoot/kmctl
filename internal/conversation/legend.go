@@ -11,7 +11,7 @@ var signalMeaning = []struct{ kind, text string }{
 }
 
 // meaningNote is " (what the signal means)" for a known kind, so the Signals line explains itself; "" for a kind
-// kmctl does not know.
+// kmoot does not know.
 func meaningNote(kind string) string {
 	for _, m := range signalMeaning {
 		if m.kind == kind {

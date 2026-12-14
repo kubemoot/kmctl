@@ -17,7 +17,7 @@ import (
 )
 
 // TestEnvtest_CrewApplyListGet starts an ephemeral apiserver with the CURRENT
-// Kubemoot CRDs (no operator, no homelab cluster) and exercises kmctl's real
+// Kubemoot CRDs (no operator, no homelab cluster) and exercises kmoot's real
 // client paths against them - so create/list/get drift surfaces here.
 func TestEnvtest_CrewApplyListGet(t *testing.T) {
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {

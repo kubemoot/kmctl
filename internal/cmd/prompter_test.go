@@ -211,7 +211,7 @@ func TestConfirmChange_NeverAsksWithoutATerminal(t *testing.T) {
 				s := newFakeAPIServer(t)
 				seedCrew(s, contextNS)
 				seen := serveControl(s, controlBase, 200, erasureBody)
-				_, errOut, err := s.kmctlStdin(t, in, args...)
+				_, errOut, err := s.kmootStdin(t, in, args...)
 				if err == nil || exitCode(err) != 2 || !strings.Contains(err.Error(), "--yes") {
 					t.Fatalf("err = %v (exit %d)", err, exitCode(err))
 				}

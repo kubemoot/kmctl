@@ -16,7 +16,7 @@ const maxErrorBody = 64 << 10
 
 // surfaceGatewayErrors makes the gateway's own words reach the error. The gateway answers a
 // refusal as JSON, {"error": "<message>"}, and client-go keeps the body of an error reply only
-// when it is plain text; kmctl tells a refused conversation from a missing route by what the
+// when it is plain text; kmoot tells a refused conversation from a missing route by what the
 // gateway said, so an error reply's message is handed to client-go as plain text.
 func surfaceGatewayErrors(cfg *rest.Config) {
 	cfg.Wrap(func(rt http.RoundTripper) http.RoundTripper { return errorBodyText{rt} })

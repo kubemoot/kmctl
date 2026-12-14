@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// runInstallCmd runs kmctl with the install's outside swapped for a deps that finds no tools, so only
+// runInstallCmd runs kmoot with the install's outside swapped for a deps that finds no tools, so only
 // the command line is under test. Throwaway KUBECONFIG; never the user's.
 func runInstallCmd(t *testing.T, stdin string, args ...string) (string, error) {
 	t.Helper()
@@ -78,7 +78,7 @@ func TestNewUIPicksTheModeFromTheTerminal(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetIn(strings.NewReader(""))
 	cmd.SetOut(&bytes.Buffer{})
-	if ui := newUI(cmd, false, "kmctl install"); !ui.Plain || ui.Styled {
+	if ui := newUI(cmd, false, "kubectl kmoot install"); !ui.Plain || ui.Styled {
 		t.Errorf("no terminal must be plain and unstyled: %+v", ui)
 	}
 	oldR, oldW := isTerminalReader, isTerminalWriter
@@ -86,14 +86,14 @@ func TestNewUIPicksTheModeFromTheTerminal(t *testing.T) {
 	isTerminalReader = func(io.Reader) bool { return true }
 	isTerminalWriter = func(io.Writer) bool { return true }
 	t.Setenv("NO_COLOR", "")
-	if ui := newUI(cmd, false, "kmctl install"); ui.Plain || !ui.Styled {
+	if ui := newUI(cmd, false, "kubectl kmoot install"); ui.Plain || !ui.Styled {
 		t.Errorf("a terminal is the TUI with colour: %+v", ui)
 	}
-	if ui := newUI(cmd, true, "kmctl install"); !ui.Plain {
+	if ui := newUI(cmd, true, "kubectl kmoot install"); !ui.Plain {
 		t.Error("--plain is plain on a terminal")
 	}
 	t.Setenv("NO_COLOR", "1")
-	if ui := newUI(cmd, false, "kmctl install"); ui.Styled {
+	if ui := newUI(cmd, false, "kubectl kmoot install"); ui.Styled {
 		t.Error("NO_COLOR must turn colour off")
 	}
 }
@@ -109,7 +109,7 @@ func TestAConsoleWithoutVirtualTerminalGetsPlainPromptsAndSaysSo(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetIn(strings.NewReader(""))
 	cmd.SetOut(&out)
-	ui := newUI(cmd, false, "kmctl install")
+	ui := newUI(cmd, false, "kubectl kmoot install")
 	if !ui.Plain || ui.Styled || !strings.Contains(out.String(), "using plain prompts, as --plain does") {
 		t.Errorf("plain %v styled %v note %q", ui.Plain, ui.Styled, out.String())
 	}
@@ -140,8 +140,8 @@ func TestManifestsDirIsTheFlagThenTheVariable(t *testing.T) {
 
 func TestInstallManifestsHelpNamesTheVariable(t *testing.T) {
 	out, err := runInstallCmd(t, "", "install", "--help")
-	if err != nil || !strings.Contains(out, "KMCTL_MANIFESTS") {
-		t.Fatalf("help lacks KMCTL_MANIFESTS (err %v)", err)
+	if err != nil || !strings.Contains(out, "KMOOT_MANIFESTS") {
+		t.Fatalf("help lacks KMOOT_MANIFESTS (err %v)", err)
 	}
 }
 
@@ -249,11 +249,11 @@ func TestInstallInterruptExitsOneThirty(t *testing.T) {
 }
 
 func TestRealCommandDropsDryRun(t *testing.T) {
-	got := realCommand([]string{"/usr/bin/kmctl", "install", "--dry-run", "--yes", "--model", "a b"})
-	if got != `kmctl install --yes --model "a b"` {
+	got := realCommand([]string{"/usr/bin/kubectl-kmoot", "install", "--dry-run", "--yes", "--model", "a b"})
+	if got != `kubectl kmoot install --yes --model "a b"` {
 		t.Errorf("got %q", got)
 	}
-	if realCommand([]string{"kmctl"}) != "" {
+	if realCommand([]string{"kubectl-kmoot"}) != "" {
 		t.Error("no arguments, no command")
 	}
 }
@@ -273,5 +273,30 @@ func TestAStopBySignalExitsWith130(t *testing.T) {
 	}
 	if !errors.Is(err, errQuiet) {
 		t.Fatalf("a stop by a signal prints no Error line: %v", err)
+	}
+}
+
+// The KMCTL_ names are gone: only the KMOOT_ names are read.
+func TestOldKmctlVariablesHaveNoEffect(t *testing.T) {
+	old := func(k string) string {
+		if strings.HasPrefix(k, "KMCTL_") {
+			return "1"
+		}
+		return ""
+	}
+	if got := manifestsDir("", old); got != "" {
+		t.Errorf("KMCTL_MANIFESTS was read: %q", got)
+	}
+	if useASCII("linux", false, old) {
+		t.Error("KMCTL_ASCII was read")
+	}
+	only := func(k string) string {
+		if k == "KMOOT_ASCII" || k == "KMOOT_MANIFESTS" {
+			return "1"
+		}
+		return ""
+	}
+	if !useASCII("linux", false, only) || manifestsDir("", only) != "1" {
+		t.Error("the KMOOT_ names are not read")
 	}
 }

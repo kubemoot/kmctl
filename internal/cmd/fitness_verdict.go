@@ -114,7 +114,7 @@ func scenarioOutcome(phase string) string {
 
 func suiteFailure(name, why string) error {
 	return clierr.New(fmt.Sprintf("fitness suite %s failed: %s", name, why),
-		fmt.Sprintf("kmctl fitness get %s shows the reason for each scenario; pass/fail is decided by the gates, the judge's score is separate", name), nil)
+		fmt.Sprintf("kubectl kmoot fitness get %s shows the reason for each scenario; pass/fail is decided by the gates, the judge's score is separate", name), nil)
 }
 
 func orUnknown(s, fallback string) string {

@@ -16,7 +16,7 @@ import (
 )
 
 // placementsOutput is the structured form of the command: the calls exactly as the
-// receipt carried them, and the totals kmctl computed from them.
+// receipt carried them, and the totals kmoot computed from them.
 type placementsOutput struct {
 	ConversationID string            `json:"conversationId"`
 	Crew           string            `json:"crew"`
@@ -48,11 +48,11 @@ with the same totals under "summary".
 An ID that is in none of the crew's recent conversations fails at once (a thread
 started from the dashboard is a conversation under its thread ID once the crew's
 gateway lists it). A turn that has closed replays from the discussion stream at once. For a turn still
-running, kmctl waits for it to close, on the same terms as "kmctl conversation
+running, kmoot waits for it to close, on the same terms as "kubectl kmoot conversation
 watch".
 ` + waitingHelp,
-		Example: `  kmctl conversation placements homelab-pilot 6733c -n crew-homelab-pilot
-  kmctl conv placements homelab-pilot 6733c361-aa0c-4bde-85c6-e143af23b251 -o json | jq '.calls[] | select(.policy == "shadow")'`,
+		Example: `  kubectl kmoot conversation placements homelab-pilot 6733c -n crew-homelab-pilot
+  kubectl kmoot conv placements homelab-pilot 6733c361-aa0c-4bde-85c6-e143af23b251 -o json | jq '.calls[] | select(.policy == "shadow")'`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeCrewThenConversation(f),
 		RunE: func(cmd *cobra.Command, args []string) error {

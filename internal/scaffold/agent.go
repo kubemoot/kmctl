@@ -51,7 +51,7 @@ func RoleNames() []string {
 }
 
 // CategoryLabel is the label that holds an agent's category: a word people choose and read. Kubemoot
-// ignores it. kmctl agent list and crew describe read it through the same constant.
+// ignores it. kubectl kmoot agent list and crew describe read it through the same constant.
 const CategoryLabel = resource.CategoryLabel
 
 // The errors a caller tells apart: what interactive mode asks for, and what is the person's input
@@ -63,7 +63,7 @@ var (
 	ErrRoleMissing = fmt.Errorf("--role is required: choose one of %s", strings.Join(RoleNames(), ", "))
 	// ErrFullNameTooLong is returned when the crew's name and the agent's together are too long.
 	ErrFullNameTooLong = errors.New("the agent's full name is too long")
-	// ErrNotACrew is returned when the directory holds no crew kmctl crew init wrote.
+	// ErrNotACrew is returned when the directory holds no crew kubectl kmoot crew init wrote.
 	ErrNotACrew = errors.New("not a crew directory")
 	// ErrAgentExists is returned when the crew already has an object of that name.
 	ErrAgentExists = errors.New("the agent already exists")
@@ -269,7 +269,7 @@ func readCrewDir(dir string) (crewDir, error) {
 	}
 	body, err := os.ReadFile(filepath.Join(dir, "crew.yaml"))
 	if err != nil {
-		return crewDir{}, fmt.Errorf("%w: %q holds no crew (no crew.yaml or Chart.yaml): point --crew at a directory kmctl crew init wrote", ErrNotACrew, dir)
+		return crewDir{}, fmt.Errorf("%w: %q holds no crew (no crew.yaml or Chart.yaml): point --crew at a directory kubectl kmoot crew init wrote", ErrNotACrew, dir)
 	}
 	first, _, _ := strings.Cut(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n---")
 	var crew struct {
@@ -280,10 +280,10 @@ func readCrewDir(dir string) (crewDir, error) {
 		} `json:"metadata"`
 	}
 	if err := yaml.Unmarshal([]byte(first), &crew); err != nil || crew.Kind != "Crew" || crew.Metadata.Name == "" {
-		return crewDir{}, fmt.Errorf("%w: %s/crew.yaml does not start with a Crew: point --crew at a directory kmctl crew init wrote", ErrNotACrew, dir)
+		return crewDir{}, fmt.Errorf("%w: %s/crew.yaml does not start with a Crew: point --crew at a directory kubectl kmoot crew init wrote", ErrNotACrew, dir)
 	}
 	if ns := crew.Metadata.Namespace; ns == "" || len(ns) > 63 || !dnsLabel.MatchString(ns) {
-		return crewDir{}, fmt.Errorf("%w: the Crew in %s/crew.yaml names no valid namespace (got %q), and every manifest of a bundle names its namespace; scaffold the crew again with kmctl crew init, or set metadata.namespace to a DNS label", ErrNotACrew, dir, ns)
+		return crewDir{}, fmt.Errorf("%w: the Crew in %s/crew.yaml names no valid namespace (got %q), and every manifest of a bundle names its namespace; scaffold the crew again with kubectl kmoot crew init, or set metadata.namespace to a DNS label", ErrNotACrew, dir, ns)
 	}
 	return crewDir{Name: crew.Metadata.Name, Namespace: crew.Metadata.Namespace}, nil
 }
@@ -293,7 +293,7 @@ func crewFromChart(body []byte, dir string) (crewDir, error) {
 		Name string `json:"name"`
 	}
 	if err := yaml.Unmarshal(body, &chart); err != nil || chart.Name == "" {
-		return crewDir{}, fmt.Errorf("%w: %s/Chart.yaml names no chart: point --crew at a directory kmctl crew init wrote", ErrNotACrew, dir)
+		return crewDir{}, fmt.Errorf("%w: %s/Chart.yaml names no chart: point --crew at a directory kubectl kmoot crew init wrote", ErrNotACrew, dir)
 	}
 	return crewDir{Name: chart.Name, Chart: true}, nil
 }

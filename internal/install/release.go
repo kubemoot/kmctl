@@ -243,8 +243,8 @@ func (c *Releases) Find(ctx context.Context, version string) (Release, error) {
 			"Use --manifests DIR with the manifests of a Kubemoot checkout, or wait for the next release.")
 	}
 	oldest := all[len(all)-1].Version
-	return Release{}, stop(fmt.Sprintf("Kubemoot %s does not publish installer manifests (%s on its release), which kmctl install needs.", version, manifestsAsset),
-		fmt.Sprintf("The oldest release kmctl can install is %s. Pick %s or newer with --version.", oldest, oldest))
+	return Release{}, stop(fmt.Sprintf("Kubemoot %s does not publish installer manifests (%s on its release), which kubectl kmoot install needs.", version, manifestsAsset),
+		fmt.Sprintf("The oldest release kmoot can install is %s. Pick %s or newer with --version.", oldest, oldest))
 }
 
 // Download fetches one asset, bounded by the download timeout.
@@ -403,7 +403,7 @@ func CheckManifestsDir(dir string) error {
 var pathVersionRe = regexp.MustCompile(`\d+\.\d+\.\d+(?:-rc\.\d+)?`)
 
 // manifestsMismatch is the refusal for a manifests directory of another Kubemoot release than the one
-// this kmctl installs: it names the version asked for, the version found (read from the directory's
+// this kmoot installs: it names the version asked for, the version found (read from the directory's
 // path, when it carries one) and how to get matching manifests.
 func (o Options) manifestsMismatch(missing []string) error {
 	want := "a current release"
@@ -414,7 +414,7 @@ func (o Options) manifestsMismatch(missing []string) error {
 	if all := pathVersionRe.FindAllString(o.Manifests, -1); len(all) > 0 {
 		found = all[len(all)-1]
 	}
-	return stop(fmt.Sprintf("The manifests in %s are not the ones this kmctl (%s) installs: it expects the manifests of %s of Kubemoot, and this directory (version %s) lacks %s. Nothing was changed.",
+	return stop(fmt.Sprintf("The manifests in %s are not the ones this kmoot (%s) installs: it expects the manifests of %s of Kubemoot, and this directory (version %s) lacks %s. Nothing was changed.",
 		o.Manifests, version.Version, want, found, strings.Join(missing, ", ")),
 		"Leave out --manifests to download the matching ones, or check out that release's tag of the Kubemoot repository and point --manifests at its quickstart directory.")
 }

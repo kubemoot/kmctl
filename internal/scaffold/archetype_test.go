@@ -90,7 +90,7 @@ func TestCoordinatorCrew_ReadmeSaysItAnswersFromItsCoordinatorUntilAgentsAreAdde
 		t.Fatal(err)
 	}
 	readme := files["README.md"]
-	for _, want := range []string{"one coordinator and nothing else", "answers each question from its coordinator", "kmctl agent add", "--archetype=kubernetes-reader", "--role tooler"} {
+	for _, want := range []string{"one coordinator and nothing else", "answers each question from its coordinator", "kubectl kmoot agent add", "--archetype=kubernetes-reader", "--role tooler"} {
 		if !strings.Contains(readme, want) {
 			t.Errorf("README lacks %q", want)
 		}

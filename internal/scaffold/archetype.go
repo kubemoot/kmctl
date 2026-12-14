@@ -6,7 +6,7 @@ import "fmt"
 // agents, stays available as an archetype and is never the default.
 const (
 	// ArchetypeCoordinator is a crew of one coordinator, which answers from its own knowledge until
-	// agents are added (kmctl agent add).
+	// agents are added (kubectl kmoot agent add).
 	ArchetypeCoordinator = "coordinator"
 	// ArchetypeKubernetesReader is the read-only guide to its own namespace: a coordinator and one
 	// to MaxMembers agents, a Kubernetes MCP server and a fitness suite.
@@ -34,7 +34,7 @@ func (o Options) validateArchetype() error {
 	switch o.ArchetypeName() {
 	case ArchetypeCoordinator:
 		if o.Members != 0 {
-			return fmt.Errorf("a coordinator crew has no agents to size (got --members %d); use --archetype=%s for the starter crew, or add agents with kmctl agent add", o.Members, ArchetypeKubernetesReader)
+			return fmt.Errorf("a coordinator crew has no agents to size (got --members %d); use --archetype=%s for the starter crew, or add agents with kubectl kmoot agent add", o.Members, ArchetypeKubernetesReader)
 		}
 	case ArchetypeKubernetesReader:
 		if o.Members < 1 || o.Members > MaxMembers {

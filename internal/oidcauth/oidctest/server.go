@@ -167,7 +167,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	state := q.Get("state")
 	if s.WrongState {
-		state = "not-the-state-kmctl-sent"
+		state = "not-the-state-kmoot-sent"
 	}
 	redirectWith(w, r, redirect, url.Values{paramCode: {code}, "state": {state}})
 }

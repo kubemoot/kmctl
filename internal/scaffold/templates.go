@@ -38,7 +38,7 @@ spec:
   # The crew names no model and no model server. These rules state what it needs,
   # and the scheduler matches them against the cluster's model catalog, so the crew
   # installs unchanged on any cluster with a model that can call tools. See the
-  # catalog with: kmctl model list
+  # catalog with: kubectl kmoot model list
   #
   # qualityBias leans each agent between speed (0) and quality (1) by the
   # capabilities it declares: the scheduler favors larger models (label
@@ -522,7 +522,7 @@ const mootTemplate = `# The Moot of [[ .Name ]]: a cluster-scoped project that o
 # serves every crew in it, and who may ask. The operator creates the namespace, [[ .TargetNS ]]
 # (the * in namespacePattern stands for the Moot's name), and deletes it with the Moot. Create the
 # Moot only when it does not exist yet: kubectl create refuses to replace one that exists (kubectl
-# apply, or kmctl apply, would replace its rules).
+# apply, or kubectl kmoot apply, would replace its rules).
 #
 # For a try-out on your own cluster: allowAnonymous lets anyone who can reach the door ask,
 # which a kubeconfig with no bearer token (a kind cluster, a client certificate) needs. Before
@@ -540,7 +540,7 @@ spec:
       allowAnonymous: true
 `
 
-const bundleRBACTemplate = rbacHeader + `# kmctl apply takes only kubemoot.ai kinds, so apply this file with kubectl:
+const bundleRBACTemplate = rbacHeader + `# kubectl kmoot apply takes only kubemoot.ai kinds, so apply this file with kubectl:
 #
 #   kubectl apply -f access/
 apiVersion: v1
@@ -628,7 +628,7 @@ metadata:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
   crewRef: "[[ .Name ]]"
-  description: "Starter fitness suite scaffolded by kmctl crew init: the crew reads its own namespace."
+  description: "Starter fitness suite scaffolded by kubectl kmoot crew init: the crew reads its own namespace."
   iterations: 1
   scripts:
     - testRef: pods-in-namespace
@@ -715,7 +715,7 @@ spec:
 
 const chartTemplate = `apiVersion: v2
 name: [[ .Name ]]
-description: The [[ .Name ]] Kubemoot crew, a read-only guide to its own namespace, scaffolded by kmctl crew init.
+description: The [[ .Name ]] Kubemoot crew, a read-only guide to its own namespace, scaffolded by kubectl kmoot crew init.
 type: application
 version: 0.1.0
 annotations:
@@ -757,7 +757,7 @@ const readmeTemplate = `# [[ .Title ]]
 Its Kubernetes name is ` + "`[[ .Name ]]`" + `: the crew's objects are named after it.
 
 [[ end -]]
-A small, complete Kubemoot crew scaffolded by ` + "`kmctl crew init`" + `: a read-only guide to its own
+A small, complete Kubemoot crew scaffolded by ` + "`kubectl kmoot crew init`" + `: a read-only guide to its own
 Kubernetes namespace. Ask it what is running, what is wrong, and why; it reads the
 namespace with real tools and answers from what it found. It never changes anything.
 
@@ -783,7 +783,7 @@ networking, config, and a reviewer.
 
 The crew's prompts name no namespace: Kubemoot tells each agent the namespace it runs in. Every
 manifest names ` + mdTargetNS + ` in its ` + "`metadata.namespace`" + `, so ` + "`apply`" + ` needs no ` + "`-n`" + `. For another
-namespace, scaffold again with ` + "`kmctl crew init [[ .Name ]] --moot <name>`" + `.
+namespace, scaffold again with ` + "`kubectl kmoot crew init [[ .Name ]] --moot <name>`" + `.
 [[- end ]]
 
 ` + fenceBash + `
@@ -793,23 +793,23 @@ kubectl wait --for=jsonpath='{.status.namespace}'=[[ .TargetNS ]] moot/[[ .MootN
 helm upgrade --install [[ .Name ]] . --namespace [[ .TargetNS ]]
 [[- else ]]
 kubectl apply -f access/
-kmctl apply -f .
+kubectl kmoot apply -f .
 [[- end ]]
-kmctl crew wait [[ .Name ]] -n [[ .TargetNS ]]   # wait until the crew can answer
+kubectl kmoot crew wait [[ .Name ]] -n [[ .TargetNS ]]   # wait until the crew can answer
 ` + "```" + `
 
 A Moot owns the namespace, so it comes first: the operator creates ` + mdTargetNS + ` for the Moot
 ` + "`[[ .MootName ]]`" + ` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
-crew: its one door serves every crew in the namespace. ` + "`kmctl crew init`" + ` wrote
+crew: its one door serves every crew in the namespace. ` + "`kubectl kmoot crew init`" + ` wrote
 ` + "`[[ .Name ]]-moot.yaml`" + ` next to this directory. It lets anyone who can reach the door ask, which a
 try-out on your own cluster needs when your kubeconfig has no bearer token. The line creates it only
 when it does not exist: one that exists is never replaced. The same step is
-` + "`kmctl moot create [[ .MootName ]]`" + ` with the defaults of the install, which require identity.
+` + "`kubectl kmoot moot create [[ .MootName ]]`" + ` with the defaults of the install, which require identity.
 
 **2. Ask it something.**
 
 ` + fenceBash + `
-kmctl conversation ask [[ .Name ]] "List the pods in this namespace and their status." -n [[ .TargetNS ]]
+kubectl kmoot conversation ask [[ .Name ]] "List the pods in this namespace and their status." -n [[ .TargetNS ]]
 ` + "```" + `
 
 The answer names the crew's own pods: you can check it with ` + "`kubectl get pods -n [[ .TargetNS ]]`" + `.
@@ -818,8 +818,8 @@ Ask it to delete something and it declines: it is read-only by its prompts and b
 **3. Run its fitness suite.**
 
 ` + fenceBash + `
-kmctl fitness run -f fitness/fitness.yaml -n [[ .TargetNS ]]
-kmctl fitness get [[ .Name ]]-starter -n [[ .TargetNS ]]
+kubectl kmoot fitness run -f fitness/fitness.yaml -n [[ .TargetNS ]]
+kubectl kmoot fitness get [[ .Name ]]-starter -n [[ .TargetNS ]]
 ` + "```" + `
 
 Each scenario asks a question whose answer the namespace itself proves. Delete the suite
@@ -833,7 +833,7 @@ the coordinator's answer, add one rule:
 ALWAYS end with a one-line summary that starts "In short:"
 ` + "```" + `
 
-Apply it again ([[ if .Chart ]]the ` + "`helm upgrade`" + ` above[[ else ]]` + "`kmctl apply -f .`" + `[[ end ]]); the operator rolls the agents. Ask the
+Apply it again ([[ if .Chart ]]the ` + "`helm upgrade`" + ` above[[ else ]]` + "`kubectl kmoot apply -f .`" + `[[ end ]]); the operator rolls the agents. Ask the
 same question: the answer now ends with that line.
 
 ## What is here
@@ -876,7 +876,7 @@ catalog, which the cluster owner keeps, so the same crew runs on any cluster tha
 least one model that can call tools. See the catalog, and whether it has one:
 
 ` + fenceBash + `
-kmctl model list
+kubectl kmoot model list
 ` + "```" + `
 
 ## What it can read
@@ -892,7 +892,7 @@ unless a question names one, and the crew names the namespace of each resource i
 This bundle reads only the namespace ` + mdTargetNS + `: its Role binds there, and the crew is told
 it runs in it. Every answer names that namespace, and a question about other namespaces or the
 whole cluster gets a plain statement that this crew reads only that namespace. For read-only access to the whole cluster,
-scaffold the crew as a Helm chart (` + "`kmctl crew init [[ .Name ]] --chart`" + `) and set ` + mdClusterWide + `.
+scaffold the crew as a Helm chart (` + "`kubectl kmoot crew init [[ .Name ]] --chart`" + `) and set ` + mdClusterWide + `.
 [[ end ]]
 ## Read-only by design
 

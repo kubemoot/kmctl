@@ -1,7 +1,7 @@
 
-── Kubemoot Uninstaller ────────────────────────────────────────────────────────────── kmctl dev ──
+── Kubemoot Uninstaller ────────────────────────────────────────────────────────────── kmoot dev ──
 
-  Removes what kmctl install added to kind-kubemoot.
+  Removes what kubectl kmoot install added to kind-kubemoot.
 
 ── What the uninstall will do ─────────────────────────────────────────────────────────────────────
 

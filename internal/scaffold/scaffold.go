@@ -126,7 +126,7 @@ func (o Options) data() templateData {
 	}
 	d.NATSURL = quoted(defaultNATSURL, false)
 	d.NATSNote = "Change it if your cluster runs NATS elsewhere."
-	d.Widen = "scaffolding the crew again as a Helm chart (kmctl crew init --chart) with access.clusterWide: true"
+	d.Widen = "scaffolding the crew again as a Helm chart (kubectl kmoot crew init --chart) with access.clusterWide: true"
 	if o.Chart {
 		d.NATSURL = "{{ .Values.nats.url | quote }}"
 		d.NATSNote = "Set nats.url in values.yaml for another server."
@@ -204,8 +204,8 @@ func GenerateMoot(o Options) (string, error) {
 
 // layout maps each output path to its template. Both forms keep the fitness
 // suite in fitness/, so installing the crew does not start a run. The bundle puts
-// its RBAC in access/: kmctl apply manages only kubemoot.ai kinds, and reads one
-// directory without descending, so kubectl applies access/ and kmctl the rest.
+// its RBAC in access/: kubectl kmoot apply manages only kubemoot.ai kinds, and reads one
+// directory without descending, so kubectl applies access/ and kmoot the rest.
 // The chart's RBAC is a Helm template, so values.yaml can widen it.
 func layout(chart bool) map[string]string {
 	files := map[string]string{

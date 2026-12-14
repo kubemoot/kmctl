@@ -53,7 +53,7 @@ type Agent struct {
 }
 
 // mark is when a step began, and whether that time is a published timestamp or the
-// time kmctl received the event. A step is timed only between marks of one kind.
+// time kmoot received the event. A step is timed only between marks of one kind.
 type mark struct {
 	at        time.Time
 	published bool
@@ -63,8 +63,8 @@ type mark struct {
 func (a *Agent) Done() bool { return a.Signal != "" }
 
 // Tracker accumulates a discussion's state from its events. Start, End and
-// FirstSignal are when kmctl received events; step durations come from the
-// timestamps the crew published when the gateway forwards them, else from when kmctl
+// FirstSignal are when kmoot received events; step durations come from the
+// timestamps the crew published when the gateway forwards them, else from when kmoot
 // received each event.
 type Tracker struct {
 	Start       time.Time
@@ -89,7 +89,7 @@ type Tracker struct {
 
 	agents []*Agent
 	byName map[string]*Agent
-	// receivedAt is when kmctl received the event being applied, and published
+	// receivedAt is when kmoot received the event being applied, and published
 	// whether the time the handlers see is that event's published timestamp.
 	receivedAt time.Time
 	published  bool

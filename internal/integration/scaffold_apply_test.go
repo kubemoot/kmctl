@@ -32,9 +32,9 @@ import (
 // requireEnv makes a missing prerequisite (envtest assets, CRDs, helm) a failure
 // instead of a skip. The release gates set it, so a gate that cannot run never
 // passes silently.
-const requireEnv = "KMCTL_REQUIRE_SCAFFOLD_APPLIES"
+const requireEnv = "KMOOT_REQUIRE_SCAFFOLD_APPLIES"
 
-const fieldManager = "kmctl-scaffold-applies"
+const fieldManager = "kmoot-scaffold-applies"
 
 // notRunnable skips the test, or fails it where the gate is required.
 func notRunnable(t *testing.T, format string, args ...any) {
@@ -46,7 +46,7 @@ func notRunnable(t *testing.T, format string, args ...any) {
 	t.Skip(msg)
 }
 
-// applier applies objects to the envtest API server the way kmctl apply does:
+// applier applies objects to the envtest API server the way kubectl kmoot apply does:
 // server-side apply, here with strict field validation so a field the CRD does
 // not declare is an error instead of being dropped.
 type applier struct {
@@ -59,9 +59,9 @@ func startAPIServer(t *testing.T) *applier {
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
 		notRunnable(t, "KUBEBUILDER_ASSETS not set; run: make setup-envtest")
 	}
-	dir := os.Getenv("KMCTL_CRD_DIR")
+	dir := os.Getenv("KMOOT_CRD_DIR")
 	if dir == "" {
-		notRunnable(t, "KMCTL_CRD_DIR not set; point it at the Kubemoot CRD bases dir")
+		notRunnable(t, "KMOOT_CRD_DIR not set; point it at the Kubemoot CRD bases dir")
 	}
 	env := &envtest.Environment{CRDDirectoryPaths: []string{dir}, ErrorIfCRDPathMissing: true}
 	envtestauth.Use(env)
@@ -186,13 +186,13 @@ func lostFields(applied, stored *unstructured.Unstructured) []string {
 	return lost
 }
 
-// scaffoldCase is one thing `kmctl crew init` makes: a bundle or a chart, of some size.
+// scaffoldCase is one thing `kubectl kmoot crew init` makes: a bundle or a chart, of some size.
 type scaffoldCase struct {
 	name    string
 	members int
 	chart   bool
 	values  []string // helm --set, chart only
-	roles   []string // kmctl agent add, one agent per role, after crew init
+	roles   []string // kubectl kmoot agent add, one agent per role, after crew init
 	crew    string   // the crew's name; starter-guide when empty
 }
 
@@ -207,7 +207,7 @@ func (c scaffoldCase) options(dir, ns string) scaffold.Options {
 	return scaffold.Options{Name: c.crewName(), Members: c.members, OutputDir: dir, Chart: c.chart, Namespace: ns}
 }
 
-// objects is what kmctl crew init writes for the case, as the objects a user's
+// objects is what kubectl kmoot crew init writes for the case, as the objects a user's
 // next step applies: the bundle's files read as written, the chart rendered by
 // helm template, and the fitness suite the scaffold keeps beside either.
 func (c scaffoldCase) objects(t *testing.T, ns string) []unstructured.Unstructured {
@@ -218,7 +218,7 @@ func (c scaffoldCase) objects(t *testing.T, ns string) []unstructured.Unstructur
 	}
 	root := filepath.Join(dir, c.crewName())
 	for _, role := range c.roles {
-		o := scaffold.AgentOptions{Dir: root, Name: "added-" + role, Purpose: "A " + role + " added by kmctl agent add", Role: role, Category: "added"}
+		o := scaffold.AgentOptions{Dir: root, Name: "added-" + role, Purpose: "A " + role + " added by kubectl kmoot agent add", Role: role, Category: "added"}
 		if _, err := scaffold.AddAgent(o); err != nil {
 			t.Fatalf("scaffold.AddAgent(%s): %v", role, err)
 		}
@@ -295,10 +295,10 @@ func scaffoldCases() []scaffoldCase {
 	return append(cases, scaffoldCase{name: "chart-1-cluster-wide", members: 1, chart: true, values: []string{"access.clusterWide=true"}})
 }
 
-// TestScaffoldApplies proves that what `kmctl crew init` writes is accepted by the
+// TestScaffoldApplies proves that what `kubectl kmoot crew init` writes is accepted by the
 // Kubemoot API it targets: every object of every size, bundle and chart, applies
 // with strict field validation (an unknown or renamed field fails) and reads back
-// with every field it set. It runs against the CRDs in KMCTL_CRD_DIR, with no
+// with every field it set. It runs against the CRDs in KMOOT_CRD_DIR, with no
 // operator and no cluster.
 func TestScaffoldApplies(t *testing.T) {
 	a := startAPIServer(t)
@@ -319,8 +319,8 @@ func TestScaffoldApplies(t *testing.T) {
 	}
 }
 
-// TestTwoCrewsApplyIntoOneNamespace proves that two crews scaffolded by kmctl crew init, each with
-// agents added by kmctl agent add, share one namespace (a Moot is one namespace): no two objects
+// TestTwoCrewsApplyIntoOneNamespace proves that two crews scaffolded by kubectl kmoot crew init, each with
+// agents added by kubectl kmoot agent add, share one namespace (a Moot is one namespace): no two objects
 // share a kind and name, so a second crew's install does not take over the first one's objects,
 // and every object of both is accepted and read back whole.
 func TestTwoCrewsApplyIntoOneNamespace(t *testing.T) {

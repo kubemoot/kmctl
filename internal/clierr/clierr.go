@@ -1,4 +1,4 @@
-// Package clierr turns kmctl's failures into short messages for the person at the
+// Package clierr turns kmoot's failures into short messages for the person at the
 // terminal: what went wrong, what to do next, and, on request, the error
 // underneath. It maps the Kubernetes client's errors (no kubeconfig, an unknown
 // context, an unreachable API server, rejected credentials, missing permission, a
@@ -96,10 +96,10 @@ func styledFor(tty bool, getenv func(string) string) bool {
 	return tty && getenv("NO_COLOR") == "" && getenv("TERM") != "dumb"
 }
 
-// Debug reports whether KMCTL_DEBUG asks for the underlying errors: any value
+// Debug reports whether KMOOT_DEBUG asks for the underlying errors: any value
 // except empty, "0", and "false".
 func Debug(getenv func(string) string) bool {
-	switch strings.ToLower(strings.TrimSpace(getenv("KMCTL_DEBUG"))) {
+	switch strings.ToLower(strings.TrimSpace(getenv("KMOOT_DEBUG"))) {
 	case "", "0", "false":
 		return false
 	}

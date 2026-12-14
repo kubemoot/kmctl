@@ -17,7 +17,7 @@ func TestDefaultCacheDir(t *testing.T) {
 		home func() (string, error)
 		want string
 	}{
-		{"XDG_CACHE_HOME is followed", map[string]string{"XDG_CACHE_HOME": "/x/cache"}, home, "/x/cache/kmctl"},
+		{"XDG_CACHE_HOME is followed", map[string]string{"XDG_CACHE_HOME": "/x/cache"}, home, "/x/cache/kmoot"},
 		{"KUBECACHEDIR wins over XDG", map[string]string{"KUBECACHEDIR": "/k", "XDG_CACHE_HOME": "/x/cache"}, home, "/k"},
 		{"a relative XDG_CACHE_HOME is ignored, as the spec says", map[string]string{"XDG_CACHE_HOME": "cache"}, home, "/home/u/.kube/cache"},
 		{"nothing set falls back to ~/.kube/cache", nil, home, "/home/u/.kube/cache"},
@@ -35,8 +35,8 @@ func TestNewFactory_CacheDirFollowsXDG(t *testing.T) {
 	t.Setenv("KUBECACHEDIR", "")
 	t.Setenv("XDG_CACHE_HOME", xdg)
 	f := NewFactory()
-	if f.ConfigFlags.CacheDir == nil || *f.ConfigFlags.CacheDir != filepath.Join(xdg, "kmctl") {
-		t.Errorf("cache dir = %v, want %s", f.ConfigFlags.CacheDir, filepath.Join(xdg, "kmctl"))
+	if f.ConfigFlags.CacheDir == nil || *f.ConfigFlags.CacheDir != filepath.Join(xdg, "kmoot") {
+		t.Errorf("cache dir = %v, want %s", f.ConfigFlags.CacheDir, filepath.Join(xdg, "kmoot"))
 	}
 	t.Setenv("XDG_CACHE_HOME", "")
 	t.Setenv("HOME", "/h")

@@ -18,7 +18,7 @@ const (
 	// Port is the port of the Moot's door Service.
 	Port = "80"
 	// MootService is the name of the Service the operator makes for a Moot's door. It is used
-	// only when the Moot's door address is not an in-cluster Service address kmctl can read the
+	// only when the Moot's door address is not an in-cluster Service address kmoot can read the
 	// name from, such as the address of a shared Gateway.
 	MootService = "moot-door"
 )
@@ -41,7 +41,7 @@ type Lister func(ctx context.Context) ([]unstructured.Unstructured, error)
 
 // Lookup finds the Moot of namespace: the Moot whose status.namespace is the namespace, whatever its
 // own name. A Moot that does not exist yet, or one that is being deleted, is ErrMootBeingCreated:
-// kmctl sends nothing until the Moot is there. Any other failure is returned as it is.
+// kmoot sends nothing until the Moot is there. Any other failure is returned as it is.
 func Lookup(ctx context.Context, list Lister, namespace string) (*unstructured.Unstructured, error) {
 	moots, err := list(ctx)
 	if err != nil {

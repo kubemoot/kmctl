@@ -43,12 +43,12 @@ func TestPrintedFollowUpCommandsNameTheRunningBinary(t *testing.T) {
 	restore := selfcmdOverride()
 	defer restore()
 	for _, got := range []string{FollowUp("c", "ns", "id", ""), WorkspaceFetch("c", "ns", "k", ""), Reattach("c", "ns", "id", "")} {
-		if !strings.HasPrefix(got, `C:\My Tools\kmctl.exe conversation `) {
+		if !strings.HasPrefix(got, `C:\My Tools\kmoot.exe conversation `) {
 			t.Errorf("command = %q", got)
 		}
 	}
 	restore()
-	if got := FollowUp("c", "ns", "id", ""); !strings.HasPrefix(got, "kmctl conversation ask c") {
+	if got := FollowUp("c", "ns", "id", ""); !strings.HasPrefix(got, "kubectl kmoot conversation ask c") {
 		t.Errorf("on the path: %q", got)
 	}
 }
@@ -56,7 +56,7 @@ func TestPrintedFollowUpCommandsNameTheRunningBinary(t *testing.T) {
 func TestPrintedCommandsCarryTheContextTheUserPassed(t *testing.T) {
 	flags := " --context kind-kubemoot --kubeconfig /k/config"
 	for _, got := range []string{FollowUp("c", "ns", "id", flags), WorkspaceFetch("c", "ns", "k", flags), Reattach("c", "ns", "id", flags)} {
-		if !strings.HasPrefix(got, "kmctl --context kind-kubemoot --kubeconfig /k/config conversation ") {
+		if !strings.HasPrefix(got, "kubectl kmoot --context kind-kubemoot --kubeconfig /k/config conversation ") {
 			t.Errorf("command lacks the global flags: %q", got)
 		}
 	}

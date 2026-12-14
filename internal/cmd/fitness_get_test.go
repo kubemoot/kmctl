@@ -135,7 +135,7 @@ func TestPrintJudgeHint(t *testing.T) {
 		if err := printJudgeHint(&out, suiteWithJudge(phase)); err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Contains(out.String(), "kmctl fitness get baseline"); got != want {
+		if got := strings.Contains(out.String(), "kubectl kmoot fitness get baseline"); got != want {
 			t.Errorf("judge %q: hint printed = %v, want %v (%q)", phase, got, want, out.String())
 		}
 	}

@@ -44,8 +44,8 @@ func (in *Installer) askServer(ctx context.Context, found []HostServer, cpuFits 
 			}
 			return ModelChoice{Host: &srv}, err
 		case choiceOllama:
-			return ModelChoice{}, stop("Nothing was changed. Install Ollama, then run kmctl install again.",
-				"Download Ollama from https://ollama.com/download, start it, and run kmctl install again: it finds Ollama and uses your accelerator. Ollama on another machine is reached with the address option.")
+			return ModelChoice{}, stop("Nothing was changed. Install Ollama, then run kubectl kmoot install again.",
+				"Download Ollama from https://ollama.com/download, start it, and run kubectl kmoot install again: it finds Ollama and uses your accelerator. Ollama on another machine is reached with the address option.")
 		}
 		in.remember(questionModelServer, pick)
 		return in.modelFor(pick, found), nil

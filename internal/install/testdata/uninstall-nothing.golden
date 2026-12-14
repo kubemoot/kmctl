@@ -1,6 +1,6 @@
 
-── Kubemoot Uninstaller ────────────────────────────────────────────────────────────── kmctl dev ──
+── Kubemoot Uninstaller ────────────────────────────────────────────────────────────── kmoot dev ──
 
-  Removes what kmctl install added to nope.
+  Removes what kubectl kmoot install added to nope.
 
-  Nothing to remove: no context named nope. To install: kmctl install
+  Nothing to remove: no context named nope. To install: kubectl kmoot install

@@ -91,12 +91,12 @@ func TestPreflightNamesTheInstalledVersionInTheNote(t *testing.T) {
 	cluster := newTestCluster(t, clusterOpts{crds: []string{"crews.kubemoot.ai"}})
 	d := newTestDeps(t, depsOpts{contexts: []string{"prod"}, cluster: cluster, helmInstalled: true, chartVersion: "0.97.0"})
 	_, _, err := d.Preflight(ctx, "prod", nil)
-	if got := contextNote(err); got != "already has Kubemoot 0.97.0; kmctl does not install over it" {
+	if got := contextNote(err); got != "already has Kubemoot 0.97.0; kmoot does not install over it" {
 		t.Errorf("note = %q", got)
 	}
 	// the refusal itself is unchanged
 	ce, ok := clierr.As(err)
-	if !ok || !strings.Contains(ce.Message, "Kubemoot is already installed in context prod") || !strings.Contains(ce.Hint, "kmctl uninstall --context prod") {
+	if !ok || !strings.Contains(ce.Message, "Kubemoot is already installed in context prod") || !strings.Contains(ce.Hint, "kubectl kmoot uninstall --context prod") {
 		t.Errorf("refusal = %#v", err)
 	}
 	// no readable version: the plain note
@@ -218,9 +218,9 @@ func TestModelServerLabels(t *testing.T) {
 func TestPlainPromptsPrintTheirNotesAndModelFileNote(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	_ = rig.install("1\ny\n", Options{ModelServer: "cpu"})
-	expectContains(t, rig.out.String(), "Your current kubectl context:", "kmctl uninstall removes everything it adds",
+	expectContains(t, rig.out.String(), "Your current kubectl context:", "kubectl kmoot uninstall removes everything it adds",
 		"Change the model or add a model server: edit")
-	if strings.Contains(flatten(rig.out.String()), "deleted again by kmctl uninstall") {
+	if strings.Contains(flatten(rig.out.String()), "deleted again by kubectl kmoot uninstall") {
 		t.Error("old kind wording")
 	}
 }

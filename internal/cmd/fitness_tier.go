@@ -34,7 +34,7 @@ func (t tierRun) validate(args []string, filename, scenario string) error {
 	}
 	if t.crew == "" {
 		return clierr.New("--tier needs --crew, the crew whose scenarios the tier selects",
-			`List crews with "kmctl crew list".`, nil)
+			`List crews with "kubectl kmoot crew list".`, nil)
 	}
 	if len(args) > 0 || filename != "" || scenario != "" {
 		return fmt.Errorf("--tier creates its own suite: do not combine it with a SUITE name, -f or --scenario")

@@ -49,9 +49,9 @@ through a port-forward to its pod, as kubectl port-forward does, which works
 under any network policy. The dashboard Service is found in
 --dashboard-namespace by its labels (` + dashboard.Selector + `);
 --dashboard-service names it instead.`,
-		Example: `  kmctl fitness download demo-starter
-  kmctl fitness download demo-starter --output-file results.xlsx
-  kmctl fitness download demo-starter --dashboard-namespace ops --dashboard-service my-dashboard`,
+		Example: `  kubectl kmoot fitness download demo-starter
+  kubectl kmoot fitness download demo-starter --output-file results.xlsx
+  kubectl kmoot fitness download demo-starter --dashboard-namespace ops --dashboard-service my-dashboard`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			suite := args[0]
@@ -122,7 +122,7 @@ func newRunCommand(f *client.Factory) *cobra.Command {
 		Long: `Run waits for a fitness suite's iterations to finish (phase Completed, or
 Cancelled when the suite is stopped), printing progress. The deferred judge scores
 the run after that: when run returns while the judge is still scoring, it says so,
-and kmctl fitness get shows the judge's progress and scores from the suite's status.
+and kubectl kmoot fitness get shows the judge's progress and scores from the suite's status.
 The exit code is 0 when every iteration passed its gates (the deterministic
 assertions), and 1 when the suite failed: an iteration failed or could not run, the
 tool smoke failed, or the suite was stopped. The reason is printed. It is also 1 on
@@ -138,11 +138,11 @@ of the crew's own scenarios (the ConfigMap NAME-fitness in the namespace) and wa
 it. Smoke takes every call path in a few scenarios, for a change to plumbing; standard is
 what a change to crew behavior is gated on; full is every scenario. The operator picks
 the scenarios when the suite starts and records them, with the paths the run exercised,
-in the suite's status (kmctl fitness get SUITE -o yaml).`,
-		Example: `  kmctl fitness run demo-starter
-  kmctl fitness run -f suite.yaml
-  kmctl fitness run demo-starter --scenario smoke-hello --timeout 10m
-  kmctl fitness run --tier smoke --crew demo -n crew-demo`,
+in the suite's status (kubectl kmoot fitness get SUITE -o yaml).`,
+		Example: `  kubectl kmoot fitness run demo-starter
+  kubectl kmoot fitness run -f suite.yaml
+  kubectl kmoot fitness run demo-starter --scenario smoke-hello --timeout 10m
+  kubectl kmoot fitness run --tier smoke --crew demo -n crew-demo`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dc, err := f.Dynamic()
@@ -228,7 +228,7 @@ func (r fitnessRun) scenario(ctx context.Context, suiteName, scenario string) er
 	}
 	content, ok := findScript(suite, scenario)
 	if !ok {
-		return fmt.Errorf("scenario %q not found in suite %q (see: kmctl fitness scenarios %s)", scenario, suiteName, suiteName)
+		return fmt.Errorf("scenario %q not found in suite %q (see: kubectl kmoot fitness scenarios %s)", scenario, suiteName, suiteName)
 	}
 	crewRef, _, _ := unstructured.NestedString(suite.Object, keySpec, "crewRef")
 	cf := buildCrewFitness(suiteName, scenario, crewRef, content)
@@ -328,7 +328,7 @@ func buildCrewFitness(suite, scenario, crewRef, testContent string) *unstructure
 	return &unstructured.Unstructured{Object: map[string]any{
 		keyAPIVersion: "kubemoot.ai/v1alpha1",
 		keyKind:       "CrewFitness",
-		keyMetadata:   map[string]any{"generateName": fmt.Sprintf("%s-%s-kmctl-", suite, scenario)},
+		keyMetadata:   map[string]any{"generateName": fmt.Sprintf("%s-%s-kmoot-", suite, scenario)},
 		keySpec: map[string]any{
 			"crewRef":     crewRef,
 			"testRef":     scenario,

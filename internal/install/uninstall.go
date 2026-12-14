@@ -16,12 +16,12 @@ import (
 	"github.com/kubemoot/kmctl/internal/selfcmd"
 )
 
-// UninstallOptions are the answers given up front to kmctl uninstall.
+// UninstallOptions are the answers given up front to kubectl kmoot uninstall.
 type UninstallOptions struct {
 	Context       string        // --context: the install to remove (needed when several are recorded)
 	PlanOnly      bool          // --plan: print what would be removed and stop
 	Yes           bool          // --yes: do not ask before running the plan
-	KeepCluster   bool          // --keep-cluster: empty a kind cluster kmctl made but keep the cluster
+	KeepCluster   bool          // --keep-cluster: empty a kind cluster kmoot made but keep the cluster
 	IncludeOthers bool          // --include-others: also delete Moots the install did not create
 	Timeout       time.Duration // --timeout: the safety net for each deletion
 
@@ -44,7 +44,7 @@ func (a Action) String() string { return strings.TrimSpace(a.Verb + " " + string
 // the record does not name: deleting the CRDs would delete them, so they stop the plan unless includeOthers.
 func (r *Record) Plan(o UninstallOptions, otherMoots []string) ([]Action, error) {
 	if r.Get(keyClusterCreated) == recordTrue && r.Get(keyKindName) == "" {
-		return nil, stop("the record says kmctl created a kind cluster but names none. Nothing was changed.", staleRecordHint(r.Path))
+		return nil, stop("the record says kmoot created a kind cluster but names none. Nothing was changed.", staleRecordHint(r.Path))
 	}
 	if r.Get(keyClusterCreated) == recordTrue && !o.KeepCluster {
 		plan := append([]Action{{verbDeleteKindCluster, []string{r.Get(keyKindName)}}}, r.copyActions()...)
@@ -151,7 +151,7 @@ type Uninstaller struct {
 func (u *Uninstaller) findRecord() (*Record, error) {
 	for _, t := range []string{toolKubectl, toolHelm} {
 		if !u.D.Have(t) {
-			return nil, stop("Missing tool: "+t+". Nothing was changed.", "Install "+t+" and run kmctl uninstall again.")
+			return nil, stop("Missing tool: "+t+". Nothing was changed.", "Install "+t+" and run kubectl kmoot uninstall again.")
 		}
 	}
 	if u.O.Context != "" {
@@ -250,7 +250,7 @@ func (u *Uninstaller) nothingFound(rec *Record, plan []Action) bool {
 		return false
 	}
 	u.UI.blank()
-	u.UI.Text(sectionIndent, "Nothing to remove: kmctl has not installed Kubemoot in "+rec.Get(keyContext)+".")
+	u.UI.Text(sectionIndent, "Nothing to remove: kmoot has not installed Kubemoot in "+rec.Get(keyContext)+".")
 	return true
 }
 
@@ -279,7 +279,7 @@ func (u *Uninstaller) showAndConfirm(rec *Record, plan []Action) error {
 
 // selectCluster points the commands at the recorded context through a private kubeconfig and checks it
 // is the cluster the record was made against. When the context is gone from the kubeconfig, only a kind
-// cluster kmctl made can still be removed, and only when kind itself still lists it.
+// cluster kmoot made can still be removed, and only when kind itself still lists it.
 func (u *Uninstaller) selectCluster(ctx context.Context, rec *Record, contextName, tmp string) (Runner, []string, error) {
 	names, _, err := u.D.ContextNames()
 	if err != nil {
@@ -341,10 +341,10 @@ func (u *Uninstaller) noRecordNoContext(ctx context.Context, rec *Record, contex
 func (u *Uninstaller) goneCluster(ctx context.Context, rec *Record, contextName string) (Runner, []string, error) {
 	kind := rec.Get(keyKindName)
 	if kind == "" || rec.Get(keyClusterCreated) != recordTrue {
-		return nil, nil, stop(fmt.Sprintf("context %s is not in your kubeconfig, and the record names no kind cluster kmctl created, so there is nothing to remove without it.", contextName), staleRecordHint(rec.Path))
+		return nil, nil, stop(fmt.Sprintf("context %s is not in your kubeconfig, and the record names no kind cluster kmoot created, so there is nothing to remove without it.", contextName), staleRecordHint(rec.Path))
 	}
 	if !u.D.Have(toolKind) {
-		return nil, nil, stop("Removing the kind cluster needs kind, which is not installed.", "Install kind and run kmctl uninstall again.")
+		return nil, nil, stop("Removing the kind cluster needs kind, which is not installed.", "Install kind and run kubectl kmoot uninstall again.")
 	}
 	exists, err := u.D.kindClusterExists(ctx, kind)
 	if err != nil {

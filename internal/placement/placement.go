@@ -3,7 +3,7 @@
 // placed there and what else was weighed.
 //
 // The types mirror PlacementCall in the Kubemoot bus contract (the receipt's
-// "calls" array). They are declared here until kmctl moves to a Kubemoot release
+// "calls" array). They are declared here until kmoot moves to a Kubemoot release
 // that ships the generated type.
 package placement
 

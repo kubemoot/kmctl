@@ -1,17 +1,17 @@
 #!/bin/sh
-# Download kmctl, check it, install it under $HOME/.kmctl/bin and start `kmctl install`.
+# Download kmoot, check it, install it under $HOME/.kmoot/bin and start `kubectl kmoot install`.
 #
 #   curl -fsSL https://kubemoot.org/get-kmctl | sh -
-#   curl -fsSL https://kubemoot.org/get-kmctl | sh -s -- --plain     (flags go to kmctl install)
+#   curl -fsSL https://kubemoot.org/get-kmctl | sh -s -- --plain     (flags go to kubectl kmoot install)
 #
 # Environment:
-#   KMCTL_VERSION  release to install, for example 0.22.0 (default: the latest final release)
+#   KMOOT_VERSION  release to install, for example 0.22.0 (default: the latest final release)
 #   TARGET_OS      linux or darwin (default: detected with uname -s)
 #   TARGET_ARCH    amd64 or arm64 (default: detected with uname -m)
 #
 # The archive is always checked against the release's checksums.txt. When cosign is on
 # PATH the keyless Sigstore signature of checksums.txt is checked too. Nothing is
-# installed outside $HOME/.kmctl, no sudo is used and no shell profile is edited.
+# installed outside $HOME/.kmoot, no sudo is used and no shell profile is edited.
 set -eu
 
 REPO="kubemoot/kmctl"
@@ -22,7 +22,7 @@ ISSUER="https://token.actions.githubusercontent.com"
 
 say() { printf '%s\n' "$*"; }
 die() {
-  printf 'kmctl download: %s\n' "$*" >&2
+  printf 'kmoot download: %s\n' "$*" >&2
   exit 1
 }
 
@@ -49,7 +49,7 @@ detect_os() {
     Linux) printf 'linux' ;;
     Darwin) printf 'darwin' ;;
     MINGW* | MSYS* | CYGWIN*) die "Windows shells are not supported; run this script in WSL" ;;
-    *) die "unsupported operating system $(uname -s); kmctl supports Linux and macOS" ;;
+    *) die "unsupported operating system $(uname -s); kmoot supports Linux and macOS" ;;
   esac
 }
 
@@ -64,7 +64,7 @@ detect_arch() {
   case "$(uname -m)" in
     x86_64 | amd64) printf 'amd64' ;;
     arm64 | aarch64) printf 'arm64' ;;
-    *) die "unsupported CPU $(uname -m); kmctl supports amd64 and arm64" ;;
+    *) die "unsupported CPU $(uname -m); kmoot supports amd64 and arm64" ;;
   esac
 }
 
@@ -79,11 +79,11 @@ valid_version() {
 
 latest_version() {
   url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "${BASE}/latest") ||
-    die "could not look up the latest release; check the network or set KMCTL_VERSION"
+    die "could not look up the latest release; check the network or set KMOOT_VERSION"
   tag=${url##*/tag/}
   case "$tag" in
     v[0-9]*) printf '%s' "${tag#v}" ;;
-    *) die "could not read a version from the latest release address; set KMCTL_VERSION" ;;
+    *) die "could not read a version from the latest release address; set KMOOT_VERSION" ;;
   esac
 }
 
@@ -136,11 +136,11 @@ run_installer() {
 }
 
 install_binary() {
-  dest="${HOME}/.kmctl/bin"
+  dest="${HOME}/.kmoot/bin"
   mkdir -p "$dest"
-  cp "$1" "$dest/.kmctl.$$"
-  chmod 755 "$dest/.kmctl.$$"
-  mv -f "$dest/.kmctl.$$" "$dest/kmctl"
+  cp "$1" "$dest/.kmoot.$$"
+  chmod 755 "$dest/.kmoot.$$"
+  mv -f "$dest/.kmoot.$$" "$dest/kubectl-kmoot"
 }
 
 main() {
@@ -163,18 +163,18 @@ main() {
 
   os=$(detect_os)
   arch=$(detect_arch)
-  version=${KMCTL_VERSION:-}
+  version=${KMOOT_VERSION:-}
   if [ -z "$version" ]; then
     version=$(latest_version)
   fi
-  valid_version "$version" || die "KMCTL_VERSION must look like 1.2.3 or v1.2.3-rc.1"
+  valid_version "$version" || die "KMOOT_VERSION must look like 1.2.3 or v1.2.3-rc.1"
   version=${version#v}
 
-  archive="kmctl_${version}_${os}_${arch}.tar.gz"
+  archive="kubectl-kmoot_v${version}_${os}_${arch}.tar.gz"
   BASE_DL="${BASE}/download/v${version}"
 
-  say "Downloading kmctl ${version} for ${os}/${arch}"
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/kmctl.XXXXXX") || die "could not create a temporary directory"
+  say "Downloading kmoot ${version} for ${os}/${arch}"
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/kmoot.XXXXXX") || die "could not create a temporary directory"
   fetch "${BASE_DL}/${archive}" "$tmp/$archive"
   fetch "${BASE_DL}/checksums.txt" "$tmp/checksums.txt"
 
@@ -182,16 +182,16 @@ main() {
   verify_signature "$tmp"
 
   mkdir "$tmp/x"
-  tar -xzf "$tmp/$archive" -C "$tmp/x" kmctl || die "could not unpack $archive"
-  install_binary "$tmp/x/kmctl"
+  tar -xzf "$tmp/$archive" -C "$tmp/x" kubectl-kmoot || die "could not unpack $archive"
+  install_binary "$tmp/x/kubectl-kmoot"
 
-  say "Installed kmctl ${version} to ${HOME}/.kmctl/bin/kmctl"
+  say "Installed kmoot ${version} to ${HOME}/.kmoot/bin/kubectl-kmoot"
   say "Add it to your PATH:"
-  say "  export PATH=\"\$HOME/.kmctl/bin:\$PATH\""
-  say "${BOLD}Next: kmctl install${RESET}"
+  say "  export PATH=\"\$HOME/.kmoot/bin:\$PATH\""
+  say "${BOLD}Next: kubectl kmoot install${RESET}"
   if attached_to_terminal; then
     cleanup # exec replaces this shell, so the EXIT trap would not run
-    run_installer "${HOME}/.kmctl/bin/kmctl" "$@"
+    run_installer "${HOME}/.kmoot/bin/kubectl-kmoot" "$@"
   fi
 }
 

@@ -73,7 +73,7 @@ func TestParseKnownModelsRefusesBadLists(t *testing.T) {
 	if _, err := parseKnownModels([]byte(entryText("    tested: true\n"))); err != nil {
 		t.Errorf("a good list refused: %v", err)
 	}
-	// a field a release adds, at the top or in an entry, is ignored: installer files gaining fields never break a kmctl
+	// a field a release adds, at the top or in an entry, is ignored: installer files gaining fields never break a kmoot
 	for name, text := range map[string]string{"unknown field": entryText("    bogus: 1\n"), "unknown top key": "bogus: 1\n" + entryText(""), "old key": entryText("    measured: true\n")} {
 		if _, err := parseKnownModels([]byte(text)); err != nil {
 			t.Errorf("%s: refused: %v", name, err)

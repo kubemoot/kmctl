@@ -81,7 +81,7 @@ func TestVersionCommand_ClientAndServerLines(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("kubemootconfigs", "", kubemootConfigName, map[string]any{"status": map[string]any{"release": testRelease, "ready": true}})
 
-	out, _, err := s.kmctl(t, "version")
+	out, _, err := s.kmoot(t, "version")
 	if err != nil {
 		t.Fatalf("version: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestVersionCommand_ClientAndServerLines(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("want a client line and a server line, got %q", out)
 	}
-	if !strings.HasPrefix(lines[0], "Client Version: kmctl "+shownVersion(version.Get().Version)) {
+	if !strings.HasPrefix(lines[0], "Client Version: kmoot "+shownVersion(version.Get().Version)) {
 		t.Errorf("client line = %q", lines[0])
 	}
 	if lines[1] != "Server Version: Kubemoot "+testRelease {
@@ -101,7 +101,7 @@ func TestVersionCommand_ClientFlagSkipsTheCluster(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.refuse = func(*http.Request) (int, string) { t.Error("--client contacted the cluster"); return 500, "no" }
 
-	out, _, err := s.kmctl(t, "version", "--client")
+	out, _, err := s.kmoot(t, "version", "--client")
 	if err != nil {
 		t.Fatalf("version --client: %v", err)
 	}
@@ -114,7 +114,7 @@ func TestVersionCommand_StructuredOutput(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("kubemootconfigs", "", kubemootConfigName, map[string]any{"status": map[string]any{"release": testRelease}})
 
-	out, _, err := s.kmctl(t, "version", "-o", "json")
+	out, _, err := s.kmoot(t, "version", "-o", "json")
 	if err != nil {
 		t.Fatalf("version -o json: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestVersionCommand_StructuredOutput(t *testing.T) {
 		t.Errorf("report = %+v", got)
 	}
 
-	yamlOut, _, err := s.kmctl(t, "version", "-o", "yaml")
+	yamlOut, _, err := s.kmoot(t, "version", "-o", "yaml")
 	if err != nil {
 		t.Fatalf("version -o yaml: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestVersionCommand_StructuredOutput(t *testing.T) {
 
 func TestVersionCommand_RejectsUnknownFormat(t *testing.T) {
 	s := newFakeAPIServer(t)
-	if _, _, err := s.kmctl(t, "version", "-o", "nonsense"); err == nil {
+	if _, _, err := s.kmoot(t, "version", "-o", "nonsense"); err == nil {
 		t.Fatal("expected an error for an unsupported output format")
 	}
 }
@@ -154,7 +154,7 @@ func TestVersionCommand_NoCluster(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatalf("version without a cluster must still succeed: %v", err)
 	}
-	if !strings.Contains(out.String(), "Client Version: kmctl "+shownVersion(version.Get().Version)) {
+	if !strings.Contains(out.String(), "Client Version: kmoot "+shownVersion(version.Get().Version)) {
 		t.Errorf("client line missing: %q", out.String())
 	}
 	if !strings.Contains(out.String(), "Server Version: unavailable (cannot reach the Kubernetes API server") {
@@ -180,7 +180,7 @@ func TestVersionCommand_NoKubeconfig(t *testing.T) {
 
 func TestVersionCommand_NoKubemoot(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "version")
+	out, _, err := s.kmoot(t, "version")
 	if err != nil {
 		t.Fatalf("version: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestVersionCommand_NoKubemoot(t *testing.T) {
 
 func TestVersionCommand_JSONWithoutServerCarriesTheReason(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "version", "-o", "json")
+	out, _, err := s.kmoot(t, "version", "-o", "json")
 	if err != nil {
 		t.Fatalf("version -o json: %v", err)
 	}

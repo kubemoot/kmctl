@@ -17,7 +17,7 @@ ensure CRDs are installed first]`
 
 func helmFailure() error {
 	return &CommandError{
-		Command: "helm upgrade --install kubemoot-operator oci://x/kubemoot -n kubemoot --set secret=<redacted> -f /tmp/kmctl-install-123/values.yaml",
+		Command: "helm upgrade --install kubemoot-operator oci://x/kubemoot -n kubemoot --set secret=<redacted> -f /tmp/kmoot-install-123/values.yaml",
 		Stderr:  "...a1\"\n" + helmNoKinds, Err: errors.New("exit status 1"),
 	}
 }
@@ -27,12 +27,12 @@ func helmFailure() error {
 func TestFailedStepShowsTheCauseAndDetailsNotTheCommandLine(t *testing.T) {
 	rig := newRig(t, "x", depsOpts{})
 	var out strings.Builder
-	ui := &UI{Plain: true, Out: &out, LogPath: func() string { return "/home/u/.config/kubemoot/logs/kmctl-1.log" }}
+	ui := &UI{Plain: true, Out: &out, LogPath: func() string { return "/home/u/.config/kubemoot/logs/kmoot-1.log" }}
 	_ = rig
 	err := ui.Step(t.Context(), 4, 6, "Installing Kubemoot", func(context.Context) error { return fmt.Errorf("Installing Kubemoot: %w", helmFailure()) })
 	text := out.String()
-	expectContains(t, text, registering, "Details for a bug report:", "PromptModule", "/home/u/.config/kubemoot/logs/kmctl-1.log", "at step 4 of 6")
-	expectAbsent(t, text, "helm upgrade", "--set", "/tmp/kmctl-install-123", "...a1", "exit status")
+	expectContains(t, text, registering, "Details for a bug report:", "PromptModule", "/home/u/.config/kubemoot/logs/kmoot-1.log", "at step 4 of 6")
+	expectAbsent(t, text, "helm upgrade", "--set", "/tmp/kmoot-install-123", "...a1", "exit status")
 	var step *StepError
 	expect(t, errors.As(err, &step) && step.N == 4 && step.Total == 6 && step.Summary() == "The install did not finish: the cause is shown above.", "step error: %v", err)
 	var ce *CommandError
@@ -61,7 +61,7 @@ func TestCommandLogWritesTheWholeOutputOnTheFirstFailure(t *testing.T) {
 	l.Failed("helm upgrade x", "out", "the whole stderr", errors.New("exit status 1"))
 	data, err := os.ReadFile(l.Path())
 	expect(t, err == nil && strings.Contains(string(data), "$ helm upgrade x") && strings.Contains(string(data), "the whole stderr"), "log: %v %s", err, data)
-	expect(t, filepath.Base(l.Path()) == "kmctl-20261210-044401.log", "name %s", l.Path())
+	expect(t, filepath.Base(l.Path()) == "kmoot-20261210-044401.log", "name %s", l.Path())
 	var none *CommandLog
 	none.Failed("x", "", "", nil)
 	expect(t, none.Path() == "", "a nil log is silent")

@@ -141,7 +141,7 @@ func modelFileText(m ModelChoice, contextName, path, url, goos string, memoryMiB
 
 func modelFileHeader(m ModelChoice, contextName, path, goos string) string {
 	lines := []string{
-		"# The model server and the model the crew uses, written by kmctl install.",
+		"# The model server and the model the crew uses, written by kubectl kmoot install.",
 		"#",
 		"# To change the model, edit spec.model of the Model below (and spec.contextLength), then apply the file:",
 		"#",
@@ -155,7 +155,7 @@ func modelFileHeader(m ModelChoice, contextName, path, goos string) string {
 	} else {
 		lines = append(lines, "# The model server in the cluster downloads the model when the Model changes.", "#")
 	}
-	lines = append(lines, "# kmctl uninstall removes these objects from the cluster and keeps this file.", "")
+	lines = append(lines, "# kubectl kmoot uninstall removes these objects from the cluster and keeps this file.", "")
 	return strings.Join(lines, "\n") + "\n"
 }
 

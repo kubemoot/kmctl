@@ -90,7 +90,7 @@ func (r *run) pullEmbedding(ctx context.Context) error {
 	name := r.in.embed
 	if err := r.in.D.PullModel(ctx, r.model.Host.URL, name, r.in.UI.Report); err != nil {
 		return clierr.New(fmt.Sprintf("Ollama could not download the embedding model %s: %v. Nothing was changed in the cluster.", name, err),
-			fmt.Sprintf("Check that Ollama is running, or download it yourself (ollama pull %s), then run kmctl install again.", name), err)
+			fmt.Sprintf("Check that Ollama is running, or download it yourself (ollama pull %s), then run kubectl kmoot install again.", name), err)
 	}
 	return nil
 }

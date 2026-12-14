@@ -21,7 +21,7 @@ func TestPreflightRefusals(t *testing.T) {
 		{"newer major", newTestCluster(t, clusterOpts{major: "2", minor: "0"}), false, nil},
 		{"no default storage class", newTestCluster(t, clusterOpts{noStorage: true}), false, []string{"default StorageClass", "in-cluster Ollama"}},
 		{"cannot create CRDs", newTestCluster(t, clusterOpts{deny: "customresourcedefinitions"}), false, []string{"create customresourcedefinitions"}},
-		{"already installed (CRDs)", newTestCluster(t, clusterOpts{crds: []string{"crews.kubemoot.ai"}}), false, []string{"already installed", "kmctl uninstall"}},
+		{"already installed (CRDs)", newTestCluster(t, clusterOpts{crds: []string{"crews.kubemoot.ai"}}), false, []string{"already installed", "kubectl kmoot uninstall"}},
 		{"already installed (release)", newTestCluster(t, clusterOpts{}), true, []string{"already installed"}},
 		{"too little memory", newTestCluster(t, clusterOpts{memGiB: 2}), false, []string{"2.0 GiB free"}},
 	} {
@@ -65,7 +65,7 @@ func TestFingerprint(t *testing.T) {
 		t.Errorf("same cluster refused: %v", err)
 	}
 	other := recordWith(t, "context=prod", "fingerprint_uid=other-uid", "fingerprint_server="+testServer)
-	if err := CheckFingerprint(ctx, other, c); err == nil || !strings.Contains(err.Error(), "not the cluster kmctl installed into") {
+	if err := CheckFingerprint(ctx, other, c); err == nil || !strings.Contains(err.Error(), "not the cluster kmoot installed into") {
 		t.Errorf("another cluster accepted: %v", err)
 	}
 	none := recordWith(t, "context=prod")

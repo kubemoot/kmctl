@@ -254,7 +254,7 @@ func renderClosing(t *Tracker, o Options, style string, width int) string {
 	return out + styleDim.Render("Next: ") + next.Render(FollowUp(o.Crew, o.Namespace, o.ConversationID, o.Flags)) + "\n"
 }
 
-// commandColor is the color for commands kmctl suggests: blue, so a suggestion
+// commandColor is the color for commands kmoot suggests: blue, so a suggestion
 // never reads as an error the way the theme's red inline code does.
 func commandColor(style string) string {
 	if style == "light" {

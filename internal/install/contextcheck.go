@@ -53,7 +53,7 @@ func contextNote(err error) string {
 	case errors.Is(err, errUnreachable):
 		return "not reachable"
 	case errors.As(err, &installed) && installed.version != "":
-		return "already has Kubemoot " + installed.version + "; kmctl does not install over it"
+		return "already has Kubemoot " + installed.version + "; kmoot does not install over it"
 	case errors.Is(err, errAlreadyInstalled):
 		return "already has Kubemoot"
 	case errors.Is(err, errMissingFeatures):

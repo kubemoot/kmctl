@@ -50,13 +50,13 @@ func newMCPPinCommand(f *client.Factory, dyn func() (dynamic.Interface, error)) 
 		Long: `Pin sets spec.adminVerdict (and the notes and author that explain it) on an MCP
 server report. The controller keeps a pinned verdict whatever the trials find. The
 author defaults to the user of your kubeconfig context. Remove the pin with
-"kmctl mcp report unpin".
+"kubectl kmoot mcp report unpin".
 
 It changes the report with your kubeconfig credentials, so you need patch on
 mcpserverreports in the report's namespace. With --dry-run the API server checks the
 change and your access and stores nothing.`,
-		Example: `  kmctl mcp report pin kubernetes-mcp-server --verdict avoid --notes "crashes under load" -n kubemoot
-  kmctl mcp report pin kubernetes-mcp-server --verdict use --dry-run -n kubemoot`,
+		Example: `  kubectl kmoot mcp report pin kubernetes-mcp-server --verdict avoid --notes "crashes under load" -n kubemoot
+  kubectl kmoot mcp report pin kubernetes-mcp-server --verdict use --dry-run -n kubemoot`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeNames(f, resource.MCPServerReport),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -92,7 +92,7 @@ func newMCPUnpinCommand(f *client.Factory, dyn func() (dynamic.Interface, error)
 controller computes the verdict from the trials again. It needs patch on
 mcpserverreports in the report's namespace. With --dry-run the API server checks the
 change and your access and stores nothing.`,
-		Example:           `  kmctl mcp report unpin kubernetes-mcp-server -n kubemoot`,
+		Example:           `  kubectl kmoot mcp report unpin kubernetes-mcp-server -n kubemoot`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeNames(f, resource.MCPServerReport),
 		RunE: func(cmd *cobra.Command, args []string) error {

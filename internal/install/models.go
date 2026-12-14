@@ -91,7 +91,7 @@ func parseKnownModels(data []byte) ([]KnownModel, error) {
 
 // parseKnownList is the one read of models.yaml: the models, and the optional downloads list. The fields it knows
 // are validated entry by entry; a field it does not know is ignored, so a release that adds one never breaks this
-// kmctl, and is named in ignored for a debug line.
+// kmoot, and is named in ignored for a debug line.
 func parseKnownList(data []byte) (models []KnownModel, downloads []downloadSize, ignored string, err error) {
 	var doc struct {
 		OverheadGB *float64       `json:"overheadGB"`
@@ -138,7 +138,7 @@ func checkEntries(models []KnownModel, overhead float64, downloads []downloadSiz
 func loadKnownList(files map[string]string, debugf func(string, ...any)) ([]KnownModel, []downloadSize, error) {
 	models, downloads, ignored, err := parseKnownList([]byte(files[modelsFile]))
 	if ignored != "" && debugf != nil {
-		debugf("ignoring what this kmctl does not know in %s: %s", modelsFile, ignored)
+		debugf("ignoring what this kmoot does not know in %s: %s", modelsFile, ignored)
 	}
 	if err != nil {
 		return nil, nil, stop("The model list in the Kubemoot manifests is not valid ("+err.Error()+"). Nothing was changed.",

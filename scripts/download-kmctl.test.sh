@@ -71,10 +71,10 @@ echo "${FAKE_SUM:-GOODSUM}  $1"
 EOF
   cat >"$bin/tar" <<'EOF'
 #!/bin/sh
-# tar -xzf ARCHIVE -C DIR kmctl
+# tar -xzf ARCHIVE -C DIR kubectl-kmoot
 dir="$4"
-printf '#!/bin/sh\necho "kmctl ran: $*" >>"$FAKE_LOG"\n' >"$dir/kmctl"
-chmod 755 "$dir/kmctl"
+printf '#!/bin/sh\necho "kubectl-kmoot ran: $*" >>"$FAKE_LOG"\n' >"$dir/kubectl-kmoot"
+chmod 755 "$dir/kubectl-kmoot"
 EOF
   cat >"$bin/sudo" <<'EOF'
 #!/bin/sh
@@ -89,7 +89,7 @@ make_release() {
   : >"$rel/checksums.txt"
   for o in linux darwin; do
     for a in amd64 arm64; do
-      f="kmctl_$1_${o}_${a}.tar.gz"
+      f="kubectl-kmoot_v$1_${o}_${a}.tar.gz"
       echo archive >"$rel/$f"
       echo "GOODSUM  $f" >>"$rel/checksums.txt"
     done
@@ -119,7 +119,7 @@ run() {
   rc=$?
 }
 
-installed() { [ -x "$home/.kmctl/bin/kmctl" ]; }
+installed() { [ -x "$home/.kmoot/bin/kubectl-kmoot" ]; }
 
 # Each OS and CPU picks the matching archive.
 for combo in "Linux x86_64 linux amd64" "Linux aarch64 linux arm64" "Darwin arm64 darwin arm64" \
@@ -129,7 +129,7 @@ for combo in "Linux x86_64 linux amd64" "Linux aarch64 linux arm64" "Darwin arm6
   fresh_env "plat-$uos-$ucpu"
   run FAKE_OS="$uos" FAKE_CPU="$ucpu"
   check "$uos $ucpu installs the $wos $warch archive" \
-    '[ $rc = 0 ] && installed && grep -q "kmctl_0.22.0_${wos}_${warch}.tar.gz" "$log"'
+    '[ $rc = 0 ] && installed && grep -q "kubectl-kmoot_v0.22.0_${wos}_${warch}.tar.gz" "$log"'
 done
 
 # Unsupported platforms and Windows shells fail plainly and install nothing.
@@ -151,29 +151,33 @@ done
 # Version selection.
 fresh_env version-latest
 run FAKE_LATEST=v0.22.0
-check "the latest release is used by default" '[ $rc = 0 ] && grep -q "download/v0.22.0/kmctl_0.22.0_linux_amd64" "$log"'
+check "the latest release is used by default" '[ $rc = 0 ] && grep -q "download/v0.22.0/kubectl-kmoot_v0.22.0_linux_amd64" "$log"'
 fresh_env version-pinned
 make_release 0.20.1
+run KMOOT_VERSION=0.20.1 FAKE_LATEST=v0.22.0
+check "KMOOT_VERSION wins over the latest release" \
+  '[ $rc = 0 ] && grep -q "download/v0.20.1/kubectl-kmoot_v0.20.1_linux_amd64" "$log" && ! grep -q "releases/latest" "$log"'
+fresh_env version-old-name
 run KMCTL_VERSION=0.20.1 FAKE_LATEST=v0.22.0
-check "KMCTL_VERSION wins over the latest release" \
-  '[ $rc = 0 ] && grep -q "download/v0.20.1/kmctl_0.20.1_linux_amd64" "$log" && ! grep -q "releases/latest" "$log"'
+check "the old KMCTL_VERSION name has no effect" \
+  '[ $rc = 0 ] && grep -q "download/v0.22.0/kubectl-kmoot_v0.22.0_linux_amd64" "$log" && ! grep -q "download/v0.20.1" "$log"'
 fresh_env version-v-prefix
 make_release 0.20.1
-run KMCTL_VERSION=v0.20.1
-check "KMCTL_VERSION accepts a leading v" '[ $rc = 0 ] && installed'
+run KMOOT_VERSION=v0.20.1
+check "KMOOT_VERSION accepts a leading v" '[ $rc = 0 ] && installed'
 fresh_env version-lookup-fails
 run FAKE_LATEST=
 check "a failed latest lookup says so and installs nothing" \
   '[ $rc = 1 ] && echo "$out" | grep -q "latest release" && ! installed'
 fresh_env version-missing-asset
-run KMCTL_VERSION=9.9.9
+run KMOOT_VERSION=9.9.9
 check "a missing asset names the download, not a missing tool" \
   '[ $rc = 1 ] && echo "$out" | grep -q "could not download" && ! installed'
 
 fresh_env target-override
 run FAKE_OS=FreeBSD FAKE_CPU=armv7l TARGET_OS=darwin TARGET_ARCH=arm64
 check "TARGET_OS and TARGET_ARCH override detection" \
-  '[ $rc = 0 ] && grep -q "kmctl_0.22.0_darwin_arm64" "$log" && installed'
+  '[ $rc = 0 ] && grep -q "kubectl-kmoot_v0.22.0_darwin_arm64" "$log" && installed'
 
 # Checksum.
 fresh_env checksum-mismatch
@@ -231,17 +235,17 @@ check "a missing signature bundle is refused when cosign is present" \
 # Install location.
 fresh_env install-path
 run
-check "installs to HOME/.kmctl/bin/kmctl" '[ $rc = 0 ] && installed'
+check "installs to HOME/.kmoot/bin/kubectl-kmoot" '[ $rc = 0 ] && installed'
 check "uses no sudo" '! grep -q "^sudo" "$log"'
-check "prints the PATH line" 'echo "$out" | grep -qF "export PATH=\"\$HOME/.kmctl/bin:\$PATH\""'
-check "edits no shell profile" '[ -z "$(ls -A "$home" | grep -v "^.kmctl$")" ]'
+check "prints the PATH line" 'echo "$out" | grep -qF "export PATH=\"\$HOME/.kmoot/bin:\$PATH\""'
+check "edits no shell profile" '[ -z "$(ls -A "$home" | grep -v "^.kmoot$")" ]'
 
 # Next step. The terminal probe and the exec are functions; the tty cases source the
 # script without its last line (the main call) and stub those two.
 fresh_env next-nontty
 run
 check "without a terminal the next command is printed, not run" \
-  '[ $rc = 0 ] && echo "$out" | grep -q "Next: kmctl install" && ! grep -q "kmctl ran" "$log"'
+  '[ $rc = 0 ] && echo "$out" | grep -q "Next: kubectl kmoot install" && ! grep -q "kubectl-kmoot ran" "$log"'
 
 # run_tty ARGS: main with attached_to_terminal true and run_installer logging its arguments.
 run_tty() {
@@ -249,17 +253,17 @@ run_tty() {
   out=$(env -i PATH="$bin" HOME="$home" TMPDIR="$tmpdir" FAKE_LOG="$log" FAKE_REL="$rel" \
     FAKE_LATEST=v0.22.0 sh -c '. "$1"; shift
 attached_to_terminal() { return 0; }
-run_installer() { shift; echo "kmctl ran: install${*:+ $*}" >>"$FAKE_LOG"; }
+run_installer() { shift; echo "kubectl-kmoot ran: install${*:+ $*}" >>"$FAKE_LOG"; }
 main "$@"' sh "$env_dir/lib.sh" "$@" 2>&1)
   rc=$?
 }
 fresh_env next-tty
 run_tty
-check "with a terminal kmctl install runs" '[ $rc = 0 ] && grep -qx "kmctl ran: install" "$log"'
+check "with a terminal kubectl kmoot install runs" '[ $rc = 0 ] && grep -qx "kubectl-kmoot ran: install" "$log"'
 check "no temp directory is left before the installer starts" '[ -z "$(ls -A "$tmpdir")" ]'
 fresh_env next-args
 run_tty --plain --yes
-check "arguments after the script pass through to kmctl install" 'grep -qx "kmctl ran: install --plain --yes" "$log"'
+check "arguments after the script pass through to kubectl kmoot install" 'grep -qx "kubectl-kmoot ran: install --plain --yes" "$log"'
 
 # A truncated download runs nothing: every cut of the script either fails to parse or
 # stops before the main call.
@@ -278,7 +282,7 @@ check "a truncated script downloads and installs nothing" '[ $all_quiet = 1 ]'
 
 # Hostile overrides are rejected before any download.
 for bad in "/" ".." "?" "#" "a b" "../x" "1.2.3/../../x" "1.2.3?x=1" "1.2.3#y" "1.2" "v1.2.3 "; do
-  for var in TARGET_OS TARGET_ARCH KMCTL_VERSION; do
+  for var in TARGET_OS TARGET_ARCH KMOOT_VERSION; do
     n=$((${n:-0} + 1))
     fresh_env "hostile-$n"
     run "$var=$bad"
@@ -288,7 +292,7 @@ for bad in "/" ".." "?" "#" "a b" "../x" "1.2.3/../../x" "1.2.3?x=1" "1.2.3#y" "
 done
 fresh_env version-prerelease
 make_release 0.23.0-rc.1
-run KMCTL_VERSION=v0.23.0-rc.1
+run KMOOT_VERSION=v0.23.0-rc.1
 check "a prerelease version is accepted" '[ $rc = 0 ] && installed'
 fresh_env os-other
 run TARGET_OS=windows

@@ -12,7 +12,7 @@ func TestGroup_MistypedSubcommandIsAnErrorWithASuggestion(t *testing.T) {
 	if code != 2 {
 		t.Errorf("exit %d, want 2", code)
 	}
-	for _, want := range []string{`Error: unknown command "lst" for "kmctl crew"`, "kmctl crew list"} {
+	for _, want := range []string{`Error: unknown command "lst" for "kubectl kmoot crew"`, "kubectl kmoot crew list"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("stderr %q lacks %q", got, want)
 		}
@@ -59,7 +59,7 @@ func TestGroup_EveryGroupRejectsAnUnknownSubcommand(t *testing.T) {
 	for _, g := range groups {
 		_, code := runKmctl(t, runOpts{}, append(g, "nonesuch")...)
 		if code != 2 {
-			t.Errorf("kmctl %s nonesuch: exit %d, want 2", strings.Join(g, " "), code)
+			t.Errorf("kmoot %s nonesuch: exit %d, want 2", strings.Join(g, " "), code)
 		}
 	}
 }

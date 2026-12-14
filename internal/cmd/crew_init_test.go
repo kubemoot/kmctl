@@ -97,7 +97,7 @@ func TestCreateCommand_ScaffoldsAndHints(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	want := "Next: (kubectl get moot demo >/dev/null 2>&1 || kubectl create -f " + dir + "/demo-moot.yaml) && kubectl wait --for=jsonpath='{.status.namespace}'=demo moot/demo --timeout=2m && kubectl apply -f " + dir + "/demo/access && kmctl apply -f " + dir + "/demo"
+	want := "Next: (kubectl get moot demo >/dev/null 2>&1 || kubectl create -f " + dir + "/demo-moot.yaml) && kubectl wait --for=jsonpath='{.status.namespace}'=demo moot/demo --timeout=2m && kubectl apply -f " + dir + "/demo/access && kubectl kmoot apply -f " + dir + "/demo"
 	if !strings.Contains(errBuf.String(), want) || strings.Contains(out.String(), "Next:") {
 		t.Fatalf("the next step goes to stderr: want %q, got %q", want, errBuf.String())
 	}
@@ -397,7 +397,7 @@ func TestCrewInit_InvalidNamesAreUsageErrors(t *testing.T) {
 	}
 }
 
-// kmctl create still scaffolds, hidden, and says on stderr that crew init replaces it.
+// kubectl kmoot create still scaffolds, hidden, and says on stderr that crew init replaces it.
 func TestCreateAlias_IsHiddenDeprecatedAndWorks(t *testing.T) {
 	t.Setenv("KUBECONFIG", t.TempDir()+"/absent-kubeconfig")
 	dir := t.TempDir()
@@ -412,7 +412,7 @@ func TestCreateAlias_IsHiddenDeprecatedAndWorks(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(errBuf.String(), "deprecated"); n != 1 || !strings.Contains(errBuf.String(), "kmctl crew init NAME") {
+	if n := strings.Count(errBuf.String(), "deprecated"); n != 1 || !strings.Contains(errBuf.String(), "kubectl kmoot crew init NAME") {
 		t.Errorf("want one deprecation line pointing at crew init, got %q", errBuf.String())
 	}
 	if _, err := os.Stat(filepath.Join(dir, "demo", "crew.yaml")); err != nil {
@@ -442,7 +442,7 @@ func TestCrewInit_DefaultsToOneCoordinator(t *testing.T) {
 	if !strings.Contains(out, "(one coordinator)") {
 		t.Errorf("summary: %q", out)
 	}
-	for _, want := range []string{"kmctl apply -f " + dir + "/demo", "kmctl agent add NAME --crew " + dir + "/demo", "kmctl crew wait demo", "apply -f " + dir + "/demo again"} {
+	for _, want := range []string{"kubectl kmoot apply -f " + dir + "/demo", "kubectl kmoot agent add NAME --crew " + dir + "/demo", "kubectl kmoot crew wait demo", "apply -f " + dir + "/demo again"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("the next step lacks %q: %q", want, errOut)
 		}

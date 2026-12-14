@@ -19,7 +19,7 @@ func addResourceCommands(parent *cobra.Command, f *client.Factory, k resource.Ki
 }
 
 // newListCommand builds a `list` subcommand for a kind, under the parent command
-// named noun (its examples read `kmctl <noun> list`).
+// named noun (its examples read `kubectl kmoot <noun> list`).
 func newListCommand(f *client.Factory, noun string, k resource.Kind) *cobra.Command {
 	var allNS bool
 	var outFmt string
@@ -27,7 +27,7 @@ func newListCommand(f *client.Factory, noun string, k resource.Kind) *cobra.Comm
 		Use:     cmdList,
 		Aliases: []string{"ls"},
 		Short:   fmt.Sprintf("List %s", k.Plural),
-		Example: fmt.Sprintf("  kmctl %s list\n  kmctl %s list -A -o yaml", noun, noun),
+		Example: fmt.Sprintf("  kubectl kmoot %s list\n  kubectl kmoot %s list -A -o yaml", noun, noun),
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkTableOutput(outFmt); err != nil {
@@ -62,7 +62,7 @@ func newListCommand(f *client.Factory, noun string, k resource.Kind) *cobra.Comm
 }
 
 // completeNames returns a shell-completion function that lists object names of a
-// kind, so `kmctl crew get <TAB>` completes crew names. It degrades to no
+// kind, so `kubectl kmoot crew get <TAB>` completes crew names. It degrades to no
 // completion when the cluster is unreachable.
 func completeNames(f *client.Factory, k resource.Kind) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
@@ -94,7 +94,7 @@ func newGetCommand(f *client.Factory, noun string, k resource.Kind) *cobra.Comma
 	cmd := &cobra.Command{
 		Use:               "get NAME",
 		Short:             fmt.Sprintf("Get %s by name", withArticle(k.Singular)),
-		Example:           fmt.Sprintf("  kmctl %s get NAME\n  kmctl %s get NAME -o yaml", noun, noun),
+		Example:           fmt.Sprintf("  kubectl kmoot %s get NAME\n  kubectl kmoot %s get NAME -o yaml", noun, noun),
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeNames(f, k),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -174,7 +174,7 @@ func checkDataOutput(outFmt string) error {
 	return usageOf(output.ValidateData(output.Format(outFmt)))
 }
 
-// checkOutput rejects an unsupported -o before kmctl calls the cluster; empty is
+// checkOutput rejects an unsupported -o before kmoot calls the cluster; empty is
 // the table.
 func checkOutput(outFmt string) error {
 	if outFmt == "" {

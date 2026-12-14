@@ -12,7 +12,7 @@ import (
 )
 
 // annotationExampleQuestions is the Crew annotation that lists the questions the crew suggests: a YAML or JSON
-// list of strings. The crew says what to ask it; kmctl names no question.
+// list of strings. The crew says what to ask it; kmoot names no question.
 const annotationExampleQuestions = "kubemoot.ai/example-questions"
 
 // placeholderQuestion stands in when the crew suggests none.

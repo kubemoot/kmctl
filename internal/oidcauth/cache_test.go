@@ -66,7 +66,7 @@ func TestCache_LoadRefusesAFileOthersCanRead(t *testing.T) {
 	if err == nil || errors.Is(err, ErrNotSignedIn) {
 		t.Fatalf("err = %v, want a permissions error", err)
 	}
-	contains(t, "error", err.Error(), "kmctl logout")
+	contains(t, "error", err.Error(), "kubectl kmoot logout")
 	if strings.Contains(err.Error(), "secret-id-token") {
 		t.Error("the error holds the token")
 	}
