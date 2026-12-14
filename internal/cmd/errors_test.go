@@ -36,9 +36,9 @@ type runOpts struct {
 	open client.BaseOpener
 }
 
-// runKmctl runs a command line through report, as Execute does, and returns what
+// runKmoot runs a command line through report, as Execute does, and returns what
 // it wrote to stderr and the exit code.
-func runKmctl(t *testing.T, o runOpts, args ...string) (string, int) {
+func runKmoot(t *testing.T, o runOpts, args ...string) (string, int) {
 	t.Helper()
 	f := client.NewFactory()
 	f.OpenService = o.open
@@ -55,7 +55,7 @@ func runKmctl(t *testing.T, o runOpts, args ...string) (string, int) {
 // run runs a command line against the fake API server through report.
 func (s *fakeAPIServer) run(t *testing.T, args ...string) (string, int) {
 	t.Helper()
-	return runKmctl(t, runOpts{open: s.openService}, append([]string{"--kubeconfig", s.kubeconfig}, args...)...)
+	return runKmoot(t, runOpts{open: s.openService}, append([]string{"--kubeconfig", s.kubeconfig}, args...)...)
 }
 
 // wantStderr checks that a failed command printed exactly want and exited 1.
@@ -189,7 +189,7 @@ func TestErrors_BadFlagsAndArgs(t *testing.T) {
 			"Error: unknown command \"frobnicate\" for \"kubectl kmoot\"\nHint: Usage: kubectl kmoot [flags] (see kubectl kmoot --help)\n"},
 	}
 	for _, c := range cases {
-		got, code := runKmctl(t, runOpts{}, c.args...)
+		got, code := runKmoot(t, runOpts{}, c.args...)
 		wantStderr(t, strings.Join(c.args, " "), got, code, c.want)
 	}
 }
@@ -217,13 +217,13 @@ func TestErrors_NoKubeconfig(t *testing.T) {
 	t.Setenv("KUBECONFIG", empty)
 	const want = "Error: no Kubernetes cluster is configured (the kubeconfig has no current context)\n" +
 		"Hint: Set KUBECONFIG or pass --kubeconfig, and pick a context with --context\n"
-	got, code := runKmctl(t, runOpts{}, "crew", "list")
+	got, code := runKmoot(t, runOpts{}, "crew", "list")
 	wantStderr(t, "KUBECONFIG without a context", got, code, want)
-	got, code = runKmctl(t, runOpts{}, "crew", "list", "--kubeconfig", empty)
+	got, code = runKmoot(t, runOpts{}, "crew", "list", "--kubeconfig", empty)
 	wantStderr(t, "--kubeconfig without a context", got, code, want)
 
 	missing := filepath.Join(t.TempDir(), "kubeconfig")
-	got, code = runKmctl(t, runOpts{}, "crew", "list", "--kubeconfig", missing)
+	got, code = runKmoot(t, runOpts{}, "crew", "list", "--kubeconfig", missing)
 	wantStderr(t, "missing --kubeconfig file", got, code,
 		fmt.Sprintf("Error: kubeconfig file %q does not exist\nHint: Check the path passed with --kubeconfig\n", missing))
 }
@@ -342,23 +342,23 @@ func TestErrors_VerboseShowsTheCause(t *testing.T) {
 		{"KMOOT_DEBUG=1", runOpts{env: map[string]string{"KMOOT_DEBUG": "1"}}, nil},
 	} {
 		args := append([]string{"--kubeconfig", s.kubeconfig, "crew", "list"}, c.flag...)
-		got, code := runKmctl(t, c.o, args...)
+		got, code := runKmoot(t, c.o, args...)
 		if code != 1 || !strings.HasPrefix(got, head+"Cause: ") || !strings.Contains(got, "connection refused") {
 			t.Errorf("%s adds the underlying error on a third line, got %d:\n%s", c.label, code, got)
 		}
 	}
-	got, _ := runKmctl(t, runOpts{env: map[string]string{"KMOOT_DEBUG": "0"}}, "--kubeconfig", s.kubeconfig, "crew", "list")
+	got, _ := runKmoot(t, runOpts{env: map[string]string{"KMOOT_DEBUG": "0"}}, "--kubeconfig", s.kubeconfig, "crew", "list")
 	if got != head {
 		t.Errorf("KMOOT_DEBUG=0 is not verbose, got:\n%s", got)
 	}
 }
 
 func TestErrors_StyledOnlyOnATerminal(t *testing.T) {
-	plain, _ := runKmctl(t, runOpts{}, "frobnicate")
+	plain, _ := runKmoot(t, runOpts{}, "frobnicate")
 	if strings.Contains(plain, "\x1b[") {
 		t.Errorf("non-terminal stderr has no escape codes: %q", plain)
 	}
-	styled, code := runKmctl(t, runOpts{styled: true}, "frobnicate")
+	styled, code := runKmoot(t, runOpts{styled: true}, "frobnicate")
 	if code != 2 || !strings.Contains(styled, "\x1b[") || !strings.Contains(styled, "unknown command \"frobnicate\" for \"kubectl kmoot\"") {
 		t.Errorf("terminal stderr colors the labels and keeps the message, got %q", styled)
 	}

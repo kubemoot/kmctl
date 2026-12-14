@@ -2,7 +2,7 @@
 # demand. Pull requests and pushes to main run only the Short CI; this workflow runs the rest:
 #   codeql          CodeQL for the chosen languages (codeql.yaml)
 #   public-safety   names of one install and secrets in the tracked files and the history
-#   e2e             kmctl against the Kubemoot operator in a kind cluster (scripts/e2e-kind.sh),
+#   e2e             kmoot against the Kubemoot operator in a kind cluster (scripts/e2e-kind.sh),
 #                   on the newest Kubemoot release candidate (the next release), not the last final.
 #                   A homelab runner exports the candidate from Harbor (candidate job); the hosted
 #                   e2e job loads it into kind. A skip (exit 3) fails the job, and the job records
@@ -129,7 +129,7 @@ jobs:
       HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
       HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
 
-  # The medium-tier end-to-end test: kmctl against the Kubemoot operator in a throwaway kind cluster.
+  # The medium-tier end-to-end test: kmoot against the Kubemoot operator in a throwaway kind cluster.
   # A skip (exit 3 of e2e-kind.sh) fails the job: a test that cannot exercise its target proved nothing.
   e2e:
     needs: [plan, candidate]

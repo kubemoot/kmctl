@@ -1,5 +1,7 @@
 package cmd
 
+import "github.com/kubemoot/kmctl/internal/selfcmd"
+
 // Command words.
 const (
 	aliasAgents = "agents"
@@ -57,7 +59,7 @@ const (
 const (
 	programName = "kmoot"
 	// pluginDisplayName is how help, usage and errors name the root command: kubectl runs the plugin as `kubectl kmoot`.
-	pluginDisplayName = "kubectl kmoot"
+	pluginDisplayName = selfcmd.Program
 )
 
 // Resource names.

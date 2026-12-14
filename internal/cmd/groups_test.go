@@ -8,7 +8,7 @@ import (
 )
 
 func TestGroup_MistypedSubcommandIsAnErrorWithASuggestion(t *testing.T) {
-	got, code := runKmctl(t, runOpts{}, "crew", "lst")
+	got, code := runKmoot(t, runOpts{}, "crew", "lst")
 	if code != 2 {
 		t.Errorf("exit %d, want 2", code)
 	}
@@ -20,7 +20,7 @@ func TestGroup_MistypedSubcommandIsAnErrorWithASuggestion(t *testing.T) {
 }
 
 func TestGroup_NoSuggestionListsTheCommands(t *testing.T) {
-	got, code := runKmctl(t, runOpts{}, "memory", "zzzzzz")
+	got, code := runKmoot(t, runOpts{}, "memory", "zzzzzz")
 	if code != 2 || !strings.Contains(got, "Available commands: ") || strings.Contains(got, "Did you mean") {
 		t.Errorf("exit %d, stderr %q", code, got)
 	}
@@ -57,7 +57,7 @@ func TestGroup_EveryGroupRejectsAnUnknownSubcommand(t *testing.T) {
 		t.Fatalf("found only groups %v", groups)
 	}
 	for _, g := range groups {
-		_, code := runKmctl(t, runOpts{}, append(g, "nonesuch")...)
+		_, code := runKmoot(t, runOpts{}, append(g, "nonesuch")...)
 		if code != 2 {
 			t.Errorf("kmoot %s nonesuch: exit %d, want 2", strings.Join(g, " "), code)
 		}
