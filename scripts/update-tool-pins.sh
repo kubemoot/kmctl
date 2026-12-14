@@ -8,6 +8,11 @@
 # The versions are the two constants in pins.go (Renovate bumps them); this script never changes a version. Each
 # checksum is read over HTTPS from the release's own .sha256sum file: get.helm.sh for helm, the GitHub release for kind.
 #
+# Renovate bumps the two version constants but cannot rewrite checksums (the hosted Renovate app runs no
+# postUpgradeTasks, so renovate.json does not name this script). The CI check fails the Renovate pull request until a
+# maintainer checks out its branch, runs scripts/update-tool-pins.sh, and pushes the commit it leaves. The script
+# matches the literal shape of the helmSource( and kindSource( lines in pins.go; keep each pin on one line.
+#
 # Environment (for tests): TOOL_PINS_FILE is the pins file; TOOL_PINS_HELM_BASE and TOOL_PINS_KIND_BASE replace the
 # two download bases, so a test can serve saved checksum files from a local directory (file:// URLs).
 set -euo pipefail
