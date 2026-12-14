@@ -1,0 +1,86 @@
+# Template of the krew plugin manifest. The krew-release-bot renders it at each release
+# ({{ .TagName }} is the release tag, addURIAndSha downloads the archive and adds its uri
+# and sha256) and opens the pull request against kubernetes-sigs/krew-index. It is not valid
+# YAML until rendered: krew_manifest_test.go renders it the way the bot does and checks it
+# against .goreleaser.yaml. Test a release by hand with
+#   kubectl krew install --manifest=kmoot.yaml --archive=<archive>
+apiVersion: krew.googlecontainertools.github.com/v1alpha2
+kind: Plugin
+metadata:
+  name: kmoot
+spec:
+  version: "{{ .TagName }}"
+  homepage: https://kubemoot.org
+  shortDescription: Work with Kubemoot crews and moots from kubectl
+  description: |
+    kubectl kmoot is the command-line tool for Kubemoot, the operator that runs
+    crews of AI agents on Kubernetes. It installs Kubemoot, scaffolds, applies and
+    inspects crews, asks them questions, runs their fitness suites and exports their
+    memory, using the cluster, context and credentials kubectl already uses.
+  platforms:
+  - selector:
+      matchLabels:
+        os: linux
+        arch: amd64
+    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_linux_amd64.tar.gz" .TagName }}
+    files:
+      - from: kubectl-kmoot
+        to: .
+      - from: LICENSE
+        to: .
+    bin: kubectl-kmoot
+  - selector:
+      matchLabels:
+        os: linux
+        arch: arm64
+    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_linux_arm64.tar.gz" .TagName }}
+    files:
+      - from: kubectl-kmoot
+        to: .
+      - from: LICENSE
+        to: .
+    bin: kubectl-kmoot
+  - selector:
+      matchLabels:
+        os: darwin
+        arch: amd64
+    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_darwin_amd64.tar.gz" .TagName }}
+    files:
+      - from: kubectl-kmoot
+        to: .
+      - from: LICENSE
+        to: .
+    bin: kubectl-kmoot
+  - selector:
+      matchLabels:
+        os: darwin
+        arch: arm64
+    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_darwin_arm64.tar.gz" .TagName }}
+    files:
+      - from: kubectl-kmoot
+        to: .
+      - from: LICENSE
+        to: .
+    bin: kubectl-kmoot
+  - selector:
+      matchLabels:
+        os: windows
+        arch: amd64
+    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_windows_amd64.zip" .TagName }}
+    files:
+      - from: kubectl-kmoot.exe
+        to: .
+      - from: LICENSE
+        to: .
+    bin: kubectl-kmoot.exe
+  - selector:
+      matchLabels:
+        os: windows
+        arch: arm64
+    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_windows_arm64.zip" .TagName }}
+    files:
+      - from: kubectl-kmoot.exe
+        to: .
+      - from: LICENSE
+        to: .
+    bin: kubectl-kmoot.exe
