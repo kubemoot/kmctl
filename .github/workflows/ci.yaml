@@ -19,6 +19,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # two commits, so a pull request's merge commit can be compared with its base
+          fetch-depth: 2
 
       # The README lockups are copies of github.com/kubemoot/.github brand/ files;
       # brand.lock pins the commit and each copy's sha256.
@@ -34,8 +37,20 @@ jobs:
 
       # The pinned helm and kind checksums in internal/toolcache/pins.go must equal the ones the
       # releases publish (a Renovate version bump fails here until scripts/update-tool-pins.sh runs).
+      # A pull request runs the check only when it changes the pins or the script, so an outage of
+      # get.helm.sh does not fail unrelated pull requests; every push to main and manual run checks.
       - name: Check the helm and kind checksums against the releases
-        run: scripts/update-tool-pins.test.sh && scripts/update-tool-pins.sh --check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            changed="$(git diff --name-only HEAD^1 HEAD)"
+            if ! grep -qE '^(internal/toolcache/pins\.go|scripts/update-tool-pins(\.test)?\.sh)$' <<<"$changed"; then
+              echo "This pull request changes neither the pins nor the script: no check."
+              exit 0
+            fi
+          fi
+          scripts/update-tool-pins.test.sh && scripts/update-tool-pins.sh --check
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
