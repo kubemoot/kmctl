@@ -27,7 +27,10 @@ type Deps struct {
 	// Log records failed commands with their whole output; nil when nothing is recorded.
 	Log  *CommandLog
 	Have func(tool string) bool
-	HTTP *http.Client
+	// OnPath says whether a program of that name sits in a PATH directory, without running it; the plan mentions
+	// a helm or kind found there. nil says nothing.
+	OnPath func(tool string) bool
+	HTTP   *http.Client
 	// Releases reads the Kubemoot releases and downloads their assets; Verifier checks their signature.
 	Releases *Releases
 	Verifier Verifier
@@ -77,6 +80,7 @@ func RealDeps(kube Kube) *Deps {
 		GOARCH:    runtime.GOARCH,
 		ReadFile:  os.ReadFile,
 		Have:      haveTool,
+		OnPath:    onPath,
 		HTTP:      &http.Client{Timeout: 3 * time.Second},
 		Releases:  NewReleases(),
 		Verifier:  &SigstoreVerifier{},

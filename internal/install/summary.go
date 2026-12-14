@@ -45,6 +45,7 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 	rows := []Row{{rowWhere, t.Where()}}
 	rows = append(rows, in.kubernetesRow(ctx, t, cluster)...)
 	rows = append(rows, Row{"Tools", in.toolsRow(t.New)})
+	in.notePathTools(t.New)
 	rows = append(rows,
 		Row{"Accelerator", acceleratorLine(in)},
 		Row{rowServer, serverLine(m)},
