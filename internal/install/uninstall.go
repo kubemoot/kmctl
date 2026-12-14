@@ -145,6 +145,10 @@ type Uninstaller struct {
 	gone bool // the recorded context is no longer in the kubeconfig
 	// copies are the configured models Ollama could not remove, for the next steps to say how to.
 	copies []string
+	// cluster is the recorded cluster, read for the cleanup hook's pod; nil when it is gone.
+	cluster Cluster
+	// hookNote is what to say at the end when the cleanup hook could not pull its image.
+	hookNote string
 }
 
 // findRecord picks the record to remove: the one for --context, or the only one there is.
@@ -300,6 +304,7 @@ func (u *Uninstaller) selectCluster(ctx context.Context, rec *Record, contextNam
 		return nil, nil, unreachable(contextName, err)
 	}
 	runner := u.D.Run.WithKubeconfig(path)
+	u.cluster = cluster
 	if u.O.discovered {
 		return runner, nil, discoverRecord(ctx, runner, rec)
 	}
@@ -397,6 +402,9 @@ func (u *Uninstaller) apply(ctx context.Context, r Runner, rec *Record, a Action
 	if a.Verb == verbDeleteOllama {
 		return u.deleteCopy(ctx, a.Args[0], a.Args[1])
 	}
+	if a.Verb == verbUninstallRel {
+		return u.uninstallRelease(ctx, r, a.Args, u.O.timeoutArg())
+	}
 	if a.Verb == verbDeleteCRDs {
 		return u.deleteCRDs(ctx, r, a.Args[0], u.O.timeoutArg())
 	}
@@ -434,18 +442,6 @@ var actions = map[string]func(ctx context.Context, r Runner, args []string, wait
 			return nil
 		}
 		return kubectl(ctx, r, "delete", "moot", a[0], flagIgnoreNotFound, flagWait, flagTimeoutEq+wait)
-	},
-	"uninstall-release": func(ctx context.Context, r Runner, a []string, wait string) error {
-		if !releaseExists(ctx, r, a[0], a[1]) {
-			return nil // already gone
-		}
-		if a[0] == operatorRelease {
-			if err := deleteKubemootObjects(ctx, r); err != nil {
-				return err
-			}
-		}
-		_, err := r.Run(ctx, "", toolHelm, "uninstall", a[0], "-n", a[1], flagWait, flagTimeout, wait)
-		return err
 	},
 	"delete-model": func(ctx context.Context, r Runner, a []string, wait string) error {
 		return deleteModelObject(ctx, r, "model", a[0], wait)
