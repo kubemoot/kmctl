@@ -18,41 +18,41 @@ import (
 // stateCommands lists every command that changes Kubemoot state, with arguments
 // that pass its own argument checks, so the context check is what stops it.
 var stateCommands = map[string][]string{
-	"kmctl apply":               {"apply", "-f", "-"},
-	"kmctl delete":              {"delete", "crew", "demo", "--yes"},
-	"kmctl conversation ask":    {"conversation", "ask", "demo", "hi"},
-	"kmctl conversation replay": {"conversation", "replay", "demo", "abc"},
-	"kmctl conversation stop":   {"conversation", "stop", "demo", "abc"},
-	"kmctl conversation pause":  {"conversation", "pause", "demo", "abc"},
-	"kmctl conversation resume": {"conversation", "resume", "demo", "abc"},
-	"kmctl conversation delete": {"conversation", "delete", "demo", "abc", "--yes"},
-	"kmctl fitness run":         {"fitness", "run", "suite"},
-	"kmctl fitness pause":       {"fitness", "pause", "suite"},
-	"kmctl fitness resume":      {"fitness", "resume", "suite"},
-	"kmctl memory add":          {"memory", "add", "demo", "t", "k", "v"},
-	"kmctl memory edit":         {"memory", "edit", "demo", "t", "k", "v"},
-	"kmctl memory delete":       {"memory", "delete", "demo", "t", "k", "--yes"},
-	"kmctl memory clear":        {"memory", "clear", "demo", "--yes"},
-	"kmctl memory import":       {"memory", "import", "demo", "-f", "memory.zip"},
-	"kmctl fitness stop":        {"fitness", "stop", "suite", "--yes"},
-	"kmctl mcp report pin":      {"mcp", "report", "pin", "r", "--verdict", "use"},
-	"kmctl mcp report unpin":    {"mcp", "report", "unpin", "r"},
-	"kmctl model add":           {"model", "add", "m", "--model-server", "s"},
-	"kmctl moot create":         {"moot", "create", "pilot"},
-	"kmctl crew delete":         {"crew", "delete", "demo", "--yes"},
-	"kmctl moot delete":         {"moot", "delete", "pilot", "--yes"},
+	"kubectl kmoot apply":               {"apply", "-f", "-"},
+	"kubectl kmoot delete":              {"delete", "crew", "demo", "--yes"},
+	"kubectl kmoot conversation ask":    {"conversation", "ask", "demo", "hi"},
+	"kubectl kmoot conversation replay": {"conversation", "replay", "demo", "abc"},
+	"kubectl kmoot conversation stop":   {"conversation", "stop", "demo", "abc"},
+	"kubectl kmoot conversation pause":  {"conversation", "pause", "demo", "abc"},
+	"kubectl kmoot conversation resume": {"conversation", "resume", "demo", "abc"},
+	"kubectl kmoot conversation delete": {"conversation", "delete", "demo", "abc", "--yes"},
+	"kubectl kmoot fitness run":         {"fitness", "run", "suite"},
+	"kubectl kmoot fitness pause":       {"fitness", "pause", "suite"},
+	"kubectl kmoot fitness resume":      {"fitness", "resume", "suite"},
+	"kubectl kmoot memory add":          {"memory", "add", "demo", "t", "k", "v"},
+	"kubectl kmoot memory edit":         {"memory", "edit", "demo", "t", "k", "v"},
+	"kubectl kmoot memory delete":       {"memory", "delete", "demo", "t", "k", "--yes"},
+	"kubectl kmoot memory clear":        {"memory", "clear", "demo", "--yes"},
+	"kubectl kmoot memory import":       {"memory", "import", "demo", "-f", "memory.zip"},
+	"kubectl kmoot fitness stop":        {"fitness", "stop", "suite", "--yes"},
+	"kubectl kmoot mcp report pin":      {"mcp", "report", "pin", "r", "--verdict", "use"},
+	"kubectl kmoot mcp report unpin":    {"mcp", "report", "unpin", "r"},
+	"kubectl kmoot model add":           {"model", "add", "m", "--model-server", "s"},
+	"kubectl kmoot moot create":         {"moot", "create", "pilot"},
+	"kubectl kmoot crew delete":         {"crew", "delete", "demo", "--yes"},
+	"kubectl kmoot moot delete":         {"moot", "delete", "pilot", "--yes"},
 }
 
 // readOrLocalCommands lists every command that does not change Kubemoot state: it
 // reads the cluster, or works on this machine only.
 var readOrLocalCommands = []string{
-	"kmctl agent get", "kmctl agent list", "kmctl conversation artifact", "kmctl conversation export",
-	"kmctl conversation list", "kmctl conversation get", "kmctl conversation placements",
-	"kmctl conversation watch", "kmctl conversation workspace", "kmctl create", "kmctl crew describe", "kmctl crew get", "kmctl crew init", "kmctl agent add", "kmctl moot describe", "kmctl moot get", "kmctl options",
-	"kmctl crew list", "kmctl crew wait", "kmctl dashboard token", "kmctl fitness download", "kmctl fitness get", "kmctl fitness list",
-	"kmctl fitness scenarios", "kmctl info", "kmctl install", "kmctl uninstall", "kmctl login", "kmctl logout", "kmctl mcp report get", "kmctl mcp report list",
-	"kmctl memory export", "kmctl model footprint", "kmctl model list", "kmctl model server get",
-	"kmctl model server list", "kmctl moot list", "kmctl prompt get", "kmctl prompt list", "kmctl status", "kmctl version",
+	"kubectl kmoot agent get", "kubectl kmoot agent list", "kubectl kmoot conversation artifact", "kubectl kmoot conversation export",
+	"kubectl kmoot conversation list", "kubectl kmoot conversation get", "kubectl kmoot conversation placements",
+	"kubectl kmoot conversation watch", "kubectl kmoot conversation workspace", "kubectl kmoot create", "kubectl kmoot crew describe", "kubectl kmoot crew get", "kubectl kmoot crew init", "kubectl kmoot agent add", "kubectl kmoot moot describe", "kubectl kmoot moot get", "kubectl kmoot options",
+	"kubectl kmoot crew list", "kubectl kmoot crew wait", "kubectl kmoot dashboard token", "kubectl kmoot fitness download", "kubectl kmoot fitness get", "kubectl kmoot fitness list",
+	"kubectl kmoot fitness scenarios", "kubectl kmoot info", "kubectl kmoot install", "kubectl kmoot uninstall", "kubectl kmoot login", "kubectl kmoot logout", "kubectl kmoot mcp report get", "kubectl kmoot mcp report list",
+	"kubectl kmoot memory export", "kubectl kmoot model footprint", "kubectl kmoot model list", "kubectl kmoot model server get",
+	"kubectl kmoot model server list", "kubectl kmoot moot list", "kubectl kmoot prompt get", "kubectl kmoot prompt list", "kubectl kmoot status", "kubectl kmoot version",
 }
 
 func runnableCommands(c *cobra.Command) []*cobra.Command {
@@ -94,7 +94,7 @@ func TestEveryCommandIsClassified(t *testing.T) {
 		}
 	}
 	for path := range stateCommands {
-		if c, _, err := root.Find(strings.Fields(path)[1:]); err != nil || c.CommandPath() != path {
+		if c, _, err := root.Find(strings.Fields(path)[2:]); err != nil || c.CommandPath() != path {
 			t.Errorf("stateCommands lists %q, which is not a command", path)
 		}
 	}
@@ -207,7 +207,7 @@ func TestStateChangingCommandsNeedAUsableContext(t *testing.T) {
 func TestStateChangingCommandWithAUsableContextProceeds(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("crews", contextNS, "demo", nil)
-	if _, stderr, err := s.kmctl(t, "delete", "crew", "demo", "--yes"); err != nil {
+	if _, stderr, err := s.kmoot(t, "delete", "crew", "demo", "--yes"); err != nil {
 		t.Fatalf("delete with a good context: %v (%s)", err, stderr)
 	}
 }

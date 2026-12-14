@@ -245,7 +245,7 @@ func (in *Installer) dryRun(t Target, m ModelChoice, route HostRoute) {
 		end = "Install these, then run:"
 	}
 	in.UI.Block("Dry run: nothing was changed", append(lines, end)...)
-	in.UI.PrintCommandAt(sectionIndent, cmp.Or(in.O.RealCommand, "kmctl install (with the same flags, without --dry-run)"))
+	in.UI.PrintCommandAt(sectionIndent, cmp.Or(in.O.RealCommand, "kubectl kmoot install (with the same flags, without --dry-run)"))
 }
 
 // modelDryRun says what the install would do with the model: download it, and write the model file.

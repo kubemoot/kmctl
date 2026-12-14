@@ -12,7 +12,7 @@ import (
 
 // addConversationReplay adds "conversation replay" to the conversation command. The
 // command goes through the crew's discussion gateway like "conversation ask": the
-// gateway starts the new conversation, so kmctl publishes nothing to the bus itself.
+// gateway starts the new conversation, so kmoot publishes nothing to the bus itself.
 func addConversationReplay(conversation *cobra.Command, f *client.Factory) {
 	conversation.AddCommand(newReplayCommand(f))
 }
@@ -24,16 +24,16 @@ func newReplayCommand(f *client.Factory) *cobra.Command {
 		Annotations: changesState(),
 		Short:       "Ask a conversation's first question again, in a new conversation",
 		Long: `Replay reads the first question of a recent conversation from the crew's gateway and
-asks it again in a new conversation, streaming the discussion as "kmctl conversation
+asks it again in a new conversation, streaming the discussion as "kubectl kmoot conversation
 ask" does. The original conversation is left as it is, and the new one is not marked as
 a replay. Use it to see whether a crew answers the same question the same way after a
 change. The ID can be shortened to any unique prefix. The gateway keeps about a day of
 conversations, so an older one cannot be replayed.
 
-The output modes (-o full|plain|json) are the same as for "kmctl conversation ask".
+The output modes (-o full|plain|json) are the same as for "kubectl kmoot conversation ask".
 ` + waitingHelp,
-		Example: `  kmctl conversation replay homelab-pilot 6733c361 -n crew-homelab-pilot
-  kmctl conv replay homelab-pilot 6733c -o plain`,
+		Example: `  kubectl kmoot conversation replay homelab-pilot 6733c361 -n crew-homelab-pilot
+  kubectl kmoot conv replay homelab-pilot 6733c -o plain`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeCrewThenConversation(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -84,5 +84,5 @@ func firstQuestion(ctx context.Context, rc rest.Interface, crew, given string) (
 		}
 		return c.Question, nil
 	}
-	return "", fmt.Errorf("%w: %s (kmctl conversation list shows the recent ones)", discussion.ErrUnknownConversation, id)
+	return "", fmt.Errorf("%w: %s (kubectl kmoot conversation list shows the recent ones)", discussion.ErrUnknownConversation, id)
 }

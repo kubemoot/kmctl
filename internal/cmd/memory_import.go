@@ -23,7 +23,7 @@ const importRefused = "refused"
 // memoryImportLimit is the most the operator takes in one import.
 const memoryImportLimit = 16 << 20
 
-// memoryImportOptions are the flags of kmctl memory import.
+// memoryImportOptions are the flags of kubectl kmoot memory import.
 type memoryImportOptions struct {
 	scope, file string
 	dryRun      bool
@@ -64,8 +64,8 @@ func newMemoryImportCommand(f *client.Factory) *cobra.Command {
 		Long: fmt.Sprintf(`Read an export in the interchange format of the Open Memory Protocol Initiative (OMPI)
 exchange-and-runtime working spec v%s and add its facts to one scope: the memory of CREW, or with
 --scope moot the Moot's, which every crew of the namespace shares. -f names what to import: the
-zip or the directory "kmctl memory export" writes, or a zip or JSON file of another system that
-follows the spec. The Kubemoot operator reads it and answers one line per object, and kmctl prints
+zip or the directory "kubectl kmoot memory export" writes, or a zip or JSON file of another system that
+follows the spec. The Kubemoot operator reads it and answers one line per object, and kmoot prints
 the counts and each refusal.
 
 Every object is checked against the spec's required fields. A memory that a tombstone in the
@@ -78,10 +78,10 @@ export twice changes nothing. Contributors are kept only as pseudonymous ids.
 --dry-run asks the operator to read the scope and report what would happen, and writes nothing.
 You need update on the Crew, or on the Moot with --scope moot. A person's own memory is imported
 through the Moot's door, which has verified who they are, so --scope person is refused here.`, ompi.SpecVersion),
-		Example: `  kmctl memory export homelab-pilot -n crew-homelab-pilot --dir ./pilot-memory
-  kmctl memory import homelab-pilot -n crew-homelab-pilot -f ./pilot-memory --dry-run
-  kmctl memory import homelab-pilot -n crew-homelab-pilot -f ./pilot-memory
-  kmctl memory import homelab-pilot -n crew-homelab-pilot --scope moot -f moot-memory.zip`,
+		Example: `  kubectl kmoot memory export homelab-pilot -n crew-homelab-pilot --dir ./pilot-memory
+  kubectl kmoot memory import homelab-pilot -n crew-homelab-pilot -f ./pilot-memory --dry-run
+  kubectl kmoot memory import homelab-pilot -n crew-homelab-pilot -f ./pilot-memory
+  kubectl kmoot memory import homelab-pilot -n crew-homelab-pilot --scope moot -f moot-memory.zip`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeCrewArg(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -154,7 +154,7 @@ func packExportDir(dir string) ([]byte, string, error) {
 		}
 	}
 	if _, err := checkMemoryFiles(files); err != nil {
-		return nil, "", clierr.New(dir+" is not a valid OMPI export", "Nothing was sent. Export one with: kmctl memory export CREW --dir DIR", err)
+		return nil, "", clierr.New(dir+" is not a valid OMPI export", "Nothing was sent. Export one with: kubectl kmoot memory export CREW --dir DIR", err)
 	}
 	zipped, err := ompi.Archive(files)
 	if err != nil {
@@ -229,7 +229,7 @@ func printImportReport(w io.Writer, raw []byte, t memoryTarget) error {
 	var rep importReport
 	if err := json.Unmarshal(raw, &rep); err != nil {
 		return clierr.New("the operator's answer to the import is not readable",
-			"The memory may have been changed; check with: kmctl memory export "+t.crew+" --report --scope "+t.scope+" -n "+t.namespace, err)
+			"The memory may have been changed; check with: kubectl kmoot memory export "+t.crew+" --report --scope "+t.scope+" -n "+t.namespace, err)
 	}
 	for _, r := range rep.Results {
 		if r.Status != importRefused {
@@ -258,7 +258,7 @@ func explainMemoryImport(err error, routes reportRoutes, t memoryTarget) error {
 			return clierr.New("the operator refused the import: "+text, "Split the export, or import one scope's export at a time.", err)
 		case http.StatusUnprocessableEntity:
 			return clierr.New("the operator does not read this export: "+text,
-				"Check that the export and kmctl follow the same OMPI spec version; "+ompi.SpecVersion+" is the one kmctl writes.", err)
+				"Check that the export and kmoot follow the same OMPI spec version; "+ompi.SpecVersion+" is the one kmoot writes.", err)
 		}
 	}
 	return explainMemoryChange(err, routes, t, "import")

@@ -19,7 +19,7 @@ import (
 	"github.com/kubemoot/kmctl/internal/install"
 )
 
-const signalHelperEnv = "KMCTL_SIGNAL_HELPER"
+const signalHelperEnv = "KMOOT_SIGNAL_HELPER"
 
 // TestSignalHelper is the child of TestSIGINTStopsAnInstallStepAndExits130: it runs the real Execute wiring (signal
 // context, error report, exit code) with a command that holds a long install step.
@@ -33,7 +33,7 @@ func TestSignalHelper(t *testing.T) {
 	root.AddCommand(&cobra.Command{
 		Use: "slowstep", Hidden: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ui := &install.UI{Plain: true, Out: cmd.OutOrStdout(), Resume: "kmctl install --context kind-kubemoot --rerun", Remove: "kmctl uninstall --context kind-kubemoot"}
+			ui := &install.UI{Plain: true, Out: cmd.OutOrStdout(), Resume: "kubectl kmoot install --context kind-kubemoot --rerun", Remove: "kubectl kmoot uninstall --context kind-kubemoot"}
 			return installError(ui.Step(signalContext(cmd), 4, 8, "Installing Kubemoot", func(ctx context.Context) error {
 				_, _ = os.Stdout.WriteString("READY\n")
 				<-ctx.Done()
@@ -78,7 +78,7 @@ func TestSIGINTStopsAnInstallStepAndExits130(t *testing.T) {
 	if strings.Contains(out, "Error:") {
 		t.Errorf("an interrupt prints no Error line:\n%s", out)
 	}
-	for _, want := range []string{"Stopped during Installing Kubemoot (you pressed Ctrl-C)", "kmctl install --context kind-kubemoot --rerun", "kmctl uninstall --context kind-kubemoot"} {
+	for _, want := range []string{"Stopped during Installing Kubemoot (you pressed Ctrl-C)", "kubectl kmoot install --context kind-kubemoot --rerun", "kubectl kmoot uninstall --context kind-kubemoot"} {
 		if !strings.Contains(strings.Join(strings.Fields(out), " "), want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

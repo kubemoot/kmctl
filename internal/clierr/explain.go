@@ -13,7 +13,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-// Env is what kmctl was pointed at when the error happened: the kubeconfig file
+// Env is what kmoot was pointed at when the error happened: the kubeconfig file
 // passed with --kubeconfig (empty when none was), the context, and the namespace.
 type Env struct {
 	Kubeconfig string
@@ -79,7 +79,7 @@ func explainMissingFile(err error, env Env) *Error {
 	return &Error{Message: fmt.Sprintf("file %q does not exist", pathErr.Path), Hint: "Check the path"}
 }
 
-// noConfig is the explanation when kmctl has no cluster to talk to.
+// noConfig is the explanation when kmoot has no cluster to talk to.
 func noConfig() *Error {
 	return &Error{
 		Message: "no Kubernetes cluster is configured (the kubeconfig has no current context)",
@@ -124,7 +124,7 @@ func explainUnreachable(err error, env Env) *Error {
 	}
 	return &Error{
 		Message: fmt.Sprintf("cannot reach the Kubernetes API server (context %q)", env.Context),
-		Hint:    "Check that the cluster is running and the context points at it: kmctl status",
+		Hint:    "Check that the cluster is running and the context points at it: kubectl kmoot status",
 	}
 }
 
@@ -180,7 +180,7 @@ func explainNoMatch(err error, _ Env) *Error {
 func noKind(detail string) *Error {
 	return &Error{
 		Message: "the cluster has no such Kubemoot kind: " + detail,
-		Hint:    "Check the kind's spelling; kmctl status shows whether Kubemoot is installed",
+		Hint:    "Check the kind's spelling; kubectl kmoot status shows whether Kubemoot is installed",
 	}
 }
 
@@ -190,7 +190,7 @@ func explainMissingAPI(err error, _ Env) *Error {
 	}
 	return &Error{
 		Message: "the cluster does not serve the Kubemoot API (" + KubemootAPI + ")",
-		Hint:    "Check that Kubemoot is installed and the context is the right one: kmctl status",
+		Hint:    "Check that Kubemoot is installed and the context is the right one: kubectl kmoot status",
 	}
 }
 

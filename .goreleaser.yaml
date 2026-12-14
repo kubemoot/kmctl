@@ -7,9 +7,9 @@ before:
     - go mod tidy
 
 builds:
-  - id: kmctl
+  - id: kubectl-kmoot
     main: .
-    binary: kmctl
+    binary: kubectl-kmoot
     env:
       - CGO_ENABLED=0
     goos:
@@ -25,12 +25,18 @@ builds:
       - -X github.com/kubemoot/kmctl/internal/version.Commit={{ .ShortCommit }}
       - -X github.com/kubemoot/kmctl/internal/version.Date={{ .Date }}
 
+# One archive per OS and architecture, holding the plugin binary and the LICENSE that krew
+# extracts on install. kubectl finds the plugin by the file name kubectl-kmoot. The name
+# carries the release tag (v0.99.0): the krew-release-bot renders the archive address from
+# the tag alone and has no function that drops the v.
 archives:
-  - id: kmctl
+  - id: kubectl-kmoot
     formats:
       - tar.gz
     name_template: >-
-      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+      kubectl-kmoot_{{ .Tag }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - LICENSE
     format_overrides:
       - goos: windows
         formats:
@@ -58,7 +64,7 @@ signs:
       - "${artifact}"
       - --yes
 
-# Release notes list only what changes for kmctl's users, the same rule as the shared
+# Release notes list only what changes for the plugin's users, the same rule as the shared
 # release action: breaking changes, features, fixes and performance. A commit that matches
 # no group (ci, chore, docs, test, build, refactor, style) is left out, and so are fixes
 # scoped to tests, CI, the build or dependency bumps.

@@ -27,7 +27,7 @@ func TestConversationCommands_WaitFlags(t *testing.T) {
 		if overall := cmd.Flags().Lookup("timeout"); overall == nil || overall.DefValue != "0s" {
 			t.Errorf("%s: want --timeout defaulting to 0s (no cap), got %+v", name, overall)
 		}
-		if !strings.Contains(cmd.Long, "--idle-timeout") || !strings.Contains(cmd.Long, "kmctl conversation watch") {
+		if !strings.Contains(cmd.Long, "--idle-timeout") || !strings.Contains(cmd.Long, "kubectl kmoot conversation watch") {
 			t.Errorf("%s: help does not explain how long it waits", name)
 		}
 	}

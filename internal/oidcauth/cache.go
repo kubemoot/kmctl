@@ -26,13 +26,13 @@ type Entry struct {
 // Cache keeps Entries as files in one directory, readable by the person only.
 type Cache struct{ Dir string }
 
-// DefaultCache is the user's config directory: kmctl/tokens under os.UserConfigDir.
+// DefaultCache is the user's config directory: kmoot/tokens under os.UserConfigDir.
 func DefaultCache() (*Cache, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return nil, fmt.Errorf("find your config directory: %w", err)
 	}
-	return &Cache{Dir: filepath.Join(base, "kmctl", "tokens")}, nil
+	return &Cache{Dir: filepath.Join(base, "kmoot", "tokens")}, nil
 }
 
 func (c *Cache) path(i *Issuer) string { return filepath.Join(c.Dir, i.Key()+".json") }
@@ -55,7 +55,7 @@ func (c *Cache) Load(i *Issuer) (*Entry, error) {
 // checkModes is whether file modes mean anything here; Windows reports 0666 for every file.
 var checkModes = runtime.GOOS != "windows"
 
-// readPrivate reads a file kmctl wrote: a regular file, not a link, that others cannot read.
+// readPrivate reads a file kmoot wrote: a regular file, not a link, that others cannot read.
 // The checks and the read use one open file, so the file cannot change in between.
 func readPrivate(p string) ([]byte, error) {
 	link, err := os.Lstat(p)
@@ -66,7 +66,7 @@ func readPrivate(p string) ([]byte, error) {
 		return nil, fmt.Errorf(readSignInFormat, err)
 	}
 	if !link.Mode().IsRegular() {
-		return nil, fmt.Errorf("the saved sign-in %s is not a plain file; run kmctl logout and sign in again", p)
+		return nil, fmt.Errorf("the saved sign-in %s is not a plain file; run kubectl kmoot logout and sign in again", p)
 	}
 	f, err := os.Open(p)
 	if err != nil {
@@ -78,10 +78,10 @@ func readPrivate(p string) ([]byte, error) {
 		return nil, fmt.Errorf(readSignInFormat, err)
 	}
 	if !os.SameFile(link, st) {
-		return nil, fmt.Errorf("the saved sign-in %s is not a plain file; run kmctl logout and sign in again", p)
+		return nil, fmt.Errorf("the saved sign-in %s is not a plain file; run kubectl kmoot logout and sign in again", p)
 	}
 	if checkModes && st.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("the saved sign-in %s is readable by others (mode %o); run kmctl logout and sign in again", p, st.Mode().Perm())
+		return nil, fmt.Errorf("the saved sign-in %s is readable by others (mode %o); run kubectl kmoot logout and sign in again", p, st.Mode().Perm())
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, 1<<20))
 	if err != nil {

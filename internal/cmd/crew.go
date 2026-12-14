@@ -44,8 +44,8 @@ func newCrewWaitCommand(f *client.Factory) *cobra.Command {
 		Short: "Wait until a crew can answer",
 		Long: `Wait until a crew can answer a question: it is reconciled as declared, its phase
 is Ready, its CapacityAvailable condition is True, and every agent of the crew has a
-Ready pod (while one does not, kmctl names the agent and its state). While no model in the
-cluster catalog can run the crew's agents, kmctl says "waiting for an accelerator"
+Ready pod (while one does not, kmoot names the agent and its state). While no model in the
+cluster catalog can run the crew's agents, kmoot says "waiting for an accelerator"
 with the scheduler's reason, and keeps waiting: the crew answers once a model
 returns, and nothing needs to be applied again.
 
@@ -58,7 +58,7 @@ the crew can answer when it is reconciled and its phase is Ready.
 
 --timeout is a safety net, not the pace of the wait; the error names what the crew
 was still waiting for.`,
-		Example: "  kmctl crew wait demo -n crew-demo\n  kmctl crew wait demo -n crew-demo --for reconciled --timeout 2m",
+		Example: "  kubectl kmoot crew wait demo -n crew-demo\n  kubectl kmoot crew wait demo -n crew-demo --for reconciled --timeout 2m",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			q, err := waitQuestion(forWhat)
@@ -118,11 +118,11 @@ func explainCrewWait(err error, name, ns string, timeout time.Duration) error {
 	if !crewstate.IsNotReady(err) {
 		return err
 	}
-	return clierr.New(fmt.Sprintf("crew %q in namespace %q was not ready after %s", name, ns, timeout), "See what it reports with: kmctl crew get "+name+" -n "+ns, err)
+	return clierr.New(fmt.Sprintf("crew %q in namespace %q was not ready after %s", name, ns, timeout), "See what it reports with: kubectl kmoot crew get "+name+" -n "+ns, err)
 }
 
 // noteIfCannotAnswer tells the person on w when the crew is waiting for an
-// accelerator before kmctl asks it. It does not stop the ask: the crew answers when
+// accelerator before kmoot asks it. It does not stop the ask: the crew answers when
 // a model returns, and the stream shows the wait. It says nothing when the crew can
 // answer, cannot be read, or runs on a Kubemoot that does not report capacity.
 func noteIfCannotAnswer(ctx context.Context, f *client.Factory, w io.Writer, crew, ns string) {

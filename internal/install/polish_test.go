@@ -347,7 +347,7 @@ func TestEndingNamesTheContextAndTheNextCommand(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	expect(t, rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true}) == nil, "install failed")
 	out := rig.out.String()
-	expectContains(t, flatten(out), "Context kind-kubemoot (your current context is unchanged)", "Next steps", "kmctl --context kind-kubemoot conversation ask hello")
+	expectContains(t, flatten(out), "Context kind-kubemoot (your current context is unchanged)", "Next steps", "kubectl kmoot --context kind-kubemoot conversation ask hello")
 	expectContains(t, out, "Installing Kubemoot 0.99.0")
 	expect(t, strings.HasPrefix(out, "\n\u2500\u2500 Kubemoot Installer "), "nothing comes before the first rule:\n%s", out)
 	expectContains(t, out, "\n\u2500\u2500 Checking this machine ")
@@ -366,9 +366,9 @@ func TestBoxWrapsAtOneHundredWithoutATerminal(t *testing.T) {
 // The dry-run box is the title, what it would do, and the command for real.
 func TestDryRunBoxIsShortAndNamesTheRealCommand(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
-	expect(t, rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, DryRun: true, RealCommand: "kmctl install --new-kind --yes"}) == nil, "dry run failed")
+	expect(t, rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, DryRun: true, RealCommand: "kubectl kmoot install --new-kind --yes"}) == nil, "dry run failed")
 	out := rig.out.String()
 	box := out[strings.Index(out, "Dry run: nothing was changed"):]
-	expectContains(t, box, "It would create:", "It would write the model file", "To install for real, run: kmctl install --new-kind --yes")
+	expectContains(t, box, "It would create:", "It would write the model file", "To install for real, run: kubectl kmoot install --new-kind --yes")
 	expectAbsent(t, box, "Cluster:", "Model server:", "Kubemoot:", "Manifests:", "Not verified")
 }

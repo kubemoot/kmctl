@@ -216,9 +216,9 @@ func TestBlockedPodIsScopedToTheRollingWorkload(t *testing.T) {
 	expect(t, r.blockedPod(t.Context(), podWatch{namespaces: []string{ollamaNS}}) != nil, "with no selector every pod counts")
 }
 
-// A pod list that fails is said under KMCTL_DEBUG, not skipped in silence.
+// A pod list that fails is said under KMOOT_DEBUG, not skipped in silence.
 func TestBlockedPodSaysAListErrorUnderDebug(t *testing.T) {
-	t.Setenv("KMCTL_DEBUG", "1")
+	t.Setenv("KMOOT_DEBUG", "1")
 	r := cpuRun(t, nil)
 	r.cluster = listFails{r.cluster}
 	expect(t, r.blockedPod(t.Context(), ollamaWatch) == nil, "an error does not block")

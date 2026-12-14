@@ -92,14 +92,14 @@ func TestRenderClosing_MarkdownThenFollowUp(t *testing.T) {
 		t.Errorf("the summary follows the answer's notes:\n%s", out)
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "Next: kmctl conversation ask homelab-pilot") {
+	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "Next: kubectl kmoot conversation ask homelab-pilot") {
 		t.Errorf("last line is the follow-up command: %q", last)
 	}
 }
 
 func TestRenderClosing_SuggestedCommandsAreBlueNotRed(t *testing.T) {
 	tr := NewTracker(testStart)
-	tr.Answer = "Fetch it with `kmctl conversation workspace x y`"
+	tr.Answer = "Fetch it with `kubectl kmoot conversation workspace x y`"
 	for style, want := range map[string]string{"dark": "38;5;39", "light": "38;5;26"} {
 		out := renderClosing(tr, testOptions(ModeFull), style, 100)
 		lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
@@ -145,7 +145,7 @@ func TestRunFull_RendersToWriter(t *testing.T) {
 		t.Fatalf("runFull: %v", err)
 	}
 	got := ansi.Strip(out.String())
-	for _, want := range []string{"All good.", "How this answer was made", "Next: kmctl conversation ask"} {
+	for _, want := range []string{"All good.", "How this answer was made", "Next: kubectl kmoot conversation ask"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("full output missing %q:\n%s", want, got)
 		}

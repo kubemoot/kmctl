@@ -17,7 +17,7 @@ type Options struct {
 	ConversationID string
 	// Flags are the global flags the person passed (" --context X --kubeconfig Y"), repeated in every command printed.
 	Flags string
-	// Announce prints the conversation ID first, for a turn kmctl just started.
+	// Announce prints the conversation ID first, for a turn kmoot just started.
 	Announce bool
 	// Start is when the turn began; zero means when rendering starts.
 	Start time.Time
@@ -49,7 +49,7 @@ func (o Options) start() time.Time {
 	return o.Start
 }
 
-// since is when the turn's clock started: at the ask, or when kmctl attached.
+// since is when the turn's clock started: at the ask, or when kmoot attached.
 func (o Options) since() string {
 	if o.Announce {
 		return SinceAsk

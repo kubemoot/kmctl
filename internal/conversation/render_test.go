@@ -112,7 +112,7 @@ func TestRender_PlainEndsWithSummaryAfterNotesThenFollowUp(t *testing.T) {
 		t.Fatalf("the summary follows the answer's notes:\n%s", out)
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	want := `Next: kmctl conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251`
+	want := `Next: kubectl kmoot conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251`
 	if last := lines[len(lines)-1]; last != want {
 		t.Errorf("last line = %q\nwant %q", last, want)
 	}
@@ -229,7 +229,7 @@ func TestRender_StampedSummarySubcommitteeErrorsArtifacts(t *testing.T) {
 // The summary lists the workspace object under workspaces, and under the old artifacts key too.
 func assertWorkspaceKeys(t *testing.T, s Summary) {
 	t.Helper()
-	if len(s.Workspaces) != 1 || !strings.HasPrefix(s.Workspaces[0].Fetch, "kmctl conversation workspace homelab-pilot crew-homelab-pilot/") {
+	if len(s.Workspaces) != 1 || !strings.HasPrefix(s.Workspaces[0].Fetch, "kubectl kmoot conversation workspace homelab-pilot crew-homelab-pilot/") {
 		t.Errorf("workspaces: %+v", s.Workspaces)
 	}
 	if len(s.Artifacts) != 1 || s.Artifacts[0] != s.Workspaces[0] {

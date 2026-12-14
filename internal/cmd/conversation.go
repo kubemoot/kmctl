@@ -27,19 +27,19 @@ func newConversationCommand(f *client.Factory) *cobra.Command {
 		Short:   "Ask a crew a question and watch the discussion",
 		Long: `Start a turn with a crew and stream the moot's deliberation, or watch an
 in-flight conversation. Every namespace with a crew has a Moot, and the Moot has one door
-that serves every crew in it: kmctl reaches it at the address the Moot reports
+that serves every crew in it: kmoot reaches it at the address the Moot reports
 (status.doorAddress) through a port-forward to its pod, as kubectl port-forward does, using
 your kubeconfig credentials, and names the crew in each call; that works under any network
 policy. The operator creates the Moot when a crew appears in a namespace that declares none;
-until it exists kmctl says "the Moot is being created" and sends nothing.
+until it exists kmoot says "the Moot is being created" and sends nothing.
 
 Pass the crew's namespace with -n (the crew and the namespace's Moot live there, e.g.
 -n crew-homelab-pilot). You need get on moots.kubemoot.ai there, to find the door.
 
 A namespace whose Moot verifies OIDC sign-ins (spec.door.access.oidc) is asked as the
-person who ran "kmctl login": the saved ID token goes to the door in place of
-your kubeconfig's token, and never to Kubernetes. With no saved sign-in kmctl says
-to run kmctl login; it keeps the kubeconfig's token only for a door that also takes
+person who ran "kubectl kmoot login": the saved ID token goes to the door in place of
+your kubeconfig's token, and never to Kubernetes. With no saved sign-in kmoot says
+to run kubectl kmoot login; it keeps the kubeconfig's token only for a door that also takes
 Kubernetes tokens. The order is --token-service-account, then the saved sign-in,
 then the kubeconfig's token.
 
@@ -48,17 +48,17 @@ spec.door.access says who may ask and keeps each conversation for the caller tha
 started it; a Moot that does not allow anonymous callers refuses a caller with no verified identity, and a
 Moot with allowAnonymous true accepts the call and uses the token only to name the
 owner. A crew may narrow who may ask it (spec.discussion.restrictTo) and never widen it.
-kmctl never prints the token.
+kubectl kmoot never prints the token.
 
 A kubeconfig that signs in with a client certificate has no bearer token. Name a
 ServiceAccount you may create tokens for with --token-service-account
-NAMESPACE/NAME and kmctl mints a ten-minute token for it (the Kubernetes audit log
+NAMESPACE/NAME and kmoot mints a ten-minute token for it (the Kubernetes audit log
 records who asked). An operator reads another caller's conversations with the
 get or list permission on crews/conversations and a --reason, which the gateway
 audits.
 
 A conversation ID can be shortened to any unique prefix, as with git hashes, when
-the door lists conversations ("kmctl conversation list").`,
+the door lists conversations ("kubectl kmoot conversation list").`,
 		Args: cobra.NoArgs,
 	}
 	registerCallerFlags(cmd, f)
@@ -67,7 +67,7 @@ the door lists conversations ("kmctl conversation list").`,
 	return cmd
 }
 
-// registerCallerFlags adds the flags that say who kmctl is at the gateway, to every
+// registerCallerFlags adds the flags that say who kmoot is at the gateway, to every
 // conversation command.
 func registerCallerFlags(cmd *cobra.Command, f *client.Factory) {
 	pf := cmd.PersistentFlags()
@@ -106,12 +106,12 @@ full is the default and falls back to plain when stdout is not a terminal or
 NO_COLOR is set. Every mode ends with a summary of how the answer was made and,
 as the last line, the command that asks a follow-up in the same conversation.
 ` + waitingHelp,
-		Example: `  kmctl conversation ask homelab-pilot "what is failing?" -n crew-homelab-pilot
-  kmctl conv ask homelab-pilot "summarize gpu usage" --quiet
-  kmctl conv ask homelab-pilot "list the nodes" -o json --timeout 15m
-  kmctl conv ask homelab-pilot "list the nodes" -o json | jq -c 'select(.type == "result")'
-  kmctl conv ask homelab-pilot "and their memory?" --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251
-  kmctl conv ask homelab-pilot "and their disks?" --conversation-id 6733c`,
+		Example: `  kubectl kmoot conversation ask homelab-pilot "what is failing?" -n crew-homelab-pilot
+  kubectl kmoot conv ask homelab-pilot "summarize gpu usage" --quiet
+  kubectl kmoot conv ask homelab-pilot "list the nodes" -o json --timeout 15m
+  kubectl kmoot conv ask homelab-pilot "list the nodes" -o json | jq -c 'select(.type == "result")'
+  kubectl kmoot conv ask homelab-pilot "and their memory?" --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251
+  kubectl kmoot conv ask homelab-pilot "and their disks?" --conversation-id 6733c`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeCrewArg(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -158,10 +158,10 @@ func newWatchCommand(f *client.Factory) *cobra.Command {
 		Use:   "watch CREW CONVERSATION_ID",
 		Short: "Live-tail an in-flight conversation",
 		Long: `Follow the discussion of a conversation's current turn until the crew answers.
-The output modes (-o full|plain|json) are the same as for "kmctl conversation ask".
+The output modes (-o full|plain|json) are the same as for "kubectl kmoot conversation ask".
 ` + waitingHelp,
-		Example: `  kmctl conversation watch homelab-pilot 6733c361-aa0c-4bde-85c6-e143af23b251 -n crew-homelab-pilot
-  kmctl conv watch homelab-pilot 6733c -o plain`,
+		Example: `  kubectl kmoot conversation watch homelab-pilot 6733c361-aa0c-4bde-85c6-e143af23b251 -n crew-homelab-pilot
+  kubectl kmoot conv watch homelab-pilot 6733c -o plain`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeCrewThenConversation(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -190,19 +190,19 @@ The output modes (-o full|plain|json) are the same as for "kmctl conversation as
 
 // waitingHelp says how long the streaming commands wait.
 const waitingHelp = `
-kmctl waits as long as the crew is working. While anyone on the crew is busy (an
+kubectl kmoot waits as long as the crew is working. While anyone on the crew is busy (an
 agent triaging or evaluating, waiting for an accelerator, a model loading, the
 coordinator synthesizing) the gateway sends activity events; plain shows them as
-"busy:" lines, json as type "activity", and full in the header. kmctl stops only
+"busy:" lines, json as type "activity", and full in the header. kmoot stops only
 when the crew shows no activity for --idle-timeout (default 5m), or when --timeout
 passes, if you set one. It then prints the conversation and thread IDs and the
-"kmctl conversation watch" command that reattaches; the crew may still answer.
+"kubectl kmoot conversation watch" command that reattaches; the crew may still answer.
 
 If the stream drops before the crew answers (the gateway restarted, a port-forward
-broke), kmctl reopens it after the last event it received. When it cannot, it exits
+broke), kmoot reopens it after the last event it received. When it cannot, it exits
 with an error and the same reattach command; it never prints an empty answer.`
 
-// defaultIdleTimeout is how long the crew may show no activity before kmctl stops
+// defaultIdleTimeout is how long the crew may show no activity before kmoot stops
 // waiting. A gateway that reports activity sends it every 15 seconds while anyone
 // works, so the limit is reached only when the crew has stopped. An older gateway
 // sends nothing between an agent's signals; the limit covers a cold model load
@@ -308,7 +308,7 @@ func explainRefusedResume(ctx context.Context, f *client.Factory, end error, o c
 }
 
 // streamWatch follows a stream's events: it restarts the idle clock and keeps the
-// thread ID for the message kmctl prints when it stops waiting.
+// thread ID for the message kmoot prints when it stops waiting.
 type streamWatch struct {
 	idle *conversation.IdleClock
 
@@ -336,7 +336,7 @@ func (w *streamWatch) seen(e discussion.Event) {
 	}
 }
 
-// endErr explains why kmctl stopped waiting: the crew showed no activity for the
+// endErr explains why kmoot stopped waiting: the crew showed no activity for the
 // idle limit, or --timeout passed. Either way the discussion may still finish, so
 // the message names the conversation and thread and how to reattach.
 func (w *streamWatch) endErr(ctx context.Context, err error, timeout time.Duration, o conversation.Options) error {

@@ -10,6 +10,31 @@ import (
 	"github.com/kubemoot/kmctl/internal/client"
 )
 
+// Help and usage name the command as kubectl runs it: `kubectl kmoot`, never the bare plugin name or kmctl.
+func TestRootCommand_HelpShowsTheKubectlPrefix(t *testing.T) {
+	root := NewRootCommand()
+	if root.Name() != "kmoot" || root.CommandPath() != "kubectl kmoot" {
+		t.Fatalf("name %q, path %q", root.Name(), root.CommandPath())
+	}
+	buf := new(bytes.Buffer)
+	root.SetOut(buf)
+	root.SetArgs([]string{"--help"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("--help returned error: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "kubectl kmoot [command] --help") || strings.Contains(out, "kmctl") {
+		t.Errorf("usage lacks the kubectl kmoot prefix or names kmctl:\n%s", out)
+	}
+	sub, _, err := root.Find([]string{"crew", "get"})
+	if err != nil || sub.CommandPath() != "kubectl kmoot crew get" {
+		t.Errorf("subcommand path = %q (%v)", sub.CommandPath(), err)
+	}
+	if !strings.Contains(sub.UseLine(), "kubectl kmoot crew get") {
+		t.Errorf("use line %q", sub.UseLine())
+	}
+}
+
 func TestRootCommand_Help(t *testing.T) {
 	root := NewRootCommand()
 	buf := new(bytes.Buffer)
@@ -21,7 +46,7 @@ func TestRootCommand_Help(t *testing.T) {
 	}
 
 	out := buf.String()
-	for _, want := range []string{"kmctl", "crews and Kubemoot", "version"} {
+	for _, want := range []string{"kmoot", "crews and Kubemoot", "version"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help output missing %q\n--- output ---\n%s", want, out)
 		}
@@ -148,11 +173,11 @@ func TestRootCommand_MissingKubeconfigIsReportedNotPanicked(t *testing.T) {
 func TestExecute_ExitCodes(t *testing.T) {
 	old := os.Args
 	t.Cleanup(func() { os.Args = old })
-	os.Args = []string{"kmctl", "--help"}
+	os.Args = []string{"kmoot", "--help"}
 	if code := Execute(); code != 0 {
 		t.Errorf("--help exit code = %d, want 0", code)
 	}
-	os.Args = []string{"kmctl", "no-such-command"}
+	os.Args = []string{"kmoot", "no-such-command"}
 	if code := Execute(); code == 0 {
 		t.Error("an unknown command exited 0")
 	}

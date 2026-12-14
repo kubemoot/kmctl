@@ -1,5 +1,5 @@
 // Package client wires the standard kubeconfig flags and builds Kubernetes
-// clients for kmctl. kmctl talks to Kubemoot's CRDs through the dynamic client
+// clients for kmoot. kmoot talks to Kubemoot's CRDs through the dynamic client
 // (by GroupVersionResource), so it needs no compile-time dependency on the
 // operator's Go types for the CRDs and stays buildable standalone. (The memory export
 // imports only the operator's public crew-memory packages.)

@@ -31,8 +31,8 @@ bus: the conversation is running, paused, queued, stopped or finished, and so is
 A question that waits in the crew's queue shows its place (1 is the next to be taken). It
 answers for a conversation another client started, and for a question no agent has seen.
 ID can be a unique prefix, or the full ID of a question still waiting in the queue.`,
-		Example: `  kmctl conversation get homelab-pilot 6733c361 -n crew-homelab-pilot
-  kmctl conv get homelab-pilot 6733c361 -o json | jq -r .state`,
+		Example: `  kubectl kmoot conversation get homelab-pilot 6733c361 -n crew-homelab-pilot
+  kubectl kmoot conv get homelab-pilot 6733c361 -o json | jq -r .state`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeCrewThenConversation(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -69,7 +69,7 @@ func explainState(ctx context.Context, f *client.Factory, err error, crew string
 	var se *apierrors.StatusError
 	if errors.As(err, &se) && se.Status().Code == http.StatusNotFound && !strings.Contains(statusText(se), conversationNotFound) {
 		return clierr.New(doorFor(ctx, f, crew, f.Namespace()).name()+" has no state read",
-			"It is older than this kmctl; update the crew's Kubemoot, or follow the conversation with: kmctl conversation watch "+crew+" <id>", err)
+			"It is older than this kmoot; update the crew's Kubemoot, or follow the conversation with: kubectl kmoot conversation watch "+crew+" <id>", err)
 	}
 	return explainControl(ctx, f, err, crew, f.Namespace(), act)
 }

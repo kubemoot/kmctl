@@ -32,7 +32,7 @@ func TestModelList_ReadsTheCatalogAcrossNamespaces(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("modelservers", "kubemoot", "ollama-gpu", catalogStatus(toolCallingModel("qwen3:8b", "small"), map[string]any{"name": "nomic-chat"}))
 	s.add("modelservers", "other", "vllm-gpu", catalogStatus(toolCallingModel("qwen3:14b", "medium")))
-	out, errOut, err := s.kmctl(t, "model", "list")
+	out, errOut, err := s.kmoot(t, "model", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,24 +46,24 @@ func TestModelList_ReadsTheCatalogAcrossNamespaces(t *testing.T) {
 func TestModelList_WarnsWithoutToolCalling(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("modelservers", "kubemoot", "ollama-cpu", catalogStatus(map[string]any{"name": "tiny", "capabilities": []any{"reasoning"}}))
-	out, errOut, err := s.kmctl(t, "model", "list")
+	out, errOut, err := s.kmoot(t, "model", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, "row", out, "tiny", "reasoning")
-	assertContains(t, "warning", errOut, noToolCallingWarning, "Unschedulable", "kmctl model add")
+	assertContains(t, "warning", errOut, noToolCallingWarning, "Unschedulable", "kubectl kmoot model add")
 }
 
 func TestModelList_EmptyCatalogs(t *testing.T) {
 	s := newFakeAPIServer(t)
-	_, errOut, err := s.kmctl(t, "model", "list")
+	_, errOut, err := s.kmoot(t, "model", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, "no servers", errOut, "No model servers found.", noToolCallingWarning)
 
 	s.add("modelservers", "kubemoot", "ollama-cpu", nil)
-	_, errOut, err = s.kmctl(t, "model", "list")
+	_, errOut, err = s.kmoot(t, "model", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestModelList_NamespaceNarrows(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("modelservers", "kubemoot", "ollama-gpu", catalogStatus(toolCallingModel("qwen3:8b", "small")))
 	s.add("modelservers", "team-b", "cpu", catalogStatus(map[string]any{"name": "tiny"}))
-	out, errOut, err := s.kmctl(t, "model", "list", "-n", "team-b")
+	out, errOut, err := s.kmoot(t, "model", "list", "-n", "team-b")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestModelList_NamespaceNarrows(t *testing.T) {
 func TestModelList_StructuredOutput(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("modelservers", "kubemoot", "ollama-gpu", catalogStatus(toolCallingModel("qwen3:8b", "small")))
-	out, _, err := s.kmctl(t, "model", "list", "-o", "json")
+	out, _, err := s.kmoot(t, "model", "list", "-o", "json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,14 +103,14 @@ func TestModelList_StructuredOutput(t *testing.T) {
 
 func TestModelList_StructuredOutputEdges(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "model", "list", "-o", "json")
+	out, _, err := s.kmoot(t, "model", "list", "-o", "json")
 	if err != nil || strings.TrimSpace(out) != "[]" {
 		t.Errorf("an empty catalog is an empty list, got %q, %v", out, err)
 	}
-	if _, _, err := s.kmctl(t, "model", "list", "-o", "wide"); err != nil {
+	if _, _, err := s.kmoot(t, "model", "list", "-o", "wide"); err != nil {
 		t.Errorf("-o wide is the table, as for every command that prints one: %v", err)
 	}
-	if _, _, err := s.kmctl(t, "model", "list", "-o", "table"); err == nil || !strings.Contains(err.Error(), "unsupported output format") {
+	if _, _, err := s.kmoot(t, "model", "list", "-o", "table"); err == nil || !strings.Contains(err.Error(), "unsupported output format") {
 		t.Errorf("want -o table rejected, got %v", err)
 	}
 }
@@ -118,7 +118,7 @@ func TestModelList_StructuredOutputEdges(t *testing.T) {
 func TestModelServerList_ListsServers(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("modelservers", contextNS, "gpu-a", map[string]any{"spec": map[string]any{"type": "ollama", "endpoint": "http://ollama:11434"}})
-	out, _, err := s.kmctl(t, "model", "server", "list")
+	out, _, err := s.kmoot(t, "model", "server", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,14 +130,14 @@ func TestModelServerList_ListsServers(t *testing.T) {
 func TestCreate_WarnsWhenTheCatalogCannotCallTools(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("modelservers", "kubemoot", "ollama-cpu", catalogStatus(map[string]any{"name": "tiny"}))
-	_, errOut, err := s.kmctl(t, "create", "demo", "--no-input", "-o", t.TempDir())
+	_, errOut, err := s.kmoot(t, "create", "demo", "--no-input", "-o", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, "create warning", errOut, noToolCallingWarning)
 
 	s.add("modelservers", "kubemoot", "ollama-gpu", catalogStatus(toolCallingModel("qwen3:8b", "small")))
-	_, errOut, err = s.kmctl(t, "create", "demo", "--no-input", "-o", t.TempDir())
+	_, errOut, err = s.kmoot(t, "create", "demo", "--no-input", "-o", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

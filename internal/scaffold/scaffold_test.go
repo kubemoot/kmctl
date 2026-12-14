@@ -656,7 +656,7 @@ func TestGenerate_ChartMetadataAndReadme(t *testing.T) {
 	if !strings.Contains(flat["README.md"], "kubectl apply -f access/") {
 		t.Error("the bundle README must apply access/ with kubectl")
 	}
-	for _, want := range []string{"Your first five minutes", "kmctl conversation ask demo", "kmctl fitness run -f fitness/fitness.yaml", "synthesis-prompt", "--members 5"} {
+	for _, want := range []string{"Your first five minutes", "kubectl kmoot conversation ask demo", "kubectl kmoot fitness run -f fitness/fitness.yaml", "synthesis-prompt", "--members 5"} {
 		if !strings.Contains(chart["README.md"], want) {
 			t.Errorf("README lacks %q", want)
 		}

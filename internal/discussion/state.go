@@ -20,7 +20,7 @@ func State(ctx context.Context, rc rest.Interface, crew, conversationID string) 
 		return state, fmt.Errorf("read the state of conversation %s of crew %q: %w", conversationID, crew, err)
 	}
 	if err := json.Unmarshal(raw, &state); err != nil || state.ConversationID == "" {
-		return state, errors.New("the gateway's answer is not a conversation state (a gateway older than this kmctl has no state read)")
+		return state, errors.New("the gateway's answer is not a conversation state (a gateway older than this kmoot has no state read)")
 	}
 	return state, nil
 }

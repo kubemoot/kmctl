@@ -95,7 +95,7 @@ func TestUninstallWithNoRecord(t *testing.T) {
 	t.Run("unlabelled namesakes are left alone", func(t *testing.T) {
 		rig := newRig(t, "x", depsOpts{})
 		err := rig.uninstall("", UninstallOptions{Yes: true, Context: "prod"})
-		expect(t, err == nil && strings.Contains(rig.out.String(), "Nothing to remove: kmctl has not installed Kubemoot in prod."), "err=%v\n%s", err, rig.out)
+		expect(t, err == nil && strings.Contains(rig.out.String(), "Nothing to remove: kmoot has not installed Kubemoot in prod."), "err=%v\n%s", err, rig.out)
 		expect(t, !rig.runner.has("delete"), "deleted: %v", rig.runner.ran())
 	})
 	t.Run("an unknown context", func(t *testing.T) {
@@ -150,25 +150,25 @@ func TestAskAddsAStepAfterTheCheck(t *testing.T) {
 }
 
 func TestCommandNameIsKmctlOnThePathElseTheRunningBinary(t *testing.T) {
-	found := func(string) (string, error) { return "/usr/bin/kmctl", nil }
+	found := func(string) (string, error) { return "/usr/bin/kubectl-kmoot", nil }
 	missing := func(string) (string, error) { return "", errors.New("not found") }
 	exe := func(p string) func() (string, error) { return func() (string, error) { return p, nil } }
-	expect(t, selfcmd.Resolve("windows", found, exe("/x/kmctl-124")) == "kmctl", "on the path")
-	expect(t, selfcmd.Resolve("windows", missing, exe(`C:\Users\a\kmctl-124.exe`)) == `C:\Users\a\kmctl-124.exe`, "not on the path")
-	expect(t, selfcmd.Resolve("windows", missing, exe(`C:\My Tools\kmctl.exe`)) == `& 'C:\My Tools\kmctl.exe'`, "quoted for PowerShell when it has spaces")
-	expect(t, selfcmd.Resolve("linux", missing, func() (string, error) { return "", errors.New("no") }) == "kmctl", "unknown binary")
-	expect(t, selfcmd.Resolve("linux", missing, exe("")) == "kmctl", "empty path")
+	expect(t, selfcmd.Resolve("windows", found, exe("/x/kubectl-kmoot-124")) == "kubectl kmoot", "on the path")
+	expect(t, selfcmd.Resolve("windows", missing, exe(`C:\Users\a\kmoot-124.exe`)) == `C:\Users\a\kmoot-124.exe`, "not on the path")
+	expect(t, selfcmd.Resolve("windows", missing, exe(`C:\My Tools\kmoot.exe`)) == `& 'C:\My Tools\kmoot.exe'`, "quoted for PowerShell when it has spaces")
+	expect(t, selfcmd.Resolve("linux", missing, func() (string, error) { return "", errors.New("no") }) == "kubectl kmoot", "unknown binary")
+	expect(t, selfcmd.Resolve("linux", missing, exe("")) == "kubectl kmoot", "empty path")
 }
 
 func TestPrintedCommandsUseTheCommandNameAndNeverWrap(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
-	rig.Command = func() string { return `"C:\My Tools\kmctl-124.exe"` }
+	rig.Command = func() string { return `"C:\My Tools\kmoot-124.exe"` }
 	rig.width = 60
 	expect(t, rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true}) == nil, "install failed")
 	out := rig.out.String()
 	for _, cmd := range []string{
-		`"C:\My Tools\kmctl-124.exe" --context prod conversation ask hello '<your question>' -n hello`,
-		`"C:\My Tools\kmctl-124.exe" uninstall --context prod`,
+		`"C:\My Tools\kmoot-124.exe" --context prod conversation ask hello '<your question>' -n hello`,
+		`"C:\My Tools\kmoot-124.exe" uninstall --context prod`,
 		"kubectl --context prod port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80",
 	} {
 		expectContains(t, out, "\n       "+cmd+"\n")

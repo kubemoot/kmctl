@@ -21,7 +21,7 @@ func helpOf(t *testing.T, args ...string) string {
 	return out.String()
 }
 
-// Help shows examples before flags, no "[=true|false]", and not the connection flags: those are at "kmctl options".
+// Help shows examples before flags, no "[=true|false]", and not the connection flags: those are at "kubectl kmoot options".
 func TestHelp_ExamplesBeforeFlagsAndNoGlobalFlagNoise(t *testing.T) {
 	for _, args := range [][]string{{"crew", "init"}, {"apply"}, {"delete"}, {"crew", "delete"}, {"moot", "create"}} {
 		h := helpOf(t, args...)
@@ -34,8 +34,8 @@ func TestHelp_ExamplesBeforeFlagsAndNoGlobalFlagNoise(t *testing.T) {
 				t.Errorf("%v: help holds %q:\n%s", args, bad, h)
 			}
 		}
-		if !strings.Contains(h, `Use "kmctl options"`) {
-			t.Errorf("%v: help does not point at kmctl options", args)
+		if !strings.Contains(h, `Use "kubectl kmoot options"`) {
+			t.Errorf("%v: help does not point at kubectl kmoot options", args)
 		}
 	}
 }
@@ -44,7 +44,7 @@ func TestHelp_NoCommandShowsOptionalBooleanNoise(t *testing.T) {
 	root := NewRootCommand()
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
-		if h := helpOf(t, strings.Fields(strings.TrimPrefix(c.CommandPath(), "kmctl"))...); strings.Contains(h, "[=true|false]") {
+		if h := helpOf(t, strings.Fields(strings.TrimPrefix(c.CommandPath(), "kubectl kmoot"))...); strings.Contains(h, "[=true|false]") {
 			t.Errorf("%s: help holds [=true|false]", c.CommandPath())
 		}
 		for _, sub := range c.Commands() {
@@ -66,7 +66,7 @@ func TestOptionsCommand_ListsTheConnectionFlags(t *testing.T) {
 	}
 	for _, want := range []string{"The following options can be passed to any command", "--kubeconfig", "--context", "-n, --namespace", "-v, --verbose", "--cache-dir"} {
 		if !strings.Contains(out.String(), want) {
-			t.Errorf("kmctl options lacks %q:\n%s", want, out.String())
+			t.Errorf("kubectl kmoot options lacks %q:\n%s", want, out.String())
 		}
 	}
 	if strings.Contains(out.String(), "[=true|false]") {

@@ -70,7 +70,7 @@ func TestUninstallPlanOnlyChangesNothing(t *testing.T) {
 	if err := rig.uninstall("", UninstallOptions{PlanOnly: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(rig.out.String(), "Removes what kmctl install added to prod") || !strings.Contains(flatten(rig.out.String()), "Kubemoot the operator and the message bus (NATS), with their definitions and namespaces") {
+	if !strings.Contains(rig.out.String(), "Removes what kubectl kmoot install added to prod") || !strings.Contains(flatten(rig.out.String()), "Kubemoot the operator and the message bus (NATS), with their definitions and namespaces") {
 		t.Errorf("plan not shown:\n%s", rig.out)
 	}
 	for _, line := range rig.runner.ran() {
@@ -97,7 +97,7 @@ func TestUninstallAsksBeforeDeleting(t *testing.T) {
 	}
 }
 
-// A cluster kmctl created is deleted whole, with kind; a cluster it did not create is never deleted.
+// A cluster kmoot created is deleted whole, with kind; a cluster it did not create is never deleted.
 func TestUninstallDeletesOnlyAKindClusterItCreated(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{"kind-kubemoot", "prod"}})
 	writeRecord(t, rig, "kind-kubemoot", "context=kind-kubemoot", "cluster_created=true", "kind_name=kubemoot",
@@ -152,7 +152,7 @@ func uninstallOtherCluster(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
 	writeRecord(t, rig, "prod", "context=prod", "cluster_created=false", "fingerprint_uid=a-different-uid", "fingerprint_server="+testServer, "namespace=nats")
 	err := rig.uninstall("", UninstallOptions{Yes: true})
-	expect(t, err != nil && strings.Contains(err.Error(), "not the cluster kmctl installed into"), "err = %v", err)
+	expect(t, err != nil && strings.Contains(err.Error(), "not the cluster kmoot installed into"), "err = %v", err)
 	expect(t, !rig.runner.has("delete"), "deleted in another cluster")
 }
 

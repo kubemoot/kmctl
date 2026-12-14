@@ -159,7 +159,7 @@ func TestOverride(t *testing.T) {
 }
 
 func TestExecRunnerMissingCommand(t *testing.T) {
-	if _, err := (ExecRunner{}).Run(context.Background(), "kmctl-no-such-command-xyz"); err == nil {
+	if _, err := (ExecRunner{}).Run(context.Background(), "kmoot-no-such-command-xyz"); err == nil {
 		t.Error("expected an error")
 	}
 }

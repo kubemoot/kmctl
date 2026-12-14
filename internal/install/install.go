@@ -105,7 +105,7 @@ func (in *Installer) begin() error {
 	if err := in.checkFlags(); err != nil {
 		return err
 	}
-	in.UI.Title("Kubemoot Installer", "kmctl "+version.Version, "Installs Kubemoot, its message bus and a starter crew. kmctl uninstall removes everything it adds.")
+	in.UI.Title("Kubemoot Installer", "kmoot "+version.Version, "Installs Kubemoot, its message bus and a starter crew. kubectl kmoot uninstall removes everything it adds.")
 	return in.resumeRecorded()
 }
 
@@ -182,7 +182,7 @@ func (in *Installer) checkFlags() error {
 	return in.checkRegistryAuth()
 }
 
-// banner is the opener of the first trail: which kmctl installs what.
+// banner is the opener of the first trail: which kmoot installs what.
 func (in *Installer) banner(res Resolved) string {
 	what := "Kubemoot " + res.Version
 	switch {
@@ -269,7 +269,7 @@ func (in *Installer) rerunWithoutRecord(err error, contextName string) error {
 	if !ok {
 		return err
 	}
-	return clierr.New(ce.Message, fmt.Sprintf("--rerun found no install that kmctl recorded for this cluster (or the record is for another one), so there is nothing to go on into. To remove an install kmctl made: %s uninstall --context %s.", in.D.Self(), contextName), ce.Cause)
+	return clierr.New(ce.Message, fmt.Sprintf("--rerun found no install that kmoot recorded for this cluster (or the record is for another one), so there is nothing to go on into. To remove an install kmoot made: %s uninstall --context %s.", in.D.Self(), contextName), ce.Cause)
 }
 
 // toolMissing says whether a dry run found the tool missing.
@@ -277,7 +277,7 @@ func (in *Installer) toolMissing(name string) bool {
 	return slices.ContainsFunc(in.missing, func(m MissingTool) bool { return m.Name == name })
 }
 
-// mayRerun allows a rerun only into an install kmctl recorded, and only into the same cluster.
+// mayRerun allows a rerun only into an install kmoot recorded, and only into the same cluster.
 // needDockerRunning refuses a new kind cluster when Docker does not answer, before anything changes.
 func (d *Deps) needDockerRunning(ctx context.Context) error {
 	if _, err := d.Run.Run(ctx, "", toolDocker, "info", "--format", "{{.ServerVersion}}"); err != nil {
@@ -507,7 +507,7 @@ func (r *run) startWithCluster() error {
 	return r.startModelServer()
 }
 
-// startAfterKubemoot starts them on a cluster kmctl did not make, which pulls images one at a time (the kubelet's
+// startAfterKubemoot starts them on a cluster kmoot did not make, which pulls images one at a time (the kubelet's
 // default): the model server's large image waits behind the images of the bus, the document store and Kubemoot.
 func (r *run) startAfterKubemoot() error {
 	if r.target.New || r.madeByKmctl() {
@@ -816,7 +816,7 @@ func asYAML(v any) (string, error) {
 	return string(data), err
 }
 
-// debugf says a thing that matters only to someone debugging, when KMCTL_DEBUG asks for it.
+// debugf says a thing that matters only to someone debugging, when KMOOT_DEBUG asks for it.
 func (in *Installer) debugf(format string, args ...any) {
 	if clierr.Debug(os.Getenv) {
 		in.UI.Printf("debug: "+format+"\n", args...)

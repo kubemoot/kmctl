@@ -80,7 +80,7 @@ func TestMissingSignatureRefusesUnlessAllowed(t *testing.T) {
 
 func TestReleaseWithoutTheAssetNamesTheOldestSupported(t *testing.T) {
 	_, err := installWith(t, nil, nil, Options{Version: "0.96.0"})
-	expectContains(t, message(err), "0.96.0 does not publish installer manifests", "oldest release kmctl can install is 0.97.1")
+	expectContains(t, message(err), "0.96.0 does not publish installer manifests", "oldest release kmoot can install is 0.97.1")
 	_, err = installWith(t, nil, nil, Options{Version: "9.9.9"})
 	expectContains(t, message(err), "9.9.9 does not publish installer manifests")
 }
@@ -267,7 +267,7 @@ func TestModelDownloadTimeoutNamesItsFlag(t *testing.T) {
 	cluster := newTestCluster(t, clusterOpts{objects: objs[:2]}) // the store and the server, no model
 	rig := newRig(t, "ollama-local", depsOpts{cluster: cluster})
 	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, DownloadTimeout: 2 * time.Minute})
-	expectContains(t, message(err), "The model download did not", "--download-timeout", "kubectl get models -n kubemoot", "left as it is", "kmctl uninstall --context prod")
+	expectContains(t, message(err), "The model download did not", "--download-timeout", "kubectl get models -n kubemoot", "left as it is", "kubectl kmoot uninstall --context prod")
 }
 
 func TestReadinessTimeoutMessageIsPlain(t *testing.T) {
@@ -276,7 +276,7 @@ func TestReadinessTimeoutMessageIsPlain(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{cluster: cluster})
 	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, ReadinessTimeout: time.Minute})
 	expectContains(t, message(err), "The model server did not appear within 1m0s", "--readiness-timeout",
-		"kubectl describe modelserver ollama-local -n kubemoot", "left as it is", "kmctl uninstall --context prod")
+		"kubectl describe modelserver ollama-local -n kubemoot", "left as it is", "kubectl kmoot uninstall --context prod")
 	expectAbsent(t, message(err), "kubemoot-vectors", "CNPG")
 }
 

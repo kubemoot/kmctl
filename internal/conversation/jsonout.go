@@ -21,7 +21,7 @@ type jsonConversation struct {
 	Namespace      string `json:"namespace,omitempty"`
 }
 
-// jsonEvent is one gateway event with what kmctl derived from it.
+// jsonEvent is one gateway event with what kmoot derived from it.
 type jsonEvent struct {
 	SchemaVersion int `json:"schemaVersion"`
 	discussion.Event

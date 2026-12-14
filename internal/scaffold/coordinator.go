@@ -5,9 +5,9 @@ import "fmt"
 // crewDescription is the Crew's spec.description for an archetype.
 func crewDescription(archetype string) string {
 	if archetype == ArchetypeCoordinator {
-		return "A crew that starts as one coordinator, scaffolded by kmctl crew init. Add agents with kmctl agent add."
+		return "A crew that starts as one coordinator, scaffolded by kubectl kmoot crew init. Add agents with kubectl kmoot agent add."
 	}
-	return "A read-only guide to its own Kubernetes namespace, scaffolded by kmctl crew init."
+	return "A read-only guide to its own Kubernetes namespace, scaffolded by kubectl kmoot crew init."
 }
 
 // generateCoordinator returns the files of a crew of one coordinator: the Crew and its scheduling
@@ -73,7 +73,7 @@ spec:
 `
 
 const coordinatorPromptModulesTemplate = `# The crew's behavior, in ADL. Edit a rule, apply, and the agents pick it up. Modules join by
-# order into each agent's prompt: 10 and 20 are shared by every agent added with kmctl agent add,
+# order into each agent's prompt: 10 and 20 are shared by every agent added with kubectl kmoot agent add,
 # 30 is each agent's own, and 5, 45, and 50 are the coordinator's.
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
@@ -140,7 +140,7 @@ spec:
 
     WHEN an agent could not retrieve data (a tool error, access denied) THEN that part of the answer is unknown; NEVER turn a failed lookup into "none" or "does not exist"
     WHEN no agent contributed AND the question is answerable from stable general knowledge (facts, concepts, definitions) THEN answer it directly from your own knowledge
-    WHEN no agent contributed AND the question needs live data this crew has no source for (prices, weather, news, the state of a cluster) THEN say so plainly, say that agents can be added with kmctl agent add, and NEVER fabricate a value
+    WHEN no agent contributed AND the question needs live data this crew has no source for (prices, weather, news, the state of a cluster) THEN say so plainly, say that agents can be added with kubectl kmoot agent add, and NEVER fabricate a value
     WHEN agents contributed THEN combine their findings into one answer and give any concern as a caveat
     ALWAYS settle on the agents' signals, never on a fixed timer
 ---
@@ -170,7 +170,7 @@ spec:
 
 const coordinatorChartTemplate = `apiVersion: v2
 name: [[ .Name ]]
-description: The [[ .Name ]] Kubemoot crew, one coordinator, scaffolded by kmctl crew init.
+description: The [[ .Name ]] Kubemoot crew, one coordinator, scaffolded by kubectl kmoot crew init.
 type: application
 version: 0.1.0
 annotations:
@@ -189,7 +189,7 @@ const coordinatorReadmeTemplate = `# [[ .Title ]]
 Its Kubernetes name is ` + "`[[ .Name ]]`" + `: the crew's objects are named after it.
 
 [[ end -]]
-A new Kubemoot crew scaffolded by ` + "`kmctl crew init`" + `: one coordinator and nothing else. Until you add
+A new Kubemoot crew scaffolded by ` + "`kubectl kmoot crew init`" + `: one coordinator and nothing else. Until you add
 agents, the crew answers each question from its coordinator, which means from the model's own
 knowledge. It has no tools and cannot read your cluster or any other live data. Agents give it
 more: each one has a purpose in your own words, and the coordinator asks the ones that fit a question.
@@ -205,7 +205,7 @@ more: each one has a purpose in your own words, and the coordinator asks the one
 [[- if not .Chart ]]
 
 Every manifest names ` + mdTargetNS + ` in its ` + "`metadata.namespace`" + `, so ` + "`apply`" + ` needs no ` + "`-n`" + `. For another
-namespace, scaffold again with ` + "`kmctl crew init [[ .Name ]] --moot <name>`" + `.
+namespace, scaffold again with ` + "`kubectl kmoot crew init [[ .Name ]] --moot <name>`" + `.
 [[- end ]]
 
 ` + fenceBash + `
@@ -214,20 +214,20 @@ kubectl wait --for=jsonpath='{.status.namespace}'=[[ .TargetNS ]] moot/[[ .MootN
 [[- if .Chart ]]
 helm upgrade --install [[ .Name ]] . --namespace [[ .TargetNS ]]
 [[- else ]]
-kmctl apply -f .
+kubectl kmoot apply -f .
 [[- end ]]
-kmctl crew wait [[ .Name ]] -n [[ .TargetNS ]]   # wait until the crew can answer
+kubectl kmoot crew wait [[ .Name ]] -n [[ .TargetNS ]]   # wait until the crew can answer
 ` + "```" + `
 
 A Moot owns the namespace, so it comes first: the operator creates ` + mdTargetNS + ` for the Moot
 ` + "`[[ .MootName ]]`" + ` and deletes it with the Moot. Who may ask the crew is set by that Moot, not by the
-crew. ` + "`kmctl crew init`" + ` wrote ` + "`[[ .Name ]]-moot.yaml`" + ` next to this directory for a try-out on your own
+crew. ` + "`kubectl kmoot crew init`" + ` wrote ` + "`[[ .Name ]]-moot.yaml`" + ` next to this directory for a try-out on your own
 cluster; it lets anyone who can reach the door ask. The line creates it only when it does not exist.
 
 **2. Ask it something.**
 
 ` + fenceBash + `
-kmctl conversation ask [[ .Name ]] "What is a Kubernetes namespace?" -n [[ .TargetNS ]]
+kubectl kmoot conversation ask [[ .Name ]] "What is a Kubernetes namespace?" -n [[ .TargetNS ]]
 ` + "```" + `
 
 ## Add agents
@@ -235,13 +235,13 @@ kmctl conversation ask [[ .Name ]] "What is a Kubernetes namespace?" -n [[ .Targ
 An agent is one more member of the crew, added one at a time. Say what it is for in plain words:
 
 ` + fenceBash + `
-kmctl agent add pod-reader --crew . --role tooler --purpose "Reads the pods of this namespace and says which are unhealthy" --category kubernetes
+kubectl kmoot agent add pod-reader --crew . --role tooler --purpose "Reads the pods of this namespace and says which are unhealthy" --category kubernetes
 ` + "```" + `
 
 ` + "`--role`" + ` says how Kubemoot sees the agent: a ` + "`tooler`" + ` calls tools and reports what they return, an ` + "`analyst`" + `
 reasons over what the others found, a ` + "`researcher`" + ` adds background to the answer without gating it.
 ` + "`--category`" + ` is a label of your choosing that only people read; Kubemoot ignores it. The command writes
-files and changes nothing in a cluster: apply the crew again ([[ if .Chart ]]the ` + "`helm upgrade`" + ` above[[ else ]]` + "`kmctl apply -f .`" + `[[ end ]]).
+files and changes nothing in a cluster: apply the crew again ([[ if .Chart ]]the ` + "`helm upgrade`" + ` above[[ else ]]` + "`kubectl kmoot apply -f .`" + `[[ end ]]).
 A tooler needs a tool server to call: add an MCPServer and list its tools in the agent's ` + "`enabledTools`" + `.
 
 ## What is here
@@ -268,9 +268,9 @@ tools. The scheduler matches that against the cluster's model catalog, which the
 keeps. See the catalog, and whether it has such a model:
 
 ` + fenceBash + `
-kmctl model list
+kubectl kmoot model list
 ` + "```" + `
 
 For a crew that reads a Kubernetes namespace with real tools, scaffold with
-` + "`kmctl crew init [[ .Name ]] --archetype=kubernetes-reader`" + `.
+` + "`kubectl kmoot crew init [[ .Name ]] --archetype=kubernetes-reader`" + `.
 `

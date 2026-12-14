@@ -166,7 +166,7 @@ func (u *UI) PrintCommandAt(indent int, cmd string) {
 // blank prints the one blank line that sets a group apart from the one before it.
 func (u *UI) blank() { _, _ = fmt.Fprintln(u.Out) }
 
-// Title prints the first rule of the install, "── Title ───── right ──", with right (the kmctl version) at its end, and
+// Title prints the first rule of the install, "── Title ───── right ──", with right (the kubectl kmoot version) at its end, and
 // the one-line summary under it.
 func (u *UI) Title(title, right, summary string) {
 	line := u.plainRule(title)

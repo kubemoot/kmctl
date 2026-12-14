@@ -69,7 +69,7 @@ func newTestIdle(limit time.Duration) (*IdleClock, *fakeClock, *int) {
 
 var activityEvent = discussion.Event{Type: "activity", Agents: []discussion.Activity{{Agent: "compute", Doing: "evaluating"}}}
 
-// A gateway reporting activity every 15 seconds keeps kmctl waiting well past the
+// A gateway reporting activity every 15 seconds keeps kmoot waiting well past the
 // old five-minute wall clock.
 func TestIdleClockActivityKeepsItWaiting(t *testing.T) {
 	idle, clock, fired := newTestIdle(idleLimit)

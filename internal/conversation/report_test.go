@@ -10,7 +10,7 @@ import (
 
 func TestFollowUp(t *testing.T) {
 	got := FollowUp("homelab-pilot", "crew-homelab-pilot", "6733c361-aa0c-4bde-85c6-e143af23b251", "")
-	want := `kmctl conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251`
+	want := `kubectl kmoot conversation ask homelab-pilot '<next question>' -n crew-homelab-pilot --conversation-id 6733c361-aa0c-4bde-85c6-e143af23b251`
 	if got != want {
 		t.Errorf("FollowUp = %q\nwant %q", got, want)
 	}
@@ -21,7 +21,7 @@ func TestFollowUp(t *testing.T) {
 
 func TestSummary_OmitsWhatTheStreamLacks(t *testing.T) {
 	md := NewTracker(testStart).Summarize(SinceAsk).Markdown()
-	want := "**How this answer was made**\n\n- Total time (as received by kmctl): 0.0s\n"
+	want := "**How this answer was made**\n\n- Total time (as received by kmoot): 0.0s\n"
 	if md != want {
 		t.Errorf("an empty discussion summarizes as just the time:\n%q\nwant\n%q", md, want)
 	}
@@ -42,7 +42,7 @@ func TestOrderedKinds(t *testing.T) {
 
 func TestSummary_WatchLabelsItsClock(t *testing.T) {
 	md := NewTracker(testStart).Summarize(SinceWatch).Markdown()
-	if !strings.Contains(md, "Time since watch began (as received by kmctl)") {
+	if !strings.Contains(md, "Time since watch began (as received by kmoot)") {
 		t.Errorf("a watch says its clock starts when it attached:\n%s", md)
 	}
 }

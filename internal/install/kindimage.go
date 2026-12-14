@@ -26,7 +26,7 @@ func (d *Deps) kindRelease(ctx context.Context) string {
 }
 
 // KindNodeImage names the image a new kind cluster boots from: kind's default for the installed kind
-// release when kmctl knows it, else a plain statement that kind picks its default.
+// release when kmoot knows it, else a plain statement that kind picks its default.
 func (d *Deps) KindNodeImage(ctx context.Context) string {
 	release := d.kindRelease(ctx)
 	if image, ok := kindNodeImages[release]; ok {
@@ -41,7 +41,7 @@ func (d *Deps) KindNodeImage(ctx context.Context) string {
 var k8sVersionRe = regexp.MustCompile(`v\d+\.\d+\.\d+`)
 
 // KindKubernetes is the Kubernetes row of a new kind cluster: "v1.37.0 (kind 0.33, kindest/node:v1.37.0)", or
-// whose default it is when kmctl does not know the image of the installed kind.
+// whose default it is when kmoot does not know the image of the installed kind.
 func (d *Deps) KindKubernetes(ctx context.Context) string {
 	release := d.kindRelease(ctx)
 	image, ok := kindNodeImages[release]

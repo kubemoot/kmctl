@@ -21,7 +21,7 @@ type prompter interface {
 	Int(label string, def int) (int, error)
 }
 
-// newCrewInitCommand is `kmctl crew init`: it writes the starter crew's files on this machine and
+// newCrewInitCommand is `kubectl kmoot crew init`: it writes the starter crew's files on this machine and
 // changes nothing in a cluster, which is why it is not `create`.
 func newCrewInitCommand(f *client.Factory) *cobra.Command {
 	in := initInputs{}
@@ -31,7 +31,7 @@ func newCrewInitCommand(f *client.Factory) *cobra.Command {
 		Long: `Init scaffolds a new crew (the helm-create analog; it writes files here and changes nothing in a
 cluster): one coordinator and nothing else. Until you add agents the crew answers each question
 from its coordinator, which means from the model's own knowledge; it has no tools and cannot read
-your cluster. Add agents one at a time with "kmctl agent add", each with a purpose in your own words; it writes
+your cluster. Add agents one at a time with "kubectl kmoot agent add", each with a purpose in your own words; it writes
 files only, so apply the crew again to deploy them.
 
 The coordinator, a Crew and a CrewSchedulingPolicy, and the coordinator's ADL prompt modules are
@@ -39,7 +39,7 @@ written. The crew ships no models and names no model server. Agents declare capa
 and the CrewSchedulingPolicy states what the crew needs: a model that can call
 tools. The scheduler matches it against the cluster's model catalog, so the crew installs unchanged on
 any cluster with such a model. Init reads the current cluster's catalog and warns when it has none
-(kmctl model list shows it).
+(kubectl kmoot model list shows it).
 
 --archetype=kubernetes-reader scaffolds the Kubernetes-reading starter instead: a read-only guide
 to its own Kubernetes namespace that works on any cluster with no configuration. It has a
@@ -57,7 +57,7 @@ the Crew (and on a chart's Chart.yaml) and defaults to NAME.
 
 Inputs not given as flags are prompted for on a terminal. With --no-input, with CI set, or when stdin is not a terminal nothing
 is prompted. A bundle (no --chart) names the
-namespace of its Moot in every manifest, so "kmctl apply -f" needs no -n: the project, which is NAME
+namespace of its Moot in every manifest, so "kubectl kmoot apply -f" needs no -n: the project, which is NAME
 unless --moot (or -n) names another.
 
 Who may ask a crew is set by the Moot that owns its namespace, not by the crew. A Moot is
@@ -71,13 +71,13 @@ The scaffold also writes .vscode/settings.json and .vscode/extensions.json, so V
 checks the crew's manifests against the Kubemoot JSON Schemas (a Kubemoot release
 asset) as you type and recommends the extensions that do it. --schema-url points the
 settings at a mirror of the schema, for a network that cannot reach GitHub.`,
-		Example: `  kmctl crew init demo
-  kmctl crew init demo --archetype=kubernetes-reader
-  kmctl crew init demo --chart --archetype=kubernetes-reader --members 5 --no-input
-  kmctl crew init team-health-guide --display-name "Team Health Guide"
-  kmctl crew init demo --dir ./crews
-  kmctl crew init demo --no-input --moot team-a
-  kmctl crew init demo --schema-url https://mirror.example.com/kubemoot_v1alpha1.json`,
+		Example: `  kubectl kmoot crew init demo
+  kubectl kmoot crew init demo --archetype=kubernetes-reader
+  kubectl kmoot crew init demo --chart --archetype=kubernetes-reader --members 5 --no-input
+  kubectl kmoot crew init team-health-guide --display-name "Team Health Guide"
+  kubectl kmoot crew init demo --dir ./crews
+  kubectl kmoot crew init demo --no-input --moot team-a
+  kubectl kmoot crew init demo --schema-url https://mirror.example.com/kubemoot_v1alpha1.json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := checkPath(cmd, outputDirFlag, in.outputDir); err != nil {
@@ -141,7 +141,7 @@ func (in initInputs) options(name string, f *client.Factory, membersGiven bool) 
 }
 
 // coordinatorIntro is what interactive init says about the crew it is about to scaffold.
-const coordinatorIntro = "A new crew is one coordinator. It answers from its own knowledge until you add agents with kmctl agent add and apply the crew again."
+const coordinatorIntro = "A new crew is one coordinator. It answers from its own knowledge until you add agents with kubectl kmoot agent add and apply the crew again."
 
 // validateInit rejects a bad name before anything is asked or written: a usage error.
 func validateInit(opts scaffold.Options) error {
@@ -177,8 +177,8 @@ func runCrewInit(cmd *cobra.Command, f *client.Factory, opts scaffold.Options) e
 	return nil
 }
 
-// newCreateAliasCommand keeps `kmctl create NAME` working as the hidden, deprecated spelling of
-// `kmctl crew init NAME`: same flags, one line on stderr that points at the new command.
+// newCreateAliasCommand keeps `kubectl kmoot create NAME` working as the hidden, deprecated spelling of
+// `kubectl kmoot crew init NAME`: same flags, one line on stderr that points at the new command.
 func newCreateAliasCommand(f *client.Factory) *cobra.Command {
 	cmd := newCrewInitCommand(f)
 	cmd.Use = "create NAME"
@@ -186,7 +186,7 @@ func newCreateAliasCommand(f *client.Factory) *cobra.Command {
 	cmd.Example = ""
 	run := cmd.RunE
 	cmd.RunE = func(c *cobra.Command, args []string) error {
-		writeLine(c.ErrOrStderr(), `"kmctl create" is deprecated: use "kmctl crew init NAME", which takes the same flags`)
+		writeLine(c.ErrOrStderr(), `"kubectl kmoot create" is deprecated: use "kubectl kmoot crew init NAME", which takes the same flags`)
 		return run(c, args)
 	}
 	return cmd
@@ -220,9 +220,9 @@ func nextStep(opts scaffold.Options) string {
 		return fmt.Sprintf("%s && helm upgrade --install %s %s --namespace %s", moot, opts.Name, dir, ns)
 	}
 	if opts.ArchetypeName() == scaffold.ArchetypeCoordinator {
-		return fmt.Sprintf("%s && kmctl apply -f %[2]s && kmctl crew wait %[3]s -n %[4]s\nTo give it agents: kmctl agent add NAME --crew %[2]s --role tooler --purpose \"...\" (it writes files only), then kmctl apply -f %[2]s again", moot, dir, opts.Name, ns)
+		return fmt.Sprintf("%s && kubectl kmoot apply -f %[2]s && kubectl kmoot crew wait %[3]s -n %[4]s\nTo give it agents: kubectl kmoot agent add NAME --crew %[2]s --role tooler --purpose \"...\" (it writes files only), then kubectl kmoot apply -f %[2]s again", moot, dir, opts.Name, ns)
 	}
-	return fmt.Sprintf("%s && kubectl apply -f %s/access && kmctl apply -f %s", moot, dir, dir)
+	return fmt.Sprintf("%s && kubectl apply -f %s/access && kubectl kmoot apply -f %s", moot, dir, dir)
 }
 
 // explicitNamespace is the -n flag when given, else "": the bundle then targets NAME.

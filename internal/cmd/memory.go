@@ -24,14 +24,14 @@ import (
 	"k8s.io/client-go/rest"
 )
 
-// The scopes of a Moot's memory that kmctl exports.
+// The scopes of a Moot's memory that kmoot exports.
 const (
 	scopeCrew   = mootstore.ScopeCrew
 	scopeMoot   = mootstore.ScopeMoot
 	scopePerson = mootstore.ScopePerson
 )
 
-// Limits on what kmctl reads back from the operator and the door.
+// Limits on what kmoot reads back from the operator and the door.
 const (
 	// memoryZipLimit bounds the zip the operator answers with.
 	memoryZipLimit = 256 << 20
@@ -51,7 +51,7 @@ var memoryUnpackedLimit = 512 << 20
 // with their facts only and never names them, so the export carries one fixed, neutral id.
 const personRef = "me"
 
-// memoryOptions are the flags of kmctl memory export.
+// memoryOptions are the flags of kubectl kmoot memory export.
 type memoryOptions struct {
 	namespace   string
 	crew        string
@@ -78,7 +78,7 @@ func newMemoryCommand(f *client.Factory) *cobra.Command {
 		Use:   "memory",
 		Short: "Work with a crew's long-term memory",
 		Long: `Commands on the facts a crew learned and keeps in the Moot store of its namespace.
-Agents write their memory; kmctl exports it and imports an OMPI export, and an administrator adds,
+Agents write their memory; kmoot exports it and imports an OMPI export, and an administrator adds,
 edits, deletes and clears facts. The Moot store is not reached directly: the operator serves the Moot's and a
 crew's memory, and the Moot's door serves a person's own.`,
 		Args: cobra.NoArgs,
@@ -106,9 +106,9 @@ The scope is one of:
   person  your own facts, kept about you in every crew of the namespace
 
 crew and moot are built by the Kubemoot operator from the Moot store and downloaded; you need
-get on the Crew, and kmctl reaches the operator as "kmctl conversation export" does (the
+get on the Crew, and kmoot reaches the operator as "kubectl kmoot conversation export" does (the
 aggregated report API through the API server, else the operator's report Service). person
-is read from the Moot's door as the person you are signed in as ("kmctl login"), because only
+is read from the Moot's door as the person you are signed in as ("kubectl kmoot login"), because only
 the door has verified who you are; a Moot that keeps no person memory has none to export.
 CREW names the door's crew for person and the Crew whose access decides for moot.
 
@@ -117,10 +117,10 @@ never printed as text: the spec says credentials must not be exported as memory.
 export is always screened. The operator's report lists what was left out with --report.
 
 The facts are text the agents wrote, so treat the files as data.`, ompi.SpecVersion),
-		Example: `  kmctl memory export homelab-pilot -n crew-homelab-pilot
-  kmctl memory export homelab-pilot -n crew-homelab-pilot --scope moot --dir ./moot-memory
-  kmctl memory export homelab-pilot -n crew-homelab-pilot --scope person
-  kmctl memory export homelab-pilot -n crew-homelab-pilot --report`,
+		Example: `  kubectl kmoot memory export homelab-pilot -n crew-homelab-pilot
+  kubectl kmoot memory export homelab-pilot -n crew-homelab-pilot --scope moot --dir ./moot-memory
+  kubectl kmoot memory export homelab-pilot -n crew-homelab-pilot --scope person
+  kubectl kmoot memory export homelab-pilot -n crew-homelab-pilot --report`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeCrewArg(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -206,7 +206,7 @@ func exportFromOperator(ctx context.Context, stdout io.Writer, f *client.Factory
 	files, err := readMemoryZip(body)
 	if err != nil {
 		return clierr.New("the operator's memory export is not a valid OMPI export",
-			"Nothing was written. Check that the operator and kmctl are of one release.", err)
+			"Nothing was written. Check that the operator and kmoot are of one release.", err)
 	}
 	if left := manifestSkipped(files[ompi.ManifestFile]); left > 0 {
 		if _, err := fmt.Fprintf(stdout, "left out %d entry(ies); list them with --report\n", left); err != nil {
@@ -238,7 +238,7 @@ func printMemoryReport(ctx context.Context, stdout io.Writer, req *rest.Request,
 	}
 	var rep memoryReport
 	if err := json.Unmarshal(raw, &rep); err != nil {
-		return clierr.New("the operator's memory report is not readable", "Check that the operator and kmctl are of one release.", err)
+		return clierr.New("the operator's memory report is not readable", "Check that the operator and kmoot are of one release.", err)
 	}
 	for _, l := range rep.LeftOut {
 		if _, err := fmt.Fprintf(stdout, "left out %q: %s\n", clean(l.Key), clean(l.Reason)); err != nil {
@@ -277,7 +277,7 @@ func explainMemoryReport(err error, routes reportRoutes, o memoryOptions) error 
 		return usageError{errors.New(text)}
 	case http.StatusServiceUnavailable:
 		return clierr.New("the operator cannot export memory: "+text,
-			"The namespace's Moot store may not be configured or reachable; check the Moots you may see with: kmctl moot list", err)
+			"The namespace's Moot store may not be configured or reachable; check the Moots you may see with: kubectl kmoot moot list", err)
 	}
 	return clierr.New(fmt.Sprintf("the operator could not export the memory: %s", text),
 		"The Moot store may be unreachable; see the operator's logs with: kubectl logs -n "+o.opNamespace+" deploy/kubemoot-operator", err)
@@ -436,7 +436,7 @@ func exportPerson(ctx context.Context, stdout io.Writer, f *client.Factory, o me
 	}
 	var got personMemory
 	if err := json.Unmarshal(raw, &got); err != nil {
-		return clierr.New("the door's answer is not readable", "Nothing was written. Check that the Moot's door and kmctl are of one release.", err)
+		return clierr.New("the door's answer is not readable", "Nothing was written. Check that the Moot's door and kmoot are of one release.", err)
 	}
 	scope := crewscope.Scope{Namespace: o.namespace}
 	res := crewmemory.FromStore(o.namespace, scopePerson, personRef, storeFacts(got.Facts))

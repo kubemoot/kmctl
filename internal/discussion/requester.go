@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	// The zone database ships inside kmctl, so a zone name resolves on a machine without one.
+	// The zone database ships inside kmoot, so a zone name resolves on a machine without one.
 	_ "time/tzdata"
 )
 

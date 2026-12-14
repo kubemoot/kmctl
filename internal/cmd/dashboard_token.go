@@ -32,19 +32,19 @@ func newDashboardTokenCommand(f *client.Factory) *cobra.Command {
 		Short: "Print a bearer token to sign in to the Kubemoot dashboard",
 		Long: `Print a Kubernetes bearer token to paste into the dashboard's sign-in page. The
 dashboard checks it with the API server and then acts as that Kubernetes user, the same
-user kmctl acts as, so your own RBAC decides what it shows and which crews you may ask.
+user kmoot acts as, so your own RBAC decides what it shows and which crews you may ask.
 
-With --token-service-account NAMESPACE/NAME, kmctl asks the API server for a token for
-that ServiceAccount (the same minting "kmctl conversation ask" uses; you need create on
+With --token-service-account NAMESPACE/NAME, kmoot asks the API server for a token for
+that ServiceAccount (the same minting "kubectl kmoot conversation ask" uses; you need create on
 serviceaccounts/token, and the audit log records who asked). It lives eight hours
 unless --duration says otherwise.
 
-Without it, kmctl prints the bearer token your kubeconfig already holds. A kubeconfig that
+Without it, kmoot prints the bearer token your kubeconfig already holds. A kubeconfig that
 signs in with a client certificate or a plugin has none to print: name a ServiceAccount.
 
 The token is printed to stdout and nowhere else; treat the output like a password.`,
-		Example: `  kmctl dashboard token --token-service-account kubemoot/dashboard-user
-  kmctl dashboard token --token-service-account kubemoot/dashboard-user --duration 1h`,
+		Example: `  kubectl kmoot dashboard token --token-service-account kubemoot/dashboard-user
+  kubectl kmoot dashboard token --token-service-account kubemoot/dashboard-user --duration 1h`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			token, err := dashboardToken(cmd, f, lifetime)
@@ -104,5 +104,5 @@ func kubeconfigToken(f *client.Factory) (string, error) {
 		return strings.TrimSpace(string(raw)), nil
 	}
 	return "", clierr.New("your kubeconfig holds no bearer token to print",
-		"It signs in with a client certificate or a plugin. Name a ServiceAccount you may create tokens for: kmctl dashboard token --token-service-account NAMESPACE/NAME, or use kubectl create token", nil)
+		"It signs in with a client certificate or a plugin. Name a ServiceAccount you may create tokens for: kubectl kmoot dashboard token --token-service-account NAMESPACE/NAME, or use kubectl create token", nil)
 }

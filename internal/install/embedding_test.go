@@ -117,7 +117,7 @@ func TestTheEmbeddingWaitComesAfterTheModelServerAndTimesOutWithItsReason(t *tes
 func TestSummaryNamesKmctlAndKubernetes(t *testing.T) {
 	rig, err := installWith(t, nil, nil, Options{DryRun: true})
 	expect(t, err == nil, "dry run: %v", err)
-	expectContains(t, flatten(rig.out.String()), "kmctl dev", "Kubernetes v1.35.0 (the cluster's API server)")
+	expectContains(t, flatten(rig.out.String()), "kmoot dev", "Kubernetes v1.35.0 (the cluster's API server)")
 	kind := newRig(t, "ollama-local", depsOpts{})
 	expect(t, kind.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, DryRun: true}) == nil, "kind dry run")
 	expectContains(t, flatten(kind.out.String()), "Kubernetes ")

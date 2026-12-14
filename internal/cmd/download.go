@@ -25,7 +25,7 @@ type downloadOptions struct {
 // overwrite the file is published with a hard link, which fails when the name exists, so two
 // downloads to one name cannot both succeed.
 func writeDownload(path string, body io.Reader, o downloadOptions) (err error) {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".kmctl-download-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".kmoot-download-*")
 	if err != nil {
 		return err
 	}

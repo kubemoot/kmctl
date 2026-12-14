@@ -170,7 +170,7 @@ func TestLatestWarningPrefersTheRealPullError(t *testing.T) {
 	expect(t, latestWarning(events([3]string{"2026-12-10T12:00:00Z", "Failed", cause}), "other") == "", "another pod's events")
 }
 
-// A kind cluster kmctl makes pulls images in parallel, with or without a registry: the large image of the model
+// A kind cluster kmoot makes pulls images in parallel, with or without a registry: the large image of the model
 // server must not hold the bus and the document store behind it.
 func TestKindConfigPullsImagesInParallel(t *testing.T) {
 	for name, cfg := range map[string]string{"base": kindBaseConfig, "registry": kindRegistryConfig()} {
@@ -183,7 +183,7 @@ func TestKindConfigPullsImagesInParallel(t *testing.T) {
 	expect(t, err == nil && strings.Contains(strings.Join(args, " "), "--config"), "the config is always passed: %v %v", args, err)
 }
 
-// On a new kind cluster the model server starts with the cluster; on one kmctl did not make, only after
+// On a new kind cluster the model server starts with the cluster; on one kmoot did not make, only after
 // Kubemoot, so the images of the bus, the document store and Kubemoot come first.
 func TestModelServerStartsAfterKubemootOnAnExistingCluster(t *testing.T) {
 	existing := cpuRun(t, nil)
@@ -386,20 +386,20 @@ func TestPlainDetailLinesAreNotRepeated(t *testing.T) {
 // Ctrl-C ends the step with ErrStopped, the trail says who stopped it, and the left-in-place block follows.
 func TestACancelledStepClosesTheTrailAndSaysWhatIsLeft(t *testing.T) {
 	var out strings.Builder
-	ui := &UI{Plain: true, Out: &out, Resume: "kmctl install --context kind-kubemoot --rerun", Remove: "kmctl uninstall --context kind-kubemoot",
-		LogPath: func() string { return "/home/u/.config/kubemoot/logs/kmctl-1.log" }}
+	ui := &UI{Plain: true, Out: &out, Resume: "kubectl kmoot install --context kind-kubemoot --rerun", Remove: "kubectl kmoot uninstall --context kind-kubemoot",
+		LogPath: func() string { return "/home/u/.config/kubemoot/logs/kmoot-1.log" }}
 	ctx, cancel := context.WithCancel(t.Context())
 	err := ui.Step(ctx, 4, 8, "Installing Kubemoot", func(context.Context) error {
 		cancel()
 		return errors.New("signal: killed")
 	})
 	expect(t, errors.Is(err, ErrStopped), "err = %v", err)
-	expectContains(t, flatten(out.String()), "Stopped during Installing Kubemoot (you pressed Ctrl-C)", "The cluster is left in place.", "To go on: kmctl install --context kind-kubemoot --rerun",
-		"Images already downloaded stay on the cluster.", "To remove it: kmctl uninstall --context kind-kubemoot", "kmctl-1.log", "Install stopped at step 4 of 8")
+	expectContains(t, flatten(out.String()), "Stopped during Installing Kubemoot (you pressed Ctrl-C)", "The cluster is left in place.", "To go on: kubectl kmoot install --context kind-kubemoot --rerun",
+		"Images already downloaded stay on the cluster.", "To remove it: kubectl kmoot uninstall --context kind-kubemoot", "kmoot-1.log", "Install stopped at step 4 of 8")
 	expectAbsent(t, out.String(), "signal: killed")
 }
 
-// A rerun into a kind cluster the record says kmctl made: no warning, the nodes' hosts.toml is checked and written
+// A rerun into a kind cluster the record says kmoot made: no warning, the nodes' hosts.toml is checked and written
 // where missing, and the model server download starts with the cluster.
 func TestARerunIntoAClusterKmctlMadeTrustsTheRecord(t *testing.T) {
 	var wrote []string
@@ -420,7 +420,7 @@ func TestARerunIntoAClusterKmctlMadeTrustsTheRecord(t *testing.T) {
 	var out strings.Builder
 	r := &run{in: &Installer{D: rig.Deps, UI: &UI{Plain: true, Out: &out}, O: Options{Source: "oci+http://harbor.test/p", InsecureRegistry: true}}, tmp: t.TempDir(),
 		target: Target{Context: "kind-kubemoot"}, rec: rec}
-	expect(t, r.madeByKmctl(), "the record says kmctl made it")
+	expect(t, r.madeByKmctl(), "the record says kmoot made it")
 	_ = r.in.UI.Step(t.Context(), 2, 8, "Preparing the cluster", func(ctx context.Context) error {
 		r.noteExistingRegistry(ctx)
 		return nil
@@ -446,7 +446,7 @@ func TestTheDownloadStepShowsBytesAndRate(t *testing.T) {
 	expectContains(t, r.jobDetail(t.Context()), "downloading ", "(this machine has received")
 }
 
-// A rerun into a cluster kmctl made starts the model server download with the cluster, as a new kind cluster does.
+// A rerun into a cluster kmoot made starts the model server download with the cluster, as a new kind cluster does.
 func TestARerunStartsTheModelServerDownloadWithTheCluster(t *testing.T) {
 	r := cpuRun(t, nil)
 	rec, err := LoadRecord(writeRecord(t, newRig(t, "ollama-local", depsOpts{}), "kind-kubemoot", "cluster_created=true", "kind_name=kubemoot", "context=kind-kubemoot"))

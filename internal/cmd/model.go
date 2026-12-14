@@ -27,7 +27,7 @@ func newModelCommand(f *client.Factory) *cobra.Command {
 	footprint.Use = "footprint"
 	footprint.Aliases = []string{"resident"}
 	footprint.Short = "List Model objects and their state on their model servers"
-	footprint.Example = "  kmctl model footprint\n  kmctl model footprint -A -o yaml"
+	footprint.Example = "  kubectl kmoot model footprint\n  kubectl kmoot model footprint -A -o yaml"
 	cmd.AddCommand(newCatalogListCommand(f), newModelAddCommand(f), newModelServerCommand(f), footprint)
 	return cmd
 }
@@ -60,7 +60,7 @@ no models of their own.
 
 It reads the model servers in every namespace, or only those in the namespace -n
 names. It warns when no model can call tools, because crews require one.`,
-		Example: "  kmctl model list\n  kmctl model list -o yaml\n  kmctl model list -n kubemoot",
+		Example: "  kubectl kmoot model list\n  kubectl kmoot model list -o yaml\n  kubectl kmoot model list -n kubemoot",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkTableOutput(outFmt); err != nil {
@@ -119,7 +119,7 @@ func emptyCatalogMessage(cat resource.Catalog) string {
 }
 
 // warnIfNoToolCalling warns when no model in the catalog can call tools: a crew
-// that requires tool-calling, as every crew kmctl crew init scaffolds does, applies
+// that requires tool-calling, as every crew kubectl kmoot crew init scaffolds does, applies
 // Ready but cannot run a discussion. namespace, when set, is the only namespace
 // read, and the warning says so.
 func warnIfNoToolCalling(w io.Writer, cat resource.Catalog, namespace string) {
@@ -133,8 +133,8 @@ func warnIfNoToolCalling(w io.Writer, cat resource.Catalog, namespace string) {
 	// Best-effort warning to stderr; a write failure here is not worth failing on.
 	_, _ = fmt.Fprintf(w,
 		"\nwarning: no model in %s can call tools (label %s: \"true\").\n"+
-			"A crew that requires one, as every crew kmctl crew init scaffolds does, applies Ready but\n"+
+			"A crew that requires one, as every crew kubectl kmoot crew init scaffolds does, applies Ready but\n"+
 			"stays Unschedulable until a model server offers one. A cluster owner adds a model with\n"+
-			"kmctl model add MODEL --model-server NAME.\n",
+			"kubectl kmoot model add MODEL --model-server NAME.\n",
 		where, resource.ToolCallingLabel)
 }

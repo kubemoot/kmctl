@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 	if err := os.Unsetenv("CI"); err != nil {
 		panic(err)
 	}
-	dir, err := os.MkdirTemp("", "kmctl-cmd-test")
+	dir, err := os.MkdirTemp("", "kmoot-cmd-test")
 	if err != nil {
 		panic(err)
 	}
@@ -32,7 +32,7 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("KUBECONFIG", empty); err != nil {
 		panic(err)
 	}
-	selfcmd.Override = "kmctl"
+	selfcmd.Override = "kubectl kmoot"
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

@@ -198,7 +198,7 @@ func TestMemoryExport_CrewZipBecomesAnOMPIExportOfThePinnedSpec(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveZip(s, operatorZip(t, crewscope.Scope{Namespace: contextNS, Crew: "demo"}, "crew", "demo", storeFactsFixture))
 	dir := filepath.Join(t.TempDir(), "mem")
-	out, _, err := s.kmctl(t, "memory", "export", "demo", "--dir", dir)
+	out, _, err := s.kmoot(t, "memory", "export", "demo", "--dir", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestMemoryExport_CrewZipBecomesAnOMPIExportOfThePinnedSpec(t *testing.T) {
 		t.Errorf("scope = %v", got)
 	}
 	if _, ok := seen.query["allowUnscreened"]; ok {
-		t.Error("kmctl asked for an unscreened export")
+		t.Error("kmoot asked for an unscreened export")
 	}
 	if got := seen.headers.Get("Authorization"); got != "Bearer fake-token" {
 		t.Errorf("Authorization = %q, want the kubeconfig token", got)
@@ -241,7 +241,7 @@ func TestMemoryExport_TheExportIsTheOperatorsByteForByte(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveZip(s, archive)
 	dir := filepath.Join(t.TempDir(), "mem")
-	if _, _, err := s.kmctl(t, "memory", "export", "demo", "--dir", dir); err != nil {
+	if _, _, err := s.kmoot(t, "memory", "export", "demo", "--dir", dir); err != nil {
 		t.Fatal(err)
 	}
 	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
@@ -267,7 +267,7 @@ func TestMemoryExport_MootScopeAndTheDefaultDirectory(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveZip(s, operatorZip(t, crewscope.Scope{Namespace: contextNS}, "moot", "", storeFactsFixture[:1]))
 	t.Chdir(t.TempDir())
-	out, _, err := s.kmctl(t, "memory", "export", "demo", "--scope", "moot")
+	out, _, err := s.kmoot(t, "memory", "export", "demo", "--scope", "moot")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestMemoryExport_ReportListsWhatWasLeftOutAndWritesNothing(t *testing.T) {
 			"leftOut": []map[string]string{{"key": "team-a.demo.#ab12", "reason": "holds a credential"}}})
 	})
 	t.Chdir(t.TempDir())
-	out, _, err := s.kmctl(t, "memory", "export", "demo", "--report")
+	out, _, err := s.kmoot(t, "memory", "export", "demo", "--report")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +379,7 @@ func TestMemoryExport_OperatorRefusals(t *testing.T) {
 		{http.StatusForbidden, "no", []string{"refused the memory export", "kubectl auth can-i get crews.kubemoot.ai/demo -n team-a"}},
 		{http.StatusUnauthorized, "no", []string{"did not accept your Kubernetes token"}},
 		{http.StatusBadRequest, "scope is crew or moot", []string{"scope is crew or moot"}},
-		{http.StatusServiceUnavailable, "crew memory export is not available", []string{"cannot export memory", "kmctl moot list"}},
+		{http.StatusServiceUnavailable, "crew memory export is not available", []string{"cannot export memory", "kubectl kmoot moot list"}},
 		{http.StatusBadGateway, "crew memory is not reachable", []string{"could not export the memory", "kubectl logs -n kubemoot deploy/kubemoot-operator"}},
 	} {
 		s := newFakeAPIServer(t)
@@ -421,7 +421,7 @@ func TestMemoryExport_PersonScopeBuildsTheExportFromTheDoorsAnswer(t *testing.T)
 		}})
 	})
 	dir := filepath.Join(t.TempDir(), "mine")
-	out, _, err := s.kmctl(t, "memory", "export", "demo", "--scope", "person", "--dir", dir)
+	out, _, err := s.kmoot(t, "memory", "export", "demo", "--scope", "person", "--dir", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func TestMemoryExport_PersonScopeFailures(t *testing.T) {
 		wanted []string
 	}{
 		{"unknown person", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusForbidden) },
-			[]string{"does not know you as a person", "kmctl login --crew demo"}},
+			[]string{"does not know you as a person", "kubectl kmoot login --crew demo"}},
 		{"not json", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) },
 			[]string{"the door's answer is not readable", "Nothing was written"}},
 		{"store down", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "down", http.StatusServiceUnavailable) },
@@ -491,19 +491,19 @@ func TestMemoryWriteCommandsExistWithTheirFlags(t *testing.T) {
 	for name, want := range flags {
 		c, _, err := root.Find([]string{"memory", name})
 		if err != nil || c.Name() != name {
-			t.Errorf("kmctl memory %s is missing", name)
+			t.Errorf("kubectl kmoot memory %s is missing", name)
 			continue
 		}
 		if !changesClusterState(c) {
-			t.Errorf("kmctl memory %s must declare that it changes state", name)
+			t.Errorf("kubectl kmoot memory %s must declare that it changes state", name)
 		}
 		for _, f := range want {
 			if c.Flags().Lookup(f) == nil {
-				t.Errorf("kmctl memory %s has no --%s", name, f)
+				t.Errorf("kubectl kmoot memory %s has no --%s", name, f)
 			}
 		}
 		if c.Flags().Lookup("nats-url") != nil {
-			t.Errorf("kmctl memory %s must not take a NATS address", name)
+			t.Errorf("kubectl kmoot memory %s must not take a NATS address", name)
 		}
 	}
 }

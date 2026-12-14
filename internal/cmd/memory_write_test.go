@@ -50,7 +50,7 @@ func serveMemory(s *fakeAPIServer, code int, body string) *memorySeen {
 func TestMemoryAdd_PutsTheFactWithModeAdd(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveMemory(s, 200, `{"status":"accepted","reason":""}`)
-	out, _, err := s.kmctl(t, "memory", "add", "demo", "hardware", "gpu0", "RTX 5090, 32 GiB")
+	out, _, err := s.kmoot(t, "memory", "add", "demo", "hardware", "gpu0", "RTX 5090, 32 GiB")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestMemoryAdd_PutsTheFactWithModeAdd(t *testing.T) {
 func TestMemoryEdit_MootScopeFromStdin(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveMemory(s, 200, `{"status":"replaced","reason":""}`)
-	out, _, err := s.kmctlWithInput(t, "new text\n", "memory", "edit", "demo", "hardware", "gpu0", "--from-file", "-", "--scope", "moot")
+	out, _, err := s.kmootWithInput(t, "new text\n", "memory", "edit", "demo", "hardware", "gpu0", "--from-file", "-", "--scope", "moot")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestMemoryEdit_MootScopeFromStdin(t *testing.T) {
 func TestMemoryAdd_FromFileAndDryRun(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveMemory(s, 200, `{}`)
-	out, _, err := s.kmctl(t, "memory", "add", "demo", "hardware", "gpu0", "x", "--dry-run")
+	out, _, err := s.kmoot(t, "memory", "add", "demo", "hardware", "gpu0", "x", "--dry-run")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,10 +93,10 @@ func TestMemoryAdd_FromFileAndDryRun(t *testing.T) {
 	if seen.calls != 0 {
 		t.Errorf("a dry run sent %d request(s)", seen.calls)
 	}
-	if _, _, err := s.kmctl(t, "memory", "add", "demo", "hardware", "gpu0"); err == nil || !strings.Contains(err.Error(), "VALUE argument or with --from-file") {
+	if _, _, err := s.kmoot(t, "memory", "add", "demo", "hardware", "gpu0"); err == nil || !strings.Contains(err.Error(), "VALUE argument or with --from-file") {
 		t.Errorf("no value: %v", err)
 	}
-	if _, _, err := s.kmctl(t, "memory", "add", "demo", "hardware", "gpu0", "x", "--from-file", "-"); err == nil {
+	if _, _, err := s.kmoot(t, "memory", "add", "demo", "hardware", "gpu0", "x", "--from-file", "-"); err == nil {
 		t.Error("both a value and a file must be refused")
 	}
 }
@@ -130,7 +130,7 @@ func TestMemoryWrite_Refusals(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := newFakeAPIServer(t)
 			serveMemory(s, c.code, c.body)
-			_, stderr, err := s.kmctl(t, c.args...)
+			_, stderr, err := s.kmoot(t, c.args...)
 			if err == nil {
 				t.Fatal("want an error")
 			}
@@ -156,21 +156,21 @@ func TestMemoryWrite_RefusesBadNamesBeforeCalling(t *testing.T) {
 		{"memory", "add", "demo", "hardware", "gpu0", "v", "--scope", "person"},
 		{"memory", "clear", "demo", "--scope", "everyone", "--yes"},
 	} {
-		if _, _, err := s.kmctl(t, args...); err == nil {
+		if _, _, err := s.kmoot(t, args...); err == nil {
 			t.Errorf("%v: want a refusal", args)
 		}
 	}
 	if seen.calls != 0 {
 		t.Errorf("%d request(s) were sent for names the operator refuses", seen.calls)
 	}
-	_, _, err := s.kmctl(t, "memory", "add", "demo", "hardware", "bad key", "v")
+	_, _, err := s.kmoot(t, "memory", "add", "demo", "hardware", "bad key", "v")
 	assertContains(t, "invalid key", err.Error(), `the key "bad key" is not allowed: a topic and a key are 1 to 64 letters, digits, dots, hyphens or underscores`)
 }
 
 func TestMemoryDelete_AsksThenDeletes(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveMemory(s, 200, `{"deleted":true}`)
-	out, stderr, err := s.kmctlWithInput(t, "y\n", "memory", "delete", "demo", "hardware", "gpu0", "--scope", "moot")
+	out, stderr, err := s.kmootWithInput(t, "y\n", "memory", "delete", "demo", "hardware", "gpu0", "--scope", "moot")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestMemoryDelete_AsksThenDeletes(t *testing.T) {
 	if seen.method != http.MethodDelete || seen.path != memoryFactAPI || seen.query["scope"][0] != "moot" {
 		t.Errorf("request = %s %s %v", seen.method, seen.path, seen.query)
 	}
-	if _, _, err := s.kmctl(t, "memory", "delete", "demo", "hardware", "gpu0", "--dry-run"); err != nil {
+	if _, _, err := s.kmoot(t, "memory", "delete", "demo", "hardware", "gpu0", "--dry-run"); err != nil {
 		t.Fatal(err)
 	}
 	if seen.calls != 1 {
@@ -190,12 +190,12 @@ func TestMemoryDelete_AsksThenDeletes(t *testing.T) {
 func TestMemoryDelete_MissingFactAndRefusedConfirmation(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveMemory(s, 404, "no such fact")
-	_, _, err := s.kmctl(t, "memory", "delete", "demo", "hardware", "gpu0", "--yes")
+	_, _, err := s.kmoot(t, "memory", "delete", "demo", "hardware", "gpu0", "--yes")
 	if err == nil || !strings.Contains(err.Error(), "no such fact: hardware/gpu0") {
 		t.Fatalf("err = %v", err)
 	}
 	before := seen.calls
-	if _, _, err := s.kmctlWithInput(t, "n\n", "memory", "delete", "demo", "hardware", "gpu0"); err == nil || !errors.Is(err, errCancelled) {
+	if _, _, err := s.kmootWithInput(t, "n\n", "memory", "delete", "demo", "hardware", "gpu0"); err == nil || !errors.Is(err, errCancelled) {
 		t.Fatalf("a no must abort: %v", err)
 	}
 	if seen.calls != before {
@@ -207,13 +207,13 @@ func TestMemoryClear_ConfirmationAndResult(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveMemory(s, 200, `{"facts":3}`)
 	before := seen.calls
-	if _, _, err := s.kmctlWithInput(t, "\n", "memory", "clear", "demo"); err == nil || !errors.Is(err, errCancelled) {
+	if _, _, err := s.kmootWithInput(t, "\n", "memory", "clear", "demo"); err == nil || !errors.Is(err, errCancelled) {
 		t.Fatalf("no answer must abort: %v", err)
 	}
 	if seen.calls != before {
 		t.Fatal("an unconfirmed clear sent a request")
 	}
-	out, stderr, err := s.kmctlWithInput(t, "yes\n", "memory", "clear", "demo")
+	out, stderr, err := s.kmootWithInput(t, "yes\n", "memory", "clear", "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestMemoryClear_ConfirmationAndResult(t *testing.T) {
 func TestMemoryClear_YesSkipsTheQuestionAndScopeNamesTheMoot(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveMemory(s, 200, `{"facts":3}`)
-	out, stderr, err := s.kmctl(t, "memory", "clear", "demo", "--yes", "--scope", "moot")
+	out, stderr, err := s.kmoot(t, "memory", "clear", "demo", "--yes", "--scope", "moot")
 	if err != nil || stderr != "" || !strings.Contains(out, "of the Moot of namespace "+contextNS+" cleared") {
 		t.Fatalf("out = %q stderr = %q err = %v", out, stderr, err)
 	}
@@ -239,7 +239,7 @@ func TestMemoryClear_YesSkipsTheQuestionAndScopeNamesTheMoot(t *testing.T) {
 func TestMemoryClear_EmptyAndRefusals(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveMemory(s, 200, `{"facts":0}`)
-	out, _, err := s.kmctl(t, "memory", "clear", "demo", "-y")
+	out, _, err := s.kmoot(t, "memory", "clear", "demo", "-y")
 	if err != nil || !strings.Contains(out, "holds no facts") {
 		t.Fatalf("out = %q err = %v", out, err)
 	}
@@ -249,7 +249,7 @@ func TestMemoryClear_EmptyAndRefusals(t *testing.T) {
 			body = "the change was made but could not be recorded"
 		}
 		serveMemory(s, code, body)
-		_, _, err := s.kmctl(t, "memory", "clear", "demo", "--yes")
+		_, _, err := s.kmoot(t, "memory", "clear", "demo", "--yes")
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%d: err = %v, want %q", code, err, want)
 		}
@@ -267,10 +267,10 @@ func TestMemoryWrite_ThroughTheReportServiceWhenNoAggregatedAPI(t *testing.T) {
 		seen = append(seen, r.Method+" "+r.URL.RawQuery)
 		_, _ = w.Write([]byte(`{"facts":1}`))
 	})
-	if _, _, err := s.kmctl(t, "memory", "add", "demo", "hardware", "gpu0", "v"); err != nil {
+	if _, _, err := s.kmoot(t, "memory", "add", "demo", "hardware", "gpu0", "v"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.kmctl(t, "memory", "clear", "demo", "-y"); err != nil {
+	if _, _, err := s.kmoot(t, "memory", "clear", "demo", "-y"); err != nil {
 		t.Fatal(err)
 	}
 	if len(seen) != 2 || seen[0] != "PUT mode=add&scope=crew" || seen[1] != "DELETE scope=crew" {
@@ -281,7 +281,7 @@ func TestMemoryWrite_ThroughTheReportServiceWhenNoAggregatedAPI(t *testing.T) {
 func TestMemoryWrite_NeedsAContext(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveMemory(s, 200, `{}`)
-	_, _, err := s.kmctl(t, "memory", "clear", "demo", "-y", "--context", "nope")
+	_, _, err := s.kmoot(t, "memory", "clear", "demo", "-y", "--context", "nope")
 	if err == nil {
 		t.Fatal("a state-changing command must check the context first")
 	}
@@ -290,9 +290,9 @@ func TestMemoryWrite_NeedsAContext(t *testing.T) {
 func TestMemoryWrite_ForbiddenNamesTheReportAPIRightWithTheVerb(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveMemory(s, 403, "forbidden")
-	_, _, err := s.kmctl(t, "memory", "add", "demo", "hardware", "gpu0", "v")
+	_, _, err := s.kmoot(t, "memory", "add", "demo", "hardware", "gpu0", "v")
 	assertContains(t, "add", hintOf(err), "kubectl auth can-i update crews.reports.kubemoot.ai/demo/memory")
-	_, _, err = s.kmctl(t, "memory", "clear", "demo", "-y")
+	_, _, err = s.kmoot(t, "memory", "clear", "demo", "-y")
 	assertContains(t, "clear", hintOf(err), "kubectl auth can-i delete crews.reports.kubemoot.ai/demo/memory")
 }
 
@@ -303,13 +303,13 @@ func TestMemoryAdd_FromAFileAndTheValueLimits(t *testing.T) {
 	if err := os.WriteFile(file, []byte("from a file\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.kmctl(t, "memory", "add", "demo", "notes", "rack", "--from-file", file); err != nil || seen.body["text"] != "from a file" {
+	if _, _, err := s.kmoot(t, "memory", "add", "demo", "notes", "rack", "--from-file", file); err != nil || seen.body["text"] != "from a file" {
 		t.Fatalf("err = %v, body = %v", err, seen.body)
 	}
-	if _, _, err := s.kmctl(t, "memory", "add", "demo", "notes", "rack", "--from-file", file+".missing"); err == nil {
+	if _, _, err := s.kmoot(t, "memory", "add", "demo", "notes", "rack", "--from-file", file+".missing"); err == nil {
 		t.Error("a missing file must fail")
 	}
-	if _, _, err := s.kmctl(t, "memory", "add", "demo", "notes", "rack", "  "); err == nil || !strings.Contains(err.Error(), "empty") {
+	if _, _, err := s.kmoot(t, "memory", "add", "demo", "notes", "rack", "  "); err == nil || !strings.Contains(err.Error(), "empty") {
 		t.Errorf("empty value: %v", err)
 	}
 }
@@ -320,7 +320,7 @@ func TestMemoryAdd_ARefusedSizeSendsNothing(t *testing.T) {
 	before := seen.calls
 	big := strings.Repeat("x", maxFactBody+1)
 	for _, extra := range [][]string{{}, {"--dry-run"}} {
-		_, _, err := s.kmctlWithInput(t, big, append([]string{"memory", "add", "demo", "notes", "rack", "--from-file", "-"}, extra...)...)
+		_, _, err := s.kmootWithInput(t, big, append([]string{"memory", "add", "demo", "notes", "rack", "--from-file", "-"}, extra...)...)
 		if err == nil || !strings.Contains(err.Error(), "too large") {
 			t.Errorf("%v: err = %v", extra, err)
 		}
@@ -334,7 +334,7 @@ func TestMemoryWrite_UnauthorizedAndServerStatuses(t *testing.T) {
 	for code, want := range map[int]string{401: "did not accept your credentials", 400: "bad body", 503: "cannot change memory"} {
 		s := newFakeAPIServer(t)
 		serveMemory(s, code, "bad body")
-		_, _, err := s.kmctl(t, "memory", "delete", "demo", "hardware", "gpu0", "--yes")
+		_, _, err := s.kmoot(t, "memory", "delete", "demo", "hardware", "gpu0", "--yes")
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%d: err = %v, want %q", code, err, want)
 		}
@@ -344,13 +344,13 @@ func TestMemoryWrite_UnauthorizedAndServerStatuses(t *testing.T) {
 func TestMemoryClear_UnreadableAnswerAndDryRuns(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveMemory(s, 200, `not json`)
-	_, _, err := s.kmctl(t, "memory", "clear", "demo", "-y", "--scope", "moot")
+	_, _, err := s.kmoot(t, "memory", "clear", "demo", "-y", "--scope", "moot")
 	if err == nil || !strings.Contains(err.Error(), "not readable") {
 		t.Fatalf("err = %v", err)
 	}
 	before := seen.calls
 	for _, args := range [][]string{{"edit", "demo", "a", "b", "v"}, {"clear", "demo"}} {
-		out, _, err := s.kmctl(t, append([]string{"memory"}, append(args, "--dry-run")...)...)
+		out, _, err := s.kmoot(t, append([]string{"memory"}, append(args, "--dry-run")...)...)
 		if err != nil || !strings.Contains(out, "would be") {
 			t.Errorf("%v: %q %v", args, out, err)
 		}

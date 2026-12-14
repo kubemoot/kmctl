@@ -257,7 +257,7 @@ func (o Options) registryPlan(t Target) []string {
 	return append(lines, o.existingRegistryNote(t))
 }
 
-// existingRegistryNote is what a cluster kmctl did not make needs: its nodes must allow the registry.
+// existingRegistryNote is what a cluster kmoot did not make needs: its nodes must allow the registry.
 func (o Options) existingRegistryNote(t Target) string {
 	host := registryHost(o.Source)
 	if isDockerDesktop(t.Context, false) {
@@ -266,7 +266,7 @@ func (o Options) existingRegistryNote(t Target) string {
 		}
 		return "Docker Desktop: nothing to set up for " + host + "."
 	}
-	return "Warning: kmctl did not make " + t.Context + ", so it cannot set up its nodes: they must allow " + host + " (plain HTTP or an untrusted certificate) themselves."
+	return "Warning: kmoot did not make " + t.Context + ", so it cannot set up its nodes: they must allow " + host + " (plain HTTP or an untrusted certificate) themselves."
 }
 
 // noteExistingRegistry puts the note about an existing cluster's registry on the step in progress.
@@ -318,7 +318,7 @@ func desktopCluster(ctx context.Context, contextName string, cluster Cluster) bo
 
 // dockerDesktopNote says that Docker Desktop's Kubernetes cannot download from a private --source registry: its nodes
 // pull through Docker's registry mirror, which fails for such a registry even when Docker is logged in to it, and
-// kmctl cannot change it. It is empty for a public registry (no credentials, verified TLS).
+// kmoot cannot change it. It is empty for a public registry (no credentials, verified TLS).
 func (o Options) dockerDesktopNote() string {
 	if !o.privateSource() {
 		return ""
@@ -332,7 +332,7 @@ const dockerDesktopHint = "Install into a new kind cluster instead."
 // dockerDesktopMessage is the sentence that says why the install cannot succeed on Docker Desktop's Kubernetes.
 func (o Options) dockerDesktopMessage() string {
 	return "Docker Desktop's Kubernetes cannot download images from " + registryHost(o.Source) +
-		": its nodes pull through Docker's registry mirror, which kmctl cannot set up."
+		": its nodes pull through Docker's registry mirror, which kmoot cannot set up."
 }
 
 // certainFailure is the refusal for a plan that cannot succeed, nil for one that can: a warning of this kind stops
@@ -349,13 +349,13 @@ func (o Options) privateSource() bool {
 	return o.Source != "" && (o.RegistryAuth != "" || o.needsNodeRegistry())
 }
 
-// madeByKmctl says the target is a kind cluster this install's record names as made by kmctl (a rerun into it): its
+// madeByKmctl says the target is a kind cluster this install's record names as made by kmoot (a rerun into it): its
 // nodes are set up as a new one's, and the kubelet there pulls in parallel.
 func (r *run) madeByKmctl() bool {
 	return !r.target.New && r.rec != nil && r.rec.Get(keyClusterCreated) == recordTrue && r.rec.Get(keyKindName) != ""
 }
 
-// checkNodeRegistry makes sure the nodes of a cluster kmctl made still hold the registry's hosts.toml: it checks the
+// checkNodeRegistry makes sure the nodes of a cluster kmoot made still hold the registry's hosts.toml: it checks the
 // file on each node and writes it where it is missing, never assuming.
 func (r *run) checkNodeRegistry(ctx context.Context) {
 	o := r.in.O
@@ -365,7 +365,7 @@ func (r *run) checkNodeRegistry(ctx context.Context) {
 	name := r.rec.Get(keyKindName)
 	out, err := r.in.D.Run.Run(ctx, "", toolKind, "get", "nodes", flagName, name)
 	if err != nil {
-		r.in.UI.Note("Warning: kmctl could not list the nodes of " + r.target.Context + " to check that they allow " + registryHost(o.Source) + ".")
+		r.in.UI.Note("Warning: kmoot could not list the nodes of " + r.target.Context + " to check that they allow " + registryHost(o.Source) + ".")
 		return
 	}
 	const script = `mkdir -p "$1" && cat > "$1/hosts.toml"`
@@ -374,7 +374,7 @@ func (r *run) checkNodeRegistry(ctx context.Context) {
 			continue
 		}
 		if _, err := r.in.D.Run.Run(ctx, o.hostsToml(), toolDocker, "exec", "-i", node, "sh", "-c", script, "sh", o.hostsDir()); err != nil {
-			r.in.UI.Note("Warning: the node " + node + " does not allow " + registryHost(o.Source) + " and kmctl could not set it up.")
+			r.in.UI.Note("Warning: the node " + node + " does not allow " + registryHost(o.Source) + " and kmoot could not set it up.")
 		}
 	}
 }

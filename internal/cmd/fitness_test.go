@@ -46,7 +46,7 @@ func TestBuildCrewFitness(t *testing.T) {
 		t.Errorf("kind = %q", cf.GetKind())
 	}
 	gen, _, _ := unstructured.NestedString(cf.Object, "metadata", "generateName")
-	if !strings.HasPrefix(gen, "starter-smoke-kmctl-") {
+	if !strings.HasPrefix(gen, "starter-smoke-kmoot-") {
 		t.Errorf("generateName = %q", gen)
 	}
 	crewRef, _, _ := unstructured.NestedString(cf.Object, "spec", "crewRef")

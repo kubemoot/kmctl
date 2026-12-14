@@ -211,7 +211,7 @@ func TestExistingClusterNotes(t *testing.T) {
 	expectContains(t, other, "Warning", "prod", "harbor.test")
 	rig, err := installWith(t, nil, nil, registryOptions(t, nil))
 	expect(t, err == nil, "install: %v", err)
-	expectContains(t, rig.out.String(), "Warning: kmctl did not make prod")
+	expectContains(t, rig.out.String(), "Warning: kmoot did not make prod")
 }
 
 // A plan that cannot succeed stops at the plan, even with --yes: Docker Desktop's nodes cannot pull from a private registry.
@@ -238,11 +238,11 @@ func TestStopAtPlanOffersBackOrQuit(t *testing.T) {
 	expect(t, in.stopAtPlan(refusal) == refusal, "nothing to go back to: the refusal")
 }
 
-// A caution is only a row of the plan: the same registry on a cluster kmctl did not make still installs.
+// A caution is only a row of the plan: the same registry on a cluster kmoot did not make still installs.
 func TestACautionStillProceeds(t *testing.T) {
 	rig, err := installWith(t, nil, nil, registryOptions(t, nil))
 	expect(t, err == nil, "install: %v", err)
-	expectContains(t, rig.out.String(), "Warning: kmctl did not make prod")
+	expectContains(t, rig.out.String(), "Warning: kmoot did not make prod")
 }
 
 func TestRegistryPlanLines(t *testing.T) {
@@ -275,14 +275,14 @@ func checkNodeExecs(t *testing.T, rig *installRig, o Options) {
 	}
 }
 
-// kmctl never logs Docker in: on Docker Desktop with a private source it stops at the plan, and other contexts
+// kmoot never logs Docker in: on Docker Desktop with a private source it stops at the plan, and other contexts
 // carry no such stop.
 func TestDockerDesktopPrivateSourceStopsAndIsNotALogin(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{contexts: []string{contextDockerDesktop}})
 	o := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = contextDockerDesktop, "cpu", true })
 	err := rig.install("", o)
 	expectContains(t, message(err), "Docker Desktop's Kubernetes cannot download images from harbor.test")
-	expect(t, !rig.runner.has("docker", "login"), "kmctl does not log Docker in: %v", rig.runner.ran())
+	expect(t, !rig.runner.has("docker", "login"), "kmoot does not log Docker in: %v", rig.runner.ran())
 
 	other := newRig(t, "ollama-local", depsOpts{contexts: []string{"prod"}})
 	o2 := registryOptions(t, func(o *Options) { o.Context, o.ModelServer, o.Yes = "prod", "cpu", true })

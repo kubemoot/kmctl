@@ -15,8 +15,8 @@ func newStatusCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Check cluster connectivity and whether Kubemoot is installed",
-		Example: `  kmctl status
-  kmctl status -o json | jq .kubemoot.installed`,
+		Example: `  kubectl kmoot status
+  kubectl kmoot status -o json | jq .kubemoot.installed`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkDataOutput(outFmt); err != nil {
@@ -55,7 +55,7 @@ func newStatusCommand(f *client.Factory) *cobra.Command {
 	return cmd
 }
 
-// statusReport is `kmctl status` as -o json and -o yaml print it.
+// statusReport is `kubectl kmoot status` as -o json and -o yaml print it.
 type statusReport struct {
 	Cluster  clusterStatus  `json:"cluster"`
 	Kubemoot kubemootStatus `json:"kubemoot"`

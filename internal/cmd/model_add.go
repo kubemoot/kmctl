@@ -23,7 +23,7 @@ var modelAbilities = []string{"tool-calling", "reasoning", "vision"}
 // parameterCount is the form Model spec.parameters takes: 14B, 0.5B, 751M.
 var parameterCount = regexp.MustCompile(resource.ParameterCountPattern)
 
-// modelAddition is what `kmctl model add` writes: a Model for one model on one
+// modelAddition is what `kubectl kmoot model add` writes: a Model for one model on one
 // model server.
 type modelAddition struct {
 	model        string
@@ -55,10 +55,10 @@ report (tool-calling, reasoning, vision); they replace what it reports.
 The Model is named after the model server and the model (ollama-gpu, qwen3:14b ->
 ollama-gpu-qwen3-14b-<hash>), so adding the same model again updates it. Without
 -n, add looks for the model server in every namespace and needs exactly one.
-kmctl model list shows the entry once the operator has merged it.`,
-		Example: `  kmctl model add qwen3:14b --model-server ollama-gpu
-  kmctl model add qwen3-14b --model-server vllm-gpu --parameters 14B --capabilities tool-calling,reasoning
-  kmctl model add qwen3:8b --model-server ollama-gpu --dry-run`,
+kubectl kmoot model list shows the entry once the operator has merged it.`,
+		Example: `  kubectl kmoot model add qwen3:14b --model-server ollama-gpu
+  kubectl kmoot model add qwen3-14b --model-server vllm-gpu --parameters 14B --capabilities tool-calling,reasoning
+  kubectl kmoot model add qwen3:8b --model-server ollama-gpu --dry-run`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			add.model = args[0]
@@ -85,7 +85,7 @@ kmctl model list shows the entry once the operator has merged it.`,
 	return cmd
 }
 
-// validate checks the inputs before kmctl calls the cluster.
+// validate checks the inputs before kmoot calls the cluster.
 func (a modelAddition) validate() error {
 	if strings.TrimSpace(a.model) == "" || strings.ContainsAny(a.model, " \t\n") {
 		return fmt.Errorf("MODEL is the name requests use for the model, with no spaces (got %q)", a.model)
@@ -203,7 +203,7 @@ func serverNamespace(ctx context.Context, dc dynamic.Interface, server, namespac
 func oneNamespace(server string, found []string) (string, error) {
 	switch len(found) {
 	case 0:
-		return "", clierr.New(fmt.Sprintf("no model server %q in the cluster", server), "List them with: kmctl model server list -A", nil)
+		return "", clierr.New(fmt.Sprintf("no model server %q in the cluster", server), "List them with: kubectl kmoot model server list -A", nil)
 	case 1:
 		return found[0], nil
 	}

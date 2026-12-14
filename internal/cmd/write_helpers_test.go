@@ -83,14 +83,14 @@ func reportObj() *unstructured.Unstructured {
 	}}
 }
 
-// runWrite runs one kmctl command line with kubeconfig-free fakes: build wires the
+// runWrite runs one kmoot command line with kubeconfig-free fakes: build wires the
 // command under test into root, and stdin is what a person would type.
 func runWrite(t *testing.T, stdin string, build func(root *cobra.Command, f *client.Factory), args ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	f := client.NewFactory()
 	ns := writeNS
 	f.ConfigFlags.Namespace = &ns
-	root := &cobra.Command{Use: "kmctl", SilenceUsage: true, SilenceErrors: true}
+	root := &cobra.Command{Use: "kmoot", SilenceUsage: true, SilenceErrors: true}
 	build(root, f)
 	var out, errOut bytes.Buffer
 	root.SetOut(&out)
@@ -101,7 +101,7 @@ func runWrite(t *testing.T, stdin string, build func(root *cobra.Command, f *cli
 	return out.String(), errOut.String(), err
 }
 
-// explained is what kmctl prints for err.
+// explained is what kmoot prints for err.
 func explained(t *testing.T, err error) string {
 	t.Helper()
 	f := client.NewFactory()

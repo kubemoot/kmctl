@@ -88,15 +88,15 @@ func newConversationListCommand(f *client.Factory) *cobra.Command {
 		Short:   "List a crew's recent conversations",
 		Long: `List a crew's recent conversations, newest first, with each one's first question.
 The discussion gateway reads them from the discussion stream, which keeps about a
-day of discussions. Any unique prefix of a listed ID works wherever kmctl takes a
+day of discussions. Any unique prefix of a listed ID works wherever kmoot takes a
 conversation ID.
 
 On a crew that verifies who is asking you see the conversations you started. --all
 lists every caller's conversations, with each owner's id; it needs the list
 permission on crews/conversations and a --reason, which the gateway audits.`,
-		Example: `  kmctl conversation list homelab-pilot -n crew-homelab-pilot
-  kmctl conv ls homelab-pilot -o json
-  kmctl conv ls homelab-pilot --all --reason "weekly review of unanswered questions"`,
+		Example: `  kubectl kmoot conversation list homelab-pilot -n crew-homelab-pilot
+  kubectl kmoot conv ls homelab-pilot -o json
+  kubectl kmoot conv ls homelab-pilot --all --reason "weekly review of unanswered questions"`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeCrewArg(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -200,8 +200,8 @@ func newConversationWorkspaceCommand(f *client.Factory) *cobra.Command {
 discussion stream, kept in the workspace under KEY. The conversation output prints
 this command for each object. A thread's workspace is deleted soon after the
 thread closes, so fetch objects while the crew is working on the question.`,
-		Example: `  kmctl conversation workspace homelab-pilot crew-homelab-pilot/homelab-pilot/<thread>/pilot-metrics/agree-1b2c -n crew-homelab-pilot
-  kmctl conv workspace homelab-pilot <key> -f metrics.txt`,
+		Example: `  kubectl kmoot conversation workspace homelab-pilot crew-homelab-pilot/homelab-pilot/<thread>/pilot-metrics/agree-1b2c -n crew-homelab-pilot
+  kubectl kmoot conv workspace homelab-pilot <key> -f metrics.txt`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeCrewArg(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -220,7 +220,7 @@ func newConversationArtifactAliasCommand(f *client.Factory) *cobra.Command {
 	cmd.Hidden = true
 	run := cmd.RunE
 	cmd.RunE = func(c *cobra.Command, args []string) error {
-		_, _ = fmt.Fprintln(c.ErrOrStderr(), selfcmd.Rewrite("kmctl conversation artifact is deprecated and is removed in the next release; use kmctl conversation workspace"))
+		_, _ = fmt.Fprintln(c.ErrOrStderr(), selfcmd.Rewrite("kubectl kmoot conversation artifact is deprecated and is removed in the next release; use kubectl kmoot conversation workspace"))
 		return run(c, args)
 	}
 	return cmd

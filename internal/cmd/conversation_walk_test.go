@@ -42,7 +42,7 @@ func TestConversationList_AllWithoutAReasonIsRefusedBeforeAnyCall(t *testing.T) 
 	s := newFakeAPIServer(t)
 	calls := serveDoorError(s, gwBase, http.StatusOK, "unused")
 	for _, reason := range [][]string{nil, {"--reason", "  "}} {
-		_, _, err := s.kmctl(t, append([]string{"conversation", "list", "demo", "--all"}, reason...)...)
+		_, _, err := s.kmoot(t, append([]string{"conversation", "list", "demo", "--all"}, reason...)...)
 		if err == nil || !strings.Contains(err.Error(), "--reason") {
 			t.Errorf("--all with reason %q: want an error naming --reason, got %v", reason, err)
 		}
@@ -55,10 +55,10 @@ func TestConversationList_AllWithoutAReasonIsRefusedBeforeAnyCall(t *testing.T) 
 func TestConversationGet_AnotherCallersConversationIsNotAMissingRoute(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveDoorError(s, stateBase, http.StatusNotFound, "conversation not found")
-	_, _, err := s.kmctl(t, "conversation", "get", "demo", convID)
+	_, _, err := s.kmoot(t, "conversation", "get", "demo", convID)
 	text := errorText(err)
 	assertContains(t, "not yours", text, "no conversation with that id that you may see")
-	if strings.Contains(text, "no state read") || strings.Contains(text, "older than this kmctl") {
+	if strings.Contains(text, "no state read") || strings.Contains(text, "older than this kmoot") {
 		t.Errorf("a conversation that is not the caller's blamed the version:\n%s", text)
 	}
 }
@@ -66,15 +66,15 @@ func TestConversationGet_AnotherCallersConversationIsNotAMissingRoute(t *testing
 func TestConversationGet_MissingRouteBlamesTheVersion(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.setProxy(stateBase, func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) })
-	_, _, err := s.kmctl(t, "conversation", "get", "demo", convID)
-	assertContains(t, "missing route", errorText(err), "has no state read", "older than this kmctl")
+	_, _, err := s.kmoot(t, "conversation", "get", "demo", convID)
+	assertContains(t, "missing route", errorText(err), "has no state read", "older than this kmoot")
 }
 
 func TestConversationGet_MissingRouteNamesTheMootDoor(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.addMoot(mootAccessFields(map[string]any{"allowAnonymous": true}))
 	s.setProxy("moot-door/"+strings.TrimPrefix(stateBase, "demo-discussion/"), func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) })
-	_, _, err := s.kmctl(t, "conversation", "get", "demo", convID)
+	_, _, err := s.kmoot(t, "conversation", "get", "demo", convID)
 	assertContains(t, "moot door", errorText(err), `the Moot door of namespace "team-a" has no state read`)
 }
 

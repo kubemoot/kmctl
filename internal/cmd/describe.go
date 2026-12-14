@@ -47,7 +47,7 @@ func newCrewDescribeCommand(f *client.Factory) *cobra.Command {
 and Moot, its labels, a summary of its spec, its status and conditions, the agents that belong to
 it (those labeled kubemoot.ai/crew=NAME) and the newest events that name it. Events are best
 effort: where they cannot be read, describe says so and prints the rest.`,
-		Example:           "  kmctl crew describe demo -n crew-demo",
+		Example:           "  kubectl kmoot crew describe demo -n crew-demo",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeNames(f, resource.Crew),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -77,7 +77,7 @@ func newMootDescribeCommand(f *client.Factory) *cobra.Command {
 		Long: `Describe prints what is known about a Moot in the form kubectl describe uses: its name, the
 namespace it owns, its labels, a summary of its spec, its status and conditions, the crews it serves
 and the newest events that name it (a Moot is cluster scoped, so its events are in the default namespace).`,
-		Example:           "  kmctl moot describe pilot",
+		Example:           "  kubectl kmoot moot describe pilot",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeMootNames(f),
 		RunE: func(cmd *cobra.Command, args []string) error {

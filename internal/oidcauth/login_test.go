@@ -38,7 +38,7 @@ func TestLogin_CodeFlowWithPKCESavesTheSignIn(t *testing.T) {
 	}
 }
 
-// checkAuthRequest checks the address kmctl printed: PKCE, loopback redirect, state, nonce, scopes.
+// checkAuthRequest checks the address kmoot printed: PKCE, loopback redirect, state, nonce, scopes.
 func checkAuthRequest(t *testing.T, out string) {
 	t.Helper()
 	u, _ := url.Parse(strings.TrimSpace(out[strings.Index(out, "http"):]))

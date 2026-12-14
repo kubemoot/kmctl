@@ -2,7 +2,7 @@
 # serves every crew in it, and who may ask. The operator creates the namespace, hello
 # (the * in namespacePattern stands for the Moot's name), and deletes it with the Moot. Create the
 # Moot only when it does not exist yet: kubectl create refuses to replace one that exists (kubectl
-# apply, or kmctl apply, would replace its rules).
+# apply, or kubectl kmoot apply, would replace its rules).
 #
 # For a try-out on your own cluster: allowAnonymous lets anyone who can reach the door ask,
 # which a kubeconfig with no bearer token (a kind cluster, a client certificate) needs. Before

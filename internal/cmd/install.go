@@ -37,9 +37,9 @@ var isTerminalWriter = func(w io.Writer) bool {
 
 // useASCII says whether the marks of the install draw in ASCII. A Windows console takes Unicode whatever its
 // code page (Go writes it as UTF-16). Elsewhere Unicode is used unless TERM is dumb or the locale is set and
-// is not UTF-8. KMCTL_ASCII=1 forces ASCII.
+// is not UTF-8. KMOOT_ASCII=1 forces ASCII.
 func useASCII(goos string, console bool, env func(string) string) bool {
-	if env("KMCTL_ASCII") == "1" || env("TERM") == "dumb" {
+	if env("KMOOT_ASCII") == "1" || env("TERM") == "dumb" {
 		return true
 	}
 	if goos == "windows" && console {
@@ -134,20 +134,20 @@ questions are arrow-key menus and the slow steps show a spinner. With --plain, o
 terminal, the same questions are plain line-by-line prompts read from stdin; a question it cannot
 ask stops the install and names its flag.
 
-What it creates is recorded under your config directory (kubemoot/quickstart), and kmctl uninstall
+What it creates is recorded under your config directory (kubemoot/quickstart), and kubectl kmoot uninstall
 removes exactly that; the model file stays. Your current kubectl context is
 not changed.
 
 Needs kubectl and helm, and docker and kind for a new kind cluster.
 
 What to do after the install: ` + install.NextStepsDocs + `.`,
-		Example: `  kmctl install                                     # ask, then install
-  kmctl install --plain                             # plain prompts, no screen drawing
-  kmctl install --new-kind --model-server host --yes   # nothing to ask (CI)
-  kmctl install --context my-cluster --model-server cpu --yes
-  kmctl install --model qwen3:14b                   # use this model instead of the suggestion
-  kmctl install --accelerator-memory 12             # suggest a model for 12 GB (0 means CPU only)
-  kmctl install --version 0.98.0-rc.67 --source oci+http://registry.example.com/kubemoot --insecure-registry --registry-auth ~/.config/kubemoot/pull.json --manifests ./quickstart   # an unpublished candidate from a private registry`,
+		Example: `  kubectl kmoot install                                     # ask, then install
+  kubectl kmoot install --plain                             # plain prompts, no screen drawing
+  kubectl kmoot install --new-kind --model-server host --yes   # nothing to ask (CI)
+  kubectl kmoot install --context my-cluster --model-server cpu --yes
+  kubectl kmoot install --model qwen3:14b                   # use this model instead of the suggestion
+  kubectl kmoot install --accelerator-memory 12             # suggest a model for 12 GB (0 means CPU only)
+  kubectl kmoot install --version 0.98.0-rc.67 --source oci+http://registry.example.com/kubemoot --insecure-registry --registry-auth ~/.config/kubemoot/pull.json --manifests ./quickstart   # an unpublished candidate from a private registry`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			o.Context = stringValue(f.ConfigFlags.Context)
@@ -156,7 +156,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 			o.AcceleratorMemorySet = cmd.Flags().Changed("accelerator-memory")
 			o.ModelSet = cmd.Flags().Changed(flagModel)
 			o.RealCommand = realCommand(os.Args)
-			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, "kmctl install"), O: o}
+			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, "kubectl kmoot install"), O: o}
 			in.UI.LogPath = in.D.Log.Path
 			return installError(in.Run(signalContext(cmd)))
 		},
@@ -168,7 +168,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 	fl.StringVar(&o.ModelEndpoint, "model-endpoint", "", "Address of the host model server as this machine reaches it (any host name or address, not only this machine; default: the OLLAMA_HOST environment variable, then localhost:11434 and localhost:8000)")
 	fl.StringVar(&o.Model, flagModel, "", "The model the crew uses, such as qwen3:14b (default: the largest in the list that fits the accelerator; any name is accepted)")
 	fl.Float64Var(&o.AcceleratorMemory, "accelerator-memory", 0, "Accelerator memory in GiB to suggest a model for, instead of detecting it; 0 means CPU only. Use it for a card whose memory detection reads wrong, such as a modded card")
-	fl.BoolVar(&o.Rerun, "rerun", false, "Go on into an install kmctl recorded")
+	fl.BoolVar(&o.Rerun, "rerun", false, "Go on into an install kmoot recorded")
 	fl.BoolVar(&plain, "plain", false, "Plain line-by-line prompts from stdin; no screen drawing")
 	fl.StringVar(&o.Ask, "ask", "", "Ask the crew this question at the end and wait for the answer (for CI)")
 	fl.StringVar(&o.Chart, "chart", "", "Operator chart: a path or OCI reference (default: the published chart)")
@@ -178,10 +178,10 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 	fl.BoolVar(&o.DryRun, "dry-run", false, "Run every check, print what would be created, and change nothing")
 	fl.StringArrayVar(&o.Sets, "set", nil, "Set a value of the Kubemoot chart, key=value (repeatable)")
 	fl.StringArrayVarP(&o.ValuesFiles, "values", "f", nil, "A values file for the Kubemoot chart (repeatable, overlaid left to right)")
-	fl.StringVar(&o.Manifests, "manifests", "", "Use the installer manifests in this directory instead of the download, without checking them (air-gapped installs, unreleased manifests). The KMCTL_MANIFESTS environment variable is the same; this flag wins")
+	fl.StringVar(&o.Manifests, "manifests", "", "Use the installer manifests in this directory instead of the download, without checking them (air-gapped installs, unreleased manifests). The KMOOT_MANIFESTS environment variable is the same; this flag wins")
 	fl.StringVar(&o.Source, "source", "", "OPT-IN: take the charts and images from oci://HOST/PROJECT instead of the public release (a release candidate lives there)")
 	fl.BoolVar(&o.InsecureRegistry, "insecure-registry", false, "OPT-IN: allow plain HTTP (oci+http://) or an unverified TLS certificate for --source")
-	fl.StringVar(&o.RegistryAuth, "registry-auth", "", "A Docker config.json with the credentials of the --source registry (valid only with --source); kmctl never prints it")
+	fl.StringVar(&o.RegistryAuth, "registry-auth", "", "A Docker config.json with the credentials of the --source registry (valid only with --source); kmoot never prints it")
 	fl.BoolVar(&o.AllowUnsigned, "allow-unsigned", false, "OPT-IN: do not verify the Sigstore signature of the downloaded manifests")
 	fl.DurationVar(&o.ReadinessTimeout, "readiness-timeout", install.DefaultReadinessTimeout, "A safety net, not the pace: a wait ends on the state it waits for (a slow download counts as progress and a pod that cannot start stops it at once), and this ends it only after this long without progress; the default fits a 6 GB download on a slow home link")
 	fl.DurationVar(&o.DownloadTimeout, "download-timeout", install.DefaultDownloadTimeout, "How long the manifests and the model download may take")
@@ -195,8 +195,8 @@ func newUninstallCommand(f *client.Factory) *cobra.Command {
 	var plain bool
 	cmd := &cobra.Command{
 		Use:   "uninstall",
-		Short: "Remove what kmctl install created, and nothing else",
-		Long: `Remove exactly what kmctl install recorded: the starter crew and its Moot, the Helm releases,
+		Short: "Remove what kubectl kmoot install created, and nothing else",
+		Long: `Remove exactly what kubectl kmoot install recorded: the starter crew and its Moot, the Helm releases,
 the model server and models the install registered (the model file itself stays), the CPU Ollama, the NATS trust Secret, the Kubemoot and CloudNativePG CRDs, the namespaces the
 install made, and last the kind cluster, only when the install created it. A cluster the install
 created is deleted whole.
@@ -204,20 +204,20 @@ created is deleted whole.
 It never deletes a cluster or context the install did not create, and it stops at a Moot it did not
 create (--include-others removes those too). It acts only on a cluster whose fingerprint matches
 the record. It shows the plan and asks before deleting; --plan shows it and stops.`,
-		Example: `  kmctl uninstall --plan                  # what would be removed
-  kmctl uninstall --context kind-kubemoot # remove that install
-  kmctl uninstall --yes`,
+		Example: `  kubectl kmoot uninstall --plan                  # what would be removed
+  kubectl kmoot uninstall --context kind-kubemoot # remove that install
+  kubectl kmoot uninstall --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			o.Context = stringValue(f.ConfigFlags.Context)
-			u := &install.Uninstaller{D: newInstallDeps(f), UI: newUI(cmd, plain, "kmctl uninstall"), O: o}
+			u := &install.Uninstaller{D: newInstallDeps(f), UI: newUI(cmd, plain, "kubectl kmoot uninstall"), O: o}
 			u.UI.LogPath = u.D.Log.Path
 			return installError(u.Run(signalContext(cmd)))
 		},
 	}
 	fl := cmd.Flags()
 	fl.BoolVar(&o.PlanOnly, "plan", false, "Print what would be removed and stop")
-	fl.BoolVar(&o.KeepCluster, "keep-cluster", false, "Remove the contents of a kind cluster kmctl made, but keep the cluster")
+	fl.BoolVar(&o.KeepCluster, "keep-cluster", false, "Remove the contents of a kind cluster kmoot made, but keep the cluster")
 	fl.DurationVar(&o.Timeout, "timeout", defaultUninstallTimeout(os.Getenv), "Safety net for each deletion (default: UNINSTALL_TIMEOUT seconds, else 600)")
 	fl.BoolVar(&o.IncludeOthers, "include-others", false, "Also delete Moots the install did not create")
 	fl.BoolVar(&plain, "plain", false, "Plain line-by-line prompts from stdin; no screen drawing")
@@ -246,7 +246,7 @@ func realCommand(args []string) string {
 	if len(args) < 2 {
 		return ""
 	}
-	out := []string{programName}
+	out := []string{pluginDisplayName}
 	for _, a := range args[1:] {
 		switch {
 		case a == "--dry-run" || a == "--dry-run=true":
@@ -260,10 +260,10 @@ func realCommand(args []string) string {
 }
 
 // manifestsDir is the installer manifests directory: the --manifests flag when given, else the
-// KMCTL_MANIFESTS environment variable (empty is ignored). Either way the files are not verified.
+// KMOOT_MANIFESTS environment variable (empty is ignored). Either way the files are not verified.
 func manifestsDir(flagValue string, getenv func(string) string) string {
 	if flagValue != "" {
 		return flagValue
 	}
-	return getenv("KMCTL_MANIFESTS")
+	return getenv("KMOOT_MANIFESTS")
 }

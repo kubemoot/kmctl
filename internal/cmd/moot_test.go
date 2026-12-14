@@ -22,7 +22,7 @@ func TestMootList_ThroughTheReportsAPIShowsEachMootByItsOwnName(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.reports = func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
 	addProjectMoot(s, "pilot", "moot-pilot", "created", "guide")
-	out, _, err := s.kmctl(t, "moot", "list")
+	out, _, err := s.kmoot(t, "moot", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestMootList_ThroughTheReportsAPIShowsEachMootByItsOwnName(t *testing.T) {
 func TestMootList_FallsBackToTheClustersMootsWhenThereIsNoReportsAPI(t *testing.T) {
 	s := newFakeAPIServer(t)
 	addProjectMoot(s, "pilot", "pilot", "created")
-	out, _, err := s.kmctl(t, "moot", "list")
+	out, _, err := s.kmoot(t, "moot", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,12 +46,12 @@ func TestMootList_FallsBackToTheClustersMootsWhenThereIsNoReportsAPI(t *testing.
 func TestMootList_StructuredOutputIsAMootList(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.reports = func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
-	out, _, err := s.kmctl(t, "moot", "list", "-o", "yaml")
+	out, _, err := s.kmoot(t, "moot", "list", "-o", "yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, "yaml", out, "kind: MootList", "name: "+contextMoot, "namespace: "+contextNS)
-	if _, _, err := s.kmctl(t, "moot", "list", "-o", "toml"); err == nil {
+	if _, _, err := s.kmoot(t, "moot", "list", "-o", "toml"); err == nil {
 		t.Error("an unknown -o format must be refused")
 	}
 }
@@ -61,7 +61,7 @@ func TestMootList_NoMootsSaysSo(t *testing.T) {
 	s.mu.Lock()
 	delete(s.objs, objKey("moots", "", contextMoot))
 	s.mu.Unlock()
-	out, stderr, err := s.kmctl(t, "moot", "list")
+	out, stderr, err := s.kmoot(t, "moot", "list")
 	if err != nil || out != "" || !strings.Contains(stderr, "No Moots found.") {
 		t.Fatalf("out %q stderr %q err %v", out, stderr, err)
 	}
@@ -83,7 +83,7 @@ func TestCrewList_MootColumnIsTheOwnersOwnName(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.add("crews", contextNS, "guide", map[string]any{"status": map[string]any{"ready": true, "phase": "Ready"}})
 	s.add("crews", "elsewhere", "stray", map[string]any{"status": map[string]any{"ready": true, "phase": "Ready"}})
-	out, _, err := s.kmctl(t, "crew", "list", "-A")
+	out, _, err := s.kmoot(t, "crew", "list", "-A")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestCrewList_MootColumnSaysWhenTheMootsCannotBeListed(t *testing.T) {
 		}
 		return 0, ""
 	}
-	out, stderr, err := s.kmctl(t, "crew", "list")
+	out, stderr, err := s.kmoot(t, "crew", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,11 +123,11 @@ func TestCrewList_MootColumnSaysWhenTheMootsCannotBeListed(t *testing.T) {
 
 func TestMootCreate_CreatesAClusterScopedMootWithOnlyThePattern(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "moot", "create", "pilot", "--namespace-pattern", "moot-*")
+	out, _, err := s.kmoot(t, "moot", "create", "pilot", "--namespace-pattern", "moot-*")
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, "create", out, "moot/pilot created", "kmctl moot list")
+	assertContains(t, "create", out, "moot/pilot created", "kubectl kmoot moot list")
 	obj := s.objs[objKey("moots", "", "pilot")]
 	if obj == nil {
 		t.Fatal("the Moot was not stored cluster scoped")
@@ -144,7 +144,7 @@ func TestMootCreate_CreatesAClusterScopedMootWithOnlyThePattern(t *testing.T) {
 
 func TestMootCreate_WithoutAPatternLeavesTheInstallDefault(t *testing.T) {
 	s := newFakeAPIServer(t)
-	if _, _, err := s.kmctl(t, "moot", "create", "pilot"); err != nil {
+	if _, _, err := s.kmoot(t, "moot", "create", "pilot"); err != nil {
 		t.Fatal(err)
 	}
 	if _, has := s.objs[objKey("moots", "", "pilot")]["spec"]; has {
@@ -154,7 +154,7 @@ func TestMootCreate_WithoutAPatternLeavesTheInstallDefault(t *testing.T) {
 
 func TestMootCreate_DryRunStoresNothing(t *testing.T) {
 	s := newFakeAPIServer(t)
-	out, _, err := s.kmctl(t, "moot", "create", "pilot", "--dry-run")
+	out, _, err := s.kmoot(t, "moot", "create", "pilot", "--dry-run")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestMootCreate_RefusesWhatTheAPIServerWouldRefuse(t *testing.T) {
 		"result too long":       {strings.Repeat("a", 60), "--namespace-pattern", "moot-*"},
 		"result ends in hyphen": {"pilot", "--namespace-pattern", "*-"},
 	} {
-		if _, _, err := s.kmctl(t, append([]string{"moot", "create"}, args...)...); err == nil {
+		if _, _, err := s.kmoot(t, append([]string{"moot", "create"}, args...)...); err == nil {
 			t.Errorf("%s: %v was sent to the cluster", name, args)
 		}
 	}
@@ -187,12 +187,12 @@ func TestMootCreate_RefusesWhatTheAPIServerWouldRefuse(t *testing.T) {
 func TestMootDelete_NamesTheCrewsAndWhatGoesAndOffersAnExportFirst(t *testing.T) {
 	s := newFakeAPIServer(t)
 	addProjectMoot(s, "pilot", "moot-pilot", "created", "guide", "judge")
-	out, stderr, err := s.kmctlWithInput(t, "y\n", "moot", "delete", "pilot")
+	out, stderr, err := s.kmootWithInput(t, "y\n", "moot", "delete", "pilot")
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, "notice", stderr, "2 crew(s): guide, judge", "all their data", "the namespace moot-pilot it owns", "no way back",
-		"kmctl memory export guide -n moot-pilot --scope moot", "Delete Moot pilot")
+		"kubectl kmoot memory export guide -n moot-pilot --scope moot", "Delete Moot pilot")
 	assertContains(t, "deleted", out, "moot/pilot deleted")
 	if _, there := s.objs[objKey("moots", "", "pilot")]; there {
 		t.Error("the Moot was not deleted")
@@ -205,7 +205,7 @@ func TestMootDelete_NamesTheCrewsAndWhatGoesAndOffersAnExportFirst(t *testing.T)
 func TestMootDelete_AnswerNoChangesNothing(t *testing.T) {
 	s := newFakeAPIServer(t)
 	addProjectMoot(s, "pilot", "pilot", "created")
-	_, _, err := s.kmctlWithInput(t, "n\n", "moot", "delete", "pilot")
+	_, _, err := s.kmootWithInput(t, "n\n", "moot", "delete", "pilot")
 	if err == nil {
 		t.Fatal("an answer other than y must abort")
 	}
@@ -218,14 +218,14 @@ func TestMootDelete_YesSkipsTheQuestionAndDryRunAsksNothing(t *testing.T) {
 	s := newFakeAPIServer(t)
 	addProjectMoot(s, "pilot", "pilot", "created")
 	addProjectMoot(s, "other", "other", "created")
-	out, stderr, err := s.kmctl(t, "moot", "delete", "other", "--dry-run")
+	out, stderr, err := s.kmoot(t, "moot", "delete", "other", "--dry-run")
 	if err != nil || strings.Contains(stderr, "[y/N]") || !strings.Contains(out, "moot/other deleted (dry run)") {
 		t.Fatalf("dry run: out %q stderr %q err %v", out, stderr, err)
 	}
 	if _, there := s.objs[objKey("moots", "", "other")]; !there {
 		t.Error("a dry run deleted the Moot")
 	}
-	if _, stderr, err = s.kmctl(t, "moot", "delete", "pilot", "--yes"); err != nil || strings.Contains(stderr, "[y/N]") {
+	if _, stderr, err = s.kmoot(t, "moot", "delete", "pilot", "--yes"); err != nil || strings.Contains(stderr, "[y/N]") {
 		t.Fatalf("yes: stderr %q err %v", stderr, err)
 	}
 	if _, there := s.objs[objKey("moots", "", "pilot")]; there {
@@ -236,7 +236,7 @@ func TestMootDelete_YesSkipsTheQuestionAndDryRunAsksNothing(t *testing.T) {
 func TestMootDelete_ADefaultMootKeepsItsNamespaceAndSaysSo(t *testing.T) {
 	s := newFakeAPIServer(t)
 	addProjectMoot(s, "crew-demo", "crew-demo", "used")
-	_, stderr, err := s.kmctl(t, "moot", "delete", "crew-demo", "--yes")
+	_, stderr, err := s.kmoot(t, "moot", "delete", "crew-demo", "--yes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestMootDelete_ADefaultMootKeepsItsNamespaceAndSaysSo(t *testing.T) {
 func TestMootDelete_AMootYouCannotSeeIsNotFound(t *testing.T) {
 	s := newFakeAPIServer(t)
 	stderr, code := s.run(t, "moot", "delete", "nope", "--yes")
-	wantInStderr(t, stderr, code, []string{`no Moot named "nope" that you may see`, "kmctl moot list"}, nil)
+	wantInStderr(t, stderr, code, []string{`no Moot named "nope" that you may see`, "kubectl kmoot moot list"}, nil)
 }
 
 func TestMootDelete_RefusedByRBACIsReported(t *testing.T) {
@@ -268,7 +268,7 @@ func TestMootDelete_RefusedByRBACIsReported(t *testing.T) {
 func TestMootDelete_AnAdoptedNamespaceGoesToo(t *testing.T) {
 	s := newFakeAPIServer(t)
 	addProjectMoot(s, "pilot", "pilot", "adopted", "guide")
-	_, stderr, err := s.kmctl(t, "moot", "delete", "pilot", "--yes")
+	_, stderr, err := s.kmoot(t, "moot", "delete", "pilot", "--yes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestMootDelete_AMootWithNoNamespaceYetIsFoundByName(t *testing.T) {
 	s := newFakeAPIServer(t)
 	s.reports = func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
 	s.add("moots", "", "stuck", map[string]any{"status": map[string]any{}})
-	out, _, err := s.kmctl(t, "moot", "delete", "stuck", "--yes")
+	out, _, err := s.kmoot(t, "moot", "delete", "stuck", "--yes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,14 +294,14 @@ func TestMootCompletion_OffersTheNamesOfTheMootsYouMaySee(t *testing.T) {
 	s := newFakeAPIServer(t)
 	addProjectMoot(s, "pilot", "pilot", "created")
 	addProjectMoot(s, "hello", "hello", "created")
-	out, _, err := s.kmctl(t, "__complete", "moot", "delete", "pi")
+	out, _, err := s.kmoot(t, "__complete", "moot", "delete", "pi")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out, "pilot") || strings.Contains(out, "hello") || strings.Contains(out, contextMoot+"\n") {
 		t.Errorf("a prefix keeps only the matching Moots:\n%s", out)
 	}
-	if out, _, _ = s.kmctl(t, "__complete", "moot", "delete", "pilot", ""); strings.Contains(out, "pilot\n") {
+	if out, _, _ = s.kmoot(t, "__complete", "moot", "delete", "pilot", ""); strings.Contains(out, "pilot\n") {
 		t.Errorf("a second argument is no Moot name:\n%s", out)
 	}
 	s.refuse = func(r *http.Request) (int, string) {
@@ -310,7 +310,7 @@ func TestMootCompletion_OffersTheNamesOfTheMootsYouMaySee(t *testing.T) {
 		}
 		return 0, ""
 	}
-	if out, _, _ = s.kmctl(t, "__complete", "moot", "delete", ""); strings.Contains(out, "pilot") {
+	if out, _, _ = s.kmoot(t, "__complete", "moot", "delete", ""); strings.Contains(out, "pilot") {
 		t.Errorf("a list that fails completes nothing:\n%s", out)
 	}
 }

@@ -42,7 +42,7 @@ STUB
 # run_script DIR: run the script with only the stubs and system tools on PATH; sets rc and out.
 run_script() {
   rc=0
-  out="$(PATH="$1:/usr/bin:/bin" KMCTL=/bin/true E2E_TARGET_FILE="${work}/target.txt" \
+  out="$(PATH="$1:/usr/bin:/bin" KMOOT_BIN=/bin/true E2E_TARGET_FILE="${work}/target.txt" \
     GITHUB_STEP_SUMMARY="${work}/summary.md" "${script}" 2>&1)" || rc=$?
 }
 

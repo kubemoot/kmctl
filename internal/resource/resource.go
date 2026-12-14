@@ -115,7 +115,7 @@ var (
 		},
 	}
 	// Moot is a project's durable layer: cluster scoped, named for the project, and owning the one
-	// namespace its pattern names (status.namespace). kmctl lists Moots through the operator's
+	// namespace its pattern names (status.namespace). kmoot lists Moots through the operator's
 	// reports API, which shows a person only the Moots whose namespace they may view.
 	Moot = Kind{
 		Plural:   "moots",

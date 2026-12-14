@@ -27,7 +27,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
-// runOpts is how a test runs kmctl the way main does: whether stderr counts as a
+// runOpts is how a test runs kmoot the way main does: whether stderr counts as a
 // terminal, and the environment report reads.
 type runOpts struct {
 	styled bool
@@ -100,7 +100,7 @@ func TestErrors_CrewNowhere(t *testing.T) {
 	got, code := s.run(t, "conversation", "ask", "ghost", "hi")
 	wantStderr(t, "no such crew", got, code,
 		"Error: no crew \"ghost\" in namespace \"team-a\"; no namespace has a crew of that name\n"+
-			"Hint: Find it in every namespace with: kmctl crew list -A\n")
+			"Hint: Find it in every namespace with: kubectl kmoot crew list -A\n")
 }
 
 func TestErrors_CrewLookupForbiddenAcrossCluster(t *testing.T) {
@@ -114,7 +114,7 @@ func TestErrors_CrewLookupForbiddenAcrossCluster(t *testing.T) {
 	got, code := s.run(t, "conversation", "ask", "homelab-pilot", "hi")
 	wantStderr(t, "no cluster-wide list", got, code,
 		"Error: no crew \"homelab-pilot\" in namespace \"team-a\"\n"+
-			"Hint: Pass its namespace with -n. Find it in every namespace with: kmctl crew list -A\n")
+			"Hint: Pass its namespace with -n. Find it in every namespace with: kubectl kmoot crew list -A\n")
 }
 
 func TestErrors_GatewayNotFound(t *testing.T) {
@@ -124,7 +124,7 @@ func TestErrors_GatewayNotFound(t *testing.T) {
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "gateway 404", got, code,
 		"Error: the Moot door of namespace \"team-a\" was not found\n"+
-			"Hint: Check the crew with: kmctl crew get demo -n team-a\n")
+			"Hint: Check the crew with: kubectl kmoot crew get demo -n team-a\n")
 }
 
 func TestErrors_GatewayNotReady(t *testing.T) {
@@ -133,7 +133,7 @@ func TestErrors_GatewayNotReady(t *testing.T) {
 	got, code := s.run(t, "conversation", "ask", "demo", "hi") // the fake answers 503 for a gateway with no endpoints
 	wantStderr(t, "gateway 503", got, code,
 		"Error: the Moot door of namespace \"team-a\" is not ready\n"+
-			"Hint: Its pods may still be starting. Check the crew with: kmctl crew get demo -n team-a\n")
+			"Hint: Its pods may still be starting. Check the crew with: kubectl kmoot crew get demo -n team-a\n")
 }
 
 func TestErrors_GatewayHTTPError(t *testing.T) {
@@ -160,7 +160,7 @@ func TestErrors_StreamCut(t *testing.T) {
 	got, code := s.run(t, "conversation", "ask", "demo", "hi", "-o", "plain")
 	wantStderr(t, "stream cut", got, code,
 		"Error: the discussion stream closed before the crew answered; the discussion may still finish\n"+
-			"Hint: Reattach: kmctl --kubeconfig "+s.kubeconfig+" conversation watch demo c-1 -n team-a\n")
+			"Hint: Reattach: kubectl kmoot --kubeconfig "+s.kubeconfig+" conversation watch demo c-1 -n team-a\n")
 }
 
 func TestErrors_UnknownOutputMode(t *testing.T) {
@@ -170,7 +170,7 @@ func TestErrors_UnknownOutputMode(t *testing.T) {
 
 	s.srv.Close() // the format is checked before the cluster is called
 	got, code = s.run(t, "crew", "list", "-o", "table")
-	wantStderr(t, "crew list -o table", got, code, "Error: unsupported output format \"table\" (want one of \"yaml\", \"json\", \"kyaml\", \"name\")\nHint: Usage: kmctl crew list [flags] (see kmctl crew list --help)\n")
+	wantStderr(t, "crew list -o table", got, code, "Error: unsupported output format \"table\" (want one of \"yaml\", \"json\", \"kyaml\", \"name\")\nHint: Usage: kubectl kmoot crew list [flags] (see kubectl kmoot crew list --help)\n")
 }
 
 func TestErrors_BadFlagsAndArgs(t *testing.T) {
@@ -179,14 +179,14 @@ func TestErrors_BadFlagsAndArgs(t *testing.T) {
 		want string
 	}{
 		{[]string{"crew", "list", "--bogus"},
-			"Error: unknown flag: --bogus\nHint: Usage: kmctl crew list [flags] (see kmctl crew list --help)\n"},
+			"Error: unknown flag: --bogus\nHint: Usage: kubectl kmoot crew list [flags] (see kubectl kmoot crew list --help)\n"},
 		{[]string{"conversation", "ask", "demo"},
-			"Error: accepts 2 arg(s), received 1\nHint: Usage: kmctl conversation ask CREW MESSAGE [flags] (see kmctl conversation ask --help)\n"},
+			"Error: accepts 2 arg(s), received 1\nHint: Usage: kubectl kmoot conversation ask CREW MESSAGE [flags] (see kubectl kmoot conversation ask --help)\n"},
 		{[]string{"conversation", "ask", "demo", "hi", "--timeout", "soon"},
 			"Error: invalid argument \"soon\" for \"--timeout\" flag: must be a duration like \"30s\" or \"5m\"\n" +
-				"Hint: Usage: kmctl conversation ask CREW MESSAGE [flags] (see kmctl conversation ask --help)\n"},
+				"Hint: Usage: kubectl kmoot conversation ask CREW MESSAGE [flags] (see kubectl kmoot conversation ask --help)\n"},
 		{[]string{"frobnicate"},
-			"Error: unknown command \"frobnicate\" for \"kmctl\"\nHint: Usage: kmctl [flags] (see kmctl --help)\n"},
+			"Error: unknown command \"frobnicate\" for \"kubectl kmoot\"\nHint: Usage: kubectl kmoot [flags] (see kubectl kmoot --help)\n"},
 	}
 	for _, c := range cases {
 		got, code := runKmctl(t, runOpts{}, c.args...)
@@ -202,12 +202,12 @@ func TestErrors_ClusterUnreachable(t *testing.T) {
 		got, code := s.run(t, args...)
 		wantStderr(t, strings.Join(args, " "), got, code,
 			"Error: cannot reach the Kubernetes API server (context \"fake\")\n"+
-				"Hint: Check that the cluster is running and the context points at it: kmctl status\n")
+				"Hint: Check that the cluster is running and the context points at it: kubectl kmoot status\n")
 	}
 }
 
 func TestErrors_NoKubeconfig(t *testing.T) {
-	// An empty kubeconfig has no context; kmctl fails before any network call and
+	// An empty kubeconfig has no context; kmoot fails before any network call and
 	// never falls back to client-go's localhost:8080, whatever listens there.
 	empty := filepath.Join(t.TempDir(), "empty")
 	if err := os.WriteFile(empty, nil, 0o600); err != nil {
@@ -260,7 +260,7 @@ func TestErrors_Forbidden(t *testing.T) {
 	got, code = s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "403 on the port-forward", got, code,
 		"Error: you are not allowed to reach the Moot door of namespace \"team-a\"\n"+
-			"Hint: kmctl port-forwards to it, which takes get on services, list on pods, and create on pods/portforward; check yours with: kubectl auth can-i create pods/portforward -n team-a\n")
+			"Hint: kmoot port-forwards to it, which takes get on services, list on pods, and create on pods/portforward; check yours with: kubectl auth can-i create pods/portforward -n team-a\n")
 }
 
 func TestErrors_GatewayHasNoReadyPod(t *testing.T) {
@@ -269,7 +269,7 @@ func TestErrors_GatewayHasNoReadyPod(t *testing.T) {
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "no ready pod", got, code,
 		"Error: the Moot door of namespace \"team-a\" is not ready: the service team-a/moot-door has no ready pod\n"+
-			"Hint: Its pods may still be starting. Check the crew with: kmctl crew get demo -n team-a\n")
+			"Hint: Its pods may still be starting. Check the crew with: kubectl kmoot crew get demo -n team-a\n")
 }
 
 func TestErrors_GatewayServiceSelectsNoPods(t *testing.T) {
@@ -287,15 +287,15 @@ func TestErrors_GatewayPortForwardFails(t *testing.T) {
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "forward failed", got, code,
 		"Error: could not reach the Moot door of namespace \"team-a\"\n"+
-			"Hint: kmctl port-forwards to it, as kubectl port-forward does; check that you can with: kubectl port-forward -n team-a svc/moot-door 8080:80\n")
+			"Hint: kmoot port-forwards to it, as kubectl port-forward does; check that you can with: kubectl port-forward -n team-a svc/moot-door 8080:80\n")
 }
 
 func TestErrors_ObjectNotFound(t *testing.T) {
 	s := newFakeAPIServer(t)
 	cases := map[string]string{
-		"crew":    "Error: no crew \"ghost\" in namespace \"team-a\"\nHint: Find it in every namespace with: kmctl crew list -A\n",
-		"prompt":  "Error: no prompt module \"ghost\" in namespace \"team-a\"\nHint: Find it in every namespace with: kmctl prompt list -A\n",
-		"fitness": "Error: no fitness suite \"ghost\" in namespace \"team-a\"\nHint: Find it in every namespace with: kmctl fitness list -A\n",
+		"crew":    "Error: no crew \"ghost\" in namespace \"team-a\"\nHint: Find it in every namespace with: kubectl kmoot crew list -A\n",
+		"prompt":  "Error: no prompt module \"ghost\" in namespace \"team-a\"\nHint: Find it in every namespace with: kubectl kmoot prompt list -A\n",
+		"fitness": "Error: no fitness suite \"ghost\" in namespace \"team-a\"\nHint: Find it in every namespace with: kubectl kmoot fitness list -A\n",
 	}
 	for noun, want := range cases {
 		got, code := s.run(t, noun, "get", "ghost")
@@ -309,7 +309,7 @@ func TestErrors_KubemootNotInstalled(t *testing.T) {
 	got, code := s.run(t, "crew", "list")
 	wantStderr(t, "no kubemoot.ai", got, code,
 		"Error: the cluster does not serve the Kubemoot API (kubemoot.ai)\n"+
-			"Hint: Check that Kubemoot is installed and the context is the right one: kmctl status\n")
+			"Hint: Check that Kubemoot is installed and the context is the right one: kubectl kmoot status\n")
 }
 
 func TestErrors_UnknownKind(t *testing.T) {
@@ -317,7 +317,7 @@ func TestErrors_UnknownKind(t *testing.T) {
 	got, code := s.run(t, "apply", "-f", writeManifest(t, "apiVersion: kubemoot.ai/v1alpha1\nkind: Crw\nmetadata:\n  name: demo\n"))
 	wantStderr(t, "apply kind Crw", got, code,
 		"Error: the cluster has no such Kubemoot kind: no matches for kind \"Crw\" in version \"kubemoot.ai/v1alpha1\"\n"+
-			"Hint: Check the kind's spelling; kmctl status shows whether Kubemoot is installed\n")
+			"Hint: Check the kind's spelling; kubectl kmoot status shows whether Kubemoot is installed\n")
 }
 
 func TestErrors_MissingManifest(t *testing.T) {
@@ -331,7 +331,7 @@ func TestErrors_VerboseShowsTheCause(t *testing.T) {
 	s.srv.Close()
 	s.gw.Close()
 	const head = "Error: cannot reach the Kubernetes API server (context \"fake\")\n" +
-		"Hint: Check that the cluster is running and the context points at it: kmctl status\n"
+		"Hint: Check that the cluster is running and the context points at it: kubectl kmoot status\n"
 	for _, c := range []struct {
 		label string
 		o     runOpts
@@ -339,7 +339,7 @@ func TestErrors_VerboseShowsTheCause(t *testing.T) {
 	}{
 		{"--verbose", runOpts{}, []string{"--verbose"}},
 		{"-v", runOpts{}, []string{"-v"}},
-		{"KMCTL_DEBUG=1", runOpts{env: map[string]string{"KMCTL_DEBUG": "1"}}, nil},
+		{"KMOOT_DEBUG=1", runOpts{env: map[string]string{"KMOOT_DEBUG": "1"}}, nil},
 	} {
 		args := append([]string{"--kubeconfig", s.kubeconfig, "crew", "list"}, c.flag...)
 		got, code := runKmctl(t, c.o, args...)
@@ -347,9 +347,9 @@ func TestErrors_VerboseShowsTheCause(t *testing.T) {
 			t.Errorf("%s adds the underlying error on a third line, got %d:\n%s", c.label, code, got)
 		}
 	}
-	got, _ := runKmctl(t, runOpts{env: map[string]string{"KMCTL_DEBUG": "0"}}, "--kubeconfig", s.kubeconfig, "crew", "list")
+	got, _ := runKmctl(t, runOpts{env: map[string]string{"KMOOT_DEBUG": "0"}}, "--kubeconfig", s.kubeconfig, "crew", "list")
 	if got != head {
-		t.Errorf("KMCTL_DEBUG=0 is not verbose, got:\n%s", got)
+		t.Errorf("KMOOT_DEBUG=0 is not verbose, got:\n%s", got)
 	}
 }
 
@@ -359,7 +359,7 @@ func TestErrors_StyledOnlyOnATerminal(t *testing.T) {
 		t.Errorf("non-terminal stderr has no escape codes: %q", plain)
 	}
 	styled, code := runKmctl(t, runOpts{styled: true}, "frobnicate")
-	if code != 2 || !strings.Contains(styled, "\x1b[") || !strings.Contains(styled, "unknown command \"frobnicate\" for \"kmctl\"") {
+	if code != 2 || !strings.Contains(styled, "\x1b[") || !strings.Contains(styled, "unknown command \"frobnicate\" for \"kubectl kmoot\"") {
 		t.Errorf("terminal stderr colors the labels and keeps the message, got %q", styled)
 	}
 }
@@ -369,7 +369,7 @@ func TestErrors_ExplainedErrorPassesThrough(t *testing.T) {
 	if got := explain(fmt.Errorf("wrapped: %w", e), NewRootCommand(), client.NewFactory()); got != e {
 		t.Errorf("an explanation a command gave is kept, got %+v", got)
 	}
-	plain := errors.New("something kmctl does not know")
+	plain := errors.New("something kmoot does not know")
 	if got := explain(plain, NewRootCommand(), client.NewFactory()); got.Message != plain.Error() || got.Hint != "" {
 		t.Errorf("an unknown error keeps its text with no hint, got %+v", got)
 	}
@@ -408,7 +408,7 @@ func TestExitCode(t *testing.T) {
 	}{
 		{"a failure", errors.New("boom"), 1},
 		{"a usage mistake", usageError{errors.New("bad flag")}, 2},
-		{"an unknown command", errors.New(`unknown command "x" for "kmctl"`), 2},
+		{"an unknown command", errors.New(`unknown command "x" for "kubectl kmoot"`), 2},
 		{"every agent failed", fmt.Errorf("wrapped: %w", conversation.ErrAllFailed), 3},
 		{"an explicit code", exitError{code: 7, err: errors.New("x")}, 7},
 		{"a usage mistake that is also explained", usageError{clierr.New("m", "h", nil)}, 2},
@@ -442,7 +442,7 @@ func TestErrors_GatewayNotReadyShowsItsOwnReason(t *testing.T) {
 	got, code := s.run(t, "conversation", "ask", "demo", "hi")
 	wantStderr(t, "503 with a reason", got, code,
 		"Error: the Moot door of namespace \"team-a\" is not ready: the bus is not connected yet\n"+
-			"Hint: Its pods may still be starting. Check the crew with: kmctl crew get demo -n team-a\n")
+			"Hint: Its pods may still be starting. Check the crew with: kubectl kmoot crew get demo -n team-a\n")
 }
 
 func TestNotReadyMessage(t *testing.T) {
@@ -501,7 +501,7 @@ func TestRequiredFlagMissing_TableCoversEveryCommand(t *testing.T) {
 		}
 	}
 	walk(newRootCommand(client.NewFactory()))
-	want := []string{"kmctl memory import --file", "kmctl model add --model-server"}
+	want := []string{"kubectl kmoot memory import --file", "kubectl kmoot model add --model-server"}
 	sort.Strings(found)
 	if !reflect.DeepEqual(found, want) {
 		t.Errorf("commands with a required flag = %v, want %v: add the new one to the table above", found, want)

@@ -36,7 +36,7 @@ type dryRow struct {
 }
 
 const (
-	menuNoteHas  = "already has Kubemoot 0.96.0; kmctl does not install over it"
+	menuNoteHas  = "already has Kubemoot 0.96.0; kmoot does not install over it"
 	menuNoteDead = "did not answer in 300ms"
 )
 
@@ -129,7 +129,7 @@ func dryRows(t *testing.T, manifests string) []dryRow {
 				"/etc/containerd/certs.d/harbor.test/hosts.toml", "http://harbor.test, TLS not verified"}, wantAbsent: []string{"s3cr3t"}},
 		{name: "yes/private registry+auth on an existing cluster", yes: true, smi: smi5070, contexts: matrixContexts,
 			opts: Options{Context: "ok", ModelServer: "cpu", Version: "0.98.0-rc.5", Source: "oci+http://harbor.test/kubemoot", InsecureRegistry: true, RegistryAuth: regAuth, Manifests: manifests},
-			want: []string{"Registry harbor.test, credentials from", "pull secret kubemoot-registry-auth", "Warning: kmctl did not make ok", "harbor.test"}, wantAbsent: []string{"containerd's certs.d", "s3cr3t"}},
+			want: []string{"Registry harbor.test, credentials from", "pull secret kubemoot-registry-auth", "Warning: kmoot did not make ok", "harbor.test"}, wantAbsent: []string{"containerd's certs.d", "s3cr3t"}},
 		{name: "yes/private registry+auth on docker-desktop", yes: true, smi: smi5070, contexts: map[string]string{"docker-desktop": "ok"},
 			opts:    Options{Context: "docker-desktop", ModelServer: "cpu", Version: "0.98.0-rc.5", Source: "oci+http://harbor.test/kubemoot", InsecureRegistry: true, RegistryAuth: regAuth, Manifests: manifests},
 			wantErr: "Docker Desktop's Kubernetes cannot download images from harbor.test", wantAbsent: []string{"s3cr3t"}},
@@ -255,7 +255,7 @@ func TestDryRunMatrix(t *testing.T) {
 			rig, ollama := matrixRig(t, r)
 			o := r.opts
 			o.DryRun, o.Yes = true, r.yes
-			o.RealCommand = "kmctl install (" + strings.ReplaceAll(r.name, "+", " and ") + ")"
+			o.RealCommand = "kubectl kmoot install (" + strings.ReplaceAll(r.name, "+", " and ") + ")"
 			if o.KindName == "" {
 				o.KindName = DefaultKindName
 			}

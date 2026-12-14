@@ -153,7 +153,7 @@ func LoadRecord(path string) (*Record, error) {
 	if torn != "" {
 		// A torn append (the process died mid-write) leaves a partial last line: the line is dropped, and the file is
 		// rewritten whole so the next append does not join it.
-		fmt.Fprintf(os.Stderr, "kmctl: dropped a partial last line of %s (%q); the record is otherwise intact\n", path, torn)
+		fmt.Fprintf(os.Stderr, "kmoot: dropped a partial last line of %s (%q); the record is otherwise intact\n", path, torn)
 		if err := rec.rewrite(); err != nil {
 			return nil, err
 		}
@@ -310,7 +310,7 @@ func (r *Record) Add(key, value string) error {
 	return f.Close()
 }
 
-// SetOnce records a single-valued key; the first writer wins, so a rerun cannot turn "kmctl created
+// SetOnce records a single-valued key; the first writer wins, so a rerun cannot turn "kmoot created
 // this cluster" into "the user did".
 func (r *Record) SetOnce(key, value string) error {
 	if r.Get(key) != "" {

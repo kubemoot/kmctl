@@ -24,7 +24,7 @@ const MaxReasonLength = 200
 // lives; the API server accepts nothing shorter than ten minutes.
 const MintedTokenTTL = 10 * time.Minute
 
-// Caller is who kmctl is at a crew's gateway.
+// Caller is who kmoot is at a crew's gateway.
 type Caller struct {
 	// ServiceAccount is "NAMESPACE/NAME": a ServiceAccount to mint a short-lived
 	// token for, when the kubeconfig has no bearer token of its own (it signs in
@@ -33,8 +33,8 @@ type Caller struct {
 	// Audiences bind a minted token to the audiences the namespace's Moot declares in
 	// spec.door.access.tokenAudiences.
 	Audiences []string
-	// OIDCIssuer and OIDCClientID replace the issuer and kmctl's client id the namespace Moot's
-	// spec.door.access.oidc names, for "kmctl login" and the conversation commands.
+	// OIDCIssuer and OIDCClientID replace the issuer and kmoot's client id the namespace Moot's
+	// spec.door.access.oidc names, for "kubectl kmoot login" and the conversation commands.
 	OIDCIssuer, OIDCClientID string
 	// Bearer is a person's OIDC ID token, set by the command once it has found one for a
 	// crew that verifies OIDC tokens. It is sent in place of the kubeconfig's token, and is

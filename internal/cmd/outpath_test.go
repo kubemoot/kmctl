@@ -11,10 +11,10 @@ import (
 // except the deprecated spelling, which is hidden and says what replaced it.
 func TestOutputFlag_PathCommandsUseTheirOwnFlag(t *testing.T) {
 	for _, c := range []struct{ path, flag string }{
-		{"kmctl create", "dir"}, {"kmctl memory export", "dir"},
-		{"kmctl fitness download", "output-file"}, {"kmctl conversation export", "output-file"},
+		{"kubectl kmoot create", "dir"}, {"kubectl kmoot memory export", "dir"},
+		{"kubectl kmoot fitness download", "output-file"}, {"kubectl kmoot conversation export", "output-file"},
 	} {
-		cmd, _, err := NewRootCommand().Find(strings.Fields(c.path)[1:])
+		cmd, _, err := NewRootCommand().Find(strings.Fields(c.path)[2:])
 		if err != nil {
 			t.Fatal(err)
 		}

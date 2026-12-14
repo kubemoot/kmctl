@@ -27,7 +27,7 @@ func TestBusInitOverridesReachTheContainerInKind(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	kubeconfig := filepath.Join(t.TempDir(), "kubeconfig")
-	name := "kmctl-businit-test"
+	name := "kmoot-businit-test"
 	env := append(os.Environ(), "KUBECONFIG="+kubeconfig)
 	sh := func(stdin string, args ...string) string {
 		cmd := exec.CommandContext(ctx, args[0], args[1:]...)

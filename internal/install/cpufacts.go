@@ -18,7 +18,7 @@ const (
 )
 
 // CPUFacts is what the installer files say about the CPU model server: its chat model, endpoint and memory, its image
-// and what each download weighs. Nothing here is a constant of kmctl for a release that says it; a size the files do
+// and what each download weighs. Nothing here is a constant of kmoot for a release that says it; a size the files do
 // not give is 0, said as "size not known".
 type CPUFacts struct {
 	Model     string         // the chat model the quickstart's Ollama downloads (operator-values.yaml)

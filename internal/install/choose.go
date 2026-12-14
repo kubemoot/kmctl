@@ -25,7 +25,7 @@ type Options struct {
 	// OllamaHost is the OLLAMA_HOST environment variable: the address Ollama itself is told to use, looked at
 	// after --model-endpoint.
 	OllamaHost string
-	Rerun      bool   // --rerun: go on into an install kmctl recorded
+	Rerun      bool   // --rerun: go on into an install kmoot recorded
 	Yes        bool   // --yes: do not ask for confirmation
 	Ask        string // --ask: a question to put to the crew at the end (CI); none by default
 	Chart      string // --chart: a chart path or OCI reference
@@ -364,7 +364,7 @@ func modelOptions(found []HostServer, cpuFits bool) []huh.Option[string] {
 		opts = append(opts, huh.NewOption(upperFirst(h.Where()), prefixHost+strconv.Itoa(i)))
 	}
 	if len(found) == 0 {
-		opts = append(opts, huh.NewOption("Install Ollama from https://ollama.com/download, then run kmctl install again (nothing is changed now)", choiceOllama))
+		opts = append(opts, huh.NewOption("Install Ollama from https://ollama.com/download, then run kubectl kmoot install again (nothing is changed now)", choiceOllama))
 	}
 	if cpuFits {
 		opts = append(opts, huh.NewOption(upperFirst(cpuServerLine), choiceCPU))
@@ -435,7 +435,7 @@ func noRoomForCPU(mem MemoryReading, cpuModel string, need int64) error {
 	short := shortfall(mem, need).(*clierr.Error)
 	return clierr.New(fmt.Sprintf("%s The CPU model needs %s; with a model server on this machine the install needs only %s, and none was found. Nothing was changed.",
 		strings.TrimSuffix(short.Message, " Nothing was changed."), gib(need), gib(BaseMemoryMiB)),
-		"Install Ollama on this machine (https://ollama.com/download), pull a model (ollama pull "+cpuModel+"), and run kmctl install again: it finds and uses it. "+short.Hint, nil)
+		"Install Ollama on this machine (https://ollama.com/download), pull a model (ollama pull "+cpuModel+"), and run kubectl kmoot install again: it finds and uses it. "+short.Hint, nil)
 }
 
 // noAnswer is true for the note of a context whose API server did not answer the check.

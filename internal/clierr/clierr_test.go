@@ -34,10 +34,10 @@ func TestExplain(t *testing.T) {
 	}{
 		{"unreachable", fmt.Errorf("list: %w", refused),
 			`cannot reach the Kubernetes API server (context "lab")`,
-			"Check that the cluster is running and the context points at it: kmctl status"},
+			"Check that the cluster is running and the context points at it: kubectl kmoot status"},
 		{"unknown host", &net.DNSError{Name: "k8s.example", Err: "no such host"},
 			`cannot reach the Kubernetes API server (context "lab")`,
-			"Check that the cluster is running and the context points at it: kmctl status"},
+			"Check that the cluster is running and the context points at it: kubectl kmoot status"},
 		{"empty config", fmt.Errorf("build client: %w", clientcmd.ErrEmptyConfig),
 			"no Kubernetes cluster is configured (the kubeconfig has no current context)",
 			"Set KUBECONFIG or pass --kubeconfig, and pick a context with --context"},
@@ -63,14 +63,14 @@ func TestExplain(t *testing.T) {
 			"Ask a cluster admin for access, or check yours with: kubectl auth can-i --list"},
 		{"no kind match", &meta.NoKindMatchError{GroupKind: schema.GroupKind{Group: "kubemoot.ai", Kind: "Crw"}, SearchedVersions: []string{"v1alpha1"}},
 			`the cluster has no such Kubemoot kind: no matches for kind "Crw" in version "kubemoot.ai/v1alpha1"`,
-			"Check the kind's spelling; kmctl status shows whether Kubemoot is installed"},
+			"Check the kind's spelling; kubectl kmoot status shows whether Kubemoot is installed"},
 		{"no resource match", &meta.NoResourceMatchError{PartialResource: schema.GroupVersionResource{Group: "kubemoot.ai", Resource: "crw"}},
 			`the cluster has no such Kubemoot kind: no matches for kubemoot.ai/, Resource=crw`,
-			"Check the kind's spelling; kmctl status shows whether Kubemoot is installed"},
+			"Check the kind's spelling; kubectl kmoot status shows whether Kubemoot is installed"},
 		{"route missing", statusErr(404, metav1.StatusReasonNotFound, "the server could not find the requested resource (get crews.kubemoot.ai demo)",
 			&metav1.StatusDetails{Name: "demo", Kind: "crews"}),
 			"the cluster does not serve the Kubemoot API (kubemoot.ai)",
-			"Check that Kubemoot is installed and the context is the right one: kmctl status"},
+			"Check that Kubemoot is installed and the context is the right one: kubectl kmoot status"},
 		{"unknown error keeps its text", errors.New("something else"), "something else", ""},
 	}
 	for _, c := range cases {
@@ -185,8 +185,28 @@ func TestStyled(t *testing.T) {
 func TestDebug(t *testing.T) {
 	for value, want := range map[string]bool{"": false, "0": false, "false": false, "FALSE": false, "1": true, "true": true, "yes": true} {
 		if got := Debug(func(string) string { return value }); got != want {
-			t.Errorf("KMCTL_DEBUG=%q: got %v", value, got)
+			t.Errorf("KMOOT_DEBUG=%q: got %v", value, got)
 		}
+	}
+}
+
+// KMCTL_DEBUG was renamed with the binary and is not read as a fallback.
+func TestDebugIgnoresTheOldName(t *testing.T) {
+	if Debug(func(k string) string {
+		if k == "KMCTL_DEBUG" {
+			return "1"
+		}
+		return ""
+	}) {
+		t.Error("KMCTL_DEBUG turned debugging on")
+	}
+	if !Debug(func(k string) string {
+		if k == "KMOOT_DEBUG" {
+			return "1"
+		}
+		return ""
+	}) {
+		t.Error("KMOOT_DEBUG did not turn debugging on")
 	}
 }
 

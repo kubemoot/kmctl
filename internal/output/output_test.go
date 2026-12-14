@@ -30,7 +30,7 @@ func TestPrint_YAML(t *testing.T) {
 	}
 }
 
-// sampleObject is a Kubernetes object as kmctl prints it: nested maps, a list,
+// sampleObject is a Kubernetes object as kmoot prints it: nested maps, a list,
 // a number, a boolean, and strings a YAML parser could misread unquoted.
 func sampleObject() map[string]any {
 	return map[string]any{
@@ -210,7 +210,7 @@ func TestValidate(t *testing.T) {
 func crewWithManagedFields() *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "kubemoot.ai/v1alpha1", "kind": "Crew",
-		"metadata": map[string]any{"name": "demo", "managedFields": []any{map[string]any{"manager": "kmctl"}}},
+		"metadata": map[string]any{"name": "demo", "managedFields": []any{map[string]any{"manager": "kmoot"}}},
 	}}
 }
 

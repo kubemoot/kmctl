@@ -12,7 +12,7 @@ import (
 )
 
 // ToolCallingLabel is the catalog label of a model that can call tools, the
-// label every crew kmctl crew init scaffolds requires.
+// label every crew kubectl kmoot crew init scaffolds requires.
 const ToolCallingLabel = "capability/tool-calling"
 
 // CatalogPaths are the ModelServer status fields the catalog reads; add a path
@@ -28,7 +28,7 @@ var CatalogPaths = []string{
 	"status.models.labels",
 }
 
-// ModelAddPaths are the Model fields `kmctl model add` writes; the Tier 2
+// ModelAddPaths are the Model fields `kubectl kmoot model add` writes; the Tier 2
 // contract test checks each one against the CRD schema.
 var ModelAddPaths = []string{
 	"spec.serverRef",

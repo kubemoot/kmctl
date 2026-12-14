@@ -64,7 +64,7 @@ func exitCode(err error) int {
 
 // report runs root and, when it fails, writes the explained error to stderr and
 // returns the exit code. A declined confirmation prints "Cancelled." and is not a failure.
-// Verbose output comes from --verbose or KMCTL_DEBUG.
+// Verbose output comes from --verbose or KMOOT_DEBUG.
 func report(root *cobra.Command, f *client.Factory, stderr io.Writer, styled bool, getenv func(string) string) int {
 	cmd, err := root.ExecuteC()
 	if err == nil {
@@ -91,7 +91,7 @@ func report(root *cobra.Command, f *client.Factory, stderr io.Writer, styled boo
 	return exitCode(err)
 }
 
-// explain turns a command's error into the message kmctl prints: an explanation
+// explain turns a command's error into the message kmoot prints: an explanation
 // a command already gave, a usage mistake with the command's usage line, a named
 // Kubemoot object that does not exist, or a Kubernetes client failure.
 func explain(err error, cmd *cobra.Command, f *client.Factory) *clierr.Error {
@@ -212,7 +212,7 @@ func markArgErrors(c *cobra.Command) {
 	}
 }
 
-// kindNoun names a Kubemoot resource in messages, and the kmctl command that
+// kindNoun names a Kubemoot resource in messages, and the kmoot command that
 // lists it.
 type kindNoun struct{ name, command string }
 
@@ -237,7 +237,7 @@ func missingNamespace(err error) *clierr.Error {
 		return nil
 	}
 	return clierr.New(fmt.Sprintf("namespace %q does not exist", d.Name),
-		fmt.Sprintf("A Moot owns a namespace and the operator creates it: create the Moot with: kmctl moot create %s (the namespace is named for the Moot; --namespace-pattern changes that)", d.Name), err)
+		fmt.Sprintf("A Moot owns a namespace and the operator creates it: create the Moot with: kubectl kmoot moot create %s (the namespace is named for the Moot; --namespace-pattern changes that)", d.Name), err)
 }
 
 // missingObject explains a 404 for a named Kubemoot object, or returns nil.
@@ -261,5 +261,5 @@ func (n kindNoun) notIn(name, namespace string) string {
 
 // findHint names the command that lists this kind in every namespace.
 func (n kindNoun) findHint() string {
-	return fmt.Sprintf("Find it in every namespace with: kmctl %s list -A", n.command)
+	return fmt.Sprintf("Find it in every namespace with: kubectl kmoot %s list -A", n.command)
 }

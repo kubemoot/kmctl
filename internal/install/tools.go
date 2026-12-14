@@ -70,7 +70,7 @@ func (d *Deps) refuseMissing(m []MissingTool) error {
 		title = "Missing tools: " + toolNames(m)
 	}
 	lines := make([]string, 0, len(m)+2)
-	lines = append(lines, "Install what is missing, then run kmctl install again:")
+	lines = append(lines, "Install what is missing, then run kubectl kmoot install again:")
 	for _, t := range m {
 		lines = append(lines, "  "+t.Line())
 	}

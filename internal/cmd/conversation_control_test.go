@@ -27,15 +27,15 @@ func errorText(err error) string {
 
 const controlBase = "demo-discussion/api/v1/discussions/demo/" + convID
 
-// kmctlWithInput runs a command with stdin text, as an answer to a question.
-func (s *fakeAPIServer) kmctlWithInput(t *testing.T, input string, args ...string) (stdout, stderr string, err error) {
+// kmootWithInput runs a command with stdin text, as an answer to a question.
+func (s *fakeAPIServer) kmootWithInput(t *testing.T, input string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
-	return s.kmctlStdin(t, strings.NewReader(input), args...)
+	return s.kmootStdin(t, strings.NewReader(input), args...)
 }
 
-// kmctlStdin runs kmctl with the given stdin. A strings.Reader stands for a person at a terminal
+// kmootStdin runs kmoot with the given stdin. A strings.Reader stands for a person at a terminal
 // (see TestMain); an *os.File that is not a terminal is a script's stdin.
-func (s *fakeAPIServer) kmctlStdin(t *testing.T, in io.Reader, args ...string) (stdout, stderr string, err error) {
+func (s *fakeAPIServer) kmootStdin(t *testing.T, in io.Reader, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	f := client.NewFactory()
 	f.OpenService = s.openService
@@ -77,7 +77,7 @@ func TestConversationControls_SendTheVerb(t *testing.T) {
 		t.Run(verb, func(t *testing.T) {
 			s := newFakeAPIServer(t)
 			seen := serveControl(s, controlBase+"/"+verb, 200, `{"conversationId":"`+convID+`","action":"`+verb+`","threads":["t-1","t-2"]}`)
-			out, _, err := s.kmctl(t, "conversation", verb, "demo", convID, "--reason", "ticket 9")
+			out, _, err := s.kmoot(t, "conversation", verb, "demo", convID, "--reason", "ticket 9")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -114,7 +114,7 @@ func TestConversationControls_Errors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newFakeAPIServer(t)
 			serveControl(s, controlBase+"/"+c.verb, c.code, c.text)
-			_, _, err := s.kmctl(t, "conversation", c.verb, "demo", convID)
+			_, _, err := s.kmoot(t, "conversation", c.verb, "demo", convID)
 			if err == nil {
 				t.Fatal("want an error")
 			}
@@ -130,7 +130,7 @@ const erasureBody = `{"conversationId":"` + convID + `","threads":["t-1"],"delet
 func TestConversationDelete_PrintsTheErasureReport(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveControl(s, controlBase, 200, erasureBody)
-	out, errOut, err := s.kmctlWithInput(t, "y\n", "conversation", "delete", "demo", convID, "--reason", "erasure 88")
+	out, errOut, err := s.kmootWithInput(t, "y\n", "conversation", "delete", "demo", convID, "--reason", "erasure 88")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestConversationDelete_AsksFirst(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newFakeAPIServer(t)
 			seen := serveControl(s, controlBase, 200, erasureBody)
-			_, _, err := s.kmctlWithInput(t, input, "conversation", "delete", "demo", convID)
+			_, _, err := s.kmootWithInput(t, input, "conversation", "delete", "demo", convID)
 			if err == nil || !errors.Is(err, errCancelled) {
 				t.Fatalf("err = %v", err)
 			}
@@ -167,7 +167,7 @@ func TestConversationDelete_AsksFirst(t *testing.T) {
 func TestConversationDelete_YesAndForce(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveControl(s, controlBase, 200, erasureBody)
-	_, errOut, err := s.kmctl(t, "conversation", "delete", "demo", convID, "--yes", "--force")
+	_, errOut, err := s.kmoot(t, "conversation", "delete", "demo", convID, "--yes", "--force")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,14 +182,14 @@ func TestConversationDelete_YesAndForce(t *testing.T) {
 func TestConversationDelete_NoDryRun(t *testing.T) {
 	s := newFakeAPIServer(t)
 	seen := serveControl(s, controlBase, 200, erasureBody)
-	_, _, err := s.kmctl(t, "conversation", "delete", "demo", convID, "--dry-run", "--yes")
+	_, _, err := s.kmoot(t, "conversation", "delete", "demo", convID, "--dry-run", "--yes")
 	if err == nil || !strings.Contains(errorText(err), "offers no dry run") {
 		t.Fatalf("err = %v", err)
 	}
 	if seen.calls != 0 {
 		t.Error("--dry-run reached the gateway")
 	}
-	help, _, _ := s.kmctl(t, "conversation", "delete", "--help")
+	help, _, _ := s.kmoot(t, "conversation", "delete", "--help")
 	assertContains(t, "help", help, "offers no dry run")
 	if strings.Contains(help, "--dry-run") && !strings.Contains(help, "no --dry-run") {
 		t.Errorf("help advertises --dry-run:\n%s", help)
@@ -205,13 +205,13 @@ func TestConversationDelete_Errors(t *testing.T) {
 		"401": {401, "unauthorized", []string{"did not accept your Kubernetes token"}},
 		"403": {403, "forbidden", []string{"refused your identity"}},
 		"404": {404, "conversation not found", []string{"no conversation with that id that you may see on crew", "delete on crews/conversations", "can delete it with --reason", "kubemoot-conversation-controller"}},
-		"409": {409, "the conversation has a running discussion; stop it first, or pass force=true", []string{"has a running discussion", "--force", "kmctl conversation stop demo"}},
+		"409": {409, "the conversation has a running discussion; stop it first, or pass force=true", []string{"has a running discussion", "--force", "kubectl kmoot conversation stop demo"}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			s := newFakeAPIServer(t)
 			serveControl(s, controlBase, c.code, c.text)
-			_, _, err := s.kmctl(t, "conversation", "delete", "demo", convID, "--yes")
+			_, _, err := s.kmoot(t, "conversation", "delete", "demo", convID, "--yes")
 			if err == nil {
 				t.Fatal("want an error")
 			}
@@ -224,7 +224,7 @@ func TestConversationDelete_PartialFailurePrintsWhatWasRemoved(t *testing.T) {
 	s := newFakeAPIServer(t)
 	body := strings.Replace(erasureBody, `"kept"`, `"failed":["workspace kubemoot_workspace"],"kept"`, 1)
 	serveControl(s, controlBase, 500, body)
-	out, _, err := s.kmctl(t, "conversation", "delete", "demo", convID, "--yes")
+	out, _, err := s.kmoot(t, "conversation", "delete", "demo", convID, "--yes")
 	if err == nil {
 		t.Fatal("want an error")
 	}
@@ -235,7 +235,7 @@ func TestConversationDelete_PartialFailurePrintsWhatWasRemoved(t *testing.T) {
 func TestConversationDelete_ServerErrorWithoutReport(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveControl(s, controlBase, 500, "boom")
-	out, _, err := s.kmctl(t, "conversation", "delete", "demo", convID, "--yes")
+	out, _, err := s.kmoot(t, "conversation", "delete", "demo", convID, "--yes")
 	if err == nil || out != "" {
 		t.Fatalf("err %v, out %q", err, out)
 	}
@@ -253,7 +253,7 @@ func TestConversationControls_NoTokenInErrorsOrOutput(t *testing.T) {
 		serveControl(s, controlBase, 401, "unauthorized")
 		refuseExport(s, 401, "unauthorized")
 		t.Chdir(t.TempDir())
-		out, errOut, err := s.kmctl(t, args...)
+		out, errOut, err := s.kmoot(t, args...)
 		if err == nil {
 			t.Fatalf("%v: want an error", args)
 		}
@@ -268,7 +268,7 @@ func TestConversationControls_NoTokenInErrorsOrOutput(t *testing.T) {
 func TestConversationDelete_ConflictWithForce(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveControl(s, controlBase, 409, "the conversation has a running discussion; stop it first, or pass force=true")
-	_, _, err := s.kmctl(t, "conversation", "delete", "demo", convID, "--yes", "--force")
+	_, _, err := s.kmoot(t, "conversation", "delete", "demo", convID, "--yes", "--force")
 	if err == nil {
 		t.Fatal("want an error")
 	}
@@ -294,7 +294,7 @@ func TestConversationControls_UnexpectedAnswers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newFakeAPIServer(t)
 			serveControl(s, c.key, 200, c.body)
-			out, _, err := s.kmctl(t, c.args...)
+			out, _, err := s.kmoot(t, c.args...)
 			if err == nil || out != "" {
 				t.Fatalf("err %v, out %q", err, out)
 			}
@@ -306,7 +306,7 @@ func TestConversationControls_UnexpectedAnswers(t *testing.T) {
 func TestConversationControls_ServerErrorWithUnparseableReport(t *testing.T) {
 	s := newFakeAPIServer(t)
 	serveControl(s, controlBase, 500, `{"conversationId":`)
-	out, _, err := s.kmctl(t, "conversation", "delete", "demo", convID, "--yes")
+	out, _, err := s.kmoot(t, "conversation", "delete", "demo", convID, "--yes")
 	if err == nil || out != "" {
 		t.Fatalf("err %v, out %q", err, out)
 	}
@@ -316,7 +316,7 @@ func TestConversationControls_InvalidCrewNameAsksNothing(t *testing.T) {
 	for _, verb := range []string{"stop", "pause", "resume", "delete"} {
 		s := newFakeAPIServer(t)
 		seen := serveControl(s, "Bad Crew-discussion/x", 200, "{}")
-		_, _, err := s.kmctl(t, "conversation", verb, "Bad Crew", convID, "--yes")
+		_, _, err := s.kmoot(t, "conversation", verb, "Bad Crew", convID, "--yes")
 		if err == nil || seen.calls != 0 {
 			t.Errorf("%s: err %v, calls %d", verb, err, seen.calls)
 		}

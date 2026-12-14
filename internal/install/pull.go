@@ -110,7 +110,7 @@ func (r *run) pull(ctx context.Context) error {
 		return nil
 	}
 	return clierr.New(fmt.Sprintf("Ollama could not download %s: %v. Nothing was changed in the cluster.", name, err),
-		fmt.Sprintf("Check that Ollama is running and the name is right, or download it yourself (ollama pull %s), then run kmctl install again. --download-timeout raises the time allowed (now %s).",
+		fmt.Sprintf("Check that Ollama is running and the name is right, or download it yourself (ollama pull %s), then run kubectl kmoot install again. --download-timeout raises the time allowed (now %s).",
 			name, r.in.O.download()), err)
 }
 
@@ -207,7 +207,7 @@ func (r *run) createCopy(ctx context.Context) error {
 		return nil
 	}
 	return clierr.New(fmt.Sprintf("Ollama could not configure %s from %s with a context window of %d tokens: %v. Nothing was changed in the cluster.", p.Primary(), p.Base, p.Context, err),
-		fmt.Sprintf("Check that Ollama is running and has %s (ollama pull %s), then run kmctl install again.", p.Base, p.Base), err)
+		fmt.Sprintf("Check that Ollama is running and has %s (ollama pull %s), then run kubectl kmoot install again.", p.Base, p.Base), err)
 }
 
 // copyLabel is the words of the step that creates the copy.

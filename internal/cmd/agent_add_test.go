@@ -59,7 +59,7 @@ func TestAgentAdd_WritesTheAgentAndSaysWhatToDoNext(t *testing.T) {
 	if rerr != nil || !strings.Contains(string(body), "kubemoot.ai/category: \"kubernetes\"") || !strings.Contains(string(body), "discussRole: tooler") {
 		t.Errorf("file: %v\n%s", rerr, body)
 	}
-	if !strings.Contains(out, "Added agent pods (tooler)") || !strings.Contains(errOut, "kmctl apply -f "+crew) {
+	if !strings.Contains(out, "Added agent pods (tooler)") || !strings.Contains(errOut, "kubectl kmoot apply -f "+crew) {
 		t.Errorf("stdout %q stderr %q", out, errOut)
 	}
 }
@@ -140,7 +140,7 @@ func TestAgentAdd_AMalformedCrewFileIsAFailureWithAWayOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, err := agentAdd(t, "x", "--crew", dir, "--role", "tooler", "--purpose", "p", "--no-input")
-	if err == nil || !strings.Contains(err.Error(), "kmctl crew init") || exitCode(err) != 1 {
+	if err == nil || !strings.Contains(err.Error(), "kubectl kmoot crew init") || exitCode(err) != 1 {
 		t.Errorf("malformed crew.yaml: %v (exit %d)", err, exitCode(err))
 	}
 }
@@ -209,7 +209,7 @@ func TestAgentListAndCrewDescribe_ShowTheCategory(t *testing.T) {
 	obj := s.objs[objKey("agents", contextNS, "demo-workloads")]
 	labels := obj["metadata"].(map[string]any)["labels"].(map[string]any)
 	labels["kubemoot.ai/category"] = "kubernetes"
-	out, _, err := s.kmctl(t, "agent", "list")
+	out, _, err := s.kmoot(t, "agent", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,12 +217,12 @@ func TestAgentListAndCrewDescribe_ShowTheCategory(t *testing.T) {
 	if !strings.Contains(out, "<none>") {
 		t.Errorf("an agent without a category shows <none>:\n%s", out)
 	}
-	desc, _, err := s.kmctl(t, "crew", "describe", "demo")
+	desc, _, err := s.kmoot(t, "crew", "describe", "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, "crew describe", desc, "CATEGORY", "kubernetes")
-	yml, _, err := s.kmctl(t, "agent", "list", "-o", "name")
+	yml, _, err := s.kmoot(t, "agent", "list", "-o", "name")
 	if err != nil || strings.Contains(yml, "CATEGORY") {
 		t.Errorf("-o name is unchanged: %q %v", yml, err)
 	}

@@ -32,7 +32,7 @@ func (d *deleteFlags) register(cmd *cobra.Command) {
 }
 
 // newDeleteCommand deletes Kubemoot resources, by "KIND NAME" or "-f FILE". The
-// operator's finalizers handle cascading cleanup; kmctl only removes the CR. It
+// operator's finalizers handle cascading cleanup; kmoot only removes the CR. It
 // lists what it will delete one object per line and asks first, like the other destructive
 // commands.
 func newDeleteCommand(f *client.Factory) *cobra.Command {
@@ -43,10 +43,10 @@ func newDeleteCommand(f *client.Factory) *cobra.Command {
 		Annotations: changesState(),
 		Short:       "Delete Kubemoot resources",
 		Long: `Delete removes Kubemoot custom resources, either by kind and name
-(e.g. "kmctl delete crew demo") or from a manifest (-f). It manages kubemoot.ai
+(e.g. "kubectl kmoot delete crew demo") or from a manifest (-f). It manages kubemoot.ai
 resources only. The operator's finalizers and owner refs handle cascading
-cleanup (namespaces, jobs); kmctl just deletes the CR. To remove a crew with everything
-labeled for it, use "kmctl crew delete NAME".
+cleanup (namespaces, jobs); kmoot just deletes the CR. To remove a crew with everything
+labeled for it, use "kubectl kmoot crew delete NAME".
 
 It lists what it will delete, one object per line, and asks first; answer y to go on. Pass --yes
 to skip the question (scripts), or --dry-run to have the API server check the delete and
@@ -55,10 +55,10 @@ change nothing.
 Delete from a manifest is safe to repeat: it carries on past an object that no longer exists
 and reports each such object. It then exits 1, unless --ignore-not-found says a missing object
 is what you wanted, which makes it silent and the exit 0.`,
-		Example: `  kmctl delete crew demo
-  kmctl delete crew demo --dry-run
-  kmctl delete -f crew.yaml --yes
-  kmctl delete -f demo/ --yes --ignore-not-found`,
+		Example: `  kubectl kmoot delete crew demo
+  kubectl kmoot delete crew demo --dry-run
+  kubectl kmoot delete -f crew.yaml --yes
+  kubectl kmoot delete -f demo/ --yes --ignore-not-found`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dyn, err := f.Dynamic()
@@ -88,7 +88,7 @@ is what you wanted, which makes it silent and the exit 0.`,
 		case filename != "" && len(args) > 0:
 			return usageError{fmt.Errorf("specify either KIND NAME or -f, not both")}
 		case filename == "" && len(args) != 2:
-			return usageError{fmt.Errorf("usage: kmctl delete KIND NAME (or -f FILE)")}
+			return usageError{fmt.Errorf("usage: kubectl kmoot delete KIND NAME (or -f FILE)")}
 		}
 		return checkOutput(df.outFmt)
 	})
@@ -263,7 +263,7 @@ func manifestTargets(dyn dynamic.Interface, mapper meta.RESTMapper, filename str
 		obj := objs[i]
 		gvk := obj.GroupVersionKind()
 		if gvk.Group != client.KubemootGroup {
-			return nil, fmt.Errorf("refusing to delete %s (group %q): kmctl only manages %s resources",
+			return nil, fmt.Errorf("refusing to delete %s (group %q): kmoot only manages %s resources",
 				gvk.Kind, gvk.Group, client.KubemootGroup)
 		}
 		mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)

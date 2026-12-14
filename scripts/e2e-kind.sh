@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Medium-tier end-to-end test: kmctl against a real Kubemoot operator in a throwaway kind cluster.
+# Medium-tier end-to-end test: kmoot against a real Kubemoot operator in a throwaway kind cluster.
 #
 #   scripts/e2e-kind.sh                       # the newest published Kubemoot release
 #   KUBEMOOT_CHART=PATH_OR_OCI_REF KUBEMOOT_CHART_VERSION=X.Y.Z scripts/e2e-kind.sh
 #
 # It creates a kind cluster with its own KUBECONFIG (your ~/.kube is never read or written) and its
-# own config directory, installs Kubemoot with the kmctl under test (`kmctl install`, as a user does:
+# own config directory, installs Kubemoot with the kmoot under test (`kubectl kmoot install`, as a user does:
 # NATS and its trust, CloudNativePG, the operator and the starter crew), then walks the life of a crew
-# with kmctl:
+# with kmoot:
 #   moot create, crew init (one coordinator), apply, agent add, crew list/get/describe, an update with apply, moot get,
 #   crew delete, moot delete, and a check with kubectl that nothing is left,
-# and ends with `kmctl uninstall` and a check that the cluster is clean.
+# and ends with `kubectl kmoot uninstall` and a check that the cluster is clean.
 # The cluster is deleted on exit, pass or fail.
 #
-# kmctl install has no mode without a model, so it runs with --model-server cpu: the install downloads
+# kubectl kmoot install has no mode without a model, so it runs with --model-server cpu: the install downloads
 # the small CPU model the starter crew needs, once per run.
 #
 # Environment:
@@ -24,11 +24,11 @@
 #                            tarballs it names): each image is loaded into the kind cluster under the
 #                            reference the chart uses, so the nodes pull nothing from Harbor
 #   E2E_TARGET_FILE          where to write "kubemoot <version>", the chart version this run tested
-#   KMCTL_INSTALL_ARGS       extra kmctl install arguments, split on spaces (for example --manifests DIR
+#   KMOOT_INSTALL_ARGS       extra kubectl kmoot install arguments, split on spaces (for example --manifests DIR
 #                            with a local chart)
-#   KMCTL                    the kmctl binary (default: built from this checkout)
+#   KMOOT_BIN                    the kmoot binary (default: built from this checkout)
 #   KIND_NODE_IMAGE          kind node image (default: a Kubernetes 1.35 image pinned by digest)
-#   INSTALL_TIMEOUT          safety net for each wait of kmctl install (default 30m; the model download is slow on a slow link)
+#   INSTALL_TIMEOUT          safety net for each wait of kubectl kmoot install (default 30m; the model download is slow on a slow link)
 #   WAIT_SECONDS             safety net for each wait (default 300); every wait polls state
 #
 # Exit codes:
@@ -53,7 +53,7 @@ for t in kind kubectl helm docker go; do
 done
 
 work="$(mktemp -d)"
-cluster="kmctl-e2e-$$"
+cluster="kmoot-e2e-$$"
 export KUBECONFIG="${work}/kubeconfig"
 export XDG_CONFIG_HOME="${work}/config"  # the install's record and model file stay in this run
 cleanup() {
@@ -85,11 +85,11 @@ wait_for() {
   done
 }
 
-if [ -z "${KMCTL:-}" ]; then
-  KMCTL="${work}/kmctl"
-  go build -o "${KMCTL}" .
+if [ -z "${KMOOT_BIN:-}" ]; then
+  KMOOT_BIN="${work}/kubectl-kmoot"
+  go build -o "${KMOOT_BIN}" .
 fi
-km() { "${KMCTL}" "$@"; }
+km() { "${KMOOT_BIN}" "$@"; }
 
 context="kind-${cluster}"
 after_uninstall="remains after uninstall"
@@ -115,7 +115,7 @@ fi
 install_args=(--context "${context}" --plain --yes --model-server cpu --readiness-timeout "${INSTALL_TIMEOUT:-30m}")
 [ "${KUBEMOOT_CHART}" = "${default_chart}" ] || install_args+=(--chart "${KUBEMOOT_CHART}")
 [ -z "${KUBEMOOT_CHART_VERSION:-}" ] || install_args+=(--version "${KUBEMOOT_CHART_VERSION}")
-read -r -a extra_args <<<"${KMCTL_INSTALL_ARGS:-}"
+read -r -a extra_args <<<"${KMOOT_INSTALL_ARGS:-}"
 install_args+=("${extra_args[@]}")
 
 step "kind cluster ${cluster}"
@@ -136,7 +136,7 @@ if [ -n "${KUBEMOOT_IMAGES_DIR:-}" ]; then
   done <"${KUBEMOOT_IMAGES_DIR}/images.tsv"
 fi
 
-step "kmctl install ${install_args[*]}"
+step "kubectl kmoot install ${install_args[*]}"
 km install "${install_args[@]}"
 
 # Moots arrive with Kubemoot 0.98: an older release cannot run the walk.
@@ -191,7 +191,7 @@ step "nothing is left"
 left="$(kubectl get moots,crews --all-namespaces --no-headers 2>/dev/null | grep -E "(^|[ /])(${moot}|demo)( |$)" || true)"
 [ -z "${left}" ] || fail "kubectl still shows: ${left}"
 
-step "kmctl uninstall, and the cluster is clean"
+step "kubectl kmoot uninstall, and the cluster is clean"
 km uninstall --plain --yes --include-others --context "${context}"
 crds="$(kubectl get crd -o name | grep -E '\.(kubemoot\.ai|cnpg\.io)$' || true)"
 [ -z "${crds}" ] || fail "CRDs ${after_uninstall}: ${crds}"

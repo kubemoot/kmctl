@@ -22,11 +22,11 @@ var signalOrder = []string{signalAgree, signalConcern, signalBlock, signalFailur
 // gateway; retries from any gateway) are absent rather than estimated.
 type Summary struct {
 	// TimeSource says where the step times come from: "received" means the moment
-	// kmctl received each event; "published" means the timestamps the crew published.
+	// kmoot received each event; "published" means the timestamps the crew published.
 	// The total time is always as received.
 	TimeSource string `json:"timeSource"`
-	// Since says when the clock started: "ask" when kmctl started the turn,
-	// "watch" when kmctl attached to a turn already under way.
+	// Since says when the clock started: "ask" when kmoot started the turn,
+	// "watch" when kmoot attached to a turn already under way.
 	Since              string   `json:"since"`
 	TotalSeconds       float64  `json:"totalSeconds"`
 	FirstSignalSeconds *float64 `json:"firstSignalSeconds,omitempty"`
@@ -78,7 +78,7 @@ type AgentReport struct {
 	Artifact          *Artifact `json:"artifact,omitempty"` // the old name of workspace, same content, removed in the next release
 }
 
-// Clock starts: when kmctl started the turn, or when it attached to one.
+// Clock starts: when kmoot started the turn, or when it attached to one.
 const (
 	SinceAsk   = "ask"
 	SinceWatch = "watch"
@@ -189,9 +189,9 @@ func (s Summary) Markdown() string {
 
 // totalLine is the elapsed time, labelled with when the clock started.
 func (s Summary) totalLine() string {
-	label := "Total time (as received by kmctl): "
+	label := "Total time (as received by kmoot): "
 	if s.Since == SinceWatch {
-		label = "Time since watch began (as received by kmctl): "
+		label = "Time since watch began (as received by kmoot): "
 	}
 	line := label + formatSeconds(s.TotalSeconds)
 	if s.FirstSignalSeconds != nil {

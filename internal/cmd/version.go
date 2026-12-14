@@ -30,7 +30,7 @@ var kubemootConfigGVR = schema.GroupVersionResource{
 	Group: client.KubemootGroup, Version: "v1alpha1", Resource: "kubemootconfigs",
 }
 
-// clientVersion is kmctl's own build.
+// clientVersion is kmoot's own build.
 type clientVersion struct {
 	Version string `json:"version"`
 	Commit  string `json:"commit"`
@@ -42,9 +42,9 @@ type serverVersion struct {
 	Release string `json:"release"`
 }
 
-// versionReport is the whole `kmctl version` answer. ServerVersion is set only
+// versionReport is the whole `kubectl kmoot version` answer. ServerVersion is set only
 // when the cluster reported a release; ServerMessage says why it did not, and
-// ServerCause carries the underlying error, only with -v or KMCTL_DEBUG.
+// ServerCause carries the underlying error, only with -v or KMOOT_DEBUG.
 type versionReport struct {
 	ClientVersion clientVersion  `json:"clientVersion"`
 	ServerVersion *serverVersion `json:"serverVersion,omitempty"`
@@ -68,16 +68,16 @@ func shownVersion(v string) string {
 	return v
 }
 
-// newVersionCommand prints kmctl's own version and the Kubemoot release of the
+// newVersionCommand prints kmoot's own version and the Kubemoot release of the
 // cluster it is connected to, the way `kubectl version` prints a client and a
-// server line. `--short` prints just kmctl's version number.
+// server line. `--short` prints just kmoot's version number.
 func newVersionCommand(f *client.Factory) *cobra.Command {
 	var short, clientOnly bool
 	var outFmt string
 	cmd := &cobra.Command{
 		Use:   "version",
-		Short: "Print the kmctl version and the Kubemoot release of the cluster",
-		Long: `Print kmctl's own version and the Kubemoot release the connected cluster runs,
+		Short: "Print the kubectl kmoot version and the Kubemoot release of the cluster",
+		Long: `Print kmoot's own version and the Kubemoot release the connected cluster runs,
 read from the KubemootConfig status the operator writes.
 
 When no cluster can be reached, or the operator reports no release, the server
@@ -86,12 +86,12 @@ command then still exits 0: the client version is a complete answer on its own (
 script that asks for it on a machine with no cluster should get it), and the
 server line, or serverMessage with -o, tells the reason. A build that was never
 stamped with a release is shown as "development build". Use --client to skip the
-cluster, or --short for the bare kmctl version number; --short cannot be combined
+cluster, or --short for the bare kubectl kmoot version number; --short cannot be combined
 with -o.`,
-		Example: `  kmctl version
-  kmctl version --client
-  kmctl version -o json
-  kmctl version --short`,
+		Example: `  kubectl kmoot version
+  kubectl kmoot version --client
+  kubectl kmoot version -o json
+  kubectl kmoot version --short`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if outFmt != "" {
@@ -113,14 +113,14 @@ with -o.`,
 			return printVersion(cmd, report, outFmt, clientOnly)
 		},
 	}
-	cmd.Flags().BoolVar(&short, "short", false, "Print just the kmctl version number")
+	cmd.Flags().BoolVar(&short, "short", false, "Print just the kubectl kmoot version number")
 	cmd.Flags().BoolVar(&clientOnly, "client", false, "Print only the client version; do not contact the cluster")
 	cmd.Flags().StringVarP(&outFmt, "output", "o", "", output.DataFormatHelp(""))
 	cmd.MarkFlagsMutuallyExclusive("output", "short")
 	return cmd
 }
 
-// verboseOn reports whether the underlying error should be shown: --verbose or KMCTL_DEBUG.
+// verboseOn reports whether the underlying error should be shown: --verbose or KMOOT_DEBUG.
 func verboseOn(cmd *cobra.Command) bool {
 	verbose, _ := cmd.Flags().GetBool(verboseFlag)
 	return verbose || clierr.Debug(os.Getenv)
@@ -133,7 +133,7 @@ func printVersion(cmd *cobra.Command, r versionReport, outFmt string, clientOnly
 		return output.Print(cmd.OutOrStdout(), output.Format(outFmt), r)
 	}
 	out := output.NewWriter(cmd.OutOrStdout())
-	out.Printf("Client Version: kmctl %s (commit %s, built %s)\n",
+	out.Printf("Client Version: kmoot %s (commit %s, built %s)\n",
 		shownVersion(r.ClientVersion.Version), r.ClientVersion.Commit, r.ClientVersion.Date)
 	if !clientOnly {
 		out.Printf("Server Version: %s\n", serverLine(r))

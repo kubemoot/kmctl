@@ -175,7 +175,7 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 	expect(t, pullAt >= 0 && rig.runner.firstIndex("kind create") >= 0, "the download is the first step:\n%s", text)
 	rec := rig.record(t, "kind-kubemoot")
 	expect(t, rec.Has(keyModelFile, rig.ModelFilePath()) && rec.Has(keyModelServer, "ollama-host") && rec.Has(keyModel, "ollama-host-qwen3-8b-kubemoot"), "record: %v", rec.lines)
-	expectContains(t, flatten(text), "Context kind-kubemoot (your current context is unchanged)", "Next steps", "conversation ask hello", "Change the model or add a model server: edit", "kmctl uninstall --context kind-kubemoot")
+	expectContains(t, flatten(text), "Context kind-kubemoot (your current context is unchanged)", "Next steps", "conversation ask hello", "Change the model or add a model server: edit", "kubectl kmoot uninstall --context kind-kubemoot")
 }
 
 func TestInstallTwoGPUsSuggestsForTheLargest(t *testing.T) {
@@ -253,7 +253,7 @@ func TestInstallModelFlag(t *testing.T) {
 		o := &ollamaFake{}
 		rig := modelRig(t, o, smi5070)
 		expect(t, rig.install("", withOpts(hostYes, func(o *Options) { o.Model = "mistral:7b" })) == nil, "install failed")
-		expectContains(t, rig.out.String(), "mistral:7b is not in the list of models checked for fit, so kmctl has not checked that it fits your accelerator.",
+		expectContains(t, rig.out.String(), "mistral:7b is not in the list of models checked for fit, so kmoot has not checked that it fits your accelerator.",
 			"not in the list of models checked for fit")
 		expect(t, len(o.pulls) == 1 && strings.Contains(o.pulls[0], "mistral:7b"), "pulls %v", o.pulls)
 		expectContains(t, rig.modelFile(t), "model: mistral:7b-kubemoot", "contextLength: 16384")
@@ -271,7 +271,7 @@ func TestInstallPullFailureStopsBeforeTheCluster(t *testing.T) {
 		err := rig.install("", hostYes)
 		ce, ok := clierr.As(err)
 		expect(t, ok, "%s: want a kind error, got %v", name, err)
-		expectContains(t, ce.Message+" "+ce.Hint, "Nothing was changed in the cluster", "ollama pull qwen3:8b", "run kmctl install again")
+		expectContains(t, ce.Message+" "+ce.Hint, "Nothing was changed in the cluster", "ollama pull qwen3:8b", "run kubectl kmoot install again")
 		expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm upgrade") && !rig.runner.has("helm template") && !rig.runner.has("kubectl apply"), "%s: the cluster was touched: %v", name, rig.runner.ran())
 		_, statErr := os.Stat(rig.ModelFilePath())
 		expect(t, statErr != nil, "%s: the model file was written", name)
@@ -329,9 +329,9 @@ func TestNvidiaWithoutAHostServerOffersOllamaOrTheCPUModel(t *testing.T) {
 		err := rig.install("1\n", Options{NewKind: true})
 		ce, ok := clierr.As(err)
 		expect(t, ok, "err = %v", err)
-		expectContains(t, ce.Message+ce.Hint, "Nothing was changed", "https://ollama.com/download", "run kmctl install again")
+		expectContains(t, ce.Message+ce.Hint, "Nothing was changed", "https://ollama.com/download", "run kubectl kmoot install again")
 		expectContains(t, flatten(rig.out.String()), "No Ollama or OpenAI-compatible server answered on this machine, at the default addresses or at OLLAMA_HOST.", "Without a server, Kubemoot cannot use an accelerator.", "A model server at another address",
-			"Install Ollama from https://ollama.com/download, then run kmctl install again", "A small model on the CPU in the cluster (answers will be slow)")
+			"Install Ollama from https://ollama.com/download, then run kubectl kmoot install again", "A small model on the CPU in the cluster (answers will be slow)")
 		expectAbsent(t, rig.out.String(), "vLLM")
 		expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm upgrade"), "changed something: %v", rig.runner.ran())
 	})
@@ -573,7 +573,7 @@ func TestContextCopyCreateFailureStopsBeforeTheCluster(t *testing.T) {
 	err := rig.install("", hostYes)
 	ce, ok := clierr.As(err)
 	expect(t, ok, "err = %v", err)
-	expectContains(t, ce.Message+" "+ce.Hint, "could not configure qwen3:8b-kubemoot from qwen3:8b", "Nothing was changed in the cluster", "ollama pull qwen3:8b", "run kmctl install again")
+	expectContains(t, ce.Message+" "+ce.Hint, "could not configure qwen3:8b-kubemoot from qwen3:8b", "Nothing was changed in the cluster", "ollama pull qwen3:8b", "run kubectl kmoot install again")
 	expect(t, !rig.runner.has("kind create") && !rig.runner.has("helm upgrade") && !rig.runner.has("helm template") && !rig.runner.has("kubectl apply"), "the cluster was touched: %v", rig.runner.ran())
 	_, statErr := os.Stat(rig.ModelFilePath())
 	expect(t, statErr != nil && !rig.record(t, "kind-kubemoot").Exists(), "a file or record was made")

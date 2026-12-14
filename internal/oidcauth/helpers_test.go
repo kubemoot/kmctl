@@ -12,7 +12,7 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// browser is the person's browser: it follows the issuer's redirect to kmctl's loopback address.
+// browser is the person's browser: it follows the issuer's redirect to kmoot's loopback address.
 func browser(t *testing.T) func(string) error {
 	return func(u string) error {
 		go func() {
@@ -29,7 +29,7 @@ func browser(t *testing.T) func(string) error {
 }
 
 func testCache(t *testing.T) *Cache {
-	return &Cache{Dir: filepath.Join(t.TempDir(), "kmctl", "tokens")}
+	return &Cache{Dir: filepath.Join(t.TempDir(), "kmoot", "tokens")}
 }
 
 func testIssuer(s *oidctest.Server, audience string) *Issuer {

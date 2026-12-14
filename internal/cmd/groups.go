@@ -9,13 +9,13 @@ import (
 )
 
 // groupAnnotation marks a command that only groups subcommands (crew, fitness, ...).
-const groupAnnotation = "kmctl.kubemoot.org/group"
+const groupAnnotation = "kmoot.kubemoot.org/group"
 
 // isGroup reports whether cmd only groups subcommands.
 func isGroup(cmd *cobra.Command) bool { return cmd.Annotations[groupAnnotation] == annotationTrue }
 
 // markGroups turns every command that only groups subcommands into one that
-// rejects an unknown subcommand: a mistyped "kmctl crew lst" is an error with a
+// rejects an unknown subcommand: a mistyped "kubectl kmoot crew lst" is an error with a
 // suggestion and a non-zero exit, not the group's help with exit 0. A group
 // given no arguments still prints its help.
 func markGroups(c *cobra.Command) {

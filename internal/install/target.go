@@ -83,7 +83,7 @@ func (d *Deps) Preflight(ctx context.Context, contextName string, mayRerun func(
 	}
 	if missing := missingFeatures(ctx, cluster, major, minor); len(missing) > 0 {
 		return nil, none, clierr.New(fmt.Sprintf("context %s is missing what the install needs:\n  - %s", contextName, strings.Join(missing, "\n  - ")),
-			"Choose another context (--context), or let kmctl make a kind cluster (--new-kind).", errMissingFeatures)
+			"Choose another context (--context), or let kmoot make a kind cluster (--new-kind).", errMissingFeatures)
 	}
 	if _, refuse := d.clusterArch(ctx, cluster, contextName); refuse {
 		return nil, none, refuseARM("this cluster's nodes")
@@ -131,7 +131,7 @@ func (d *Deps) refuseInstalled(ctx context.Context, cluster Cluster, contextName
 		}
 	}
 	return clierr.New(fmt.Sprintf("Kubemoot is already installed in context %s (its CRDs or the kubemoot-operator release exist). Nothing was changed.", contextName),
-		fmt.Sprintf("To remove an install kmctl made: %s uninstall --context %s. To go on into one it recorded: --rerun.", d.Self(), contextName),
+		fmt.Sprintf("To remove an install kmoot made: %s uninstall --context %s. To go on into one it recorded: --rerun.", d.Self(), contextName),
 		&installedError{version: d.installedVersion(ctx, cluster, contextName)})
 }
 
@@ -214,7 +214,7 @@ func CheckFingerprint(ctx context.Context, rec *Record, c Cluster) error {
 		return stop("cannot read the live cluster's fingerprint (namespace kube-system). Nothing was changed.", "Check that the context answers: kubectl get namespace kube-system")
 	}
 	if uid != wantUID || server != wantServer {
-		return stop(fmt.Sprintf("this is not the cluster kmctl installed into. Recorded: uid %s, server %s. Live: uid %s, server %s. Nothing was changed.", wantUID, wantServer, uid, server),
+		return stop(fmt.Sprintf("this is not the cluster kmoot installed into. Recorded: uid %s, server %s. Live: uid %s, server %s. Nothing was changed.", wantUID, wantServer, uid, server),
 			"A context name now points at another cluster; check your kubeconfig.")
 	}
 	return nil

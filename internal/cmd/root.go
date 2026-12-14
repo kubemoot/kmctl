@@ -1,4 +1,4 @@
-// Package cmd builds the kmctl command tree.
+// Package cmd builds the kmoot command tree.
 package cmd
 
 import (
@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// NewRootCommand builds the root kmctl command. Subcommands are attached here as
+// NewRootCommand builds the root kmoot command. Subcommands are attached here as
 // the tool grows; keeping construction in one function makes the tree testable.
 func NewRootCommand() *cobra.Command {
 	return newRootCommand(client.NewFactory())
@@ -21,22 +21,23 @@ func NewRootCommand() *cobra.Command {
 // explain an error with the context and namespace in effect.
 func newRootCommand(f *client.Factory) *cobra.Command {
 	root := &cobra.Command{
-		Use:   programName,
-		Short: "Work with crews and Kubemoot from the command line",
-		Long: `kmctl is the command-line tool for working with crews and Kubemoot.
+		Use:         programName,
+		Annotations: map[string]string{cobra.CommandDisplayNameAnnotation: pluginDisplayName},
+		Short:       "Work with crews and Kubemoot from the command line",
+		Long: `kubectl kmoot is the command-line tool for working with crews and Kubemoot.
 
 It is the scriptable, terminal-native counterpart to the CrewForge IDE: a
 convenience layer over the Kubernetes resources Kubemoot manages (crews, agents,
 prompt modules, models) plus its live discussions and fitness suites. The
-operator remains the single source of lifecycle truth; kmctl is a client.
+operator remains the single source of lifecycle truth; kubectl kmoot is a client.
 
-kmctl is early. Commands are added as the tool grows.`,
-		Example: `  kmctl status                          # is the cluster reachable + Kubemoot installed?
-  kmctl crew init demo                  # scaffold a crew
-  kmctl apply -f demo/                  # create its resources
-  kmctl crew get demo                   # inspect it
-  kmctl conversation ask demo "hello"   # ask it something
-  kmctl fitness run demo-starter        # run its fitness suite`,
+kubectl kmoot is early. Commands are added as the tool grows.`,
+		Example: `  kubectl kmoot status                          # is the cluster reachable + Kubemoot installed?
+  kubectl kmoot crew init demo                  # scaffold a crew
+  kubectl kmoot apply -f demo/                  # create its resources
+  kubectl kmoot crew get demo                   # inspect it
+  kubectl kmoot conversation ask demo "hello"   # ask it something
+  kubectl kmoot fitness run demo-starter        # run its fitness suite`,
 		// Errors are surfaced once by Execute; usage noise on error is unhelpful.
 		SilenceUsage:      true,
 		SilenceErrors:     true,
@@ -46,7 +47,7 @@ kmctl is early. Commands are added as the tool grows.`,
 	// Standard kubectl-style connection flags: --kubeconfig, --context,
 	// --namespace, and the auth set.
 	f.ConfigFlags.AddFlags(root.PersistentFlags())
-	root.PersistentFlags().BoolP(verboseFlag, "v", false, "Print the underlying error after the message (KMCTL_DEBUG=1 does the same)")
+	root.PersistentFlags().BoolP(verboseFlag, "v", false, "Print the underlying error after the message (KMOOT_DEBUG=1 does the same)")
 
 	root.SetUsageTemplate(usageTemplate)
 	root.AddCommand(newOptionsCommand(root))

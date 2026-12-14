@@ -19,7 +19,7 @@ type ModelPick struct {
 	Names []string
 	// Known is the entry of the list the first name matched, nil for a name that was typed.
 	Known *KnownModel
-	// Unchecked is true for a typed name that is not in the list: kmctl has not checked it for fit.
+	// Unchecked is true for a typed name that is not in the list: kmoot has not checked it for fit.
 	Unchecked bool
 	// Pull is true when the host Ollama lacks the base model and the install downloads it.
 	Pull bool
@@ -193,7 +193,7 @@ func (in *Installer) cpuPick() (ModelPick, error) {
 		known, ok := findKnown(in.models, want)
 		if !ok || !in.cpu.cpuCapable(known) {
 			return ModelPick{}, stop(fmt.Sprintf("--model %s is not a model the small model server in the cluster can run. It runs %s. Nothing was changed.", want, in.cpuModelNames()),
-				"Choose one of those, or install Ollama (https://ollama.com/download) and run kmctl install again to use a larger model.")
+				"Choose one of those, or install Ollama (https://ollama.com/download) and run kubectl kmoot install again to use a larger model.")
 		}
 		name = known.Ollama
 	}
@@ -439,7 +439,7 @@ func (in *Installer) pickFromChoice(h *HostServer, choice string, acc accel.Resu
 }
 
 // resolveName is the pick for a name given by flag, menu or typing. A name in the list gets its context
-// length and size; any other name is accepted as it is, with a word that kmctl has not checked its fit.
+// length and size; any other name is accepted as it is, with a word that kmoot has not checked its fit.
 func (in *Installer) resolveName(h *HostServer, name string, announce bool) ModelPick {
 	name = strings.TrimSpace(name)
 	pick := ModelPick{Names: []string{name}}
@@ -449,7 +449,7 @@ func (in *Installer) resolveName(h *HostServer, name string, announce bool) Mode
 	} else {
 		pick.Unchecked = announce
 		if announce {
-			in.UI.Notice("Note", name+" is not in the list of models checked for fit, so kmctl has not checked that it fits your accelerator.")
+			in.UI.Notice("Note", name+" is not in the list of models checked for fit, so kmoot has not checked that it fits your accelerator.")
 		}
 	}
 	pick.Pull = !hasTag(h.Models, pick.Names[0])

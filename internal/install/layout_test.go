@@ -42,7 +42,7 @@ func screenRig(t *testing.T, width int, objs []runtime.Object, failHelm ...bool)
 		}
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(base) })
-	rig.Command = func() string { return "kmctl" }
+	rig.Command = func() string { return "kubectl kmoot" }
 	rig.Perm = func(n int) []int {
 		order := make([]int, n)
 		for i := range order {
@@ -108,9 +108,9 @@ func TestEndScreenGolden(t *testing.T) {
 func TestEndScreenKeepsCommandsWholeAndLabelsAligned(t *testing.T) {
 	out := endScreen(t, 60)
 	for _, cmd := range []string{
-		"       kmctl --context kind-kubemoot conversation ask hello '" + cookieQuestion + "' -n hello",
+		"       kubectl kmoot --context kind-kubemoot conversation ask hello '" + cookieQuestion + "' -n hello",
 		"       kubectl --context kind-kubemoot port-forward -n kubemoot svc/kubemoot-operator-dashboard 8080:80",
-		"       kmctl uninstall --context kind-kubemoot",
+		"       kubectl kmoot uninstall --context kind-kubemoot",
 	} {
 		expectContains(t, out, "\n"+cmd+"\n")
 	}
@@ -132,7 +132,7 @@ func TestPlanLabelsAlignInOneColumnAndValuesHangUnderTheValue(t *testing.T) {
 	section := out[strings.Index(out, "What the install will do"):]
 	section = section[strings.Index(section, "\n\n")+2:]
 	section = "\n" + section[:strings.Index(section, "\n\n")+1]
-	labels := []string{"Model server", "Cluster memory", "Model file", "Left out", "kmctl", "Where", "Kubernetes", "Accelerator", "Model", "Embeddings", "Installs"}
+	labels := []string{"Model server", "Cluster memory", "Model file", "Left out", "kmoot", "Where", "Kubernetes", "Accelerator", "Model", "Embeddings", "Installs"}
 	column := strings.Index(strings.Split(section, "\n")[1], "a new kind")
 	for _, l := range strings.Split(section, "\n")[1:] {
 		if l != "" {
@@ -284,12 +284,12 @@ func TestTitleRuleHoldsTheVersionAtItsRightEnd(t *testing.T) {
 	for _, ascii := range []bool{false, true} {
 		var buf strings.Builder
 		u := &UI{Out: &buf, Plain: true, ASCII: ascii, width: 100}
-		u.Title("Kubemoot Installer", "kmctl dev", "Installs Kubemoot.")
+		u.Title("Kubemoot Installer", "kmoot dev", "Installs Kubemoot.")
 		lines := strings.Split(buf.String(), "\n")
 		rule := lines[1]
 		expect(t, utf8.RuneCountInString(rule) == 99, "rule width %d: %q", utf8.RuneCountInString(rule), rule)
 		dash := map[bool]string{false: "─", true: "-"}[ascii]
-		expect(t, strings.HasPrefix(rule, strings.Repeat(dash, 2)+" Kubemoot Installer "+dash) && strings.HasSuffix(rule, " kmctl dev "+strings.Repeat(dash, 2)), "rule: %q", rule)
+		expect(t, strings.HasPrefix(rule, strings.Repeat(dash, 2)+" Kubemoot Installer "+dash) && strings.HasSuffix(rule, " kmoot dev "+strings.Repeat(dash, 2)), "rule: %q", rule)
 		expect(t, lines[2] == "" && lines[3] == "  Installs Kubemoot.", "one blank line, then the summary: %q", lines)
 	}
 }
@@ -320,8 +320,8 @@ func TestChoicesSectionHoldsARowForEveryAnsweredQuestion(t *testing.T) {
 // A styled title rule is as wide as the other rules: the color codes do not count as columns.
 func TestStyledTitleRuleHasTheWidthOfThePlainOne(t *testing.T) {
 	var plain, styled strings.Builder
-	(&UI{Out: &plain, width: 120}).Title("Kubemoot Installer", "kmctl dev", "x")
-	(&UI{Out: &styled, Styled: true, width: 120}).Title("Kubemoot Installer", "kmctl dev", "x")
+	(&UI{Out: &plain, width: 120}).Title("Kubemoot Installer", "kmoot dev", "x")
+	(&UI{Out: &styled, Styled: true, width: 120}).Title("Kubemoot Installer", "kmoot dev", "x")
 	p := strings.Split(plain.String(), "\n")[1]
 	s := ansi.Strip(strings.Split(styled.String(), "\n")[1])
 	expect(t, utf8.RuneCountInString(p) == 100 && p == s, "plain %d %q, styled %q", utf8.RuneCountInString(p), p, s)

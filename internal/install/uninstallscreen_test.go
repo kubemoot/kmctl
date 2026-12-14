@@ -88,7 +88,7 @@ func stableDirs(t *testing.T, rig *installRig) string {
 		}
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(base) })
-	rig.Command = func() string { return "kmctl" }
+	rig.Command = func() string { return "kubectl kmoot" }
 	return rig.ModelFilePath()
 }
 

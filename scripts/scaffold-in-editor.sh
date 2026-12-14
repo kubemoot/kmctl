@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves a fresh `kmctl crew init` scaffold opens in VS Code with zero Problems, offline.
+# Proves a fresh `kubectl kmoot crew init` scaffold opens in VS Code with zero Problems, offline.
 #
 #   scripts/scaffold-in-editor.sh OPERATOR_DIR
 #
@@ -7,7 +7,7 @@
 # the CRDs and cmd/crd-schema writes their JSON Schemas, which a Kubemoot release
 # publishes). The script scaffolds a bundle and a chart with five agents and runs
 # Red Hat's yaml-language-server, the engine of the Red Hat YAML extension, over each
-# with the settings kmctl wrote to .vscode/settings.json (scripts/editor-check/check.mjs).
+# with the settings kmoot wrote to .vscode/settings.json (scripts/editor-check/check.mjs).
 # Both must show no Problem. Two controls must show Problems, so a clean result means
 # something: a misspelled field in an Agent, and the chart's templates read as plain
 # YAML (what happens without the Helm association). Needs go and node (24) on PATH, and
@@ -24,7 +24,7 @@ trap 'rm -rf "$work"' EXIT
 check=scripts/editor-check
 
 (cd "$check" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
-go build -o "${work}/kmctl" .
+go build -o "${work}/kubectl-kmoot" .
 (cd "$operator" && go run ./cmd/crd-schema -crds config/crd/bases -out "${work}/schemas") >/dev/null
 
 # shown CREW_DIR FLAGS...: runs the check, then prints its first Problems and the count.
@@ -39,7 +39,7 @@ for form in bundle chart; do
   flag=""
   [ "$form" = chart ] && flag="--chart"
   # shellcheck disable=SC2086 # $flag is empty or one word
-  "${work}/kmctl" crew init "demo-${form}" --archetype kubernetes-reader --members 5 --no-input --dir "$work" $flag >/dev/null
+  "${work}/kubectl-kmoot" crew init "demo-${form}" --archetype kubernetes-reader --members 5 --no-input --dir "$work" $flag >/dev/null
   echo "== ${form}: expect no Problems"
   node "${check}/check.mjs" "${work}/demo-${form}" "${work}/schemas" --expect-clean
 done

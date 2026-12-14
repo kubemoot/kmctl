@@ -61,7 +61,7 @@ func wantAuthorization(t *testing.T, seen []http.Header, want string) {
 
 func TestConversationAsk_SendsTheKubeconfigToken(t *testing.T) {
 	s, seen := gatewayWithHeaders(t)
-	out, errOut, err := s.kmctl(t, "conversation", "ask", "demo", "hi")
+	out, errOut, err := s.kmoot(t, "conversation", "ask", "demo", "hi")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestConversationAsk_SendsTheKubeconfigToken(t *testing.T) {
 func TestConversationAsk_NoTokenInTheKubeconfigSendsNone(t *testing.T) {
 	s, seen := gatewayWithHeaders(t)
 	s.withoutToken(t)
-	if _, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi"); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "ask", "demo", "hi"); err != nil {
 		t.Fatal(err)
 	}
 	// No bearer token, and the kubeconfig's basic-auth password is never sent to a gateway.
@@ -92,7 +92,7 @@ func TestConversationAsk_NoTokenInTheKubeconfigSendsNone(t *testing.T) {
 func TestConversationAsk_CertificateKubeconfigMintsAToken(t *testing.T) {
 	s, seen := gatewayWithHeaders(t)
 	s.withoutToken(t)
-	out, errOut, err := s.kmctl(t, "conversation", "ask", "demo", "hi",
+	out, errOut, err := s.kmoot(t, "conversation", "ask", "demo", "hi",
 		"--token-service-account", "ops/crew-operator", "--token-audience", "demo-gateway")
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func TestConversationAsk_MintingErrors(t *testing.T) {
 		!strings.Contains(stderr, "create on serviceaccounts/token") {
 		t.Errorf("a forbidden TokenRequest (exit %d): want the RBAC named, got:\n%s", code, stderr)
 	}
-	_, _, err := s.kmctl(t, "conversation", "ask", "demo", "hi", "--token-service-account", "no-slash")
+	_, _, err := s.kmoot(t, "conversation", "ask", "demo", "hi", "--token-service-account", "no-slash")
 	if err == nil || !strings.Contains(err.Error(), "NAMESPACE/NAME") {
 		t.Errorf("a malformed account: want a format error, got %v", err)
 	}
@@ -186,19 +186,19 @@ func wantInStderrExit(t *testing.T, stderr string, code, want int, wanted, absen
 
 func TestConversationWatch_SendsTheReasonOnlyWhenGiven(t *testing.T) {
 	s, seen := gatewayWithHeaders(t)
-	if _, _, err := s.kmctl(t, "conversation", "watch", "demo", convID); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "watch", "demo", convID); err != nil {
 		t.Fatal(err)
 	}
 	if got := (*seen)[0].Get("Kubemoot-Access-Reason"); got != "" {
 		t.Errorf("reason = %q, want none", got)
 	}
-	if _, _, err := s.kmctl(t, "conversation", "watch", "demo", convID, "--reason", " ticket 42: wrong answer "); err != nil {
+	if _, _, err := s.kmoot(t, "conversation", "watch", "demo", convID, "--reason", " ticket 42: wrong answer "); err != nil {
 		t.Fatal(err)
 	}
 	if got := (*seen)[1].Get("Kubemoot-Access-Reason"); got != "ticket 42: wrong answer" {
 		t.Errorf("reason = %q", got)
 	}
-	_, _, err := s.kmctl(t, "conversation", "watch", "demo", convID, "--reason", strings.Repeat("x", 201))
+	_, _, err := s.kmoot(t, "conversation", "watch", "demo", convID, "--reason", strings.Repeat("x", 201))
 	if err == nil || !strings.Contains(err.Error(), "at most 200") {
 		t.Errorf("a reason over 200 characters: want a length error, got %v", err)
 	}
@@ -221,7 +221,7 @@ func serveList(s *fakeAPIServer) *http.Request {
 func TestConversationList_YoursByDefault(t *testing.T) {
 	s := newFakeAPIServer(t)
 	req := serveList(s)
-	out, _, err := s.kmctl(t, "conversation", "list", "demo")
+	out, _, err := s.kmoot(t, "conversation", "list", "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,10 +240,10 @@ func TestConversationList_YoursByDefault(t *testing.T) {
 func TestConversationList_AllNeedsAReasonAndShowsOwners(t *testing.T) {
 	s := newFakeAPIServer(t)
 	req := serveList(s)
-	if _, _, err := s.kmctl(t, "conversation", "list", "demo", "--all"); err == nil || !strings.Contains(err.Error(), "--reason") {
+	if _, _, err := s.kmoot(t, "conversation", "list", "demo", "--all"); err == nil || !strings.Contains(err.Error(), "--reason") {
 		t.Errorf("--all without --reason: want an error naming --reason, got %v", err)
 	}
-	out, _, err := s.kmctl(t, "conversation", "list", "demo", "--all", "--reason", "weekly review")
+	out, _, err := s.kmoot(t, "conversation", "list", "demo", "--all", "--reason", "weekly review")
 	if err != nil {
 		t.Fatal(err)
 	}

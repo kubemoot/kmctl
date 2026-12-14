@@ -29,7 +29,7 @@ type controlVerb struct {
 
 var controlVerbs = []controlVerb{
 	{verbStop, "stopped", "Stop a conversation's running discussion", "Stop the turn that is running in a conversation, or remove a question that still waits in the crew's queue. A stopped turn closes with a text that says you stopped it; it has no answer."},
-	{"pause", "paused", "Pause a conversation's running discussion", "Pause the discussion that is running in a conversation. Resume it with kmctl conversation resume."},
+	{"pause", "paused", "Pause a conversation's running discussion", "Pause the discussion that is running in a conversation. Resume it with kubectl kmoot conversation resume."},
 	{"resume", "resumed", "Resume a paused discussion", "Resume the discussion of a conversation that was paused."},
 }
 
@@ -59,8 +59,8 @@ stop says what happened and its exit code follows: stopped, cancelled (a questio
 was still queued, removed before the crew saw it) and nothing_to_stop (every turn had
 already finished) succeed; unconfirmed (the crew did not confirm in time, the work may
 still run) and a question the crew has just taken (stop again in a moment) fail.`,
-		Example: `  kmctl conversation ` + v.name + ` homelab-pilot 6733c361 -n crew-homelab-pilot
-  kmctl conv ` + v.name + ` homelab-pilot 6733c361-aa0c-4bde-85c6-e143af23b251 --reason "ticket 1234: runaway question"`,
+		Example: `  kubectl kmoot conversation ` + v.name + ` homelab-pilot 6733c361 -n crew-homelab-pilot
+  kubectl kmoot conv ` + v.name + ` homelab-pilot 6733c361-aa0c-4bde-85c6-e143af23b251 --reason "ticket 1234: runaway question"`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeCrewThenConversation(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -114,7 +114,7 @@ func reportStop(w io.Writer, res bus.ConversationControl, crew string, code int)
 	}
 	if res.Outcome == bus.ConversationControlOutcomeUnconfirmed || code == http.StatusAccepted {
 		return clierr.New("the crew did not confirm the stop; the work may still be running",
-			"See where the turn stands with: kmctl conversation get "+crew+" "+clean(res.ConversationID)+", and stop again if it still runs", nil)
+			"See where the turn stands with: kubectl kmoot conversation get "+crew+" "+clean(res.ConversationID)+", and stop again if it still runs", nil)
 	}
 	return nil
 }
@@ -161,17 +161,17 @@ func explainConflict(err error, text, crew, namespace, service string, act gatew
 	switch {
 	case act.verb == verbDelete && act.force:
 		return clierr.New(fmt.Sprintf("the gateway refused to delete a conversation of crew %q even with --force: %s", crew, text),
-			"The gateway may be older than this kmctl; see its logs with: kubectl logs -n "+namespace+" svc/"+service, err)
+			"The gateway may be older than this kmoot; see its logs with: kubectl logs -n "+namespace+" svc/"+service, err)
 	case act.verb == verbDelete:
 		return clierr.New(fmt.Sprintf("conversation on crew %q has a running discussion", crew),
-			"Stop it first with: kmctl conversation stop "+crew+" <id> -n "+namespace+", or delete it anyway with --force (it stops the discussion, then erases)", err)
+			"Stop it first with: kubectl kmoot conversation stop "+crew+" <id> -n "+namespace+", or delete it anyway with --force (it stops the discussion, then erases)", err)
 	}
 	if act.verb == verbStop {
 		return clierr.New("the crew has just taken the question and there is no turn to stop yet: "+text,
 			"Stop again in a moment; the turn begins as soon as the crew starts on it", err)
 	}
 	return clierr.New(fmt.Sprintf("nothing to %s: %s", act.verb, text),
-		"Only a conversation with a running discussion can be stopped, paused or resumed. See the crew's conversations with: kmctl conversation list "+crew+" -n "+namespace, err)
+		"Only a conversation with a running discussion can be stopped, paused or resumed. See the crew's conversations with: kubectl kmoot conversation list "+crew+" -n "+namespace, err)
 }
 
 type deleteOptions struct {
@@ -187,27 +187,27 @@ func newConversationDeleteCommand(f *client.Factory) *cobra.Command {
 		Long: `Erase a conversation: its history, owner record, discussion messages, coordinator log,
 workspace objects, scheduled follow-ups and the crew memory learned in it. The crew's
 discussion gateway does the erasing and answers with a report of what it removed per store,
-which kmctl prints, and of what it cannot remove (logs and backups, for example). It cannot
-be undone, so kmctl asks first unless --yes is given.
+which kmoot prints, and of what it cannot remove (logs and backups, for example). It cannot
+be undone, so kmoot asks first unless --yes is given.
 
 A conversation with a running discussion is refused: stop it first, or pass --force to stop
 it and erase. If a store could not be cleared the gateway says which; repeat the delete.
 
-The gateway offers no dry run, so kmctl has no --dry-run for this command: it would have to
+The gateway offers no dry run, so kmoot has no --dry-run for this command: it would have to
 guess what the gateway removes. To see what a conversation holds, export it with
-"kmctl conversation export --report".
+"kubectl kmoot conversation export --report".
 
 The conversation's owner may delete it, and so may an operator with delete on the crew's
 conversations (the ClusterRole ` + controlRole + `) who gives a reason with --reason; the
 gateway audits it. ID can be a unique prefix.`,
-		Example: `  kmctl conversation delete homelab-pilot 6733c361 -n crew-homelab-pilot
-  kmctl conv delete homelab-pilot 6733c361 --yes
-  kmctl conv delete homelab-pilot 6733c361 --force --reason "erasure request 88"`,
+		Example: `  kubectl kmoot conversation delete homelab-pilot 6733c361 -n crew-homelab-pilot
+  kubectl kmoot conv delete homelab-pilot 6733c361 --yes
+  kubectl kmoot conv delete homelab-pilot 6733c361 --force --reason "erasure request 88"`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeCrewThenConversation(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if o.dryRun {
-				return usageError{errors.New("the discussion gateway offers no dry run for a delete, so nothing was deleted; see kmctl conversation delete --help")}
+				return usageError{errors.New("the discussion gateway offers no dry run for a delete, so nothing was deleted; see kubectl kmoot conversation delete --help")}
 			}
 			return runConversationDelete(cmd, f, o, args[0], args[1])
 		},

@@ -29,8 +29,8 @@ var (
 )
 
 // Moot origins the operator records in status.namespaceOrigin: only these namespaces go with the Moot.
-// The operator module kmctl is built against does not export them yet, so they are named here; the
-// rest of kmctl reads a Moot as plain unstructured data.
+// The operator module kmoot is built against does not export them yet, so they are named here; the
+// rest of kmoot reads a Moot as plain unstructured data.
 const (
 	originCreated = "created"
 	originAdopted = "adopted"
@@ -46,7 +46,7 @@ func newMootCommand(f *client.Factory) *cobra.Command {
 namespace that the Kubemoot operator creates and deletes with it. Its crews, memory and store live in
 that namespace.
 
-You need no cluster-wide right on moots: "kmctl moot list" asks the operator, as you, which Moots
+You need no cluster-wide right on moots: "kubectl kmoot moot list" asks the operator, as you, which Moots
 have a namespace you may view.`,
 		Args: cobra.NoArgs,
 	}
@@ -63,7 +63,7 @@ func newMootListCommand(f *client.Factory) *cobra.Command {
 		Long: `List Moots through the operator's reports API, as you: only the Moots whose namespace you may
 view are listed, and a Moot with no namespace yet is not. Where that API is not installed, the
 cluster's own list of Moots is read, which takes the right to list moots.`,
-		Example: "  kmctl moot list\n  kmctl moot list -o yaml",
+		Example: "  kubectl kmoot moot list\n  kubectl kmoot moot list -o yaml",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkTableOutput(outFmt); err != nil {
@@ -112,7 +112,7 @@ func mootsUnsupported(err error) bool {
 // explainMootError explains a failed Moot call: a cluster without Moots, or a refusal to list them.
 func explainMootError(err error) error {
 	if mootsUnsupported(err) || meta.IsNoMatchError(err) {
-		return clierr.New(noMootsMessage, "Check the installed release with: kmctl version", err)
+		return clierr.New(noMootsMessage, "Check the installed release with: kubectl kmoot version", err)
 	}
 	return explainMootList(err)
 }
@@ -165,7 +165,7 @@ func newMootGetCommand(f *client.Factory) *cobra.Command {
 		Long: `Get prints one Moot: its name, the namespace it owns, whether it is ready and the address of its
 door. Like "moot list" it asks the operator, as you, so it finds only a Moot whose namespace you may
 view (or one you may read directly).`,
-		Example:           "  kmctl moot get pilot\n  kmctl moot get pilot -o yaml\n  kmctl moot get pilot -o name",
+		Example:           "  kubectl kmoot moot get pilot\n  kubectl kmoot moot get pilot -o yaml\n  kubectl kmoot moot get pilot -o name",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeMootNames(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -191,7 +191,7 @@ func newMootCreateCommand(f *client.Factory) *cobra.Command {
 		Annotations: changesState(),
 		Short:       "Create a Moot; the operator creates its namespace",
 		Long: `Create a Moot named for the project. The operator creates the namespace the Moot owns and
-reports it in the Moot's status; kmctl never creates a namespace.
+reports it in the Moot's status; kmoot never creates a namespace.
 
 NAME is a DNS label (at most 63 characters). --namespace-pattern names the namespace: the one * in it
 stands for the Moot's name, so "moot-*" gives moot-NAME. Left out, the install's default applies, which
@@ -199,10 +199,10 @@ is * (the namespace is named NAME). The pattern cannot change afterwards.
 
 The Moot has the secure defaults: identity required, no memory about people, its own bus account and
 store. Create refuses to replace a Moot that exists. Change a Moot's settings by applying its manifest
-("kmctl apply -f moot.yaml").`,
-		Example: `  kmctl moot create pilot
-  kmctl moot create pilot --namespace-pattern 'moot-*'
-  kmctl moot create pilot --dry-run`,
+("kubectl kmoot apply -f moot.yaml").`,
+		Example: `  kubectl kmoot moot create pilot
+  kubectl kmoot moot create pilot --namespace-pattern 'moot-*'
+  kubectl kmoot moot create pilot --dry-run`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateMoot(args[0], pattern); err != nil {
@@ -225,7 +225,7 @@ store. Create refuses to replace a Moot that exists. Change a Moot's settings by
 			if dryRun {
 				return nil
 			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), selfcmd.Rewrite("The operator creates its namespace; see it with: kmctl moot list"))
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), selfcmd.Rewrite("The operator creates its namespace; see it with: kubectl kmoot moot list"))
 			return err
 		},
 	}
@@ -244,15 +244,15 @@ func newMootDeleteCommand(f *client.Factory) *cobra.Command {
 		Long: `Delete a Moot. The operator then deletes the Moot's crews, everything they and the Moot
 store (memory, conversations), and the namespace it created. There is no way back.
 
-kmctl lists the crews and says what goes, and asks first; answer y to go on. Export the memory you
-want to keep before you answer: "kmctl memory export CREW -n NAMESPACE --scope moot". Pass --yes to skip
+kubectl kmoot lists the crews and says what goes, and asks first; answer y to go on. Export the memory you
+want to keep before you answer: "kubectl kmoot memory export CREW -n NAMESPACE --scope moot". Pass --yes to skip
 the question (scripts), or --dry-run to have the API server check the delete and change nothing.
 
 You need the right to delete that Moot. A namespace the Moot only uses (the default Moot the operator
 makes for a namespace that had crews) is kept.`,
-		Example: `  kmctl moot delete pilot
-  kmctl moot delete pilot --dry-run
-  kmctl moot delete pilot --yes`,
+		Example: `  kubectl kmoot moot delete pilot
+  kubectl kmoot moot delete pilot --dry-run
+  kubectl kmoot moot delete pilot --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			moot, err := findMoot(cmd, f, args[0])
@@ -305,7 +305,7 @@ func findMoot(cmd *cobra.Command, f *client.Factory, name string) (*unstructured
 		}
 	}
 	return nil, clierr.New(fmt.Sprintf("no Moot named %q that you may see", name),
-		"List the Moots you may view with: kmctl moot list", nil)
+		"List the Moots you may view with: kubectl kmoot moot list", nil)
 }
 
 func completeMootNames(f *client.Factory) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {

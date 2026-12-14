@@ -38,9 +38,9 @@ type Deps struct {
 	// NativeMemory reads the free and total physical memory on Windows (GlobalMemoryStatusEx when nil); a test sets it.
 	NativeMemory func() (freeMiB, totalMiB int64, err error)
 	LocalAddrs   func() []string
-	// ConfigDir is kmctl's directory under the user's config directory: it holds the model file.
+	// ConfigDir is kmoot's directory under the user's config directory: it holds the model file.
 	ConfigDir string
-	// Command names kmctl in the commands the install prints; the PATH and the running binary decide when nil.
+	// Command names kmoot in the commands the install prints; the PATH and the running binary decide when nil.
 	Command func() string
 	// Perm gives a random order of n positions (rand.Perm when nil); a test sets it.
 	Perm func(n int) []int
@@ -76,7 +76,7 @@ func RealDeps(kube Kube) *Deps {
 		Sleep:     time.Sleep,
 		Now:       time.Now,
 		StateDir:  DefaultStateDir(os.Getenv, os.UserHomeDir),
-		TempDir:   func() (string, error) { return os.MkdirTemp("", "kmctl-install-") },
+		TempDir:   func() (string, error) { return os.MkdirTemp("", "kmoot-install-") },
 		Accel:     accel.ExecRunner{},
 		ConfigDir: filepath.Dir(DefaultStateDir(os.Getenv, os.UserHomeDir)),
 	}

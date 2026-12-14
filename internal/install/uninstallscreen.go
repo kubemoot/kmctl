@@ -32,7 +32,7 @@ const (
 
 // uninstallTitle opens the screen: the title rule and what the uninstall does, for the context.
 func (u *Uninstaller) title(contextName string) {
-	u.UI.Title("Kubemoot Uninstaller", "kmctl "+version.Version, "Removes what kmctl install added to "+contextName+".")
+	u.UI.Title("Kubemoot Uninstaller", "kmoot "+version.Version, "Removes what kubectl kmoot install added to "+contextName+".")
 }
 
 // releaseWords are the plain names of the Helm releases the install makes: short, and long.
