@@ -303,9 +303,15 @@ The scaffold also writes `.vscode/settings.json` and `.vscode/extensions.json`, 
 opens in VS Code with its manifests checked against the Kubemoot JSON Schemas (a Kubemoot
 release asset) and no Problems; `--schema-url` points them at a mirror.
 
-Shell completion for bash, zsh, fish, and PowerShell comes from `kubectl kmoot completion <shell>`;
-the [user guide](https://kubemoot.org/docs/user-guides/kmctl/#shell-completion) shows how
-to install it for each shell.
+Typing `kubectl kmoot <Tab>` completes through kubectl's own completion (load it with
+`source <(kubectl completion bash)` or `source <(kubectl completion zsh)`), which runs
+`kubectl_complete-kmoot` from your PATH. The download script links that name to `kubectl-kmoot` in
+`$HOME/.kmoot/bin`; with krew, link it once:
+`ln -s "$(command -v kubectl-kmoot)" "$(dirname "$(command -v kubectl-kmoot)")/kubectl_complete-kmoot"`.
+The binary answers as cobra's `__complete` when started under that name. For people who run the binary
+directly, `kubectl kmoot completion <shell>` still generates scripts for bash, zsh, fish, and
+PowerShell. The [user guide](https://kubemoot.org/docs/user-guides/kmoot/#shell-completion) shows both,
+and the short alias `km`, for each shell.
 
 ## A new crew is one coordinator
 

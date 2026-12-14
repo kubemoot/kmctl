@@ -18,7 +18,7 @@ check() {
 }
 
 # Real tools the script needs; everything else is a fake or absent.
-real_tools="sh mktemp rm mkdir cp chmod mv awk cat grep dirname basename printf"
+real_tools="sh mktemp rm mkdir cp chmod mv ln awk cat grep dirname basename printf readlink"
 
 # fresh_env NAME: a new bin dir, HOME, TMPDIR and release dir under $work/NAME.
 fresh_env() {
@@ -239,6 +239,16 @@ check "installs to HOME/.kmoot/bin/kubectl-kmoot" '[ $rc = 0 ] && installed'
 check "uses no sudo" '! grep -q "^sudo" "$log"'
 check "prints the PATH line" 'echo "$out" | grep -qF "export PATH=\"\$HOME/.kmoot/bin:\$PATH\""'
 check "edits no shell profile" '[ -z "$(ls -A "$home" | grep -v "^.kmoot$")" ]'
+check "links kubectl_complete-kmoot to the binary so kubectl completes kubectl kmoot" \
+  '[ "$(readlink "$home/.kmoot/bin/kubectl_complete-kmoot")" = kubectl-kmoot ] && [ -x "$home/.kmoot/bin/kubectl_complete-kmoot" ]'
+fresh_env link-reinstall
+run
+run
+check "a second install keeps the completion link" \
+  '[ $rc = 0 ] && [ "$(readlink "$home/.kmoot/bin/kubectl_complete-kmoot")" = kubectl-kmoot ]'
+fresh_env link-failed-install
+run FAKE_SUM=BADSUM
+check "a refused install leaves no completion link" '[ ! -e "$home/.kmoot/bin/kubectl_complete-kmoot" ]'
 
 # Next step. The terminal probe and the exec are functions; the tty cases source the
 # script without its last line (the main call) and stub those two.

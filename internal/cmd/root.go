@@ -5,6 +5,8 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/clierr"
@@ -86,7 +88,23 @@ kubectl kmoot is early. Commands are added as the tool grows.`,
 // says so; a second one ends the process at once.
 func Execute() int {
 	f := client.NewFactory()
-	return executeWith(newRootCommand(f), f)
+	root := newRootCommand(f)
+	if isCompletionName(os.Args[0]) {
+		root.SetArgs(append([]string{cobra.ShellCompRequestCmd}, os.Args[1:]...))
+	}
+	return executeWith(root, f)
+}
+
+// completionPluginName is the name kubectl looks for to complete a plugin's arguments: for
+// `kubectl kmoot <Tab>` it runs `kubectl_complete-kmoot <args>` from PATH. The download script and
+// the krew setup link that name to kubectl-kmoot, and the binary answers as cobra's __complete.
+const completionPluginName = "kubectl_complete-kmoot"
+
+// isCompletionName reports whether the binary was started under the name kubectl runs to complete
+// kmoot: the base name of argv[0], with a Windows .exe suffix ignored.
+func isCompletionName(argv0 string) bool {
+	name := filepath.Base(strings.ReplaceAll(argv0, `\`, "/"))
+	return strings.TrimSuffix(name, ".exe") == completionPluginName
 }
 
 // executeWith is Execute for a given root: it hands the command a context that a signal cancels.
