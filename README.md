@@ -118,7 +118,7 @@ kubectl kmoot uninstall --plan             # what an uninstall would remove
 kubectl kmoot uninstall                    # remove exactly what the install recorded
 ```
 
-**helm and kind.** kmoot runs its own pinned helm and kind and never looks for them on your `PATH`. The first command that
+**helm and kind.** kmoot runs its own pinned helm and kind and never runs one found on your `PATH`; when one is there, the plan says so in one line ("Using the pinned helm v4.3.3; a helm is on your PATH (set KUBEMOOT_HELM to use it)."), without running it or naming its version, and says nothing when the variable is set. The first command that
 needs one downloads the pinned release over HTTPS into `<user cache dir>/kubemoot/tools/<tool>/<version>/` (once
 per version), checks it against a SHA-256 compiled into kmoot, and only then makes it executable; a mismatch deletes the
 download and stops, and a failed download names the URL and the path where you can place the file by hand. A command that
