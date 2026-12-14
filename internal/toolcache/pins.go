@@ -3,6 +3,7 @@ package toolcache
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -51,6 +52,8 @@ var pins = map[string]map[string]Source{
 	},
 }
 
+// scripts/update-tool-pins.sh rewrites the checksums by matching the literal shape of the helmSource( and kindSource(
+// lines below: keep each pin on one line as helmSource("<platform>", <archive>, "<sum>") or kindSource("<platform>", "<sum>").
 func helmSource(platform, archive, sum string) Source {
 	ext := ".tar.gz"
 	if archive == archiveZip {
@@ -79,7 +82,18 @@ func Version(tool string) string {
 func EnvName(tool string) string { return "KUBEMOOT_" + strings.ToUpper(tool) }
 
 // Override is the program the person named for tool in its environment variable, or "".
-func Override(tool string) string { return os.Getenv(EnvName(tool)) }
+// A relative path is made absolute against the current directory, so the file that is checked is the file that runs: a
+// bare name handed to exec would be searched for on PATH.
+func Override(tool string) string {
+	name := os.Getenv(EnvName(tool))
+	if name == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(name); err == nil {
+		return abs
+	}
+	return name
+}
 
 // CheckOverride refuses an override that is not a regular file the person can run. It runs nothing.
 func CheckOverride(tool string) error {

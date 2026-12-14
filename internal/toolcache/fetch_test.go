@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -23,6 +24,16 @@ import (
 const (
 	fakeProgram = "#!/bin/sh\necho fake\n"
 	toolPlat    = "linux/amd64"
+	archiveName = "linux-amd64/helm"
+	oldVersion  = "v1"
+	winAMD64    = "windows/amd64"
+	winMember   = "windows-amd64/helm"
+	envHelm     = "KUBEMOOT_HELM"
+	goosLinux   = "linux"
+	archAMD64   = "amd64"
+	helmExe     = "helm.exe"
+	goosWindows = "windows"
+	envKind     = "KUBEMOOT_KIND"
 )
 
 func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
@@ -43,7 +54,7 @@ func tgzOf(t *testing.T, member string) []byte {
 
 func newCache(t *testing.T, srv *httptest.Server, src Source) *Cache {
 	t.Helper()
-	return &Cache{Dir: t.TempDir(), Client: srv.Client(), GOOS: "linux", GOARCH: "amd64",
+	return &Cache{Dir: t.TempDir(), Client: srv.Client(), GOOS: goosLinux, GOARCH: archAMD64, allowHTTP: true,
 		Table: map[string]map[string]Source{Helm: {toolPlat: src}}}
 }
 
@@ -58,11 +69,11 @@ func serve(t *testing.T, body []byte, hits *atomic.Int32) *httptest.Server {
 }
 
 func helmSrc(url string, archive []byte) Source {
-	return Source{Version: "v1", URL: url, SHA256: sum(archive), Archive: archiveTgz, Member: "linux-amd64/helm"}
+	return Source{Version: oldVersion, URL: url, SHA256: sum(archive), Archive: archiveTgz, Member: archiveName}
 }
 
 func TestGoodDownloadExtractsAndCacheHitSkipsNetwork(t *testing.T) {
-	archive := tgzOf(t, "linux-amd64/helm")
+	archive := tgzOf(t, archiveName)
 	var hits atomic.Int32
 	srv := serve(t, archive, &hits)
 	c := newCache(t, srv, helmSrc(srv.URL, archive))
@@ -81,7 +92,7 @@ func TestGoodDownloadExtractsAndCacheHitSkipsNetwork(t *testing.T) {
 }
 
 func TestBadChecksumDeletesDownloadAndFails(t *testing.T) {
-	archive := tgzOf(t, "linux-amd64/helm")
+	archive := tgzOf(t, archiveName)
 	var hits atomic.Int32
 	srv := serve(t, archive, &hits)
 	src := helmSrc(srv.URL, archive)
@@ -92,14 +103,14 @@ func TestBadChecksumDeletesDownloadAndFails(t *testing.T) {
 	if !errors.As(err, &ce) || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("want ChecksumError, got %v", err)
 	}
-	left, _ := os.ReadDir(filepath.Join(c.Dir, Helm, "v1"))
+	left, _ := os.ReadDir(filepath.Join(c.Dir, Helm, oldVersion))
 	if len(left) != 0 {
 		t.Fatalf("files left after a mismatch: %v", left)
 	}
 }
 
 func TestInterruptedDownloadFailsAndLeavesNothing(t *testing.T) {
-	archive := tgzOf(t, "linux-amd64/helm")
+	archive := tgzOf(t, archiveName)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", "100000")
 		_, _ = w.Write(archive[:10])
@@ -111,26 +122,26 @@ func TestInterruptedDownloadFailsAndLeavesNothing(t *testing.T) {
 	if !errors.As(err, &oe) {
 		t.Fatalf("want OfflineError, got %v", err)
 	}
-	left, _ := os.ReadDir(filepath.Join(c.Dir, Helm, "v1"))
+	left, _ := os.ReadDir(filepath.Join(c.Dir, Helm, oldVersion))
 	if len(left) != 0 {
 		t.Fatalf("files left after an interrupted download: %v", left)
 	}
 }
 
 func TestNoNetworkNamesURLAndDestination(t *testing.T) {
-	archive := tgzOf(t, "linux-amd64/helm")
+	archive := tgzOf(t, archiveName)
 	srv := serve(t, archive, new(atomic.Int32))
 	url := srv.URL
 	srv.Close()
 	c := newCache(t, srv, helmSrc(url, archive))
 	_, err := c.Path(context.Background(), Helm)
-	if err == nil || !strings.Contains(err.Error(), url) || !strings.Contains(err.Error(), filepath.Join(c.Dir, Helm, "v1", Helm)) {
+	if err == nil || !strings.Contains(err.Error(), url) || !strings.Contains(err.Error(), filepath.Join(c.Dir, Helm, oldVersion, Helm)) {
 		t.Fatalf("message must name the URL and the place to put the file: %v", err)
 	}
 }
 
 func TestConcurrentFetchLeavesOneGoodProgram(t *testing.T) {
-	archive := tgzOf(t, "linux-amd64/helm")
+	archive := tgzOf(t, archiveName)
 	srv := serve(t, archive, new(atomic.Int32))
 	c := newCache(t, srv, helmSrc(srv.URL, archive))
 	var wg sync.WaitGroup
@@ -145,9 +156,9 @@ func TestConcurrentFetchLeavesOneGoodProgram(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	left, _ := os.ReadDir(filepath.Join(c.Dir, Helm, "v1"))
-	if len(left) != 1 {
-		t.Fatalf("want exactly the program, found %v", left)
+	left, _ := os.ReadDir(filepath.Join(c.Dir, Helm, oldVersion))
+	if len(left) != 2 {
+		t.Fatalf("want exactly the program and its record, found %v", left)
 	}
 }
 
@@ -161,21 +172,27 @@ func TestMemberMissingFromArchiveFails(t *testing.T) {
 }
 
 func TestUnpinnedPlatformAndNonHTTPS(t *testing.T) {
-	c := &Cache{Dir: t.TempDir(), Client: http.DefaultClient, GOOS: "windows", GOARCH: "arm64"}
+	c := &Cache{Dir: t.TempDir(), Client: http.DefaultClient, GOOS: goosWindows, GOARCH: "arm64"}
 	_, err := c.Path(context.Background(), Kind)
 	var ue *UnsupportedError
-	if !errors.As(err, &ue) || !strings.Contains(err.Error(), "KUBEMOOT_KIND") || !strings.Contains(err.Error(), "windows/arm64") {
+	if !errors.As(err, &ue) || !strings.Contains(err.Error(), envKind) || !strings.Contains(err.Error(), "windows/arm64") {
 		t.Fatalf("kind has no windows/arm64 build and the message must say how to go on: %v", err)
 	}
 }
 
 func TestCompiledInPinsAreHTTPSAndWellFormed(t *testing.T) {
+	hex64 := regexp.MustCompile(`^[0-9a-f]{64}$`)
+	count := 0
 	for tool, plats := range pins {
 		for plat, s := range plats {
-			if !strings.HasPrefix(s.URL, "https://") || len(s.SHA256) != 64 || s.Version == "" {
+			count++
+			if !strings.HasPrefix(s.URL, "https://") || !hex64.MatchString(s.SHA256) || s.Version == "" {
 				t.Errorf("%s %s: bad pin %+v", tool, plat, s)
 			}
 		}
+	}
+	if count == 0 {
+		t.Fatal("no pins to check")
 	}
 }
 
@@ -204,15 +221,15 @@ func zipOf(t *testing.T, member string) []byte {
 func TestWindowsZipExtractsHelmExe(t *testing.T) {
 	archive := zipOf(t, "windows-amd64/helm.exe")
 	srv := serve(t, archive, new(atomic.Int32))
-	src := Source{Version: "v1", URL: srv.URL, SHA256: sum(archive), Archive: archiveZip, Member: "windows-amd64/helm"}
-	c := &Cache{Dir: t.TempDir(), Client: srv.Client(), GOOS: "windows", GOARCH: "amd64",
-		Table: map[string]map[string]Source{Helm: {"windows/amd64": src}}}
+	src := Source{Version: oldVersion, URL: srv.URL, SHA256: sum(archive), Archive: archiveZip, Member: winMember}
+	c := &Cache{Dir: t.TempDir(), Client: srv.Client(), GOOS: goosWindows, GOARCH: archAMD64, allowHTTP: true,
+		Table: map[string]map[string]Source{Helm: {winAMD64: src}}}
 	p, err := c.Path(context.Background(), Helm)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(p)
-	if filepath.Base(p) != "helm.exe" || string(got) != fakeProgram {
+	if filepath.Base(p) != helmExe || string(got) != fakeProgram {
 		t.Fatalf("path %s content %q", p, got)
 	}
 }
@@ -220,9 +237,9 @@ func TestWindowsZipExtractsHelmExe(t *testing.T) {
 func TestZipWithoutTheProgramFails(t *testing.T) {
 	archive := zipOf(t, "windows-amd64/readme.txt")
 	srv := serve(t, archive, new(atomic.Int32))
-	src := Source{Version: "v1", URL: srv.URL, SHA256: sum(archive), Archive: archiveZip, Member: "windows-amd64/helm"}
-	c := &Cache{Dir: t.TempDir(), Client: srv.Client(), GOOS: "windows", GOARCH: "amd64",
-		Table: map[string]map[string]Source{Helm: {"windows/amd64": src}}}
+	src := Source{Version: oldVersion, URL: srv.URL, SHA256: sum(archive), Archive: archiveZip, Member: winMember}
+	c := &Cache{Dir: t.TempDir(), Client: srv.Client(), GOOS: goosWindows, GOARCH: archAMD64, allowHTTP: true,
+		Table: map[string]map[string]Source{Helm: {winAMD64: src}}}
 	if _, err := c.Path(context.Background(), Helm); !errors.Is(err, errMissingMember) {
 		t.Fatalf("want errMissingMember, got %v", err)
 	}
@@ -232,7 +249,7 @@ var errInUse = errors.New("the process cannot access the file because it is bein
 
 func TestPlaceKeepsAProgramInUseThatHoldsTheSameBytes(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "helm.exe")
+	dest := filepath.Join(dir, helmExe)
 	from := filepath.Join(dir, ".program-1")
 	for _, f := range []string{dest, from} {
 		if err := os.WriteFile(f, []byte(fakeProgram), 0o755); err != nil {
@@ -247,7 +264,7 @@ func TestPlaceKeepsAProgramInUseThatHoldsTheSameBytes(t *testing.T) {
 
 func TestPlaceFailsWhenTheProgramInUseDiffersOrIsMissing(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "helm.exe")
+	dest := filepath.Join(dir, helmExe)
 	from := filepath.Join(dir, ".program-1")
 	if err := os.WriteFile(from, []byte(fakeProgram), 0o755); err != nil {
 		t.Fatal(err)
@@ -265,11 +282,11 @@ func TestPlaceFailsWhenTheProgramInUseDiffersOrIsMissing(t *testing.T) {
 }
 
 func TestFetchSaysWhatItDownloads(t *testing.T) {
-	archive := tgzOf(t, "linux-amd64/helm")
+	archive := tgzOf(t, archiveName)
 	srv := serve(t, archive, new(atomic.Int32))
 	c := newCache(t, srv, helmSrc(srv.URL, archive))
 	var out bytes.Buffer
-	c.Out = &out
+	c.Note = func(line string) { out.WriteString(line + "\n") }
 	if _, err := c.Path(context.Background(), Helm); err != nil {
 		t.Fatal(err)
 	}
@@ -286,12 +303,12 @@ func TestVersionAndOverride(t *testing.T) {
 	if Version(Helm) != helmVersion || Version(Kind) != kindVersion || Version("docker") != "" {
 		t.Fatal("Version must name the pinned releases and nothing else")
 	}
-	t.Setenv("KUBEMOOT_HELM", "")
+	t.Setenv(envHelm, "")
 	if Override(Helm) != "" {
 		t.Fatal("no override set")
 	}
-	t.Setenv("KUBEMOOT_HELM", "/x/helm")
-	if Override(Helm) != "/x/helm" || EnvName(Kind) != "KUBEMOOT_KIND" {
+	t.Setenv(envHelm, "/x/helm")
+	if Override(Helm) != "/x/helm" || EnvName(Kind) != envKind {
 		t.Fatal("override read from the environment")
 	}
 }
@@ -322,7 +339,7 @@ func TestCheckOverride(t *testing.T) {
 		"missing":     {filepath.Join(dir, "none"), "cannot be read"},
 		"a directory": {dir, "not a program file"},
 	}
-	if runtime.GOOS != "windows" {
+	if runtime.GOOS != goosWindows {
 		cases["not executable"] = struct {
 			path    string
 			wantErr string
@@ -330,7 +347,7 @@ func TestCheckOverride(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("KUBEMOOT_KIND", tc.path)
+			t.Setenv(envKind, tc.path)
 			if err := CheckOverride(Kind); !overrideMatches(err, tc.wantErr) {
 				t.Fatalf("want %q, got %v", tc.wantErr, err)
 			}
