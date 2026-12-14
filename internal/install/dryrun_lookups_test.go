@@ -113,3 +113,18 @@ func TestEmbeddingModelOfTheInstallerFiles(t *testing.T) {
 		}
 	}
 }
+
+// A real install whose chart cannot be read stops with the failure and changes nothing; a dry run only guesses the name.
+func TestEmbeddingModelOfAChartThatCannotBeReadStopsARealInstall(t *testing.T) {
+	noOverrides(t)
+	actual := newRig(t, rigServer, depsOpts{valuesDown: "chart registry unreachable"})
+	err := actual.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true})
+	ce, ok := clierr.As(err)
+	expect(t, ok && strings.Contains(ce.Message, "chart registry unreachable") && strings.Contains(ce.Message, "embedding model"), "real install: %v", err)
+	expect(t, !actual.runner.has("helm", "upgrade"), "helm upgrade ran: %v", actual.runner.ran())
+	expectAbsent(t, flatten(actual.out.String()), "expected; confirmed at install")
+	dry := newRig(t, rigServer, depsOpts{valuesDown: "chart registry unreachable"})
+	err = dry.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, DryRun: true})
+	expect(t, err == nil, dryRunFailed, err, dry.out)
+	expectContains(t, flatten(dry.out.String()), "expected; confirmed at install")
+}

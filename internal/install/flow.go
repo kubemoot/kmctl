@@ -104,7 +104,9 @@ func (in *Installer) stepProceed(ctx context.Context, f *flow) error {
 	if err != nil {
 		return err
 	}
-	in.summarize(ctx, f.target, f.model, f.res, f.reading, f.cluster)
+	if err := in.summarize(ctx, f.target, f.model, f.res, f.reading, f.cluster); err != nil {
+		return err
+	}
 	if err := in.certainFailure(ctx, f.target, f.cluster); err != nil {
 		return in.stopAtPlan(err)
 	}

@@ -272,6 +272,8 @@ type depsOpts struct {
 	busPhase, busLogs string
 	// embedModel is the model the default EmbeddingModel of the chart names ("" has the chart name none).
 	embedModel string
+	// valuesDown makes `helm show values` fail with this message.
+	valuesDown string
 	busLogsSet bool // busLogs is what the pod printed, even when empty
 	// accel maps an nvidia-smi or sysctl command name to what it prints; a name missing from it is not found.
 	accel map[string]string
@@ -466,6 +468,9 @@ func (o depsOpts) showReply(what string) reply {
 	}
 	if what != "values" {
 		return reply{}
+	}
+	if o.valuesDown != "" {
+		return fail(o.valuesDown)
 	}
 	if o.embedModel == "" {
 		return say("{}\n")
