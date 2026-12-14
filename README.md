@@ -669,7 +669,7 @@ For every setting that has more than one source, the first of these wins:
 ## Documentation
 
 The [kmoot reference](https://kubemoot.org/docs/reference/kmctl/) describes every command,
-flag, and output format, and the [kmoot user guide](https://kubemoot.org/docs/user-guides/kmctl/)
+flag, and output format, and the [kmoot user guide](https://kubemoot.org/docs/user-guides/kmoot/)
 walks through a first crew. `kubectl kmoot --help` and `kubectl kmoot <command> --help` show the same
 information in the terminal.
 

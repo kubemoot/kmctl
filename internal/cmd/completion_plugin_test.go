@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,20 +46,30 @@ func TestCompletionRequestListsSubcommands(t *testing.T) {
 		names = append(names, strings.SplitN(l, "\t", 2)[0])
 	}
 	for _, want := range []string{"install", "conversation", "crew"} {
-		if !contains(names, want) {
+		if !slices.Contains(names, want) {
 			t.Errorf("completing \"\" lists %v, missing %q", names, want)
 		}
 	}
-	if !contains(lines, ":4") {
+	if !slices.Contains(lines, ":4") {
 		t.Errorf("output lacks cobra's :4 directive line:\n%s", out.String())
 	}
 }
 
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
+func TestCompletionArgs(t *testing.T) {
+	cases := []struct {
+		name string
+		argv []string
+		want []string
+	}{
+		{"completion name", []string{"/x/kubectl_complete-kmoot", "crew", "l"}, []string{cobra.ShellCompRequestCmd, "crew", "l"}},
+		{"completion name, no words", []string{"kubectl_complete-kmoot"}, []string{cobra.ShellCompRequestCmd}},
+		{"plugin name", []string{"/x/kubectl-kmoot", "crew", "list"}, nil},
+		{"renamed binary", []string{"kubectl-kmoot-complete", "crew"}, nil},
+		{"empty argv", nil, nil},
+	}
+	for _, c := range cases {
+		if got := completionArgs(c.argv); !slices.Equal(got, c.want) {
+			t.Errorf("%s: completionArgs(%q) = %q, want %q", c.name, c.argv, got, c.want)
 		}
 	}
-	return false
 }
