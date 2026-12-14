@@ -4,7 +4,6 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -67,11 +66,11 @@ func RealDeps(kube Kube) *Deps {
 	log := NewCommandLog(filepath.Join(configDir, "logs"), time.Now)
 	return &Deps{
 		Log:       log,
-		Run:       &ExecRunner{Log: log},
+		Run:       &ExecRunner{Log: log, Resolve: toolResolver()},
 		Kube:      kube,
 		GOOS:      runtime.GOOS,
 		ReadFile:  os.ReadFile,
-		Have:      func(tool string) bool { _, err := exec.LookPath(tool); return err == nil },
+		Have:      haveTool,
 		HTTP:      &http.Client{Timeout: 3 * time.Second},
 		Releases:  NewReleases(),
 		Verifier:  &SigstoreVerifier{},

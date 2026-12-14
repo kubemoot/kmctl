@@ -349,7 +349,7 @@ func (u *Uninstaller) goneCluster(ctx context.Context, rec *Record, contextName 
 		return nil, nil, stop(fmt.Sprintf("context %s is not in your kubeconfig, and the record names no kind cluster kmoot created, so there is nothing to remove without it.", contextName), staleRecordHint(rec.Path))
 	}
 	if !u.D.Have(toolKind) {
-		return nil, nil, stop("Removing the kind cluster needs kind, which is not installed.", "Install kind and run kubectl kmoot uninstall again.")
+		return nil, nil, stop("Removing the kind cluster needs kind, and kmoot has none to fetch for this platform.", "Set KUBEMOOT_KIND to a kind program of your own and run kubectl kmoot uninstall again.")
 	}
 	exists, err := u.D.kindClusterExists(ctx, kind)
 	if err != nil {

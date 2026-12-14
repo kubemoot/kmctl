@@ -31,6 +31,9 @@ const (
 	keyFingerprintSrv = "fingerprint_server"
 	keyVersion        = "version"
 	keyOptIn          = "optin"
+	// The helm and kind the install ran: the pinned release, or the program the person named.
+	keyToolHelm = "tool_helm"
+	keyToolKind = "tool_kind"
 	// The answers the install was given (the model server, its address and the model) and when it finished: a
 	// rerun into a stopped install replays the answers, and into a finished one says so.
 	keyAnswerServer   = "answer_model_server"
@@ -95,6 +98,8 @@ var allowedValues = map[string]func(string) bool{
 	keyFingerprintUID: matches(uidRe),
 	keyFingerprintSrv: matches(serverRe),
 	keyVersion:        func(v string) bool { return finalRe.MatchString(v) || rcRe.MatchString(v) },
+	keyToolHelm:       matches(fileRe),
+	keyToolKind:       matches(fileRe),
 	keyOptIn:          oneOf(optSource, optUnsigned, optInsecure, optManifestsDir),
 	keyAnswerServer:   oneOf("host", flagCPU),
 	keyAnswerEndpoint: matches(serverRe),

@@ -621,3 +621,17 @@ func newPod(ns, name, phase, ready, waiting, image, owner string) *unstructuredP
 	}
 	return &unstructuredPod{Object: map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": meta, "status": status}}
 }
+
+// ownTools names an executable file for helm and kind in KUBEMOOT_HELM and KUBEMOOT_KIND, so a dry run runs the
+// rig's fake helm and kind (a dry run never fetches the pinned ones).
+func ownTools(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, tool := range []string{toolHelm, toolKind} {
+		path := filepath.Join(dir, tool)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("KUBEMOOT_"+strings.ToUpper(tool), path)
+	}
+}

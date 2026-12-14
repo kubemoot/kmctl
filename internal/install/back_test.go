@@ -75,6 +75,7 @@ func TestPlainBackGoesToThePreviousQuestionWithItsAnswerPreselected(t *testing.T
 }
 
 func TestBackToWhereAndChangingTheTargetRunsThePreflightAgain(t *testing.T) {
+	ownTools(t)
 	rig, out, err := backRig(t, "2\nb\n3\n1\n1\n")
 	expect(t, err == nil, "install: %v\n%s", err, rig.out)
 	ran := strings.Join(rig.runner.ran(), "\n")

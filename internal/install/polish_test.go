@@ -13,6 +13,7 @@ import (
 
 	"charm.land/huh/v2"
 	"github.com/kubemoot/kmctl/internal/accel"
+	"github.com/kubemoot/kmctl/internal/toolcache"
 )
 
 // copyManifests copies the fixtures to dir, leaving out the files named in skip.
@@ -52,6 +53,7 @@ func TestOlderManifestsNameTheVersionsAndTheWayOut(t *testing.T) {
 
 // Item 2: the summary names what will run.
 func TestSummaryNamesTheKubemootAndTheKindNode(t *testing.T) {
+	ownTools(t)
 	abs, _ := filepath.Abs("testdata/manifests")
 	rig := newRig(t, "ollama-local", depsOpts{respond: func(c call) (string, error) {
 		if c.Name == "kind" && len(c.Args) > 0 && c.Args[0] == "version" {
@@ -65,7 +67,18 @@ func TestSummaryNamesTheKubemootAndTheKindNode(t *testing.T) {
 	expectAbsent(t, out, "(none)")
 }
 
+// With no override the kind is the pinned one: its image is read from the pin, and no program runs.
+func TestKindNodeImageOfThePinnedKindRunsNothing(t *testing.T) {
+	t.Setenv("KUBEMOOT_KIND", "")
+	rig := newRig(t, "ollama-local", depsOpts{respond: func(call) (string, error) { return "kind v0.1.0", nil }})
+	want := kindNodeImages[releaseOf(toolcache.Version(toolKind))]
+	expect(t, want != "" && rig.KindNodeImage(context.Background()) == want, "the pinned kind's node image: %q", rig.KindNodeImage(context.Background()))
+	expectContains(t, rig.KindKubernetes(context.Background()), want)
+	expect(t, !rig.runner.has("kind"), "the pinned kind was run: %v", rig.runner.ran())
+}
+
 func TestKindNodeImageByKindRelease(t *testing.T) {
+	ownTools(t)
 	for out, want := range map[string]string{
 		"kind v0.32.1 go1.25 linux/amd64": "kindest/node:v1.36.1",
 		"kind v0.33.0 go1.26 linux/amd64": "kindest/node:v1.37.0",
