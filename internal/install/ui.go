@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kubemoot/kmctl/internal/selfcmd"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
@@ -222,7 +224,7 @@ func (u *UI) missingAnswers(pending []Question) error {
 		hints = append(hints, "  "+q.ID+": "+q.Hint)
 	}
 	return clierr.New("A question needs an answer and none was given (no terminal, or the input ended). Nothing was changed.",
-		"Answer it with a flag:\n"+strings.Join(hints, "\n")+"\nor run "+cmp.Or(u.Command, "kubectl kmoot install")+" in a terminal.", nil)
+		"Answer it with a flag:\n"+strings.Join(hints, "\n")+"\nor run "+cmp.Or(u.Command, selfcmd.Program+" install")+" in a terminal.", nil)
 }
 
 // formOutput is where a form draws. The screen-drawing form must get the terminal itself: wrapped, it does

@@ -14,8 +14,8 @@ import (
 const (
 	// binary is the file kubectl finds on the PATH as the plugin.
 	binary = "kubectl-kmoot"
-	// program is how a printed command starts when the plugin is on the PATH.
-	program = "kubectl kmoot"
+	// Program is how a printed command starts when the plugin is on the PATH.
+	Program = "kubectl kmoot"
 )
 
 // Override is the name Name returns when it is set; a test sets it so its output does not depend on the machine.
@@ -31,11 +31,11 @@ var (
 // single-quoted path, which expands nothing.
 func Resolve(goos string, look func(string) (string, error), executable func() (string, error)) string {
 	if _, err := look(binary); err == nil {
-		return program
+		return Program
 	}
 	path, err := executable()
 	if err != nil || path == "" {
-		return program
+		return Program
 	}
 	if !strings.ContainsAny(path, " \t") {
 		return path
@@ -63,10 +63,10 @@ var commandRe = regexp.MustCompile(`\bkubectl kmoot (apply|agent|conversation|cr
 // Rewrite names kmoot by Name in every command a text prints.
 func Rewrite(text string) string {
 	name := Name()
-	if name == program {
+	if name == Program {
 		return text
 	}
-	return commandRe.ReplaceAllStringFunc(text, func(m string) string { return name + m[len(program):] })
+	return commandRe.ReplaceAllStringFunc(text, func(m string) string { return name + m[len(Program):] })
 }
 
 // Quote wraps text in single quotes, which neither a POSIX shell nor PowerShell reads into: a single quote inside

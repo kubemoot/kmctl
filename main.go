@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	// Registers the auth providers a kubeconfig can name (OIDC), as kubectl itself does, so a plugin
+	// Registers the cloud-provider and OIDC auth plugins a kubeconfig can name, as kubectl itself does, so a plugin
 	// run through kubectl reaches clusters whose kubeconfig uses one.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 

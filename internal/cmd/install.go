@@ -13,6 +13,7 @@ import (
 
 	"github.com/kubemoot/kmctl/internal/client"
 	"github.com/kubemoot/kmctl/internal/install"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 	"k8s.io/client-go/tools/clientcmd"
@@ -156,7 +157,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 			o.AcceleratorMemorySet = cmd.Flags().Changed("accelerator-memory")
 			o.ModelSet = cmd.Flags().Changed(flagModel)
 			o.RealCommand = realCommand(os.Args)
-			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, "kubectl kmoot install"), O: o}
+			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, selfcmd.Program+" install"), O: o}
 			in.UI.LogPath = in.D.Log.Path
 			return installError(in.Run(signalContext(cmd)))
 		},

@@ -1,4 +1,4 @@
-# Publish Release: publish a tested kmctl release candidate as the public release.
+# Publish Release: publish a tested kmoot release candidate as the public release.
 #
 # Every push to main tags a release candidate vX.Y.Z-rc.N and builds it without
 # publishing. A maintainer runs this workflow (Actions tab, Run workflow; dispatch
@@ -64,9 +64,9 @@ jobs:
         uses: kubemoot/release-actions/setup@e26d7c5cebc51b3f754d65aadab82dd8a289c93f # release-actions main (kubemoot/release-actions#32)
 
       # Before anything is tagged: the candidate this run would release must make a crew
-      # the Kubemoot it pins accepts. kmctl crew init's bundle and chart, every size, apply
+      # the Kubemoot it pins accepts. kubectl kmoot crew init's bundle and chart, every size, apply
       # with strict validation to an API server loaded with the CRDs of the operator
-      # module go.mod pins (the Kubemoot this kmctl targets; go.mod records a Kubemoot
+      # module go.mod pins (the Kubemoot this kmoot targets; go.mod records a Kubemoot
       # commit, not a release tag). A dry run runs it too.
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

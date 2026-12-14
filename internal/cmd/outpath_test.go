@@ -30,7 +30,7 @@ func TestOutputFlag_PathCommandsUseTheirOwnFlag(t *testing.T) {
 
 func TestOutputFlag_DeprecatedSpellingStillWorksAndSaysSo(t *testing.T) {
 	dir := t.TempDir()
-	got, code := runKmctl(t, runOpts{}, "create", "demo", "--no-input", "-o", dir)
+	got, code := runKmoot(t, runOpts{}, "create", "demo", "--no-input", "-o", dir)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, got)
 	}
@@ -54,7 +54,7 @@ func TestOutputFlag_DashIsRejectedAndCreatesNothing(t *testing.T) {
 		{"fitness", "download", "s", "--output-file", "-"},
 		{"conversation", "export", "demo", exportID1, "-o", "-"},
 	} {
-		got, code := runKmctl(t, runOpts{}, args...)
+		got, code := runKmoot(t, runOpts{}, args...)
 		if code != 2 || !strings.Contains(got, "cannot be -") {
 			t.Errorf("%v: exit %d, stderr %q", args, code, got)
 		}

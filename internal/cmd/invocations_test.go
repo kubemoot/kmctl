@@ -329,7 +329,7 @@ func TestTokenize(t *testing.T) {
 	}
 }
 
-func TestKmctlInvocationsExtraction(t *testing.T) {
+func TestKmootInvocationsExtraction(t *testing.T) {
 	text := strings.Join([]string{
 		"Scaffolded by `kubectl kmoot create`: a guide.",
 		"description: \"scaffolded by kubectl kmoot create.\"",

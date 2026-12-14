@@ -99,7 +99,7 @@ func TestInfo_ClusterUnreachableStillReports(t *testing.T) {
 
 func TestInfo_NoClusterConfigured(t *testing.T) {
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
-	stderr, code := runKmctl(t, runOpts{}, "--kubeconfig", filepath.Join(t.TempDir(), "absent"), "info")
+	stderr, code := runKmoot(t, runOpts{}, "--kubeconfig", filepath.Join(t.TempDir(), "absent"), "info")
 	if code != 1 || !strings.Contains(stderr, "no cluster: no Kubernetes cluster is configured") {
 		t.Errorf("exit %d, stderr %q", code, stderr)
 	}

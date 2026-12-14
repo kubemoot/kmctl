@@ -53,10 +53,10 @@ jobs:
           GOTOOLCHAIN: local
         run: make verify
 
-  # Everything `kmctl crew init` writes must apply to the Kubemoot API (strict field
+  # Everything `kubectl kmoot crew init` writes must apply to the Kubemoot API (strict field
   # validation, read back whole). Against Kubemoot main, so a CRD change that breaks
   # the scaffold fails the push that meets it; Publish Release runs the same test
-  # against the Kubemoot this kmctl pins. A parallel job, so the push stays as fast as
+  # against the Kubemoot this kmoot pins. A parallel job, so the push stays as fast as
   # its slowest job.
   scaffold-applies:
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'homelab-runners' }}
@@ -88,7 +88,7 @@ jobs:
         run: scripts/scaffold-applies.sh "${GITHUB_WORKSPACE}/_kubemoot/operator/config/crd/bases"
 
   # A fresh scaffold opens in VS Code with no Problems: Red Hat's YAML language server
-  # runs over a bundle and a chart with the settings kmctl wrote, against the JSON Schemas
+  # runs over a bundle and a chart with the settings kmoot wrote, against the JSON Schemas
   # generated from Kubemoot main's CRDs (scripts/scaffold-in-editor.sh). Offline: the
   # schema is served from 127.0.0.1.
   scaffold-in-editor:
