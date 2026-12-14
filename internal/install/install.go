@@ -17,6 +17,7 @@ import (
 	"github.com/kubemoot/kmctl/internal/accel"
 	"github.com/kubemoot/kmctl/internal/clierr"
 	"github.com/kubemoot/kmctl/internal/selfcmd"
+	"github.com/kubemoot/kmctl/internal/toolcache"
 	"github.com/kubemoot/kmctl/internal/version"
 	"sigs.k8s.io/yaml"
 )
@@ -104,6 +105,9 @@ func (in *Installer) install(ctx context.Context) error {
 func (in *Installer) begin() error {
 	if err := in.checkFlags(); err != nil {
 		return err
+	}
+	if in.O.DryRun {
+		in.D.Run = dryRunRunner{in.D.Run}
 	}
 	in.UI.Title("Kubemoot Installer", "kmoot "+version.Version, "Installs Kubemoot, its message bus and a starter crew. kubectl kmoot uninstall removes everything it adds.")
 	return in.resumeRecorded()
@@ -203,25 +207,27 @@ func (in *Installer) banner(res Resolved) string {
 // goes on and lists them in the plan. A new kind cluster adds docker and kind, which are checked again once the
 // target is known.
 func (in *Installer) needTools(newKind bool) error {
-	missing := in.D.missingTools(newKind)
-	if len(missing) == 0 {
-		in.missing = nil
-		return nil
+	if err := toolOverrides(); err != nil {
+		return err
 	}
-	if in.O.DryRun {
+	in.missing = nil
+	if missing := in.D.missingTools(newKind); len(missing) > 0 {
+		if !in.O.DryRun {
+			return in.D.refuseMissing(missing)
+		}
 		in.missing = missing
-		return nil
 	}
-	return in.D.refuseMissing(missing)
+	if newKind {
+		return kindUnsupported(in.D)
+	}
+	return nil
 }
 
 // toolURL is the install page of a tool, the fallback for a platform the table in tools.go does not list.
 func toolURL(tool string) string {
 	return map[string]string{
 		toolKubectl: "https://kubernetes.io/docs/tasks/tools/",
-		toolHelm:    "https://helm.sh/docs/intro/install/",
 		toolDocker:  "https://docs.docker.com/get-docker/",
-		toolKind:    "https://kind.sigs.k8s.io/docs/user/quick-start/#installation",
 	}[tool]
 }
 
@@ -246,11 +252,12 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if err != nil {
 		return nil, reading, err
 	}
-	if in.toolMissing(toolKind) {
-		return nil, reading, nil
-	}
 	if _, refuse := in.D.kindArch(ctx); refuse {
 		return nil, reading, refuseARM("the Docker engine here and a new kind cluster's nodes")
+	}
+	if in.O.DryRun && toolcache.Override(toolKind) == "" {
+		// a dry run does not fetch kind, so it cannot ask whether the cluster name is taken
+		return nil, reading, nil
 	}
 	exists, err := in.D.kindClusterExists(ctx, t.KindName)
 	if err != nil {
@@ -534,7 +541,7 @@ func (r *run) recordRelease() error {
 			return err
 		}
 	}
-	return nil
+	return r.recordTools()
 }
 
 // createKind makes the cluster. kind makes its context the current one in the user's kubeconfig, so the

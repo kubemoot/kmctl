@@ -309,8 +309,7 @@ func TestInstallRefusals(t *testing.T) {
 		{"host asked, none found", Options{Context: "prod", ModelServer: "host", Yes: true}, depsOpts{}, "no Ollama or OpenAI-compatible server answered"},
 		{"already installed", Options{Context: "prod", ModelServer: "cpu", Yes: true}, depsOpts{helmInstalled: true}, "already installed"},
 		{"no kubectl", Options{Context: "prod", ModelServer: "cpu", Yes: true}, depsOpts{have: map[string]bool{"kubectl": false}}, "Missing tool: kubectl"},
-		{"no helm", Options{Context: "prod", ModelServer: "cpu", Yes: true}, depsOpts{have: map[string]bool{"helm": false}}, "Missing tool: helm"},
-		{"no kind", Options{NewKind: true, ModelServer: "cpu", Yes: true}, depsOpts{have: map[string]bool{"kind": false}}, "Missing tool: kind"},
+		{"no kind for this platform", Options{NewKind: true, ModelServer: "cpu", Yes: true}, depsOpts{have: map[string]bool{"kind": false}}, "KUBEMOOT_KIND"},
 		{"kind name taken", Options{NewKind: true, ModelServer: "cpu", Yes: true}, depsOpts{respond: func(c call) (string, error) {
 			if c.Name == "kind" {
 				return "other\nkubemoot\n", nil

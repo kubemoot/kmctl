@@ -132,7 +132,7 @@ func TestPlanLabelsAlignInOneColumnAndValuesHangUnderTheValue(t *testing.T) {
 	section := out[strings.Index(out, "What the install will do"):]
 	section = section[strings.Index(section, "\n\n")+2:]
 	section = "\n" + section[:strings.Index(section, "\n\n")+1]
-	labels := []string{"Mode", "Model server", "Cluster memory", "Model file", "Left out", "kmoot", "Where", "Kubernetes", "Accelerator", "Model", "Embeddings", "Installs"}
+	labels := []string{"Mode", "Model server", "Cluster memory", "Model file", "Left out", "kmoot", "Where", "Kubernetes", "Tools", "Accelerator", "Model", "Embeddings", "Installs"}
 	column := strings.Index(strings.Split(section, "\n")[1], "a new kind")
 	for _, l := range strings.Split(section, "\n")[1:] {
 		if l != "" {

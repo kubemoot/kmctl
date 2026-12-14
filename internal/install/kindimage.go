@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+
+	"github.com/kubemoot/kmctl/internal/toolcache"
 )
 
 // kindNodeImages is the node image each kind release boots by default (kind pins one per release).
@@ -13,14 +15,24 @@ var kindNodeImages = map[string]string{
 	"0.33": "kindest/node:v1.37.0",
 }
 
-var kindVersionRe = regexp.MustCompile(`kind v?(\d+\.\d+)\.\d+`)
+var kindVersionRe = regexp.MustCompile(`(?:kind )?v?(\d+\.\d+)\.\d+`)
 
-// kindRelease is the installed kind's release ("0.33"), or "" when kind does not say.
+// kindRelease is the release ("0.33") of the kind that runs: the pinned one, which needs no program run, or the
+// program the person named, which is asked. "" when it does not say.
 func (d *Deps) kindRelease(ctx context.Context) string {
+	if toolcache.Override(toolKind) == "" {
+		return releaseOf(toolcache.Version(toolKind))
+	}
 	if out, err := d.Run.Run(ctx, "", toolKind, "version"); err == nil {
-		if m := kindVersionRe.FindStringSubmatch(out); m != nil {
-			return m[1]
-		}
+		return releaseOf(out)
+	}
+	return ""
+}
+
+// releaseOf is the major.minor of the first kind version in text.
+func releaseOf(text string) string {
+	if m := kindVersionRe.FindStringSubmatch(text); m != nil {
+		return m[1]
 	}
 	return ""
 }

@@ -13,19 +13,12 @@ type MissingTool struct {
 // Line is the tool and how to get it, as one line.
 func (m MissingTool) Line() string { return m.Name + ": " + m.Install }
 
-const helmLinuxScript = "curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash"
-
-// kindLinuxLine is kind's own download line (amd64; kind-linux-arm64 on ARM).
-const kindLinuxLine = "curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64 && chmod +x ./kind && sudo mv ./kind /usr/local/bin/kind (kind-linux-arm64 on ARM)"
-
-// toolInstall is the one-line install of each tool, by platform (runtime.GOOS names).
+// toolInstall is the one-line install of each tool kmoot needs on the machine (helm and kind are not among them: kmoot
+// fetches its own pinned copies), by platform (runtime.GOOS names).
 var toolInstall = map[string]map[string]string{
-	goosWindows: {toolHelm: "winget install Helm.Helm", toolKind: "winget install Kubernetes.kind",
-		toolDocker: "install Docker Desktop (https://docs.docker.com/desktop/setup/install/windows-install/)", toolKubectl: "install Docker Desktop, which brings kubectl (https://docs.docker.com/desktop/setup/install/windows-install/)"},
-	goosDarwin: {toolHelm: "brew install helm", toolKind: "brew install kind",
-		toolDocker: "install Docker Desktop (https://docs.docker.com/desktop/setup/install/mac-install/)", toolKubectl: "brew install kubectl"},
-	goosLinux: {toolHelm: helmLinuxScript, toolKind: kindLinuxLine,
-		toolDocker: "install Docker Engine (https://docs.docker.com/engine/install/)", toolKubectl: "see https://kubernetes.io/docs/tasks/tools/"},
+	goosWindows: {toolDocker: "install Docker Desktop (https://docs.docker.com/desktop/setup/install/windows-install/)", toolKubectl: "install Docker Desktop, which brings kubectl (https://docs.docker.com/desktop/setup/install/windows-install/)"},
+	goosDarwin:  {toolDocker: "install Docker Desktop (https://docs.docker.com/desktop/setup/install/mac-install/)", toolKubectl: "brew install kubectl"},
+	goosLinux:   {toolDocker: "install Docker Engine (https://docs.docker.com/engine/install/)", toolKubectl: "see https://kubernetes.io/docs/tasks/tools/"},
 }
 
 // installFor is how to install a tool on the platform.
@@ -36,12 +29,12 @@ func installFor(goos, tool string) string {
 	return toolURL(tool)
 }
 
-// missingTools lists, in a fixed order, every tool of the path that is not on this machine. A new kind cluster adds
-// docker and kind.
+// missingTools lists, in a fixed order, every tool of the path that is not on this machine: kubectl, and docker for a
+// new kind cluster. helm and kind are not looked for: kmoot fetches its own.
 func (d *Deps) missingTools(newKind bool) []MissingTool {
-	need := []string{toolKubectl, toolHelm}
+	need := []string{toolKubectl}
 	if newKind {
-		need = append(need, toolDocker, toolKind)
+		need = append(need, toolDocker)
 	}
 	var out []MissingTool
 	for _, t := range need {

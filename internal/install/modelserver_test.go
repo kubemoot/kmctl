@@ -262,6 +262,7 @@ func TestTeardownWaitsForTheBackgroundJob(t *testing.T) {
 // The plan names the node image of the installed kind; the create command passes that same image, so the cluster
 // runs the Kubernetes the plan said (an alpha kind has another built-in default).
 func TestKindCreatePassesTheImageThePlanNamed(t *testing.T) {
+	ownTools(t)
 	for out, image := range map[string]string{
 		"kind v0.32.0-alpha+008f8dfe458ec1 go1.25.5 linux/amd64": "kindest/node:v1.36.1",
 		"kind v0.33.0 go1.26 linux/amd64":                        "kindest/node:v1.37.0",

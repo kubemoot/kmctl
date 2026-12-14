@@ -29,6 +29,9 @@
   Where           a new kind cluster named kubemoot (context kind-kubemoot; set
                   by --new-kind)
   Kubernetes      v1.37.0 (kind 0.33, kindest/node:v1.37.0)
+  Tools           helm v4.3.3 (pinned), kind v0.33.0 (pinned); a dry run
+                  fetches nothing, a real install fetches the pinned ones into
+                  kmoot's cache on first use
   Accelerator     NVIDIA GeForce RTX 5070 Laptop GPU, 8 GB
   Model server    Ollama on this machine (http://localhost:11434; set by
                   --model-server)
@@ -36,7 +39,6 @@
                   qwen3:8b-kubemoot (set by --model)
   Mode            demo: easy to use, anonymous callers and a readable dashboard
                   allowed (the default; set by --mode)
-  Embeddings      nomic-embed-text (already in Ollama)
   Cluster memory  needs 3.0 GiB; 16.0 GiB free (Docker did not say how much it
                   may use)
   Model file      CONFIG_DIR/model.yaml (new)

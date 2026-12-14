@@ -43,13 +43,19 @@ func (e *CommandError) Unwrap() error { return e.Err }
 // ExecRunner runs real commands.
 type ExecRunner struct {
 	kubeconfig string
+	// Resolve maps a tool name to the program to run (the cached helm and kind); nil runs the name as given.
+	Resolve func(ctx context.Context, tool string) (string, error)
 	// Log, when set, gets every command that fails, with its whole output.
 	Log *CommandLog
 }
 
 // Run implements Runner.
 func (r *ExecRunner) Run(ctx context.Context, stdin, name string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
+	program, err := r.program(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Env = os.Environ()
 	if r.kubeconfig != "" {
 		cmd.Env = append(cmd.Env, "KUBECONFIG="+r.kubeconfig)
@@ -69,7 +75,15 @@ func (r *ExecRunner) Run(ctx context.Context, stdin, name string, args ...string
 
 // WithKubeconfig implements Runner.
 func (r *ExecRunner) WithKubeconfig(path string) Runner {
-	return &ExecRunner{kubeconfig: path, Log: r.Log}
+	return &ExecRunner{kubeconfig: path, Resolve: r.Resolve, Log: r.Log}
+}
+
+// program is what to execute for name: the resolver's answer for the tools it knows, else name itself.
+func (r *ExecRunner) program(ctx context.Context, name string) (string, error) {
+	if r.Resolve == nil {
+		return name, nil
+	}
+	return r.Resolve(ctx, name)
 }
 
 // tail is the last max bytes of s, trimmed.

@@ -35,7 +35,7 @@ func runInstallCmd(t *testing.T, stdin string, args ...string) (string, error) {
 
 func TestInstallCommandStopsKindlyWithoutTools(t *testing.T) {
 	out, err := runInstallCmd(t, "", "install", "--new-kind", "--yes")
-	if err == nil || !strings.Contains(err.Error(), "Missing tools: kubectl, helm, docker, kind") {
+	if err == nil || !strings.Contains(err.Error(), "Missing tools: kubectl, docker") {
 		t.Fatalf("err = %v", err)
 	}
 	if strings.ContainsRune(out, 0x1b) {
