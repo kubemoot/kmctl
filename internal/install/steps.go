@@ -324,7 +324,7 @@ func (r *run) anyModelReady(ctx context.Context) (bool, error) {
 
 // crew makes the hello Moot (cluster scoped; it makes and owns its namespace) and the crew in it.
 func (r *run) crew(ctx context.Context) error {
-	if err := r.apply(ctx, r.manifest("crew/moot.yaml")); err != nil {
+	if err := r.applyMoot(ctx); err != nil {
 		return err
 	}
 	if err := r.markOurMoot(ctx, "moot", crewName); err != nil {
@@ -415,4 +415,13 @@ func (r *run) hostReachLine() string {
 		return hostReachHint(r.hostURL, r.in.D.GOOS)
 	}
 	return fmt.Sprintf("The cluster tried %s, the address you gave: check that the cluster's nodes can reach that host and port (a firewall, or a server bound to its own loopback address only).", r.hostURL)
+}
+
+// applyMoot applies the hello Moot, as the mode has it.
+func (r *run) applyMoot(ctx context.Context) error {
+	moot, err := mootForMode(r.manifest("crew/moot.yaml"), r.mode)
+	if err != nil {
+		return err
+	}
+	return r.apply(ctx, moot)
 }

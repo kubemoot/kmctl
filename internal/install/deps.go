@@ -42,6 +42,8 @@ type Deps struct {
 	ConfigDir string
 	// Command names kmoot in the commands the install prints; the PATH and the running binary decide when nil.
 	Command func() string
+	// AskBinary is the command that runs kmoot as a caller of the crew's door (the running binary; kubectl kmoot when nil).
+	AskBinary func() (name string, prefix []string)
 	// Perm gives a random order of n positions (rand.Perm when nil); a test sets it.
 	Perm func(n int) []int
 }
@@ -79,6 +81,12 @@ func RealDeps(kube Kube) *Deps {
 		TempDir:   func() (string, error) { return os.MkdirTemp("", "kmoot-install-") },
 		Accel:     accel.ExecRunner{},
 		ConfigDir: filepath.Dir(DefaultStateDir(os.Getenv, os.UserHomeDir)),
+		AskBinary: func() (string, []string) {
+			if exe, err := os.Executable(); err == nil {
+				return exe, nil
+			}
+			return toolKubectl, []string{"kmoot"}
+		},
 	}
 }
 

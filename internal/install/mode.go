@@ -3,9 +3,12 @@ package install
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"charm.land/huh/v2"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"sigs.k8s.io/yaml"
 )
 
 // The install modes of the Kubemoot chart (global.mode). Demo is the default: the access a first install expects.
@@ -40,11 +43,46 @@ func (o Options) validateMode() error {
 		return stop(fmt.Sprintf("--mode %q is not demo or production. Nothing was changed.", o.Mode), "Use --mode demo or --mode production.")
 	}
 	for _, kv := range o.Sets {
-		if strings.HasPrefix(kv, chartModeKey+"=") {
+		if kv == chartModeKey || strings.HasPrefix(kv, chartModeKey+"=") {
 			return stop("--set "+chartModeKey+" duplicates --mode. Nothing was changed.", "Use --mode demo or --mode production.")
 		}
 	}
+	for _, f := range o.ValuesFiles {
+		if valuesFileSetsMode(f) {
+			return stop("The values file "+f+" sets "+chartModeKey+", which --mode owns. Nothing was changed.", "Remove it from the file and use --mode demo or --mode production.")
+		}
+	}
 	return nil
+}
+
+// valuesFileSetsMode says whether a -f values file sets global.mode. A file that cannot be read or parsed is left to helm.
+func valuesFileSetsMode(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var values map[string]any
+	if yaml.Unmarshal(data, &values) != nil {
+		return false
+	}
+	_, found, _ := unstructured.NestedFieldNoCopy(values, "global", "mode")
+	return found
+}
+
+// mootForMode is the hello Moot manifest for the mode: demo keeps the release's manifest as it is, production
+// turns anonymous callers off in it (the value is changed, the manifest is not forked).
+func mootForMode(manifest, mode string) (string, error) {
+	if mode != ModeProduction {
+		return manifest, nil
+	}
+	var moot map[string]any
+	if err := yaml.Unmarshal([]byte(manifest), &moot); err != nil {
+		return "", fmt.Errorf("the Moot manifest does not parse: %w", err)
+	}
+	if err := unstructured.SetNestedField(moot, false, "spec", "door", "access", "allowAnonymous"); err != nil {
+		return "", err
+	}
+	return asYAML(moot)
 }
 
 // modeArgs are the helm arguments that give a chart the mode.
