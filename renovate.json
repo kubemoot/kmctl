@@ -42,5 +42,17 @@
       ],
       "enabled": false
     }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The pinned helm and kind versions in internal/toolcache/pins.go; scripts/update-tool-pins.sh rewrites the checksums beside them",
+      "managerFilePatterns": [
+        "/^internal/toolcache/pins\\.go$/"
+      ],
+      "matchStrings": [
+        "// renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\n\\s+\\w+Version = \"(?<currentValue>[^\"]+)\""
+      ]
+    }
   ]
 }
