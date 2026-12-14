@@ -1,6 +1,0 @@
-package install
-
-import "testing"
-
-func TestNoCodeLooksForHelmOrKindOnPath(t *testing.T)       {}
-func TestDryRunRunnerBlocksOnlyThePinnedTools(t *testing.T) {}
