@@ -102,8 +102,9 @@ build provenance (`kmctl_<version>.intoto.jsonl`); verify it with
 ## Installing Kubemoot with kubectl kmoot
 
 `kubectl kmoot install` brings up Kubemoot on one machine from the published charts: the operator, NATS, a
-model server and a starter crew (`hello`, in the namespace `hello`). It needs `kubectl` and `helm`, and
-`docker` and `kind` for a new kind cluster (Linux, macOS, or Windows with WSL).
+model server and a starter crew (`hello`, in the namespace `hello`). You install `kubectl`, a model server
+(or none, for the CPU trial) and, for a new kind cluster, Docker (Linux, macOS, or Windows with WSL). helm and
+kind are not prerequisites: see below.
 
 ```sh
 kubectl kmoot install                      # ask where, and which model server, then install
@@ -116,6 +117,16 @@ kubectl kmoot install --accelerator-memory 12   # suggest a model for 12 GiB (0 
 kubectl kmoot uninstall --plan             # what an uninstall would remove
 kubectl kmoot uninstall                    # remove exactly what the install recorded
 ```
+
+**helm and kind.** kmoot runs its own pinned helm and kind and never looks for them on your `PATH`. The first command that
+needs one downloads the pinned release over HTTPS into `<user cache dir>/kubemoot/tools/<tool>/<version>/` (about 31 MB
+for both, once), checks it against a SHA-256 compiled into kmoot, and only then makes it executable; a mismatch deletes the
+download and stops, and a failed download names the URL and the path where you can place the file by hand. A command that
+needs neither tool never downloads anything, and `--dry-run` fetches nothing: it prints the pinned versions. To use your own
+copy, set `KUBEMOOT_HELM` or `KUBEMOOT_KIND` to the path of an executable; kmoot runs it as given and says so in the plan and in
+the install record. kind publishes no windows/arm64 build: there, set `KUBEMOOT_KIND` or choose an existing cluster with
+`--context`. `scripts/update-tool-pins.sh` rewrites the checksums in `internal/toolcache/pins.go` from the releases'
+published checksum files, and CI runs it with `--check`.
 
 **Questions and flags.** Where to install (a new kind cluster, the default, or one of your kubectl
 contexts, filterable with `/`), which model server, and one confirmation. Each has a flag, and a question
