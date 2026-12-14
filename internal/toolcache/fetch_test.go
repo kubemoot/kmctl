@@ -354,3 +354,42 @@ func TestCheckOverride(t *testing.T) {
 		})
 	}
 }
+
+// Another process can remove the pair this one just placed or verified: the program is fetched once more, and only once.
+func TestProgramRemovedByAnotherProcessIsFetchedOnceMore(t *testing.T) {
+	archive := tgzOf(t, archiveName)
+	var hits atomic.Int32
+	srv := serve(t, archive, &hits)
+	c := newCache(t, srv, helmSrc(srv.URL, archive))
+	calls := 0
+	c.afterReady = func(dest string) {
+		calls++
+		if calls == 1 {
+			_ = os.Remove(dest)
+			_ = os.Remove(dest + sumSuffix)
+		}
+	}
+	p, err := c.Path(context.Background(), Helm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(p); string(got) != fakeProgram || hits.Load() != 2 {
+		t.Fatalf("program %q after %d downloads", got, hits.Load())
+	}
+}
+
+// A removal that keeps happening is not chased: the retry is one, and the program is then reported as it is.
+func TestProgramRemovedEveryTimeRetriesOnlyOnce(t *testing.T) {
+	archive := tgzOf(t, archiveName)
+	var hits atomic.Int32
+	srv := serve(t, archive, &hits)
+	c := newCache(t, srv, helmSrc(srv.URL, archive))
+	c.afterReady = func(dest string) {
+		_ = os.Remove(dest)
+		_ = os.Remove(dest + sumSuffix)
+	}
+	_, _ = c.Path(context.Background(), Helm)
+	if hits.Load() != 2 {
+		t.Fatalf("want exactly one retry, got %d downloads", hits.Load())
+	}
+}

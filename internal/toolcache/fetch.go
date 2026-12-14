@@ -65,6 +65,9 @@ type Cache struct {
 	stall    time.Duration
 	// rename moves the finished program into place (os.Rename when nil); a test stands in for a refusal.
 	rename func(oldPath, newPath string) error
+	// afterReady runs once the program is verified or placed, before it is returned; a test stands in for another
+	// process that removes the pair at that moment.
+	afterReady func(dest string)
 }
 
 // New is a Cache in os.UserCacheDir()/kubemoot/tools for this machine.
@@ -140,13 +143,33 @@ func (c *Cache) Path(ctx context.Context, tool string) (string, error) {
 		return "", fmt.Errorf("refusing non-HTTPS URL for %s: %s", tool, src.URL)
 	}
 	dest := filepath.Join(c.Dir, tool, src.Version, tool+c.exeSuffix())
-	if c.cached(src, dest) {
-		return dest, nil
-	}
-	if err := c.fetch(ctx, tool, src, dest); err != nil {
+	if err := c.ready(ctx, tool, src, dest); err != nil {
 		return "", err
 	}
+	if c.programMissing(dest) {
+		// Another process may have removed the pair between this one's check and its return: once more, no loop.
+		if err := c.ready(ctx, tool, src, dest); err != nil {
+			return "", err
+		}
+	}
 	return dest, nil
+}
+
+// ready verifies the cached program or fetches it.
+func (c *Cache) ready(ctx context.Context, tool string, src Source, dest string) error {
+	if c.cached(src, dest) {
+		return nil
+	}
+	return c.fetch(ctx, tool, src, dest)
+}
+
+// programMissing says whether dest is gone when it is about to be returned.
+func (c *Cache) programMissing(dest string) bool {
+	if c.afterReady != nil {
+		c.afterReady(dest)
+	}
+	st, err := os.Stat(dest)
+	return err != nil || !st.Mode().IsRegular()
 }
 
 // cached says whether dest is the program the pin describes, checked on every use: a download that is the program
@@ -214,6 +237,9 @@ func (c *Cache) fetch(ctx context.Context, tool string, src Source, dest string)
 	}
 	got, err := c.download(ctx, src.URL, dl)
 	_ = dl.Close()
+	if err != nil && ctx.Err() != nil {
+		return fmt.Errorf("the download of %s was cancelled: %w", tool, ctx.Err())
+	}
 	if err != nil {
 		return &OfflineError{Tool: tool, URL: src.URL, Dest: dest, Err: err}
 	}
@@ -300,8 +326,8 @@ func (s *stallReader) Read(p []byte) (int, error) {
 
 // download streams the body into w and returns its SHA-256. A body shorter than its Content-Length, longer than the
 // limit or silent for the stall time is an error.
-func (c *Cache) download(ctx context.Context, url string, w io.Writer) (string, error) {
-	ctx, cancel := context.WithCancel(ctx)
+func (c *Cache) download(parent context.Context, url string, w io.Writer) (string, error) {
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -322,6 +348,8 @@ func (c *Cache) download(ctx context.Context, url string, w io.Writer) (string, 
 	body := &io.LimitedReader{R: &stallReader{r: resp.Body, timer: timer, d: stall}, N: limit + 1}
 	got, err := sumOf(io.TeeReader(body, w))
 	switch {
+	case parent.Err() != nil && err != nil:
+		return "", fmt.Errorf("cancelled: %w", parent.Err())
 	case ctx.Err() != nil && err != nil:
 		return "", fmt.Errorf("no data for %s", stall)
 	case err != nil:

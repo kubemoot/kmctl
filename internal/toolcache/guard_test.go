@@ -233,3 +233,24 @@ func resolved(t *testing.T, dir string) string {
 	}
 	return r
 }
+
+// Ctrl-C while a body is arriving is reported as a cancellation, not as a stall.
+func TestCancelledDownloadSaysCancelledNotStalled(t *testing.T) {
+	archive := tgzOf(t, archiveName)
+	started := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(archive[:10])
+		w.(http.Flusher).Flush()
+		close(started)
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	c := newCache(t, srv, helmSrc(srv.URL, archive))
+	c.stall = time.Minute
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { <-started; cancel() }()
+	_, err := c.Path(ctx, Helm)
+	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "no data for") || !strings.Contains(err.Error(), "cancelled") {
+		t.Fatalf("want a cancellation, got %v", err)
+	}
+}
