@@ -290,6 +290,9 @@ func (u *Uninstaller) removing(ctx context.Context, r Runner, rec *Record, plan 
 		}
 	}
 	u.UI.TrailClose(u.D.Now().Sub(start))
+	if u.hookNote != "" {
+		u.UI.Section("Cleanup hook", Row{"Note", u.hookNote})
+	}
 	u.nextSteps(plan)
 	return nil
 }

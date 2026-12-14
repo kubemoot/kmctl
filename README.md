@@ -277,6 +277,13 @@ never removed. With no record, `kubectl kmoot uninstall --context NAME` consider
 `UNINSTALL_TIMEOUT` seconds, else 600) bounds each deletion. The install ends with a readiness check; the crew is
 asked a question only with `--ask`, and its answer is shown. Your current kubectl context is not changed.
 
+**A cleanup hook that cannot pull its image.** The operator chart runs a pre-delete hook Job that deletes every Kubemoot object while the
+operator still runs. `kubectl kmoot uninstall` deletes those objects itself first, then watches the hook's pod by its state: a pod that is
+still starting is waited on, and a pod in `ImagePullBackOff` or `ErrImagePull` is said (the image and why), after which kmoot deletes what is
+left (the Kubemoot objects, the hook's Job, ServiceAccount, ClusterRole and ClusterRoleBinding) and uninstalls the release with `--no-hooks`.
+No timer decides. A plain `helm uninstall` still waits on a hook it cannot pull; clear that one with `helm uninstall --no-hooks` after
+deleting the Kubemoot objects.
+
 ## First use
 
 Point your kubeconfig at a cluster that runs Kubemoot, then:
