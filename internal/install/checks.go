@@ -103,6 +103,8 @@ func (in *Installer) answerRow(i int, f *flow) {
 		row = Row{rowServer, serverLine(f.model)}
 	case 2:
 		row = Row{rowModel, modelLine(f.model)}
+	case 3:
+		row = Row{rowMode, f.mode}
 	default:
 		return
 	}
@@ -112,7 +114,7 @@ func (in *Installer) answerRow(i int, f *flow) {
 // readyWord closes the checks: "Ready" when questions follow, "Ready to plan" when the flags answered them all.
 func (in *Installer) readyWord() string {
 	o := in.O
-	asks := !o.Yes && ((o.Context == "" && !o.NewKind) || o.ModelServer == "" || o.Model == "")
+	asks := !o.Yes && ((o.Context == "" && !o.NewKind) || o.ModelServer == "" || o.Model == "" || !o.ModeSet)
 	if asks {
 		return "Ready"
 	}

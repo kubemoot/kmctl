@@ -174,7 +174,7 @@ func (o Options) pullSecretArgs() []string {
 	if o.RegistryAuth == "" {
 		return nil
 	}
-	return []string{"--set", "global.imagePullSecrets[0].name=" + registrySecretName, "--set", "imagePullSecrets[0].name=" + registrySecretName}
+	return []string{flagSet, "global.imagePullSecrets[0].name=" + registrySecretName, flagSet, "imagePullSecrets[0].name=" + registrySecretName}
 }
 
 // kindBaseConfig is the kind cluster config every new cluster gets: the kubelet pulls images in parallel, so the

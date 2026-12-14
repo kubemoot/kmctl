@@ -110,6 +110,7 @@ kubectl kmoot install                      # ask where, and which model server, 
 kubectl kmoot install --plain              # the same questions as plain line-by-line prompts from stdin
 kubectl kmoot install --new-kind --model-server host --yes      # asks nothing (CI)
 kubectl kmoot install --context my-cluster --model-server cpu --yes
+kubectl kmoot install --mode production    # the hardened profile (the default is demo)
 kubectl kmoot install --model qwen3:14b    # use this model instead of the suggestion
 kubectl kmoot install --accelerator-memory 12   # suggest a model for 12 GiB (0 means CPU only)
 kubectl kmoot uninstall --plan             # what an uninstall would remove
@@ -124,6 +125,14 @@ a flag answers is not asked: `--context NAME` or `--new-kind` (`--kind-name`), `
 a spinner and, where progress can be measured, a bar. With `--plain`, or when stdin or stdout is not a terminal, they are plain prompts read from
 stdin, colour appears only on a terminal with `NO_COLOR` unset, and a question that cannot be asked stops
 the install and names its flag.
+
+**Install mode.** `--mode demo|production` (default `demo`) sets the Kubemoot chart's `global.mode`. Demo is the first-install
+profile: anonymous callers and a readable dashboard are allowed. Production is the hardened profile: no anonymous callers, token
+authentication on the crew liaison (Kubernetes tokens, which the chart turns on by itself in production), network policies on NATS
+monitoring and the model servers, and the broad conversation grants shipped unbound. The interactive install asks the mode with demo
+preselected, and `--yes` takes demo. The plan, the dry run and the install record (`answer_mode`) show the mode, and `--rerun` goes on with
+the recorded one. Setting `global.mode` with `--set` is refused: use `--mode`. A starter install into production mode is for looking at the
+profile; the installer does not bind the access grants a person needs, so see the hardened production profile in the Kubemoot docs.
 
 **`--yes` and the flags print their decisions.** A question that `--yes` or a flag answers draws no menu; the install prints one
 line for it instead, naming the flag that sets it, for example `Model: qwen3:8b (suggested; set with --model)`. The summary names

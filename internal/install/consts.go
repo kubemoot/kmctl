@@ -78,6 +78,7 @@ const (
 	fieldKind   = "kind"
 	kindNetwork = "kind" // the Docker network kind puts its nodes on
 	flagValues  = "--values"
+	flagSet     = "--set"
 )
 
 // Manifest field names.

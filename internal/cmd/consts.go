@@ -20,6 +20,7 @@ const (
 const (
 	flagCrew  = "crew"
 	flagModel = "model"
+	flagMode  = "mode"
 )
 
 // Table headers.

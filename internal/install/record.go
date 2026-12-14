@@ -36,6 +36,7 @@ const (
 	keyAnswerServer   = "answer_model_server"
 	keyAnswerEndpoint = "answer_model_endpoint"
 	keyAnswerModel    = "answer_model"
+	keyAnswerMode     = "answer_mode"
 	keyFinished       = "finished"
 	// The model server and models the model file made, the file itself, and the models an earlier file held
 	// that this install replaced.
@@ -97,6 +98,7 @@ var allowedValues = map[string]func(string) bool{
 	keyOptIn:          oneOf(optSource, optUnsigned, optInsecure, optManifestsDir),
 	keyAnswerServer:   oneOf("host", flagCPU),
 	keyAnswerEndpoint: matches(serverRe),
+	keyAnswerMode:     oneOf(ModeDemo, ModeProduction),
 	keyAnswerModel:    func(v string) bool { return validModelName(v) },
 	keyFinished:       func(v string) bool { _, err := time.Parse(time.RFC3339, v); return err == nil },
 	keyModelServer:    oneOf(serverOllamaHost, serverVLLMHost, serverOllamaLocal),

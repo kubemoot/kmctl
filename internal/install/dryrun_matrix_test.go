@@ -254,7 +254,7 @@ func TestDryRunMatrix(t *testing.T) {
 		t.Run(r.name, func(t *testing.T) {
 			rig, ollama := matrixRig(t, r)
 			o := r.opts
-			o.DryRun, o.Yes = true, r.yes
+			o.DryRun, o.Yes, o.ModeSet = true, r.yes, true
 			o.RealCommand = "kubectl kmoot install (" + strings.ReplaceAll(r.name, "+", " and ") + ")"
 			if o.KindName == "" {
 				o.KindName = DefaultKindName

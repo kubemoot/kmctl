@@ -59,6 +59,7 @@ func (r *installRig) modelFile(t *testing.T) string {
 func baseName(p string) string { return p[strings.LastIndex(p, "/")+1:] }
 
 func (r *installRig) install(stdin string, o Options) error {
+	o.ModeSet = true // the tests here are not about the mode question; TestInstallAsksTheMode is
 	if o.KindName == "" {
 		o.KindName = DefaultKindName
 	}
