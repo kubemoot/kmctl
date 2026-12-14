@@ -89,10 +89,19 @@ kubectl kmoot is early. Commands are added as the tool grows.`,
 func Execute() int {
 	f := client.NewFactory()
 	root := newRootCommand(f)
-	if isCompletionName(os.Args[0]) {
-		root.SetArgs(append([]string{cobra.ShellCompRequestCmd}, os.Args[1:]...))
+	if args := completionArgs(os.Args); args != nil {
+		root.SetArgs(args)
 	}
 	return executeWith(root, f)
+}
+
+// completionArgs returns the arguments that run cobra's completion when the binary was started as
+// kubectl_complete-kmoot (kubectl passes the words after the plugin name), and nil otherwise.
+func completionArgs(argv []string) []string {
+	if len(argv) == 0 || !isCompletionName(argv[0]) {
+		return nil
+	}
+	return append([]string{cobra.ShellCompRequestCmd}, argv[1:]...)
 }
 
 // completionPluginName is the name kubectl looks for to complete a plugin's arguments: for

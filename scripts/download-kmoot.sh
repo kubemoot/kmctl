@@ -141,9 +141,20 @@ install_binary() {
   cp "$1" "$dest/.kmoot.$$"
   chmod 755 "$dest/.kmoot.$$"
   mv -f "$dest/.kmoot.$$" "$dest/kubectl-kmoot"
-  # kubectl completes `kubectl kmoot <Tab>` by running kubectl_complete-kmoot from PATH; the binary
-  # answers as that when started under the name.
-  ln -sf kubectl-kmoot "$dest/kubectl_complete-kmoot"
+  link_completion "$dest"
+}
+
+# kubectl completes `kubectl kmoot <Tab>` by running kubectl_complete-kmoot from PATH; the binary
+# answers as that when started under the name. A file or directory of that name that is not a link
+# is the user's and stays as it is.
+link_completion() {
+  link="$1/kubectl_complete-kmoot"
+  if [ -e "$link" ] && [ ! -L "$link" ]; then
+    say "Left ${link} as it is: it is not a link, so kubectl kmoot completion is not set up"
+    return 0
+  fi
+  rm -f "$link"
+  ln -s kubectl-kmoot "$link"
 }
 
 main() {

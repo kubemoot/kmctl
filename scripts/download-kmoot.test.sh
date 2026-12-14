@@ -249,6 +249,16 @@ check "a second install keeps the completion link" \
 fresh_env link-failed-install
 run FAKE_SUM=BADSUM
 check "a refused install leaves no completion link" '[ ! -e "$home/.kmoot/bin/kubectl_complete-kmoot" ]'
+fresh_env link-over-file
+mkdir -p "$home/.kmoot/bin" && echo mine > "$home/.kmoot/bin/kubectl_complete-kmoot"
+run
+check "a file named kubectl_complete-kmoot is left as it is, with a note" \
+  '[ $rc = 0 ] && [ ! -L "$home/.kmoot/bin/kubectl_complete-kmoot" ] && [ "$(cat "$home/.kmoot/bin/kubectl_complete-kmoot")" = mine ] && echo "$out" | grep -q "not a link"'
+fresh_env link-over-dir
+mkdir -p "$home/.kmoot/bin/kubectl_complete-kmoot"
+run
+check "a directory named kubectl_complete-kmoot gets no link inside it" \
+  '[ $rc = 0 ] && [ -d "$home/.kmoot/bin/kubectl_complete-kmoot" ] && [ ! -e "$home/.kmoot/bin/kubectl_complete-kmoot/kubectl-kmoot" ]'
 
 # Next step. The terminal probe and the exec are functions; the tty cases source the
 # script without its last line (the main call) and stub those two.
@@ -278,10 +288,10 @@ check "arguments after the script pass through to kubectl kmoot install" 'grep -
 # A truncated download runs nothing: every cut of the script either fails to parse or
 # stops before the main call.
 fresh_env truncated
-lines=$(awk 'END { print NR }' "$script")
+script_lines=$(awk 'END { print NR }' "$script")
 cut=1
 all_quiet=1
-while [ "$cut" -lt "$lines" ]; do
+while [ "$cut" -lt "$script_lines" ]; do
   head -n "$cut" "$script" >"$env_dir/cut.sh"
   env -i PATH="$bin" HOME="$home" TMPDIR="$tmpdir" FAKE_LOG="$log" FAKE_REL="$rel" \
     FAKE_LATEST=v0.22.0 sh "$env_dir/cut.sh" >/dev/null 2>&1
