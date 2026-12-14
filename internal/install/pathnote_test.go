@@ -93,3 +93,72 @@ func TestOnPathSeesOnlyRegularFilesAndEmptyEntries(t *testing.T) {
 	}
 	expect(t, onPath(toolKind), "a file named kind is found")
 }
+
+const (
+	helmOnPathNote = "a helm is on your PATH"
+	kindOnPathNote = "a kind is on your PATH"
+)
+
+// uninstallPathRig is a rig with a recorded install, ready for an uninstall plan.
+func uninstallPathRig(t *testing.T, contextName string, record ...string) *installRig {
+	t.Helper()
+	rig := newRig(t, rigServer, depsOpts{contexts: []string{contextName}})
+	rig.OnPath = onPath
+	writeRecord(t, rig, contextName, record...)
+	return rig
+}
+
+// An uninstall that would run helm says so when a helm is on PATH, and runs nothing from PATH.
+func TestUninstallPlanMentionsAHelmOnPATHAndNeverRunsIt(t *testing.T) {
+	noOverrides(t)
+	marker := decoyOnPath(t)
+	rig := uninstallPathRig(t, "prod", existingInstall...)
+	expect(t, rig.uninstall("", UninstallOptions{Yes: true, PlanOnly: true}) == nil, "plan\n%s", rig.out)
+	out := flatten(rig.out.String())
+	expectContains(t, out, "Using the pinned helm "+toolcache.Version(toolHelm)+"; "+helmOnPathNote+" (set KUBEMOOT_HELM to use it).")
+	expectAbsent(t, out, kindOnPathNote)
+	_, statErr := os.Stat(marker)
+	expect(t, os.IsNotExist(statErr), "a program found on PATH was run")
+}
+
+// Deleting a kind cluster runs kind, so its plan mentions a kind on PATH.
+func TestUninstallPlanMentionsAKindOnPATHWhenItDeletesTheCluster(t *testing.T) {
+	noOverrides(t)
+	decoyOnPath(t)
+	rig := uninstallPathRig(t, "kind-kubemoot", "kind_name=kubemoot", "context=kind-kubemoot", "cluster_created=true",
+		"fingerprint_uid="+testUID, "fingerprint_server="+testServer)
+	expect(t, rig.uninstall("", UninstallOptions{Yes: true, PlanOnly: true}) == nil, "plan\n%s", rig.out)
+	out := flatten(rig.out.String())
+	expectContains(t, out, "Using the pinned kind "+toolcache.Version(toolKind)+"; "+kindOnPathNote+" (set KUBEMOOT_KIND to use it).")
+	expectAbsent(t, out, helmOnPathNote)
+}
+
+// A plan that runs neither helm nor kind has nothing to say about them, and nothing on PATH means no note.
+func TestUninstallPlanSaysNothingWhenNoToolIsOnPATHOrNeeded(t *testing.T) {
+	noOverrides(t)
+	t.Setenv("PATH", t.TempDir())
+	rig := uninstallPathRig(t, "prod", existingInstall...)
+	expect(t, rig.uninstall("", UninstallOptions{Yes: true, PlanOnly: true}) == nil, "plan\n%s", rig.out)
+	expectAbsent(t, rig.out.String(), "is on your PATH")
+
+	decoyOnPath(t)
+	var withoutReleases []string
+	for _, l := range existingInstall {
+		if !strings.HasPrefix(l, "release=") {
+			withoutReleases = append(withoutReleases, l)
+		}
+	}
+	noRelease := uninstallPathRig(t, "prod", withoutReleases...)
+	err := noRelease.uninstall("", UninstallOptions{Yes: true, PlanOnly: true})
+	expect(t, err == nil, "plan: %v\n%s", err, noRelease.out)
+	expectAbsent(t, noRelease.out.String(), "is on your PATH")
+}
+
+// A person who named their own helm through the variable gets no note for it in an uninstall either.
+func TestUninstallPlanHasNoNoteForAToolTheEnvironmentVariableNames(t *testing.T) {
+	ownTools(t)
+	decoyOnPath(t)
+	rig := uninstallPathRig(t, "prod", existingInstall...)
+	expect(t, rig.uninstall("", UninstallOptions{Yes: true, PlanOnly: true}) == nil, "plan\n%s", rig.out)
+	expectAbsent(t, rig.out.String(), "is on your PATH")
+}

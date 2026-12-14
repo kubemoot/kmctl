@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 
 	"github.com/kubemoot/kmctl/internal/toolcache"
 )
@@ -41,16 +42,35 @@ func pathNote(tool string) string {
 // notePathTools keeps, for the plan, a line for each pinned tool the install uses that is also on PATH. A tool the
 // person named in its environment variable gets none: they chose their own.
 func (in *Installer) notePathTools(newKind bool) {
-	if in.D.OnPath == nil || in.D.Notice == nil {
-		return
-	}
 	tools := []string{toolHelm}
 	if newKind {
 		tools = append(tools, toolKind)
 	}
+	notePathTools(in.D, tools)
+}
+
+// notePathTools says, through the Deps notice, a line for each of tools that is on PATH and not named in its
+// environment variable.
+func notePathTools(d *Deps, tools []string) {
+	if d.OnPath == nil || d.Notice == nil {
+		return
+	}
 	for _, tool := range tools {
-		if toolcache.Override(tool) == "" && in.D.OnPath(tool) {
-			in.D.Notice("On PATH", pathNote(tool))
+		if toolcache.Override(tool) == "" && d.OnPath(tool) {
+			d.Notice("On PATH", pathNote(tool))
 		}
 	}
+}
+
+// uninstallTools are the pinned tools an uninstall plan would run: helm for a release to remove, kind for a
+// cluster to delete.
+func uninstallTools(plan []Action) []string {
+	var tools []string
+	if slices.ContainsFunc(plan, func(a Action) bool { return a.Verb == verbUninstallRel }) {
+		tools = append(tools, toolHelm)
+	}
+	if slices.ContainsFunc(plan, func(a Action) bool { return a.Verb == verbDeleteKindCluster }) {
+		tools = append(tools, toolKind)
+	}
+	return tools
 }
