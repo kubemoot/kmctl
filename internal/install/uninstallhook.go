@@ -3,7 +3,6 @@ package install
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 )
 
@@ -16,6 +15,7 @@ const (
 	hookSelector       = hookComponentLabel + "=" + hookComponent
 	flagLabel          = "-l"
 	flagNoHooks        = "--no-hooks"
+	instanceLabel      = "app.kubernetes.io/instance"
 )
 
 // hookLookEvery is how often the hook's pod is looked at while helm waits for the hook. It is the pace of looking, not a
@@ -27,8 +27,9 @@ type hookPull struct {
 	pod, image, why string
 }
 
-// hookPullFailure looks at the cleanup hook's pod: it reports one that waits on an image it cannot pull. A pod
-// that is starting, running, finished or gone is not a failure.
+// hookPullFailure looks at the cleanup hook's pod: it reports one in ImagePullBackOff, which is the kubelet giving up
+// for now on an image it cannot pull. ErrImagePull is a first try that may still recover, so it is waited on. A pod that
+// is starting, running, finished or gone is not a failure.
 func (u *Uninstaller) hookPullFailure(ctx context.Context) (hookPull, bool) {
 	if u.cluster == nil {
 		return hookPull{}, false
@@ -40,7 +41,7 @@ func (u *Uninstaller) hookPullFailure(ctx context.Context) (hookPull, bool) {
 	scope := podWatch{selector: map[string]string{hookComponentLabel: hookComponent}}
 	for i := range pods {
 		reason, image := waitingReason(&pods[i])
-		if !scope.owns(&pods[i]) || !slices.Contains([]string{reasonErrImagePull, reasonImagePullBackOff}, reason) {
+		if !scope.owns(&pods[i]) || reason != reasonImagePullBackOff {
 			continue
 		}
 		events, _ := u.cluster.List(ctx, gvrEvent, operatorNS)
@@ -110,7 +111,7 @@ func (u *Uninstaller) finishWithoutHook(ctx context.Context, r Runner, name, ns,
 	if err := kubectl(ctx, r, wordDelete, "job,serviceaccount", flagLabel, hookSelector, "-n", ns, flagIgnoreNotFound); err != nil {
 		return err
 	}
-	if err := kubectl(ctx, r, wordDelete, "clusterrolebinding,clusterrole", flagLabel, hookSelector, flagIgnoreNotFound); err != nil {
+	if err := kubectl(ctx, r, wordDelete, "clusterrolebinding,clusterrole", flagLabel, hookSelector+","+instanceLabel+"="+name, flagIgnoreNotFound); err != nil {
 		return err
 	}
 	_, err := r.Run(ctx, "", toolHelm, "uninstall", name, "-n", ns, flagNoHooks, flagWait, flagTimeout, wait)

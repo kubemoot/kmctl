@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -16,7 +17,7 @@ const (
 	hookImage    = "ghcr.io/kubemoot/test-runner:1.2.3"
 	opHelmLine   = "helm uninstall kubemoot-operator -n kubemoot"
 	hookCleanup  = "delete job,serviceaccount -l app.kubernetes.io/component=uninstall-cleanup -n kubemoot"
-	hookRoleGone = "delete clusterrolebinding,clusterrole -l app.kubernetes.io/component=uninstall-cleanup"
+	hookRoleGone = "delete clusterrolebinding,clusterrole -l app.kubernetes.io/component=uninstall-cleanup,app.kubernetes.io/instance=kubemoot-operator"
 )
 
 // scriptedCluster answers the pod list of the operator namespace from a script, one entry per look at it; every
@@ -143,11 +144,12 @@ func TestUninstallHookPodGoneIsNotAFailure(t *testing.T) {
 // A hook that cannot pull its image never finishes: kmoot says which image and why, deletes what is left itself and
 // uninstalls the release without hooks.
 func TestUninstallFinishesWhenTheHookCannotPullItsImage(t *testing.T) {
-	for _, reason := range []string{reasonImagePullBackOff, reasonErrImagePull} {
-		t.Run(reason, func(t *testing.T) {
+	for _, first := range []string{"ContainerCreating", reasonErrImagePull} {
+		t.Run(first, func(t *testing.T) {
+			reason := reasonImagePullBackOff
 			rig, _ := hookRig(t, func(look int, _ func()) []unstructured.Unstructured {
 				if look == 1 {
-					return []unstructured.Unstructured{hookPod("ContainerCreating")}
+					return []unstructured.Unstructured{hookPod(first)}
 				}
 				return []unstructured.Unstructured{hookPod(reason)}
 			})
@@ -175,4 +177,63 @@ func TestUninstallIgnoresAnotherPodThatCannotPull(t *testing.T) {
 	err := rig.uninstall("", UninstallOptions{Yes: true})
 	expect(t, err == nil, "%v\n%s", err, rig.out)
 	expectHookFinished(t, rig)
+}
+
+// ErrImagePull is a first try: the hook is waited on, and when the pull then recovers nothing is done around helm.
+func TestUninstallLeavesAnErrImagePullThatRecovers(t *testing.T) {
+	rig, cluster := hookRig(t, func(look int, finish func()) []unstructured.Unstructured {
+		if look <= 4 {
+			return []unstructured.Unstructured{hookPod(reasonErrImagePull)}
+		}
+		finish()
+		return []unstructured.Unstructured{hookPod("Running")}
+	})
+	err := rig.uninstall("", UninstallOptions{Yes: true})
+	expect(t, err == nil, "%v\n%s", err, rig.out)
+	expect(t, cluster.looked() > 4, "the pod was not watched through ErrImagePull")
+	expectHookFinished(t, rig)
+}
+
+// A pod list that fails, and no cluster at all, are not a pull failure: helm's own end decides.
+func TestUninstallWithoutAReadablePodListWaitsOnHelm(t *testing.T) {
+	rig, _ := hookRig(t, func(_ int, finish func()) []unstructured.Unstructured {
+		finish()
+		return nil
+	})
+	u := &Uninstaller{D: rig.Deps, UI: plainUI(rig.testDeps, ""), cluster: failingCluster{rig.kube.pinned}}
+	_, stuck := u.hookPullFailure(t.Context())
+	expect(t, !stuck, "a failed list was read as a pull failure")
+	_, stuck = (&Uninstaller{}).hookPullFailure(t.Context())
+	expect(t, !stuck, "no cluster was read as a pull failure")
+}
+
+type failingCluster struct{ Cluster }
+
+func (failingCluster) List(context.Context, schema.GroupVersionResource, string) ([]unstructured.Unstructured, error) {
+	return nil, errors.New("the API server is unreachable")
+}
+
+// The objects the hook would delete cannot be deleted: the failure is returned and the release is not removed without hooks.
+func TestFinishWithoutHookStopsWhenTheObjectsStay(t *testing.T) {
+	rig := newRig(t, "ollama-local", depsOpts{respond: func(c call) (string, error) {
+		if c.Name == "kubectl" && len(c.Args) > 0 && c.Args[0] == "get" {
+			return "", errors.New("forbidden")
+		}
+		return "", nil
+	}})
+	u := &Uninstaller{D: rig.Deps, UI: plainUI(rig.testDeps, "")}
+	err := u.finishWithoutHook(t.Context(), rig.runner, operatorRelease, operatorNS, "10s", hookPull{pod: "p", image: hookImage, why: "x"})
+	expect(t, err != nil, "the failure was lost")
+	expect(t, !rig.runner.has(flagNoHooks), "the release was removed without hooks over objects that stay: %v", rig.runner.ran())
+}
+
+// A cancelled uninstall ends helm's wait and returns the context's error, without cleaning around the hook.
+func TestUninstallWatchedStopsOnCancel(t *testing.T) {
+	rig, _ := hookRig(t, func(int, func()) []unstructured.Unstructured { return nil })
+	u := &Uninstaller{D: rig.Deps, UI: plainUI(rig.testDeps, ""), cluster: rig.kube.pinned}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	err := u.uninstallWatched(ctx, rig.Run, operatorRelease, operatorNS, "10s")
+	expect(t, errors.Is(err, context.Canceled), "err = %v", err)
+	expect(t, !rig.runner.has(flagNoHooks, "delete job"), "cleanup ran after cancel: %v", rig.runner.ran())
 }
