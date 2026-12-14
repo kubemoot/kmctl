@@ -259,6 +259,10 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if _, refuse := in.D.kindArch(ctx); refuse {
 		return nil, reading, refuseARM("the Docker engine here and a new kind cluster's nodes")
 	}
+	if provider := kindProvider(); provider != "" {
+		in.UI.Notice("Cluster name", fmt.Sprintf("the check for an existing kind cluster named %s was skipped: kind runs on %s here, and only Docker is asked", t.KindName, provider))
+		return nil, reading, nil
+	}
 	taken, err := in.D.kindNameTaken(ctx, t.KindName)
 	switch {
 	case err != nil && in.O.DryRun:
@@ -309,6 +313,14 @@ func (d *Deps) kindClusterExists(ctx context.Context, name string) (bool, error)
 		return false, clierr.New("kind could not list its clusters. Nothing was changed.", "Check that Docker answers and that kind works: kind get clusters", err)
 	}
 	return slices.Contains(strings.Fields(out), name), nil
+}
+
+// kindProvider is the container provider kind is set to use when it is not Docker (KIND_EXPERIMENTAL_PROVIDER), else "".
+func kindProvider() string {
+	if p := strings.TrimSpace(os.Getenv("KIND_EXPERIMENTAL_PROVIDER")); p != "docker" {
+		return p
+	}
+	return ""
 }
 
 // kindClusterLabel is the label kind puts on the node containers of a cluster, with the cluster's name as its value.
