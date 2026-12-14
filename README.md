@@ -312,6 +312,8 @@ The binary answers as cobra's `__complete` when started under that name. For peo
 directly, `kubectl kmoot completion <shell>` still generates scripts for bash, zsh, fish, and
 PowerShell. The [user guide](https://kubemoot.org/docs/user-guides/kmoot/#shell-completion) shows both,
 and the short alias `km`, for each shell.
+The short alias is `alias km='kubectl kmoot'` in zsh, which completes through it; bash needs a function and a
+completion wrapper, which the guide gives.
 
 ## A new crew is one coordinator
 
