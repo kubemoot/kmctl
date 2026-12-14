@@ -259,22 +259,27 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if _, refuse := in.D.kindArch(ctx); refuse {
 		return nil, reading, refuseARM("the Docker engine here and a new kind cluster's nodes")
 	}
+	return nil, reading, in.checkKindName(ctx, t.KindName)
+}
+
+// checkKindName refuses a new kind cluster whose name is taken. A provider other than Docker cannot be asked, and a dry
+// run that cannot ask says so and goes on.
+func (in *Installer) checkKindName(ctx context.Context, name string) error {
 	if provider := kindProvider(); provider != "" {
-		in.UI.Notice("Cluster name", fmt.Sprintf("the check for an existing kind cluster named %s was skipped: kind runs on %s here, and only Docker is asked", t.KindName, provider))
-		return nil, reading, nil
+		in.UI.Notice("Cluster name", fmt.Sprintf("the check for an existing kind cluster named %s was skipped: kind runs on %s here, and only Docker is asked", name, provider))
+		return nil
 	}
-	taken, err := in.D.kindNameTaken(ctx, t.KindName)
+	taken, err := in.D.kindNameTaken(ctx, name)
 	switch {
 	case err != nil && in.O.DryRun:
-		// a dry run changes nothing, so it says it could not ask and goes on
-		in.UI.Notice("Cluster name", fmt.Sprintf("could not check whether a kind cluster named %s exists: %v", t.KindName, err))
+		in.UI.Notice("Cluster name", fmt.Sprintf("could not check whether a kind cluster named %s exists: %v", name, err))
 	case err != nil:
-		return nil, reading, err
+		return err
 	case taken:
-		return nil, reading, stop(fmt.Sprintf("A kind cluster named %s already exists. Nothing was changed.", t.KindName),
-			fmt.Sprintf("To use it, choose its context (kind-%s); for another cluster pass --kind-name.", t.KindName))
+		return stop(fmt.Sprintf("A kind cluster named %s already exists. Nothing was changed.", name),
+			fmt.Sprintf("To use it, choose its context (kind-%s); for another cluster pass --kind-name.", name))
 	}
-	return nil, reading, nil
+	return nil
 }
 
 // rerunWithoutRecord says, for a --rerun refused because Kubemoot is installed and no install is recorded, that the
