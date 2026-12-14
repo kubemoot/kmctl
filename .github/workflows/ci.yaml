@@ -32,6 +32,11 @@ jobs:
           bash .github/scripts/test-e2e-target.sh
           scripts/e2e-kind.test.sh
 
+      # The pinned helm and kind checksums in internal/toolcache/pins.go must equal the ones the
+      # releases publish (a Renovate version bump fails here until scripts/update-tool-pins.sh runs).
+      - name: Check the helm and kind checksums against the releases
+        run: scripts/update-tool-pins.test.sh && scripts/update-tool-pins.sh --check
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
