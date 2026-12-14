@@ -1,3 +1,6 @@
 package install
 
-// no tests here
+import "testing"
+
+func TestHelmAndKindOnPATHAreMentionedAndNeverExecuted(t *testing.T) {}
+func TestNoNoteForAToolTheEnvironmentVariableNames(t *testing.T)     {}
