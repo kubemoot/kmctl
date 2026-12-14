@@ -11,8 +11,8 @@ func TestDownloadScript(t *testing.T) {
 	if err != nil {
 		t.Skip("sh not available")
 	}
-	out, err := exec.Command(sh, "scripts/download-kmctl.test.sh").CombinedOutput()
+	out, err := exec.Command(sh, "scripts/download-kmoot.test.sh").CombinedOutput()
 	if err != nil {
-		t.Fatalf("scripts/download-kmctl.test.sh failed: %v\n%s", err, out)
+		t.Fatalf("scripts/download-kmoot.test.sh failed: %v\n%s", err, out)
 	}
 }

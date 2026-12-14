@@ -40,7 +40,7 @@ signature. kubectl finds the plugin when `kubectl-kmoot` is on your `PATH`.
 ### One line (Linux, macOS, and Windows through WSL)
 
 ```bash
-curl -fsSL https://kubemoot.org/get-kmctl | sh -
+curl -fsSL https://kubemoot.org/get-kmoot | sh -
 ```
 
 The script picks your OS and CPU, checks the archive against `checksums.txt` (and the

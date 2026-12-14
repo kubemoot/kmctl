@@ -1,12 +1,12 @@
 #!/bin/sh
 # shellcheck disable=SC2016,SC2034,SC2086  # check() evals single-quoted conditions; rc and out are read there; $combo splits on purpose
-# Tests for download-kmctl.sh. Fake curl, uname, tar, sha256sum, cosign and sudo sit on a
+# Tests for download-kmoot.sh. Fake curl, uname, tar, sha256sum, cosign and sudo sit on a
 # throwaway PATH and read a fake release directory, so no network or real install is used.
-# Run: scripts/download-kmctl.test.sh
+# Run: scripts/download-kmoot.test.sh
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
-script="$here/download-kmctl.sh"
+script="$here/download-kmoot.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
