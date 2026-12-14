@@ -43,16 +43,17 @@ type Installer struct {
 	UI *UI
 	O  Options
 
-	archWarn  string            // the architecture warning of the target, "" for none
-	missing   []MissingTool     // tools a dry run found missing
-	acc       accel.Result      // what Run found on this machine
-	last      map[string]string // the last answer of each question, preselected when the person goes back to it
-	models    []KnownModel      // the suggested models, read from the verified manifests
-	cpu       CPUFacts          // what the installer files say about the CPU model server
-	embed     string            // the embedding model the chart names, "" until read or when it cannot be
-	embedRead bool              // embed was looked for
-	noModels  []string          // model servers found that serve no models
-	checked   *machine          // what the first checks found, "" until they ran
+	archWarn   string            // the architecture warning of the target, "" for none
+	missing    []MissingTool     // tools a dry run found missing
+	acc        accel.Result      // what Run found on this machine
+	last       map[string]string // the last answer of each question, preselected when the person goes back to it
+	models     []KnownModel      // the suggested models, read from the verified manifests
+	cpu        CPUFacts          // what the installer files say about the CPU model server
+	embed      string            // the embedding model the chart names, "" until read or when it cannot be
+	embedGuess bool              // embed is a best guess from the installer files, not read from the chart
+	embedRead  bool              // embed was looked for
+	noModels   []string          // model servers found that serve no models
+	checked    *machine          // what the first checks found, "" until they ran
 }
 
 // Run is the whole install, in the order the shell quickstart does it: look, check memory, ask,

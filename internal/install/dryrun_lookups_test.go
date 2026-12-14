@@ -94,7 +94,7 @@ func TestDryRunNamesTheEmbeddingModelWithoutHelm(t *testing.T) {
 	err := rig.install("", Options{Context: "prod", ModelServer: "cpu", Yes: true, DryRun: true})
 	expect(t, err == nil, dryRunFailed, err, rig.out)
 	out := flatten(rig.out.String())
-	expectContains(t, out, "Embeddings nomic-embed-text")
+	expectContains(t, out, "Embeddings nomic-embed-text (expected; confirmed at install")
 	expectAbsent(t, out, "must-not-be-read-from-helm")
 }
 

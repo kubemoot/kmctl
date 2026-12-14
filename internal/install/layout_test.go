@@ -140,6 +140,7 @@ func TestPlanLabelsAlignInOneColumnAndValuesHangUnderTheValue(t *testing.T) {
 		}
 	}
 	expect(t, column > 0, "no rows found:\n%s", section)
+	expectContains(t, flatten(section), "Embeddings nomic-embed-text (expected; confirmed at install")
 }
 
 // checkRowLine holds a line of a section to the column: a row starts its value there, a wrapped value hangs there.
