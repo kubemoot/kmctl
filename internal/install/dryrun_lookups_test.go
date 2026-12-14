@@ -128,3 +128,26 @@ func TestEmbeddingModelOfAChartThatCannotBeReadStopsARealInstall(t *testing.T) {
 	expect(t, err == nil, dryRunFailed, err, dry.out)
 	expectContains(t, flatten(dry.out.String()), "expected; confirmed at install")
 }
+
+// With kind set to another provider, Docker cannot say whether the name is taken: the plan says the check was skipped.
+func TestKindNameCheckIsSkippedForAProviderOtherThanDocker(t *testing.T) {
+	noOverrides(t)
+	t.Setenv("KIND_EXPERIMENTAL_PROVIDER", "podman")
+	rig := newRig(t, rigServer, depsOpts{})
+	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, DryRun: true})
+	expect(t, err == nil, dryRunFailed, err, rig.out)
+	expectContains(t, flatten(rig.out.String()), "check for an existing kind cluster named kubemoot was skipped")
+	expect(t, !rig.runner.has(toolDocker, "ps", "-a"), "docker was asked: %v", rig.runner.ran())
+	expect(t, !rig.runner.has("kind"), "kind ran: %v", rig.runner.ran())
+}
+
+// Docker as the provider, named or not, is asked as usual.
+func TestKindNameCheckGoesOnForTheDockerProvider(t *testing.T) {
+	noOverrides(t)
+	t.Setenv("KIND_EXPERIMENTAL_PROVIDER", "docker")
+	rig := newRig(t, rigServer, depsOpts{})
+	err := rig.install("", Options{NewKind: true, ModelServer: "cpu", Yes: true, DryRun: true})
+	expect(t, err == nil, dryRunFailed, err, rig.out)
+	expectAbsent(t, flatten(rig.out.String()), "was skipped")
+	expect(t, rig.runner.has(toolDocker, "ps", "-a"), "docker was not asked: %v", rig.runner.ran())
+}
