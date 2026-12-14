@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -32,12 +31,18 @@ func haveTool(tool string) bool {
 	return err == nil
 }
 
-// toolResolver makes the program path for helm and kind (fetching on first use) and leaves other names alone.
-func toolResolver() func(context.Context, string) (string, error) {
+// toolResolver makes the program path for helm and kind (fetching on first use) and leaves other names alone. note
+// says a fetch is starting, through the install's screen.
+func toolResolver(note func(string)) func(context.Context, string) (string, error) {
 	cache, cacheErr := toolcache.New()
 	if cache != nil {
-		cache.Out = os.Stderr
+		cache.Note = note
 	}
+	return resolverFor(cache, cacheErr)
+}
+
+// resolverFor is the resolver of one cache (the cache is nil when it could not be made, with the reason in cacheErr).
+func resolverFor(cache *toolcache.Cache, cacheErr error) func(context.Context, string) (string, error) {
 	return func(ctx context.Context, tool string) (string, error) {
 		if !pinnedTool(tool) {
 			return tool, nil
@@ -128,6 +133,6 @@ func kindUnsupported(d *Deps) error {
 	if d.Have(toolKind) {
 		return nil
 	}
-	err := &toolcache.UnsupportedError{Tool: toolKind, GOOS: d.GOOS, GOARCH: runtime.GOARCH}
+	err := &toolcache.UnsupportedError{Tool: toolKind, GOOS: d.GOOS, GOARCH: d.GOARCH}
 	return stop("A new kind cluster needs kind. Nothing was changed.", err.Error()+".")
 }

@@ -165,6 +165,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 			o.ModeSet = cmd.Flags().Changed(flagMode)
 			o.RealCommand = realCommand(os.Args)
 			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, selfcmd.Program+" install"), O: o}
+			in.D.ToolNote = in.UI.Note
 			in.UI.LogPath = in.D.Log.Path
 			return installError(in.Run(signalContext(cmd)))
 		},
@@ -221,6 +222,7 @@ the record. It shows the plan and asks before deleting; --plan shows it and stop
 			o.Context = stringValue(f.ConfigFlags.Context)
 			u := &install.Uninstaller{D: newInstallDeps(f), UI: newUI(cmd, plain, "kubectl kmoot uninstall"), O: o}
 			u.UI.LogPath = u.D.Log.Path
+			u.D.ToolNote = u.UI.Note
 			return installError(u.Run(signalContext(cmd)))
 		},
 	}

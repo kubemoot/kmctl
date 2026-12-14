@@ -14,9 +14,15 @@ import (
 // Deps is everything the install touches outside its own logic. Real returns the real ones; tests
 // fill in fakes.
 type Deps struct {
-	Run      Runner
-	Kube     Kube
-	GOOS     string
+	Run  Runner
+	Kube Kube
+	GOOS string
+	// GOARCH is the machine's architecture (runtime.GOARCH); the pinned tools are chosen by GOOS and GOARCH.
+	GOARCH string
+	// ToolNote says that a pinned tool is being fetched (the install screen's note); nil says nothing.
+	ToolNote func(string)
+	// Notice keeps a note for the plan, for a lookup that could not be made; nil drops it.
+	Notice   func(label, text string)
 	ReadFile func(string) ([]byte, error)
 	// Log records failed commands with their whole output; nil when nothing is recorded.
 	Log  *CommandLog
@@ -64,11 +70,11 @@ func (d *Deps) ModelFilePath() string { return filepath.Join(d.ConfigDir, ModelF
 func RealDeps(kube Kube) *Deps {
 	configDir := filepath.Dir(DefaultStateDir(os.Getenv, os.UserHomeDir))
 	log := NewCommandLog(filepath.Join(configDir, "logs"), time.Now)
-	return &Deps{
+	d := &Deps{
 		Log:       log,
-		Run:       &ExecRunner{Log: log, Resolve: toolResolver()},
 		Kube:      kube,
 		GOOS:      runtime.GOOS,
+		GOARCH:    runtime.GOARCH,
 		ReadFile:  os.ReadFile,
 		Have:      haveTool,
 		HTTP:      &http.Client{Timeout: 3 * time.Second},
@@ -87,6 +93,12 @@ func RealDeps(kube Kube) *Deps {
 			return toolKubectl, []string{"kmoot"}
 		},
 	}
+	d.Run = &ExecRunner{Log: log, Resolve: toolResolver(func(line string) {
+		if d.ToolNote != nil {
+			d.ToolNote(line)
+		}
+	})}
+	return d
 }
 
 // DefaultStateDir is the directory the shell quickstart also records into, so the two read each

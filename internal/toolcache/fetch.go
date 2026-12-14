@@ -5,6 +5,7 @@ package toolcache
 import (
 	"archive/tar"
 	"archive/zip"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -18,6 +19,21 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
+)
+
+const (
+	// maxDownload bounds a download body: the largest pinned file is 21 MB.
+	maxDownload = 200 << 20
+	// headerTimeout is how long a server may take to start answering; stallTimeout how long a started body may deliver
+	// nothing. Both are safety nets for a dead connection: a slow transfer that keeps delivering is never cut off.
+	headerTimeout = 30 * time.Second
+	stallTimeout  = 60 * time.Second
+	// staleTemp is the age at which a leftover temporary file belongs to no running fetch.
+	staleTemp    = time.Hour
+	tempDownload = ".download-"
+	tempProgram  = ".program-"
+	sumSuffix    = ".sha256"
 )
 
 // Source is one downloadable file: where it is, what it must hash to, and how to get the program out of it.
@@ -39,8 +55,14 @@ type Cache struct {
 	GOARCH string
 	// Table overrides the compiled-in pins (tests).
 	Table map[string]map[string]Source
-	// Out, when set, gets one line when a download starts.
-	Out io.Writer
+	// Note, when set, gets one line when a download starts.
+	Note func(string)
+	// allowHTTP lets a test serve the pins over http://; the compiled-in pins are checked to be HTTPS by a test.
+	allowHTTP bool
+	// maxBytes bounds a download body (maxDownload when 0) and stall is the longest a body may deliver nothing
+	// (stallTimeout when 0); tests set small values.
+	maxBytes int64
+	stall    time.Duration
 	// rename moves the finished program into place (os.Rename when nil); a test stands in for a refusal.
 	rename func(oldPath, newPath string) error
 }
@@ -51,9 +73,16 @@ func New() (*Cache, error) {
 	if err != nil {
 		return nil, fmt.Errorf("no user cache directory for the helm and kind downloads: %w", err)
 	}
-	client := &http.Client{CheckRedirect: httpsOnly}
-	return &Cache{Dir: filepath.Join(base, "kubemoot", "tools"), Client: client,
+	return &Cache{Dir: filepath.Join(base, "kubemoot", "tools"), Client: newClient(headerTimeout),
 		GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}, nil
+}
+
+// newClient is an HTTP client that refuses redirects to http and gives up on a server that never starts to answer.
+// It has no total timeout: how long a download takes depends on the link, and a body that stalls is cut by Cache.
+func newClient(header time.Duration) *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = header
+	return &http.Client{Transport: transport, CheckRedirect: httpsOnly}
 }
 
 // httpsOnly refuses a redirect to anything but HTTPS.
@@ -107,11 +136,11 @@ func (c *Cache) Path(ctx context.Context, tool string) (string, error) {
 	if !ok {
 		return "", &UnsupportedError{Tool: tool, GOOS: c.GOOS, GOARCH: c.GOARCH}
 	}
-	if !strings.HasPrefix(src.URL, "https://") && !c.insecureOK(src.URL) {
+	if !strings.HasPrefix(src.URL, "https://") && !c.allowHTTP {
 		return "", fmt.Errorf("refusing non-HTTPS URL for %s: %s", tool, src.URL)
 	}
 	dest := filepath.Join(c.Dir, tool, src.Version, tool+c.exeSuffix())
-	if st, err := os.Stat(dest); err == nil && st.Mode().IsRegular() {
+	if c.cached(src, dest) {
 		return dest, nil
 	}
 	if err := c.fetch(ctx, tool, src, dest); err != nil {
@@ -120,16 +149,46 @@ func (c *Cache) Path(ctx context.Context, tool string) (string, error) {
 	return dest, nil
 }
 
+// cached says whether dest is the program the pin describes, checked on every use: a download that is the program
+// (kind) must hash to the pin itself; a program taken out of an archive (helm) must hash to what was recorded when
+// the archive matched the pin. A file that fails the check is deleted so the next step fetches it again.
+func (c *Cache) cached(src Source, dest string) bool {
+	st, err := os.Stat(dest)
+	if err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	want := src.SHA256
+	if src.Archive != archiveNone {
+		want = recordedSum(dest, src.SHA256)
+	}
+	if got, err := fileSum(dest); want != "" && err == nil && got == want {
+		return true
+	}
+	_ = os.Remove(dest)
+	_ = os.Remove(dest + sumSuffix)
+	return false
+}
+
+// recordedSum is the program's SHA-256 written next to it when it was taken out of the archive that hashed to pin, or
+// "" when there is no record for this pin.
+func recordedSum(dest, pin string) string {
+	data, err := os.ReadFile(dest + sumSuffix)
+	if err != nil {
+		return ""
+	}
+	archive, program, ok := strings.Cut(strings.TrimSpace(string(data)), " ")
+	if !ok || archive != pin {
+		return ""
+	}
+	return program
+}
+
 func (c *Cache) table() map[string]map[string]Source {
 	if c.Table != nil {
 		return c.Table
 	}
 	return pins
 }
-
-// insecureOK is false in production. Tests set Table with http:// httptest URLs and a client that trusts them, so the
-// HTTPS-only rule is checked on the compiled-in pins by a test instead.
-func (c *Cache) insecureOK(string) bool { return c.Table != nil }
 
 func (c *Cache) exeSuffix() string {
 	if c.GOOS == "windows" {
@@ -144,13 +203,14 @@ func (c *Cache) fetch(ctx context.Context, tool string, src Source, dest string)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	dl, err := os.CreateTemp(dir, ".download-*")
+	sweepStale(dir, staleTemp)
+	dl, err := os.CreateTemp(dir, tempDownload+"*")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(dl.Name()) }()
-	if c.Out != nil {
-		_, _ = fmt.Fprintf(c.Out, "Fetching %s %s from %s (once; kmoot keeps it in %s)\n", tool, src.Version, src.URL, c.Dir)
+	if c.Note != nil {
+		c.Note(fmt.Sprintf("Fetching %s %s from %s (once; kmoot keeps it in %s)", tool, src.Version, src.URL, c.Dir))
 	}
 	got, err := c.download(ctx, src.URL, dl)
 	_ = dl.Close()
@@ -187,21 +247,62 @@ func sameContent(a, b string) bool {
 	return errA == nil && errB == nil && sa == sb
 }
 
+// sumOf is the hex SHA-256 of everything r delivers.
+func sumOf(r io.Reader) (string, error) {
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 func fileSum(name string) (string, error) {
 	f, err := os.Open(name)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = f.Close() }()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return sumOf(f)
 }
 
-// download streams the body into w and returns its SHA-256. A body shorter than its Content-Length is an error.
+// sweepStale deletes the temporary files of a fetch that died: leftovers older than maxAge in dir.
+func sweepStale(dir string, maxAge time.Duration) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, tempDownload) && !strings.HasPrefix(name, tempProgram) {
+			continue
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > maxAge {
+			_ = os.Remove(filepath.Join(dir, name))
+		}
+	}
+}
+
+// stallReader cancels the request when the body delivers nothing for the stall time. Every byte that arrives restarts
+// the wait, so a slow link that keeps delivering is never cut off.
+type stallReader struct {
+	r     io.Reader
+	timer *time.Timer
+	d     time.Duration
+}
+
+func (s *stallReader) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	if n > 0 {
+		s.timer.Reset(s.d)
+	}
+	return n, err
+}
+
+// download streams the body into w and returns its SHA-256. A body shorter than its Content-Length, longer than the
+// limit or silent for the stall time is an error.
 func (c *Cache) download(ctx context.Context, url string, w io.Writer) (string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
@@ -214,16 +315,26 @@ func (c *Cache) download(ctx context.Context, url string, w io.Writer) (string, 
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(w, h), resp.Body); err != nil {
+	stall := cmp.Or(c.stall, stallTimeout)
+	timer := time.AfterFunc(stall, cancel)
+	defer timer.Stop()
+	limit := cmp.Or(c.maxBytes, maxDownload)
+	body := &io.LimitedReader{R: &stallReader{r: resp.Body, timer: timer, d: stall}, N: limit + 1}
+	got, err := sumOf(io.TeeReader(body, w))
+	switch {
+	case ctx.Err() != nil && err != nil:
+		return "", fmt.Errorf("no data for %s", stall)
+	case err != nil:
 		return "", err
+	case body.N <= 0:
+		return "", fmt.Errorf("the download is larger than %d MB", limit>>20)
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return got, nil
 }
 
 // install turns the verified download into the executable at dest, through a temp file and a rename.
 func (c *Cache) install(downloaded string, src Source, dest, dir string) error {
-	prog, err := os.CreateTemp(dir, ".program-*")
+	prog, err := os.CreateTemp(dir, tempProgram+"*")
 	if err != nil {
 		return err
 	}
@@ -238,7 +349,34 @@ func (c *Cache) install(downloaded string, src Source, dest, dir string) error {
 	if err := os.Chmod(prog.Name(), 0o755); err != nil {
 		return err
 	}
+	programSum, err := fileSum(prog.Name())
+	if err != nil {
+		return err
+	}
+	// The record goes first, so a program that is visible always has its record beside it.
+	if src.Archive != archiveNone {
+		if err := writeRecord(dir, dest, src.SHA256, programSum); err != nil {
+			return err
+		}
+	}
 	return c.place(prog.Name(), dest)
+}
+
+// writeRecord saves the program's checksum next to it, through a temporary file and a rename so a reader never sees half of it.
+func writeRecord(dir, dest, pin, programSum string) error {
+	tmp, err := os.CreateTemp(dir, tempProgram+"*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.WriteString(pin + " " + programSum + "\n"); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), dest+sumSuffix)
 }
 
 // extract writes the program inside the downloaded file to w.

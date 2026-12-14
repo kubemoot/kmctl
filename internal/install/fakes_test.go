@@ -264,6 +264,8 @@ type depsOpts struct {
 	dockerDown bool
 	// chartVersion is the chart version `helm status -o json` reports for an installed release ("" reports none).
 	chartVersion string
+	// secretLookupDown makes the lookup of the Helm release Secret fail: the cluster does not answer kubectl.
+	secretLookupDown bool
 	// helmInstalled makes `helm status` find a release.
 	helmInstalled bool
 	// busPhase and busLogs are the phase and logs of the bus-init pod (Succeeded and a Secret when empty).
@@ -325,7 +327,7 @@ func newTestDeps(t *testing.T, o depsOpts) *testDeps {
 	now := time.Unix(1_800_000_000, 0)
 	var nowMu sync.Mutex // the background waits read the clock from their own goroutines
 	d := &Deps{
-		Run: runner, Kube: kube, GOOS: o.goos, ReadFile: o.readFile,
+		Run: runner, Kube: kube, GOOS: o.goos, GOARCH: "amd64", ReadFile: o.readFile,
 		Have:     func(tool string) bool { return have[tool] },
 		HTTP:     o.httpClient(),
 		Releases: &Releases{HTTP: gh.client(), AllowHosts: []string{"dl.test"}},
@@ -435,6 +437,8 @@ func (o depsOpts) dockerInfo(c call) reply {
 	switch {
 	case len(c.Args) > 2 && c.Args[0] == "info" && c.Args[2] == "{{.Architecture}}":
 		return say(o.dockerArch)
+	case len(c.Args) > 0 && c.Args[0] == "ps":
+		return say("") // no kind node container unless a test says so
 	case len(c.Args) > 0 && (c.Args[0] == "info" || c.Args[0] == "login"):
 		return say("") // Docker answers
 	}
@@ -508,6 +512,8 @@ func (o depsOpts) kubectlRule(c call) reply {
 		return reply{}
 	case slices.Contains(c.Args, "--raw"):
 		return o.rawRule(c)
+	case slices.Contains(c.Args, "owner=helm,name="+operatorRelease):
+		return o.releaseSecretRule()
 	case isBusCall(c):
 		return o.busRule(c)
 	case len(c.Args) > 1 && c.Args[0] == "get" && c.Args[1] != "crd":
@@ -517,6 +523,17 @@ func (o depsOpts) kubectlRule(c call) reply {
 		return fail("NotFound")
 	}
 	return reply{}
+}
+
+// releaseSecretRule answers the lookup of the Secret Helm keeps for a release: one when the release exists.
+func (o depsOpts) releaseSecretRule() reply {
+	switch {
+	case o.secretLookupDown:
+		return fail("Unable to connect to the server")
+	case o.helmInstalled || slices.Contains(o.releases, operatorRelease):
+		return say("secret/sh.helm.release.v1." + operatorRelease + ".v1\n")
+	}
+	return say("")
 }
 
 // rawRule answers the crew's door: a conversation id, then a discussion stream that ends in a synthesis.
