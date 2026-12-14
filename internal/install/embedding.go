@@ -41,7 +41,9 @@ func (in *Installer) embeddingModel(ctx context.Context, res Resolved) string {
 	args := append([]string{verbHelmShow, "values", res.Chart}, in.O.chartArgsFor(res.Version)...)
 	out, err := in.D.Run.Run(ctx, "", toolHelm, args...)
 	if err != nil {
-		return ""
+		// A dry run runs no pinned helm: the installer files name what a CPU install downloads besides the chat model.
+		in.embed = in.cpu.embeddingModel()
+		return in.embed
 	}
 	var values struct {
 		KubemootConfig struct {
@@ -54,6 +56,17 @@ func (in *Installer) embeddingModel(ctx context.Context, res Resolved) string {
 		in.embed = values.KubemootConfig.DefaultEmbeddingModel.Model
 	}
 	return in.embed
+}
+
+// embeddingModel is the first model the installer files list as a download besides the CPU server's chat model: the
+// embedding model the quickstart's Ollama pulls. "" when the files list none.
+func (f CPUFacts) embeddingModel() string {
+	for _, d := range f.Downloads {
+		if d.Model != "" && d.Model != f.Model {
+			return d.Model
+		}
+	}
+	return ""
 }
 
 // embeddingMissing is true when the host Ollama must download the embedding model: it is an Ollama, and it

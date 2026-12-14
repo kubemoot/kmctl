@@ -32,6 +32,7 @@
   Model server    Ollama on this machine (http://localhost:11434; set by --model-server)
   Model           qwen3:8b, 16k context, no download; the crew uses qwen3:8b-kubemoot (set by --model)
   Mode            demo: easy to use, anonymous callers and a readable dashboard allowed (the default; set by --mode)
+  Embeddings      nomic-embed-text (already in Ollama)
   Cluster memory  needs 3.0 GiB; 16.0 GiB free (Docker did not say how much it may use)
   Model file      CONFIG_DIR/model.yaml (new)
   Installs        Kubemoot 0.99.0, NATS (the message bus), and the crew hello with its Moot (set by --version)

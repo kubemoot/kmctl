@@ -97,6 +97,16 @@ func TestInstallFullyFlaggedAsksNothing(t *testing.T) {
 	expectContains(t, rig.out.String(), "is installed (kind-kubemoot)", "Ollama", "kubectl kmoot uninstall --context kind-kubemoot")
 }
 
+// pinnedToCluster says whether a kubectl or helm command talks to a private kubeconfig or names its context. A helm show
+// reads a chart, not a cluster.
+func pinnedToCluster(c call) bool {
+	if c.Name != "kubectl" && c.Name != "helm" || c.Kubeconfig != "" || (c.Name == "helm" && c.Args[0] == "show") {
+		return true
+	}
+	line := strings.Join(c.Args, " ")
+	return strings.Contains(line, "--kube-context prod") || strings.HasPrefix(line, "--context prod ")
+}
+
 // Every command after the cluster exists talks to a private kubeconfig, never the user's.
 func TestInstallPinsEveryCommandToAPrivateKubeconfig(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{})
@@ -104,14 +114,8 @@ func TestInstallPinsEveryCommandToAPrivateKubeconfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range *rig.runner.calls {
-		switch c.Name {
-		case "kubectl", "helm":
-			if c.Name == "helm" && c.Args[0] == "show" {
-				continue // reads a chart, no cluster: the plan reads the embedding model's name this way
-			}
-			if c.Kubeconfig == "" && !strings.Contains(strings.Join(c.Args, " "), "--kube-context prod") {
-				t.Errorf("unpinned command: %s", c)
-			}
+		if !pinnedToCluster(c) {
+			t.Errorf("unpinned command: %s", c)
 		}
 	}
 	if len(rig.kube.pins) != 1 || rig.kube.pins[0] != "prod" {
@@ -311,8 +315,8 @@ func TestInstallRefusals(t *testing.T) {
 		{"no kubectl", Options{Context: "prod", ModelServer: "cpu", Yes: true}, depsOpts{have: map[string]bool{"kubectl": false}}, "Missing tool: kubectl"},
 		{"no kind for this platform", Options{NewKind: true, ModelServer: "cpu", Yes: true}, depsOpts{have: map[string]bool{"kind": false}}, "KUBEMOOT_KIND"},
 		{"kind name taken", Options{NewKind: true, ModelServer: "cpu", Yes: true}, depsOpts{respond: func(c call) (string, error) {
-			if c.Name == "kind" {
-				return "other\nkubemoot\n", nil
+			if c.Name == "docker" && len(c.Args) > 0 && c.Args[0] == "ps" {
+				return "kubemoot-control-plane\n", nil
 			}
 			return "", nil
 		}}, "named kubemoot already exists"},
@@ -397,7 +401,7 @@ func TestAFailedKindCreateLeavesTheOldRecordInPlace(t *testing.T) {
 // kind that cannot list its clusters is reported, never read as "no cluster of that name".
 func TestKindThatCannotListIsReported(t *testing.T) {
 	rig := newRig(t, "ollama-local", depsOpts{respond: func(c call) (string, error) {
-		if c.Name == "kind" && len(c.Args) > 0 && c.Args[0] == "get" {
+		if c.Name == "docker" && len(c.Args) > 0 && c.Args[0] == "ps" {
 			return "", errors.New("Cannot connect to the Docker daemon")
 		}
 		return "", nil
