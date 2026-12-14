@@ -4,17 +4,19 @@
 # Generated from adl/ by prompts/generate-fitness.md. Regenerate; never hand-edit.
 # Engine: grep over the non-test Go files for a LookPath of helm or kind, then, for each named test,
 # grep that it still exists and go test -run it, requiring a PASS line (a skipped or missing test fails).
+# Every failure names its promise ("promise N").
 set -uo pipefail
 # shellcheck source=lib/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/lib.sh"
 arch_init tools-pinned-not-path "${1:-}"
 
-tests="TestNoCodeLooksForHelmOrKindOnPath TestHelmAndKindAreNeverMissingTools
-  TestHelmAndKindOnPATHAreMentionedAndNeverExecuted TestNoNoteForAToolTheEnvironmentVariableNames
-  TestPinnedToolIgnoresAHelmOnPATH
-  TestDryRunRunsNeitherHelmNorKindAndNamesTheirVersions TestDryRunRunnerBlocksOnlyThePinnedTools
-  TestOverrideRunsAsAnAbsolutePath TestOverrideIsAbsoluteAndABareNameNeverResolvesThroughPATH
-  TestCompiledInPinsAreHTTPSAndWellFormed"
+# test:promise
+tests="TestNoCodeLooksForHelmOrKindOnPath:1 TestHelmAndKindAreNeverMissingTools:1
+  TestHelmAndKindOnPATHAreMentionedAndNeverExecuted:1 TestNoNoteForAToolTheEnvironmentVariableNames:1
+  TestPinnedToolIgnoresAHelmOnPATH:2
+  TestDryRunRunsNeitherHelmNorKindAndNamesTheirVersions:3 TestDryRunRunnerBlocksOnlyThePinnedTools:3
+  TestOverrideRunsAsAnAbsolutePath:4 TestOverrideIsAbsoluteAndABareNameNeverResolvesThroughPATH:4
+  TestCompiledInPinsAreHTTPSAndWellFormed:5"
 
 # Promise 1, no lookup: no non-test Go file calls LookPath with helm or kind, by name or by constant.
 while IFS= read -r hit; do
@@ -23,14 +25,15 @@ done <<<"$(find internal -name '*.go' ! -name '*_test.go' -exec grep -Hn 'LookPa
 
 # Every named test must still exist; remember the package directory that holds each.
 declare -A pkg_tests
-for t in ${tests}; do
+for pair in ${tests}; do
+  t="${pair%%:*}"
   file="$(grep -rl --include='*_test.go' "func ${t}(" internal 2>/dev/null | head -n 1)"
   if [ -z "${file}" ]; then
-    arch_fail "the test ${t} no longer exists"
+    arch_fail "promise ${pair##*:}: the test ${t} no longer exists"
     continue
   fi
   d="$(dirname "${file}")"
-  pkg_tests[${d}]="${pkg_tests[${d}]:-} ${t}"
+  pkg_tests[${d}]="${pkg_tests[${d}]:-} ${pair}"
 done
 
 # Each named test must run and report PASS.
@@ -38,11 +41,11 @@ if [ "${FAILURES}" -eq 0 ]; then
   log="$(mktemp)"
   trap 'rm -f "${log}"' EXIT
   for d in "${!pkg_tests[@]}"; do
-    names="${pkg_tests[${d}]# }"
-    pattern="^(${names// /|})\$"
-    go test -short -count=1 -v -run "${pattern}" "./${d}/" >"${log}" 2>&1 || arch_fail "the tests in ${d} do not pass: ${names}"
-    for t in ${names}; do
-      grep -q -- "^--- PASS: ${t} " "${log}" || arch_fail "${t} did not run and pass (a skipped, failing or missing test does not count)"
+    names=""
+    for pair in ${pkg_tests[${d}]}; do names="${names}|${pair%%:*}"; done
+    go test -short -count=1 -v -run "^(${names#|})\$" "./${d}/" >"${log}" 2>&1
+    for pair in ${pkg_tests[${d}]}; do
+      grep -q -- "^--- PASS: ${pair%%:*} " "${log}" || arch_fail "promise ${pair##*:}: ${pair%%:*} did not run and pass in ${d} (a skipped, failing or missing test does not count)"
     done
   done
 fi
