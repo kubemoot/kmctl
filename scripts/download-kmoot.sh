@@ -1,8 +1,8 @@
 #!/bin/sh
 # Download kmoot, check it, install it under $HOME/.kmoot/bin and start `kubectl kmoot install`.
 #
-#   curl -fsSL https://kubemoot.org/get-kmctl | sh -
-#   curl -fsSL https://kubemoot.org/get-kmctl | sh -s -- --plain     (flags go to kubectl kmoot install)
+#   curl -fsSL https://kubemoot.org/get-kmoot | sh -
+#   curl -fsSL https://kubemoot.org/get-kmoot | sh -s -- --plain     (flags go to kubectl kmoot install)
 #
 # Environment:
 #   KMOOT_VERSION  release to install, for example 0.22.0 (default: the latest final release)
