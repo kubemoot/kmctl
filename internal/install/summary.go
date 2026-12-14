@@ -47,7 +47,8 @@ func (in *Installer) summarize(ctx context.Context, t Target, m ModelChoice, res
 	rows = append(rows,
 		Row{"Accelerator", acceleratorLine(in)},
 		Row{rowServer, serverLine(m)},
-		Row{rowModel, modelLine(m)})
+		Row{rowModel, modelLine(m)},
+		Row{rowMode, modeLine(in.O.mode())})
 	if e := in.embeddingRow(m); e != "" {
 		rows = append(rows, Row{"Embeddings", e})
 	}

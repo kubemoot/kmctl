@@ -22,6 +22,7 @@
   Model server  Ollama on this machine (http://localhost:11434)
   Model         qwen3:8b, 16k context, no download; the crew uses
                 qwen3:8b-kubemoot
+  Mode          demo
 
 ── What the install will do ───────────────────────────────────────────────────
 
@@ -33,6 +34,8 @@
                   --model-server)
   Model           qwen3:8b, 16k context, no download; the crew uses
                   qwen3:8b-kubemoot (set by --model)
+  Mode            demo: easy to use, anonymous callers and a readable dashboard
+                  allowed (the default; set by --mode)
   Embeddings      nomic-embed-text (already in Ollama)
   Cluster memory  needs 3.0 GiB; 16.0 GiB free (Docker did not say how much it
                   may use)
@@ -49,6 +52,7 @@
   record under STATE_DIR.
   It would configure qwen3:8b-kubemoot from qwen3:8b with num_ctx 16384, then
   write the model file CONFIG_DIR/model.yaml.
+  It would install Kubemoot in demo mode (global.mode=demo).
   The cluster would reach the model server at: a kind cluster: its nodes reach
   this machine at the gateway of kind's Docker network, read once the cluster
   exists.

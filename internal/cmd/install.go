@@ -128,6 +128,11 @@ Before it changes anything it checks free memory (the machine's for a new kind c
 cluster's allocatable memory for a context) and stops kindly when it is too little. It refuses a
 context that is unreachable, already has Kubemoot, or lacks what the install needs.
 
+The install mode is demo (the default: easy to use, anonymous callers and a readable dashboard allowed) or
+production (--mode production: the chart's hardened defaults, with no anonymous callers, token authentication
+on the crew liaison, and network policies on NATS monitoring and the model servers). It is passed to the
+Kubemoot chart as global.mode and recorded with the install.
+
 Every question can be answered by a flag, so a fully flagged run asks nothing; --yes takes the
 suggestion of every question left, and prints one line for each decision, naming the flag that sets
 it. Ctrl-C at a question stops with nothing changed and exits 130. On a terminal the
@@ -147,6 +152,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
   kubectl kmoot install --new-kind --model-server host --yes   # nothing to ask (CI)
   kubectl kmoot install --context my-cluster --model-server cpu --yes
   kubectl kmoot install --model qwen3:14b                   # use this model instead of the suggestion
+  kubectl kmoot install --mode production                   # the hardened profile instead of the demo defaults
   kubectl kmoot install --accelerator-memory 12             # suggest a model for 12 GB (0 means CPU only)
   kubectl kmoot install --version 0.98.0-rc.67 --source oci+http://registry.example.com/kubemoot --insecure-registry --registry-auth ~/.config/kubemoot/pull.json --manifests ./quickstart   # an unpublished candidate from a private registry`,
 		Args: cobra.NoArgs,
@@ -156,6 +162,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 			o.Manifests = manifestsDir(o.Manifests, os.Getenv)
 			o.AcceleratorMemorySet = cmd.Flags().Changed("accelerator-memory")
 			o.ModelSet = cmd.Flags().Changed(flagModel)
+			o.ModeSet = cmd.Flags().Changed(flagMode)
 			o.RealCommand = realCommand(os.Args)
 			in := &install.Installer{D: newInstallDeps(f), UI: newUI(cmd, plain, selfcmd.Program+" install"), O: o}
 			in.UI.LogPath = in.D.Log.Path
@@ -169,6 +176,7 @@ What to do after the install: ` + install.NextStepsDocs + `.`,
 	fl.StringVar(&o.ModelEndpoint, "model-endpoint", "", "Address of the host model server as this machine reaches it (any host name or address, not only this machine; default: the OLLAMA_HOST environment variable, then localhost:11434 and localhost:8000)")
 	fl.StringVar(&o.Model, flagModel, "", "The model the crew uses, such as qwen3:14b (default: the largest in the list that fits the accelerator; any name is accepted)")
 	fl.Float64Var(&o.AcceleratorMemory, "accelerator-memory", 0, "Accelerator memory in GiB to suggest a model for, instead of detecting it; 0 means CPU only. Use it for a card whose memory detection reads wrong, such as a modded card")
+	fl.StringVar(&o.Mode, flagMode, install.ModeDemo, "Install mode: demo (easy to use, anonymous callers allowed) or production (hardened defaults: no anonymous callers, token auth on the liaison, network policies)")
 	fl.BoolVar(&o.Rerun, "rerun", false, "Go on into an install kmoot recorded")
 	fl.BoolVar(&plain, "plain", false, "Plain line-by-line prompts from stdin; no screen drawing")
 	fl.StringVar(&o.Ask, "ask", "", "Ask the crew this question at the end and wait for the answer (for CI)")

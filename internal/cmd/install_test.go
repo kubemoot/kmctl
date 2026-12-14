@@ -53,7 +53,7 @@ func TestUninstallCommandWithNoRecord(t *testing.T) {
 func TestInstallFlagsAndHelp(t *testing.T) {
 	root := NewRootCommand()
 	for name, flags := range map[string][]string{
-		"install":   {"new-kind", "kind-name", "model-server", "model-endpoint", "rerun", "plain", "yes", "chart", "version", "chart-version", "ask", "dry-run", "set", "values", "manifests", "source", "insecure-registry", "allow-unsigned", "readiness-timeout", "download-timeout", "ask-timeout"},
+		"install":   {"new-kind", "kind-name", "model-server", "mode", "model-endpoint", "rerun", "plain", "yes", "chart", "version", "chart-version", "ask", "dry-run", "set", "values", "manifests", "source", "insecure-registry", "allow-unsigned", "readiness-timeout", "download-timeout", "ask-timeout"},
 		"uninstall": {"plan", "keep-cluster", "include-others", "plain", "yes", "timeout"},
 	} {
 		c, _, err := root.Find([]string{name})
@@ -298,5 +298,22 @@ func TestOldKmctlVariablesHaveNoEffect(t *testing.T) {
 	}
 	if !useASCII("linux", false, only) || manifestsDir("", only) != "1" {
 		t.Error("the KMOOT_ names are not read")
+	}
+}
+
+func TestInstallModeFlag(t *testing.T) {
+	c, _, err := NewRootCommand().Find([]string{"install"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fl := c.Flags().Lookup("mode")
+	if fl == nil || fl.DefValue != install.ModeDemo {
+		t.Fatalf("--mode default = %+v, want demo", fl)
+	}
+	for mode, want := range map[string]string{"staging": "demo or production", "demo": "Missing tools", "production": "Missing tools"} {
+		_, err = runInstallCmd(t, "\n", "install", "--new-kind", "--yes", "--mode", mode)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("--mode %s: err = %v, want %q", mode, err, want)
+		}
 	}
 }

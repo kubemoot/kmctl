@@ -143,7 +143,7 @@ func (in *Installer) askTryAgain(problem string) (bool, error) {
 func (in *Installer) askTwo(id, hint, title, note string, first, second huh.Option[string]) (string, error) {
 	pick := first.Value
 	q := Question{
-		ID: id, Hint: hint, Note: note,
+		ID: id, Hint: hint, Note: note, Default: 1,
 		Answered: func() bool { return false },
 		Field: func() huh.Field {
 			return huh.NewSelect[string]().Title(title).Description(note).Options(first, second).Value(&pick)

@@ -95,7 +95,7 @@ func (in *Installer) install(ctx context.Context) error {
 		return err
 	}
 	target, model, cluster, reading := f.target, f.model, f.cluster, f.reading
-	r := &run{in: in, tmp: tmp, target: target, model: model, cluster: cluster, memoryMiB: reading.FreeMiB, res: res, manifests: manifests}
+	r := &run{in: in, mode: f.mode, tmp: tmp, target: target, model: model, cluster: cluster, memoryMiB: reading.FreeMiB, res: res, manifests: manifests}
 	return r.execute(ctx)
 }
 
@@ -133,6 +133,11 @@ func (in *Installer) resumeRecorded() error {
 // replay fills the questions no flag answered from the answers the stopped install was given. The address and the
 // model belong to the server they were given for: a flag that chose another kind of server drops them.
 func (in *Installer) replay(rec *Record) {
+	if !in.O.ModeSet {
+		if m := rec.Get(keyAnswerMode); m != "" {
+			in.O.Mode, in.O.ModeSet = m, true
+		}
+	}
 	recorded := rec.Get(keyAnswerServer)
 	if in.O.ModelServer == "" {
 		in.O.ModelServer = recorded
@@ -313,6 +318,7 @@ func (in *Installer) mayRerun(ctx context.Context, contextName string) func(Clus
 type run struct {
 	desktopNodes bool // the target is Docker Desktop's Kubernetes
 	in           *Installer
+	mode         string // the install mode
 	tmp          string
 	target       Target
 	model        ModelChoice
@@ -589,7 +595,8 @@ func (r *run) recordAnswers() error {
 		answers = append(answers, [2]string{keyAnswerModel, name})
 	}
 	// This run's answers replace an earlier run's, and an old "finished" stamp goes: a new install is not finished.
-	return r.rec.Replace([]string{keyAnswerServer, keyAnswerEndpoint, keyAnswerModel, keyFinished}, answers)
+	answers = append(answers, [2]string{keyAnswerMode, cmp.Or(r.mode, ModeDemo)})
+	return r.rec.Replace([]string{keyAnswerServer, keyAnswerEndpoint, keyAnswerModel, keyAnswerMode, keyFinished}, answers)
 }
 
 // recordableEndpoint reduces a model server's address to scheme://host:port. An address that carries a user name or

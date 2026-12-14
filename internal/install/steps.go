@@ -115,16 +115,16 @@ func (o Options) chartArgsFor(version string) []string {
 // operatorArgs are the values the Kubemoot operator chart gets after the install's own: the registry of
 // --source, then the user's -f files and --set pairs, overlaid left to right.
 func (r *run) operatorArgs() []string {
-	var args []string
+	args := r.in.O.modeArgs()
 	if src := r.in.O.Source; src != "" {
-		args = append(args, "--set", "global.imageRegistry="+parseSource(src).rest)
+		args = append(args, flagSet, "global.imageRegistry="+parseSource(src).rest)
 	}
 	args = append(args, r.in.O.pullSecretArgs()...)
 	for _, f := range r.in.O.ValuesFiles {
 		args = append(args, flagValues, f)
 	}
 	for _, kv := range r.in.O.Sets {
-		args = append(args, "--set", kv)
+		args = append(args, flagSet, kv)
 	}
 	return args
 }

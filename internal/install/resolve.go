@@ -235,6 +235,7 @@ func (in *Installer) dryRun(t Target, m ModelChoice, route HostRoute) {
 	lines := []string{
 		"It would create: the namespaces kubemoot, nats, cnpg-system and hello, the releases nats, cnpg and kubemoot-operator, the hello Moot and its crew, and a record under " + in.D.StateDir + ".",
 		"It would " + in.modelDryRun(m) + ".",
+		"It would install Kubemoot in " + in.O.mode() + " mode (" + chartModeKey + "=" + in.O.mode() + ").",
 	}
 	if m.Host != nil {
 		lines = append(lines, "The cluster would reach the model server at: "+route.Line()+".")

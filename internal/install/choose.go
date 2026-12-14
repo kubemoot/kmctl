@@ -51,6 +51,9 @@ type Options struct {
 	AskTimeout       time.Duration
 	// RealCommand is the command line without --dry-run, which a dry run prints as the way to run it for real.
 	RealCommand string
+	// Mode is the install mode (--mode): demo or production; empty means demo. ModeSet is true when --mode was given.
+	Mode    string
+	ModeSet bool
 	// Model is the model the crew uses (--model); empty means ask, or take the recommended one.
 	Model string
 	// ModelSet is true when --model was given, even empty: an empty name is a mistake, not "unset".
@@ -76,6 +79,9 @@ func validModelName(name string) bool {
 // validate refuses a flag that is wrong on its own or that contradicts another, before anything is read.
 func (o Options) validate() error {
 	if err := o.validateModel(); err != nil {
+		return err
+	}
+	if err := o.validateMode(); err != nil {
 		return err
 	}
 	switch {
