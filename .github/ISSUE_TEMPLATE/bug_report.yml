@@ -1,5 +1,5 @@
 name: Bug report
-description: A kmctl command misbehaves.
+description: A kubectl kmoot command misbehaves.
 labels:
   - bug
 body:
@@ -14,10 +14,10 @@ body:
         - label: I searched existing issues and did not find this one
           required: true
   - type: input
-    id: kmctl-version
+    id: kmoot-version
     attributes:
-      label: kmctl version
-      placeholder: "The output of `kmctl version`"
+      label: kubectl kmoot version
+      placeholder: "The output of `kubectl kmoot version`"
     validations:
       required: true
   - type: input
@@ -30,7 +30,7 @@ body:
   - type: dropdown
     id: install-method
     attributes:
-      label: How you installed kmctl
+      label: How you installed kubectl kmoot
       options:
         - Release archive
         - go install
