@@ -217,7 +217,8 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          # No cache: this job runs a commit chosen at dispatch, which must not write the cache main's runs read.
+          cache: false
 
       # kubectl is pinned by version and sha256 for each architecture (install-kubectl.sh holds the one table).
       # kind and helm are not installed: the hosted images carry their own, which are removed from PATH, and the
@@ -320,7 +321,8 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          # No cache: this job runs a commit chosen at dispatch, which must not write the cache main's runs read.
+          cache: false
 
       - name: Test the pinned tools and the install dry run on this platform
         shell: bash
@@ -361,7 +363,8 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          # No cache: this job runs a commit chosen at dispatch, which must not write the cache main's runs read.
+          cache: false
 
       # The same GoReleaser installer and version as Publish Release (Renovate bumps both lines together).
       - name: Install GoReleaser
