@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -22,6 +23,9 @@ const (
 // platformLookupTimeout bounds the one registry round trip of the architecture check: a registry that does not answer
 // in time is an answer that cannot be had, and the install goes on with a note.
 const platformLookupTimeout = 5 * time.Second
+
+// releaseLookupTimeout bounds the anonymous read of the release list that names the version the install pulls.
+const releaseLookupTimeout = 5 * time.Second
 
 // PlatformLookup says which platforms (os/arch, as "linux/arm64") the image at ref lists, read from its registry.
 type PlatformLookup func(ctx context.Context, ref string) ([]string, error)
@@ -96,6 +100,11 @@ func listsPlatform(platforms []string, plat string) bool {
 	return false
 }
 
+// imageFn names the operator image the install pulls, or "" and the reason it cannot be named.
+type imageFn func(context.Context) (ref, why string)
+
+const notInARegistry = "the images are not in a registry kmoot can read"
+
 // platformsOf asks the registry once per image and keeps the answer, so the refusal and the warning of one install
 // share one round trip. The lookup is bounded by platformLookupTimeout.
 func (d *Deps) platformsOf(ctx context.Context, image string) ([]string, error) {
@@ -123,13 +132,13 @@ type platformAnswer struct {
 // that lists linux/arm64 goes on silently, one that does not is refused, and an answer that cannot be had (the registry is
 // unreachable or too slow, or the images are not in one) goes on with a note, since nothing proves the images are amd64
 // only. With no lookup wired the images are taken to be amd64 only. image resolves the operator image when it is needed.
-func (d *Deps) armRefused(ctx context.Context, image func(context.Context) string) bool {
+func (d *Deps) armRefused(ctx context.Context, image imageFn) bool {
 	if d.Platforms == nil {
 		return true
 	}
-	ref := image(ctx)
+	ref, why := image(ctx)
 	if ref == "" {
-		d.noteArch("could not check whether the Kubemoot images support arm64 (they are not in a registry kmoot can read); going on")
+		d.noteArch("could not check whether the Kubemoot images support arm64 (" + why + "); going on")
 		return false
 	}
 	platforms, err := d.platformsOf(ctx, ref)
@@ -142,11 +151,11 @@ func (d *Deps) armRefused(ctx context.Context, image func(context.Context) strin
 
 // listsBoth says whether the operator image runs natively on both architectures, so the emulation and mixed-node
 // warnings, which say the images are amd64 only, are not true.
-func (d *Deps) listsBoth(ctx context.Context, image func(context.Context) string) bool {
+func (d *Deps) listsBoth(ctx context.Context, image imageFn) bool {
 	if d.Platforms == nil {
 		return false
 	}
-	ref := image(ctx)
+	ref, _ := image(ctx)
 	if ref == "" {
 		return false
 	}
@@ -161,18 +170,41 @@ func (d *Deps) noteArch(text string) {
 }
 
 // operatorImage is the operator image the install will pull, read once: the release --version names, else the newest
-// final release (what the install picks when nobody chooses). "" when it cannot be named.
-func (in *Installer) operatorImage(ctx context.Context) string {
+// final release (what the install picks when nobody chooses), from an anonymous, bounded read of the release list.
+// It returns "" and the reason when it cannot be named: a chart on disk, GitHub's rate limit (403, 429), or no answer.
+func (in *Installer) operatorImage(ctx context.Context) (string, string) {
 	if in.imageDone {
-		return in.imageRef
+		return in.imageRef, in.imageWhy
 	}
 	in.imageDone = true
 	version := in.O.Version
+	why := notInARegistry
 	if version == "" && in.D.Releases != nil {
-		if all, err := in.D.Releases.List(ctx); err == nil && len(all) > 0 {
-			version = all[0].Version
-		}
+		version, why = in.newestFinal(ctx)
 	}
 	in.imageRef = operatorImageRef(in.O, version)
-	return in.imageRef
+	if in.imageRef != "" {
+		why = ""
+	} else if version != "" {
+		why = notInARegistry
+	}
+	in.imageWhy = why
+	return in.imageRef, in.imageWhy
+}
+
+// newestFinal is the newest final release and, when there is none to name, why.
+func (in *Installer) newestFinal(ctx context.Context) (string, string) {
+	ctx, cancel := context.WithTimeout(ctx, releaseLookupTimeout)
+	defer cancel()
+	all, err := in.D.Releases.List(ctx)
+	var status *releaseStatusError
+	switch {
+	case errors.As(err, &status) && status.rateLimited():
+		return "", fmt.Sprintf("GitHub rate-limited the anonymous release lookup (%d)", status.Status)
+	case err != nil:
+		return "", "the newest Kubemoot release could not be read: " + err.Error()
+	case len(all) == 0:
+		return "", "no Kubemoot release is published"
+	}
+	return all[0].Version, ""
 }
