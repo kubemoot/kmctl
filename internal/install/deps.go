@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/accel"
+	"github.com/kubemoot/kmoot/internal/accel"
 )
 
 // Deps is everything the install touches outside its own logic. Real returns the real ones; tests

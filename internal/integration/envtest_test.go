@@ -7,13 +7,13 @@ import (
 	"os"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/resource"
+	"github.com/kubemoot/kmoot/internal/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
-	"github.com/kubemoot/kmctl/internal/envtestauth"
+	"github.com/kubemoot/kmoot/internal/envtestauth"
 )
 
 // TestEnvtest_CrewApplyListGet starts an ephemeral apiserver with the CURRENT

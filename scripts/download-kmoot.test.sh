@@ -58,7 +58,7 @@ done
 echo "curl $url" >>"$FAKE_LOG"
 if [ "$wflag" = 1 ]; then
   [ -n "${FAKE_LATEST:-}" ] || exit 22
-  printf '%s' "https://github.com/kubemoot/kmctl/releases/tag/$FAKE_LATEST"
+  printf '%s' "https://github.com/kubemoot/kmoot/releases/tag/$FAKE_LATEST"
   exit 0
 fi
 f="$FAKE_REL/$(basename "$url")"
@@ -208,12 +208,12 @@ check "shasum -a 256 is used when sha256sum is absent" '[ $rc = 0 ] && installed
 fresh_env cosign-absent
 run
 check "without cosign one line gives the verify command" \
-  '[ $rc = 0 ] && [ "$(echo "$out" | grep -c "cosign verify-blob")" = 1 ] && echo "$out" | grep -q "publish-release.yaml@refs/heads/main" && installed'
+  '[ $rc = 0 ] && [ "$(echo "$out" | grep -c "cosign verify-blob")" = 1 ] && echo "$out" | grep -q "publish-release.*yaml@refs/heads/main" && installed'
 fresh_env cosign-ok
 add_cosign
 run
 check "with cosign the checksums signature is verified against the release workflow" \
-  '[ $rc = 0 ] && grep -q "cosign verify-blob" "$log" && grep -q "certificate-identity https://github.com/kubemoot/kmctl/.github/workflows/publish-release.yaml@refs/heads/main" "$log" && grep -q "certificate-oidc-issuer https://token.actions.githubusercontent.com" "$log" && installed'
+  '[ $rc = 0 ] && grep -q "cosign verify-blob" "$log" && grep -q "certificate-identity-regexp .*(kmctl|kmoot).*publish-release.*yaml@refs/heads/main" "$log" && grep -q "certificate-oidc-issuer https://token.actions.githubusercontent.com" "$log" && installed'
 fresh_env cosign-fails
 add_cosign
 run FAKE_COSIGN_RC=1

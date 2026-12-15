@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/oidcauth"
-	"github.com/kubemoot/kmctl/internal/oidcauth/oidctest"
+	"github.com/kubemoot/kmoot/internal/oidcauth"
+	"github.com/kubemoot/kmoot/internal/oidcauth/oidctest"
 )
 
 // signInEnv points the saved sign-ins at a temporary directory and the browser at a
@@ -36,7 +36,7 @@ func signInEnv(t *testing.T) *oidcauth.Cache {
 
 // oidcMoot is the fields of a Moot whose door verifies sign-ins at issuer.
 func oidcMoot(issuer string, extra map[string]any) map[string]any {
-	access := map[string]any{"oidc": map[string]any{"issuerURL": issuer, "audience": "kmctl"}}
+	access := map[string]any{"oidc": map[string]any{"issuerURL": issuer, "audience": "kmoot"}}
 	for k, v := range extra {
 		access[k] = v
 	}
@@ -50,7 +50,7 @@ func mootAccessFields(access map[string]any) map[string]any {
 // savedToken is the ID token the sign-in kept.
 func savedToken(t *testing.T, cache *oidcauth.Cache, issuer string) string {
 	t.Helper()
-	e, err := cache.Load(&oidcauth.Issuer{URL: issuer, ClientID: "kmctl", Audience: "kmctl"})
+	e, err := cache.Load(&oidcauth.Issuer{URL: issuer, ClientID: "kmoot", Audience: "kmoot"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestConversation_AnExpiredSignInWithoutARefreshTokenSaysRunLogin(t *testing
 	cache := signInEnv(t)
 	s, _ := gatewayWithHeaders(t)
 	s.addMoot(oidcMoot(idp.URL, map[string]any{"tokenReview": false}))
-	iss := &oidcauth.Issuer{URL: idp.URL, ClientID: "kmctl", Audience: "kmctl"}
+	iss := &oidcauth.Issuer{URL: idp.URL, ClientID: "kmoot", Audience: "kmoot"}
 	if err := cache.Save(iss, &oidcauth.Entry{IDToken: "old-id-token", Expiry: time.Now().Add(-time.Hour)}); err != nil {
 		t.Fatal(err)
 	}

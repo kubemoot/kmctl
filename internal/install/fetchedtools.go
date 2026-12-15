@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/kubemoot/kmctl/internal/toolcache"
+	"github.com/kubemoot/kmoot/internal/toolcache"
 )
 
 // helm and kind are never looked up on PATH. kmoot runs its own pinned, checksum-checked copies from its cache

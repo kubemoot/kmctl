@@ -18,8 +18,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-// DefaultClientID is the OIDC client id of the CLI at the issuer (it keeps the name kmctl, which issuers already register): a public client, so it holds no secret.
-const DefaultClientID = "kmctl"
+// DefaultClientID is the OIDC client id of the CLI at the issuer: a public client, so it holds no secret.
+const DefaultClientID = "kmoot"
 
 // Issuer is what kmoot needs to sign a person in and to use the token at a crew's door.
 type Issuer struct {

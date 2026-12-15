@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmoot/internal/client"
 )
 
 func TestStatusCommand_Construction(t *testing.T) {

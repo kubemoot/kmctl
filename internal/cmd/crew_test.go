@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/crewstate"
-	"github.com/kubemoot/kmctl/internal/resource"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/crewstate"
+	"github.com/kubemoot/kmoot/internal/resource"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8stesting "k8s.io/client-go/testing"

@@ -6,8 +6,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/conversation"
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/conversation"
+	"github.com/kubemoot/kmoot/internal/discussion"
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/rest"
 )

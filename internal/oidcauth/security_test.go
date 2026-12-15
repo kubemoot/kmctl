@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/oidcauth/oidctest"
+	"github.com/kubemoot/kmoot/internal/oidcauth/oidctest"
 	"golang.org/x/oauth2"
 )
 
@@ -42,7 +42,7 @@ func TestLogin_RefusesAnIDTokenThatIsNotForThisSignIn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := oidctest.New(t)
 			tc.set(s)
-			c, err := runLogin(t, testIssuer(s, "kmctl"))
+			c, err := runLogin(t, testIssuer(s, "kmoot"))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want it to say %q", err, tc.want)
 			}
@@ -54,7 +54,7 @@ func TestLogin_RefusesAnIDTokenThatIsNotForThisSignIn(t *testing.T) {
 func TestLogin_AnIssuerThatFailsDiscoveryIsNotQuoted(t *testing.T) {
 	s := oidctest.New(t)
 	s.DiscoveryBody = "SECRET-DETAIL \x1b[31mred\x1b[0m " + strings.Repeat("long ", 200)
-	_, err := runLogin(t, testIssuer(s, "kmctl"))
+	_, err := runLogin(t, testIssuer(s, "kmoot"))
 	if err == nil {
 		t.Fatal("no error")
 	}
@@ -70,7 +70,7 @@ func TestLogin_AnIssuerThatFailsDiscoveryIsNotQuoted(t *testing.T) {
 func TestLogin_AnEndpointThatIsNotHTTPSIsRefused(t *testing.T) {
 	s := oidctest.New(t)
 	s.AuthEndpoint = "http://idp.example.org/auth"
-	_, err := runLogin(t, testIssuer(s, "kmctl"))
+	_, err := runLogin(t, testIssuer(s, "kmoot"))
 	if err == nil || !strings.Contains(err.Error(), "not https") {
 		t.Errorf("err = %v", err)
 	}
@@ -93,7 +93,7 @@ func TestHTTPClient_RefusesARedirectToClearText(t *testing.T) {
 func TestLogin_DeviceFlowRefusesAHostileAddressAndCleansTheCode(t *testing.T) {
 	s := oidctest.New(t)
 	s.DeviceURI = "http://evil.example.org/device"
-	_, err := (&Login{Out: &bytes.Buffer{}, Device: true, Cache: testCache(t)}).Run(t.Context(), testIssuer(s, "kmctl"))
+	_, err := (&Login{Out: &bytes.Buffer{}, Device: true, Cache: testCache(t)}).Run(t.Context(), testIssuer(s, "kmoot"))
 	if err == nil || !strings.Contains(err.Error(), "not https") {
 		t.Errorf("err = %v", err)
 	}
@@ -101,7 +101,7 @@ func TestLogin_DeviceFlowRefusesAHostileAddressAndCleansTheCode(t *testing.T) {
 	s = oidctest.New(t)
 	s.DeviceUserCode = "AB\x1b[2JCD"
 	var out bytes.Buffer
-	if _, err := (&Login{Out: &out, Device: true, Cache: testCache(t)}).Run(t.Context(), testIssuer(s, "kmctl")); err != nil {
+	if _, err := (&Login{Out: &out, Device: true, Cache: testCache(t)}).Run(t.Context(), testIssuer(s, "kmoot")); err != nil {
 		t.Fatal(err)
 	}
 	if strings.ContainsRune(out.String(), 0x1b) {
@@ -111,7 +111,7 @@ func TestLogin_DeviceFlowRefusesAHostileAddressAndCleansTheCode(t *testing.T) {
 
 func TestLogin_AnIssuerWithAPrivateCAIsTrustedOnlyThroughTheBundle(t *testing.T) {
 	s := oidctest.NewTLS(t)
-	iss := testIssuer(s, "kmctl")
+	iss := testIssuer(s, "kmoot")
 	if _, err := (&Login{Out: &bytes.Buffer{}, Cache: testCache(t)}).Run(shortCtx(t), iss); err == nil {
 		t.Fatal("signed in to an issuer whose certificate nothing trusts")
 	}
@@ -143,7 +143,7 @@ func TestSafeErrorCutsAndCleans(t *testing.T) {
 func TestLogin_SigningKeysOverClearTextAreRefused(t *testing.T) {
 	s := oidctest.New(t)
 	s.JWKSURI = "http://idp.example.org/keys"
-	_, err := runLogin(t, testIssuer(s, "kmctl"))
+	_, err := runLogin(t, testIssuer(s, "kmoot"))
 	if err == nil || !strings.Contains(err.Error(), "signing keys endpoint is not https") {
 		t.Errorf("err = %v", err)
 	}
@@ -206,7 +206,7 @@ func TestEndedSignIn(t *testing.T) {
 
 func TestSource_ARefreshWithNoIDTokenKeepsTheRotatedRefreshToken(t *testing.T) {
 	s := oidctest.New(t)
-	c, iss := testCache(t), testIssuer(s, "kmctl")
+	c, iss := testCache(t), testIssuer(s, "kmoot")
 	signIn(t, iss, c)
 	first, _ := c.Load(iss)
 	s.NoIDTokenOnRefresh = true

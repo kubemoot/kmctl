@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/progress"
-	"github.com/kubemoot/kmctl/internal/accel"
+	"github.com/kubemoot/kmoot/internal/accel"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 

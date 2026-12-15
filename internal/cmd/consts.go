@@ -1,6 +1,6 @@
 package cmd
 
-import "github.com/kubemoot/kmctl/internal/selfcmd"
+import "github.com/kubemoot/kmoot/internal/selfcmd"
 
 // Command words.
 const (

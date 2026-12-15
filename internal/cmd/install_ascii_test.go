@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/install"
+	"github.com/kubemoot/kmoot/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/install"
 )
 
 func TestUseASCIIByOSConsoleAndEnvironment(t *testing.T) {

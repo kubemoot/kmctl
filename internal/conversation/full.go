@@ -14,7 +14,7 @@ import (
 	gansi "charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
 	"charm.land/lipgloss/v2"
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/discussion"
 	"golang.org/x/term"
 )
 

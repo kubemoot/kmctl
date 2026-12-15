@@ -3,7 +3,7 @@ package cmd
 import (
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmoot/internal/client"
 )
 
 func TestAgentCommand_Subcommands(t *testing.T) {

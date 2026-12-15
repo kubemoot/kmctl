@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/svcforward"
+	"github.com/kubemoot/kmoot/internal/svcforward"
 )
 
 // moveGatewayToService serves demo's gateway handlers at service instead of demo-discussion, as

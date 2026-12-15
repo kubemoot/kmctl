@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/clierr"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -402,7 +402,7 @@ func TestACancelledStepClosesTheTrailAndSaysWhatIsLeft(t *testing.T) {
 
 // A rerun into a kind cluster the record says kmoot made: no warning, the nodes' hosts.toml is checked and written
 // where missing, and the model server download starts with the cluster.
-func TestARerunIntoAClusterKmctlMadeTrustsTheRecord(t *testing.T) {
+func TestARerunIntoAClusterKmootMadeTrustsTheRecord(t *testing.T) {
 	var wrote []string
 	rig := newRig(t, "ollama-local", depsOpts{respond: func(c call) (string, error) {
 		line := c.String()
@@ -421,7 +421,7 @@ func TestARerunIntoAClusterKmctlMadeTrustsTheRecord(t *testing.T) {
 	var out strings.Builder
 	r := &run{in: &Installer{D: rig.Deps, UI: &UI{Plain: true, Out: &out}, O: Options{Source: "oci+http://harbor.test/p", InsecureRegistry: true}}, tmp: t.TempDir(),
 		target: Target{Context: "kind-kubemoot"}, rec: rec}
-	expect(t, r.madeByKmctl(), "the record says kmoot made it")
+	expect(t, r.madeByKmoot(), "the record says kmoot made it")
 	_ = r.in.UI.Step(t.Context(), 2, 8, "Preparing the cluster", func(ctx context.Context) error {
 		r.noteExistingRegistry(ctx)
 		return nil
@@ -429,7 +429,7 @@ func TestARerunIntoAClusterKmctlMadeTrustsTheRecord(t *testing.T) {
 	expect(t, len(wrote) == 1 && strings.Contains(wrote[0], "kubemoot-worker"), "hosts.toml written only where missing: %v", wrote)
 	expectAbsent(t, out.String(), "Warning", "WARNING", "did not make")
 	other := &run{in: r.in, target: Target{Context: "prod"}}
-	expect(t, !other.madeByKmctl(), "a context the record does not name")
+	expect(t, !other.madeByKmoot(), "a context the record does not name")
 }
 
 // The model server step shows the bytes the node has received, and the existing-cluster path shows them too.

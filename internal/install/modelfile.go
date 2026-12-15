@@ -12,7 +12,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/kubemoot/kmctl/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
 )
 
 // The names of the model servers the install registers; the record accepts nothing else.

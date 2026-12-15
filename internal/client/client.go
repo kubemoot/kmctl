@@ -10,7 +10,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/kubemoot/kmctl/internal/svcforward"
+	"github.com/kubemoot/kmoot/internal/svcforward"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/cli-runtime/pkg/genericclioptions"

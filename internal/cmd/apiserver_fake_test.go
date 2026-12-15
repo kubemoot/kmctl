@@ -15,7 +15,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmoot/internal/client"
 )
 
 // fakeAPIServer is an in-memory stand-in for the Kubernetes API server: discovery

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/clierr"
 )
 
 const (

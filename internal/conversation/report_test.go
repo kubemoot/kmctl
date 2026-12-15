@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/discussion"
 )
 
 func TestFollowUp(t *testing.T) {

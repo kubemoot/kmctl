@@ -1,6 +1,6 @@
 package install
 
-import "github.com/kubemoot/kmctl/internal/selfcmd"
+import "github.com/kubemoot/kmoot/internal/selfcmd"
 
 // Self is the command name the printed commands start with.
 func (d *Deps) Self() string {

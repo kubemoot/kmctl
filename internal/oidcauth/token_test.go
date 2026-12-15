@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/oidcauth/oidctest"
+	"github.com/kubemoot/kmoot/internal/oidcauth/oidctest"
 )
 
 func refreshGrants(s *oidctest.Server) int {
@@ -21,7 +21,7 @@ func refreshGrants(s *oidctest.Server) int {
 
 func TestSource_ASavedTokenThatIsStillValidIsUsedWithoutTheNetwork(t *testing.T) {
 	s := oidctest.New(t)
-	c, iss := testCache(t), testIssuer(s, "kmctl")
+	c, iss := testCache(t), testIssuer(s, "kmoot")
 	signIn(t, iss, c)
 	before := len(s.Requests)
 	s.Close() // nothing may be asked of the issuer
@@ -62,7 +62,7 @@ func TestSource_AnExpiredTokenIsRefreshedAndSaved(t *testing.T) {
 
 func TestSource_ATokenAboutToExpireIsRefreshed(t *testing.T) {
 	s := oidctest.New(t)
-	c, iss := testCache(t), testIssuer(s, "kmctl")
+	c, iss := testCache(t), testIssuer(s, "kmoot")
 	signIn(t, iss, c)
 	src := &Source{Cache: c, Now: func() time.Time { return time.Now().Add(time.Hour - 10*time.Second) }}
 	if _, err := src.IDToken(t.Context(), iss); err != nil {
@@ -76,7 +76,7 @@ func TestSource_ATokenAboutToExpireIsRefreshed(t *testing.T) {
 func TestSource_ExpiredWithoutARefreshTokenSaysSignIn(t *testing.T) {
 	s := oidctest.New(t)
 	s.NoRefreshToken = true
-	c, iss := testCache(t), testIssuer(s, "kmctl")
+	c, iss := testCache(t), testIssuer(s, "kmoot")
 	signIn(t, iss, c)
 	src := &Source{Cache: c, Now: func() time.Time { return time.Now().Add(2 * time.Hour) }}
 	if _, err := src.IDToken(t.Context(), iss); !errors.Is(err, ErrNotSignedIn) {
@@ -89,7 +89,7 @@ func TestSource_ExpiredWithoutARefreshTokenSaysSignIn(t *testing.T) {
 
 func TestSource_ARefusedRefreshSaysSignIn(t *testing.T) {
 	s := oidctest.New(t)
-	c, iss := testCache(t), testIssuer(s, "kmctl")
+	c, iss := testCache(t), testIssuer(s, "kmoot")
 	signIn(t, iss, c)
 	s.RefuseRefresh = true
 	src := &Source{Cache: c, Now: func() time.Time { return time.Now().Add(2 * time.Hour) }}
@@ -100,7 +100,7 @@ func TestSource_ARefusedRefreshSaysSignIn(t *testing.T) {
 
 func TestSource_AnUnreachableIssuerIsNotASignOut(t *testing.T) {
 	s := oidctest.New(t)
-	c, iss := testCache(t), testIssuer(s, "kmctl")
+	c, iss := testCache(t), testIssuer(s, "kmoot")
 	signIn(t, iss, c)
 	s.Close()
 	src := &Source{Cache: c, Now: func() time.Time { return time.Now().Add(2 * time.Hour) }}
@@ -112,14 +112,14 @@ func TestSource_AnUnreachableIssuerIsNotASignOut(t *testing.T) {
 
 func TestSource_NothingSavedSaysSignIn(t *testing.T) {
 	s := oidctest.New(t)
-	if _, err := (&Source{Cache: testCache(t)}).IDToken(t.Context(), testIssuer(s, "kmctl")); !errors.Is(err, ErrNotSignedIn) {
+	if _, err := (&Source{Cache: testCache(t)}).IDToken(t.Context(), testIssuer(s, "kmoot")); !errors.Is(err, ErrNotSignedIn) {
 		t.Errorf("err = %v", err)
 	}
 }
 
 func TestErrorsNeverHoldATokenOrTheIssuersBody(t *testing.T) {
 	s := oidctest.New(t)
-	c, iss := testCache(t), testIssuer(s, "kmctl")
+	c, iss := testCache(t), testIssuer(s, "kmoot")
 	signIn(t, iss, c)
 	saved, _ := c.Load(iss)
 	s.RefuseRefresh = true
@@ -143,7 +143,7 @@ func TestErrorsNeverHoldATokenOrTheIssuersBody(t *testing.T) {
 func TestSource_AThrottledOrFailingIssuerIsNotASignOut(t *testing.T) {
 	for _, status := range []int{429, 500, 503, 408} {
 		s := oidctest.New(t)
-		c, iss := testCache(t), testIssuer(s, "kmctl")
+		c, iss := testCache(t), testIssuer(s, "kmoot")
 		signIn(t, iss, c)
 		s.RefreshStatus = status
 		src := &Source{Cache: c, Now: func() time.Time { return time.Now().Add(2 * time.Hour) }}
@@ -154,9 +154,9 @@ func TestSource_AThrottledOrFailingIssuerIsNotASignOut(t *testing.T) {
 	}
 }
 
-func TestSource_ARefusalAfterAnotherKmctlRefreshedUsesItsSignIn(t *testing.T) {
+func TestSource_ARefusalAfterAnotherKmootRefreshedUsesItsSignIn(t *testing.T) {
 	s := oidctest.New(t)
-	c, iss := testCache(t), testIssuer(s, "kmctl")
+	c, iss := testCache(t), testIssuer(s, "kmoot")
 	signIn(t, iss, c)
 	used, _ := c.Load(iss)
 	src := &Source{Cache: c}

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/discussion"
 )
 
 // Signal kinds an agent can contribute.

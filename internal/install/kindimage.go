@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/kubemoot/kmctl/internal/toolcache"
+	"github.com/kubemoot/kmoot/internal/toolcache"
 )
 
 // kindNodeImages is the node image each kind release boots by default (kind pins one per release).

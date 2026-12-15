@@ -8,10 +8,10 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/door"
-	"github.com/kubemoot/kmctl/internal/oidcauth"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/door"
+	"github.com/kubemoot/kmoot/internal/oidcauth"
 	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -170,13 +170,13 @@ directory is readable by you only, as are its files) and refreshed when it
 expires. It goes to the namespace's door only: Kubernetes never sees it, and kmoot never
 prints it. "kubectl kmoot logout" removes it.
 
-Your identity provider needs a public client for kmoot (id "kmctl" unless you
+Your identity provider needs a public client for kmoot (id "kmoot" unless you
 pass --oidc-client-id) that allows redirects to http://127.0.0.1 on any port, and,
 when the Moot's audience is another client, trust from that client to kmoot's so
 the issuer will name the door as the token's audience.`,
 		Example: `  kubectl kmoot login --crew demo -n crew-demo
   kubectl kmoot login --crew demo -n crew-demo --device
-  kubectl kmoot login --oidc-issuer https://dex.example.org/dex --oidc-client-id kmctl`,
+  kubectl kmoot login --oidc-issuer https://dex.example.org/dex --oidc-client-id kmoot`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runLogin(cmd, f, crew, device, noBrowser)

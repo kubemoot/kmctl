@@ -5,7 +5,7 @@ import (
 
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 
-	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmoot/internal/client"
 )
 
 func TestGlobalFlagsRepeatTheContextAndKubeconfigGiven(t *testing.T) {

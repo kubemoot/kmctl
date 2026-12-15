@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/conversation"
+	"github.com/kubemoot/kmoot/internal/conversation"
 )
 
 const askedID = "11111111-1111-4111-8111-111111111111"

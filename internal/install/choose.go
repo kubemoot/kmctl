@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"charm.land/huh/v2"
-	"github.com/kubemoot/kmctl/internal/accel"
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/accel"
+	"github.com/kubemoot/kmoot/internal/clierr"
 )
 
 // Options are the install's answers given up front (flags). A question a flag answers is not asked.

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/discussion"
-	"github.com/kubemoot/kmctl/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
 )
 
 // signalOrder is the order signal kinds are listed in a summary; other kinds

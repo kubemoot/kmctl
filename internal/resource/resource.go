@@ -12,8 +12,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/crewstate"
-	"github.com/kubemoot/kmctl/internal/output"
+	"github.com/kubemoot/kmoot/internal/crewstate"
+	"github.com/kubemoot/kmoot/internal/output"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"

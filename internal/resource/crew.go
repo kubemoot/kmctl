@@ -4,8 +4,8 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/kubemoot/kmctl/internal/crewstate"
-	"github.com/kubemoot/kmctl/internal/output"
+	"github.com/kubemoot/kmoot/internal/crewstate"
+	"github.com/kubemoot/kmoot/internal/output"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 

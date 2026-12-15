@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/accel"
-	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/selfcmd"
-	"github.com/kubemoot/kmctl/internal/version"
+	"github.com/kubemoot/kmoot/internal/accel"
+	"github.com/kubemoot/kmoot/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/version"
 	"sigs.k8s.io/yaml"
 )
 
@@ -550,7 +550,7 @@ func (r *run) recordCluster(ctx context.Context) error {
 
 // startWithCluster starts the model server's downloads with a new kind cluster, which pulls images in parallel.
 func (r *run) startWithCluster() error {
-	if !r.target.New && !r.madeByKmctl() {
+	if !r.target.New && !r.madeByKmoot() {
 		return nil
 	}
 	return r.startModelServer()
@@ -559,7 +559,7 @@ func (r *run) startWithCluster() error {
 // startAfterKubemoot starts them on a cluster kmoot did not make, which pulls images one at a time (the kubelet's
 // default): the model server's large image waits behind the images of the bus, the document store and Kubemoot.
 func (r *run) startAfterKubemoot() error {
-	if r.target.New || r.madeByKmctl() {
+	if r.target.New || r.madeByKmoot() {
 		return nil
 	}
 	return r.startModelServer()

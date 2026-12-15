@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/accel"
+	"github.com/kubemoot/kmoot/internal/accel"
 )
 
 func TestOllamaVersionIsNamed(t *testing.T) {

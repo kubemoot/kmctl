@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kubemoot/kmctl/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
 )
 
 // dashboardURL is where the dashboard answers once its port is forwarded.

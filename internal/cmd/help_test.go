@@ -3,8 +3,8 @@ package cmd
 import (
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/resource"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/resource"
 )
 
 // Every user-facing command should carry a runnable Example (help polish).

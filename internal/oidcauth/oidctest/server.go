@@ -86,7 +86,7 @@ func New(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	s := &Server{
-		ClientID: "kmctl", TrustedPeer: "door", Subject: "alice-sub", Email: "alice@example.org",
+		ClientID: "kmoot", TrustedPeer: "door", Subject: "alice-sub", Email: "alice@example.org",
 		key: key, codes: map[string]authz{}, refresh: map[string]authz{},
 	}
 	mux := http.NewServeMux()

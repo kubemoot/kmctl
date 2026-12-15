@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmoot/internal/client"
 	"github.com/spf13/cobra"
 )
 

@@ -3,7 +3,7 @@ package cmd
 import (
 	"strings"
 
-	"github.com/kubemoot/kmctl/internal/output"
+	"github.com/kubemoot/kmoot/internal/output"
 	"github.com/spf13/cobra"
 )
 

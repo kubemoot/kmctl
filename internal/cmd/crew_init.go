@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/resource"
-	"github.com/kubemoot/kmctl/internal/scaffold"
-	"github.com/kubemoot/kmctl/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/resource"
+	"github.com/kubemoot/kmoot/internal/scaffold"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
 	"github.com/spf13/cobra"
 )
 

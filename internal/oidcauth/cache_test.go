@@ -11,8 +11,8 @@ import (
 
 func TestCache_SaveIsPrivateAndLoadsBack(t *testing.T) {
 	c := testCache(t)
-	iss := &Issuer{URL: "https://a", ClientID: "kmctl", Audience: "kmctl"}
-	want := &Entry{Issuer: "https://a", ClientID: "kmctl", Audience: "kmctl", IDToken: "id", RefreshToken: "rt", Expiry: time.Now().Add(time.Hour).Round(time.Second)}
+	iss := &Issuer{URL: "https://a", ClientID: "kmoot", Audience: "kmoot"}
+	want := &Entry{Issuer: "https://a", ClientID: "kmoot", Audience: "kmoot", IDToken: "id", RefreshToken: "rt", Expiry: time.Now().Add(time.Hour).Round(time.Second)}
 	if err := c.Save(iss, want); err != nil {
 		t.Fatal(err)
 	}

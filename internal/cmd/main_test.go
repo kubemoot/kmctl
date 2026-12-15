@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
 )
 
 // TestMain keeps the host's kubeconfig out of every test in the package: a test that needs a cluster

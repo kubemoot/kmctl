@@ -12,8 +12,8 @@ import (
 	"unicode/utf8"
 
 	"charm.land/huh/v2"
-	"github.com/kubemoot/kmctl/internal/accel"
-	"github.com/kubemoot/kmctl/internal/toolcache"
+	"github.com/kubemoot/kmoot/internal/accel"
+	"github.com/kubemoot/kmoot/internal/toolcache"
 )
 
 // copyManifests copies the fixtures to dir, leaving out the files named in skip.

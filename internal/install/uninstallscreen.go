@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kubemoot/kmctl/internal/selfcmd"
-	"github.com/kubemoot/kmctl/internal/version"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/version"
 )
 
 // The uninstall speaks in the install's layout: a title rule, "What the uninstall will do" with a row for each kind

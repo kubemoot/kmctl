@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/discussion"
 )
 
 // plainSink writes one line per event with the time since the turn began, then

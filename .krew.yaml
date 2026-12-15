@@ -22,7 +22,7 @@ spec:
       matchLabels:
         os: linux
         arch: amd64
-    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_linux_amd64.tar.gz" .TagName }}
+    {{addURIAndSha "https://github.com/kubemoot/kmoot/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_linux_amd64.tar.gz" .TagName }}
     files:
       - from: kubectl-kmoot
         to: .
@@ -33,7 +33,7 @@ spec:
       matchLabels:
         os: linux
         arch: arm64
-    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_linux_arm64.tar.gz" .TagName }}
+    {{addURIAndSha "https://github.com/kubemoot/kmoot/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_linux_arm64.tar.gz" .TagName }}
     files:
       - from: kubectl-kmoot
         to: .
@@ -44,7 +44,7 @@ spec:
       matchLabels:
         os: darwin
         arch: amd64
-    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_darwin_amd64.tar.gz" .TagName }}
+    {{addURIAndSha "https://github.com/kubemoot/kmoot/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_darwin_amd64.tar.gz" .TagName }}
     files:
       - from: kubectl-kmoot
         to: .
@@ -55,7 +55,7 @@ spec:
       matchLabels:
         os: darwin
         arch: arm64
-    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_darwin_arm64.tar.gz" .TagName }}
+    {{addURIAndSha "https://github.com/kubemoot/kmoot/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_darwin_arm64.tar.gz" .TagName }}
     files:
       - from: kubectl-kmoot
         to: .
@@ -66,7 +66,7 @@ spec:
       matchLabels:
         os: windows
         arch: amd64
-    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_windows_amd64.zip" .TagName }}
+    {{addURIAndSha "https://github.com/kubemoot/kmoot/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_windows_amd64.zip" .TagName }}
     files:
       - from: kubectl-kmoot.exe
         to: .
@@ -77,7 +77,7 @@ spec:
       matchLabels:
         os: windows
         arch: arm64
-    {{addURIAndSha "https://github.com/kubemoot/kmctl/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_windows_arm64.zip" .TagName }}
+    {{addURIAndSha "https://github.com/kubemoot/kmoot/releases/download/{{ .TagName }}/kubectl-kmoot_{{ .TagName }}_windows_arm64.zip" .TagName }}
     files:
       - from: kubectl-kmoot.exe
         to: .

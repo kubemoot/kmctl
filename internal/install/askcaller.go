@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/clierr"
 )
 
 // productionAskNote is what the next steps say about asking in production: the door refuses an anonymous caller.

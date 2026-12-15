@@ -1,4 +1,4 @@
-module github.com/kubemoot/kmctl
+module github.com/kubemoot/kmoot
 
 go 1.27.4
 

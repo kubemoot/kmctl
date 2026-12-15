@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/clierr"
 )
 
 const placementsStream = "data: {\"type\":\"connected\"}\n\ndata: {\"type\":\"synthesis\",\"content\":\"ok\"}\n\ndata: %s\n\n"

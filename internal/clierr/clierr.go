@@ -15,7 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"golang.org/x/term"
 
-	"github.com/kubemoot/kmctl/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
 )
 
 // Error is a failure explained for a person: Message says what went wrong, Hint

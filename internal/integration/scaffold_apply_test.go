@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/envtestauth"
-	"github.com/kubemoot/kmctl/internal/manifest"
-	"github.com/kubemoot/kmctl/internal/scaffold"
+	"github.com/kubemoot/kmoot/internal/envtestauth"
+	"github.com/kubemoot/kmoot/internal/manifest"
+	"github.com/kubemoot/kmoot/internal/scaffold"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

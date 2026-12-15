@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/clierr"
 )
 
 // The architectures kmoot tells apart. Whether Kubemoot's images run on arm64 is asked of the registry (imageplatforms.go).

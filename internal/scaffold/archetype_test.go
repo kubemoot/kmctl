@@ -11,7 +11,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/kubemoot/kmctl/internal/manifest"
+	"github.com/kubemoot/kmoot/internal/manifest"
 )
 
 func coordinatorOnly(chart bool) Options { return Options{Name: "demo", Chart: chart} }

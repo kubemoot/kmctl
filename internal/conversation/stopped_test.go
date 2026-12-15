@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/discussion"
 )
 
 func TestTracker_StoppedSynthesisIsNotAnAnswer(t *testing.T) {

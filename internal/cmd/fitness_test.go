@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmoot/internal/client"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 

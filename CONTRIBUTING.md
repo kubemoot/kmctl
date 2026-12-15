@@ -1,4 +1,4 @@
-# Contributing to kubectl kmoot (the kmctl repository)
+# Contributing to kubectl kmoot
 
 The process for issues, pull requests, and commit conventions is on
 [kubemoot.org](https://kubemoot.org/docs/community/contributing/). This page covers

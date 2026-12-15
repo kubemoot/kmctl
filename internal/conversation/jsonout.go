@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/discussion"
 )
 
 // SchemaVersion is the version of the -o json line shapes. It changes when a

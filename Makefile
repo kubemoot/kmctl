@@ -1,5 +1,5 @@
 BINARY  := kubectl-kmoot
-MODULE  := github.com/kubemoot/kmctl
+MODULE  := github.com/kubemoot/kmoot
 VERSION ?= dev
 LDFLAGS := -s -w -X $(MODULE)/internal/version.Version=$(VERSION)
 

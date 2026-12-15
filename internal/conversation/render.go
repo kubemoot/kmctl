@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/discussion"
 )
 
 // Options says how to show one conversation's discussion stream.

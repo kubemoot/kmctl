@@ -275,7 +275,7 @@ func (r *run) noteExistingRegistry(ctx context.Context) {
 	if r.target.New {
 		return
 	}
-	if r.madeByKmctl() {
+	if r.madeByKmoot() {
 		r.checkNodeRegistry(ctx)
 		return
 	}
@@ -349,9 +349,9 @@ func (o Options) privateSource() bool {
 	return o.Source != "" && (o.RegistryAuth != "" || o.needsNodeRegistry())
 }
 
-// madeByKmctl says the target is a kind cluster this install's record names as made by kmoot (a rerun into it): its
+// madeByKmoot says the target is a kind cluster this install's record names as made by kmoot (a rerun into it): its
 // nodes are set up as a new one's, and the kubelet there pulls in parallel.
-func (r *run) madeByKmctl() bool {
+func (r *run) madeByKmoot() bool {
 	return !r.target.New && r.rec != nil && r.rec.Get(keyClusterCreated) == recordTrue && r.rec.Get(keyKindName) != ""
 }
 

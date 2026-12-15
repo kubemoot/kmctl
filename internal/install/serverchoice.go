@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"charm.land/huh/v2"
-	"github.com/kubemoot/kmctl/internal/accel"
+	"github.com/kubemoot/kmoot/internal/accel"
 )
 
 // otherServerLine is the menu option for a model server this machine did not find at a default address.

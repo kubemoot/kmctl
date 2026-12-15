@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/scaffold"
+	"github.com/kubemoot/kmoot/internal/scaffold"
 	"github.com/spf13/cobra"
 )
 
