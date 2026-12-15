@@ -314,7 +314,8 @@ jobs:
       - name: Checkout the staged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.sha }}
+          # No ref: the default is github.sha, the commit plan resolved, and a dispatch-chosen ref would
+          # make this job run code CodeQL cannot trust (actions/cache-poisoning).
           persist-credentials: false
 
       - name: Set up Go
@@ -365,7 +366,8 @@ jobs:
       - name: Checkout the staged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.sha }}
+          # No ref: the default is github.sha, the commit plan resolved, and a dispatch-chosen ref would
+          # make this job run code CodeQL cannot trust (actions/cache-poisoning).
           persist-credentials: false
 
       - name: Set up Go
