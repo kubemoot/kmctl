@@ -30,10 +30,12 @@ const (
 	headerTimeout = 30 * time.Second
 	stallTimeout  = 60 * time.Second
 	// staleTemp is the age at which a leftover temporary file belongs to no running fetch.
-	staleTemp    = time.Hour
-	tempDownload = ".download-"
-	tempProgram  = ".program-"
-	sumSuffix    = ".sha256"
+	staleTemp = time.Hour
+	// settleTimeout bounds the wait of a refused rename; the normal path never reaches it.
+	settleTimeout = 2 * time.Second
+	tempDownload  = ".download-"
+	tempProgram   = ".program-"
+	sumSuffix     = ".sha256"
 )
 
 // Source is one downloadable file: where it is, what it must hash to, and how to get the program out of it.
@@ -65,6 +67,9 @@ type Cache struct {
 	stall    time.Duration
 	// rename moves the finished program into place (os.Rename when nil); a test stands in for a refusal.
 	rename func(oldPath, newPath string) error
+	// settle is the longest a refused rename waits for the file it was refused for to become the right one (the
+	// other process's rename is still in flight); settleTimeout when 0. A safety net: the wait ends when the state does.
+	settle time.Duration
 	// afterReady runs once the program is verified or placed, before it is returned; a test stands in for another
 	// process that removes the pair at that moment.
 	afterReady func(dest string)
@@ -176,6 +181,18 @@ func (c *Cache) programMissing(dest string) bool {
 // (kind) must hash to the pin itself; a program taken out of an archive (helm) must hash to what was recorded when
 // the archive matched the pin. A file that fails the check is deleted so the next step fetches it again.
 func (c *Cache) cached(src Source, dest string) bool {
+	if verified(src, dest) {
+		return true
+	}
+	if st, err := os.Stat(dest); err == nil && st.Mode().IsRegular() {
+		_ = os.Remove(dest)
+		_ = os.Remove(dest + sumSuffix)
+	}
+	return false
+}
+
+// verified says whether dest is a regular file that is the program the pin describes (see cached), and changes nothing.
+func verified(src Source, dest string) bool {
 	st, err := os.Stat(dest)
 	if err != nil || !st.Mode().IsRegular() {
 		return false
@@ -184,12 +201,8 @@ func (c *Cache) cached(src Source, dest string) bool {
 	if src.Archive != archiveNone {
 		want = recordedSum(dest, src.SHA256)
 	}
-	if got, err := fileSum(dest); want != "" && err == nil && got == want {
-		return true
-	}
-	_ = os.Remove(dest)
-	_ = os.Remove(dest + sumSuffix)
-	return false
+	got, err := fileSum(dest)
+	return want != "" && err == nil && got == want
 }
 
 // recordedSum is the program's SHA-256 written next to it when it was taken out of the archive that hashed to pin, or
@@ -368,11 +381,15 @@ func (c *Cache) install(downloaded string, src Source, dest, dir string) error {
 	if err != nil {
 		return err
 	}
-	// The record goes first, so a program that is visible always has its record beside it.
-	if src.Archive != archiveNone {
+	// The record goes first, so a program that is visible always has its record beside it. Neither is replaced when the
+	// other process already put the right one there: replacing a file a reader has open is refused on Windows.
+	if src.Archive != archiveNone && recordedSum(dest, src.SHA256) != programSum {
 		if err := c.writeRecord(dir, dest, src.SHA256, programSum); err != nil {
 			return err
 		}
+	}
+	if verified(src, dest) {
+		return nil
 	}
 	return c.place(prog.Name(), dest)
 }
@@ -396,7 +413,9 @@ func (c *Cache) writeRecord(dir, dest, pin, programSum string) error {
 	return c.move(tmp.Name(), dest+sumSuffix)
 }
 
-// move renames from onto to, taking an identical file already at to as the result when the rename is refused.
+// move renames from onto to. When the rename is refused (Windows refuses to replace a file another process holds
+// open, or has just written) the result is the file already at to once it holds exactly these bytes: it waits for that
+// state, and returns the refusal when the wait runs out.
 func (c *Cache) move(from, to string) error {
 	rename := c.rename
 	if rename == nil {
@@ -405,6 +424,17 @@ func (c *Cache) move(from, to string) error {
 	err := rename(from, to)
 	if err == nil || sameContent(from, to) {
 		return nil
+	}
+	limit := c.settle
+	if limit == 0 {
+		limit = settleTimeout
+	}
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		if sameContent(from, to) {
+			return nil
+		}
 	}
 	return err
 }

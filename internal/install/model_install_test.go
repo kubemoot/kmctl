@@ -12,6 +12,7 @@ import (
 
 	"github.com/kubemoot/kmctl/internal/accel"
 	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmctl/internal/selfcmd"
 )
 
 // ollamaFake is an Ollama on localhost:11434: it lists tags and answers a pull with a stream.
@@ -168,7 +169,7 @@ func TestInstallSuggestsAndPullsTheModelForTheAccelerator(t *testing.T) {
 		"NATS (the message bus)", "with its Moot")
 	expectAbsent(t, text, "Which model should the crew use?", "Other: type a model name")
 	file := rig.modelFile(t)
-	expectContains(t, file, "kubectl --context kind-kubemoot apply -f "+rig.ModelFilePath(), "ollama pull NEW_TAG",
+	expectContains(t, file, "kubectl --context kind-kubemoot apply -f "+selfcmd.Arg(rig.ModelFilePath(), rig.GOOS), "ollama pull NEW_TAG",
 		"kind: ModelServer", "name: ollama-host", "kind: Model\n", "model: qwen3:8b", "serverRef: ollama-host", "contextLength: 16384", "namespace: kubemoot")
 	expect(t, rig.runner.has("kubectl", "apply", "-f", rig.ModelFilePath()), "the file was not applied: %v", rig.runner.ran())
 	pullAt := strings.Index(text, "Downloading qwen3:8b")

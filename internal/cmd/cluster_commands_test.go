@@ -219,7 +219,7 @@ func TestApply_RejectsBadInput(t *testing.T) {
 	}{
 		"no manifest":     {[]string{"apply"}, "a manifest is required"},
 		"empty manifest":  {[]string{"apply", "-f", writeManifest(t, "# nothing\n")}, "no objects found"},
-		"missing file":    {[]string{"apply", "-f", filepath.Join(t.TempDir(), "absent.yaml")}, "no such file"},
+		"missing file":    {[]string{"apply", "-f", filepath.Join(t.TempDir(), "absent.yaml")}, missingFileText()},
 		"not kubemoot.ai": {[]string{"apply", "-f", writeManifest(t, "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: x\n")}, "refusing to apply Namespace"},
 	}
 	for name, c := range cases {
