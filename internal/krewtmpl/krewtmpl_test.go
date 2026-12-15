@@ -100,7 +100,7 @@ func TestReadMetadata(t *testing.T) {
 		body string
 		want Metadata
 	}{
-		"a snapshot":   {`{"project_name":"kmctl","tag":"v0.98.0-rc.5","version":"0.98.1-SNAPSHOT-abc"}`, Metadata{"v0.98.0-rc.5", "0.98.1-SNAPSHOT-abc"}},
+		"a snapshot":   {`{"project_name":"kmoot","tag":"v0.98.0-rc.5","version":"0.98.1-SNAPSHOT-abc"}`, Metadata{"v0.98.0-rc.5", "0.98.1-SNAPSHOT-abc"}},
 		"extra fields": {`{"tag":"v1.0.0","version":"1.0.0","commit":"x"}`, Metadata{"v1.0.0", "1.0.0"}},
 	} {
 		t.Run(name, func(t *testing.T) {

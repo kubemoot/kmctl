@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/discussion"
 )
 
 // summaryWidth is the most characters an agent's one-line summary shows.

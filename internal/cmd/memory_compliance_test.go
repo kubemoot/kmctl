@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmoot/internal/client"
 	"github.com/kubemoot/kubemoot/operator/pkg/crewmemory"
 	"github.com/kubemoot/kubemoot/operator/pkg/crewmemory/ompi"
 	"github.com/kubemoot/kubemoot/operator/pkg/crewscope"

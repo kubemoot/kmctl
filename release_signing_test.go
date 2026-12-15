@@ -125,7 +125,7 @@ func TestPrepareAttestsTheReleasedArchives(t *testing.T) {
 		t.Errorf("attest step uses %q", a.Uses)
 	}
 	name := prepare.Steps[stepIndex(t, prepare, "Name the provenance for the release")]
-	if !strings.Contains(name.Run, "kmctl_${FINAL_TAG#v}.intoto.jsonl") {
+	if !strings.Contains(name.Run, "kmoot_${FINAL_TAG#v}.intoto.jsonl") {
 		t.Errorf("the provenance asset must end in .intoto.jsonl: %q", name.Run)
 	}
 }
@@ -197,7 +197,7 @@ func TestProvenanceHandOffUsesOneArtifactAndOneFileName(t *testing.T) {
 	if fmt.Sprint(up.With["name"]) != fmt.Sprint(down.With["name"]) {
 		t.Errorf("artifact names differ: upload %v, download %v", up.With["name"], down.With["name"])
 	}
-	const file = "kmctl_${TAG#v}.intoto.jsonl"
+	const file = "kmoot_${TAG#v}.intoto.jsonl"
 	named := prepare.Steps[stepIndex(t, prepare, "Name the provenance for the release")].Run
 	if !strings.Contains(strings.ReplaceAll(named, "FINAL_TAG", "TAG"), file) {
 		t.Errorf("prepare names the provenance differently: %q", named)

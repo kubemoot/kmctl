@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/clierr"
 	"github.com/spf13/cobra"
 )
 

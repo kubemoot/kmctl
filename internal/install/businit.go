@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/clierr"
 )
 
 // Phases of the bus-init pod that end the wait.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/scaffold"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/scaffold"
 )
 
 // fakePrompter records calls and returns canned answers, or err from every prompt.

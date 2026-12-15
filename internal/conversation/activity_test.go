@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/discussion"
 )
 
 var busyEvent = discussion.Event{Type: "activity", At: "2026-10-15T12:04:37Z", Agents: []discussion.Activity{

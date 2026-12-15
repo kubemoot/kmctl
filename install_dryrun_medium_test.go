@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/toolcache"
+	"github.com/kubemoot/kmoot/internal/toolcache"
 )
 
 // Medium tier (Staging, the platforms job): the real kubectl-kmoot binary, built for the host platform, runs

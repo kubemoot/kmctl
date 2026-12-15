@@ -19,8 +19,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/version"
+	"github.com/kubemoot/kmoot/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/version"
 )
 
 // testRelease is the release the fake operator reports; any string shows it is passed through.

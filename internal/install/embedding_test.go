@@ -114,7 +114,7 @@ func TestTheEmbeddingWaitComesAfterTheModelServerAndTimesOutWithItsReason(t *tes
 	expect(t, rig.runner.firstIndex("apply -f", "model.yaml") > -1, "the model server was added first")
 }
 
-func TestSummaryNamesKmctlAndKubernetes(t *testing.T) {
+func TestSummaryNamesKmootAndKubernetes(t *testing.T) {
 	rig, err := installWith(t, nil, nil, Options{DryRun: true})
 	expect(t, err == nil, "dry run: %v", err)
 	expectContains(t, flatten(rig.out.String()), "kmoot dev", "Kubernetes v1.35.0 (the cluster's API server)")

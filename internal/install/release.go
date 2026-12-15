@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/version"
+	"github.com/kubemoot/kmoot/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/version"
 )
 
 // A Kubemoot release on GitHub carries, besides its chart, the installer manifests this install applies,

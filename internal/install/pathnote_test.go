@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/toolcache"
+	"github.com/kubemoot/kmoot/internal/toolcache"
 )
 
 // decoyOnPath puts a helm and a kind on PATH that leave a marker file if anything runs them, and returns the marker.

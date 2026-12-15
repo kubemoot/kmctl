@@ -3,9 +3,9 @@ package cmd
 import (
 	"io"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/output"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/output"
 	"github.com/spf13/cobra"
 )
 

@@ -3,8 +3,8 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/output"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/output"
 	"github.com/spf13/cobra"
 )
 

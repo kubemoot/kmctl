@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/install"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/install"
 	"github.com/spf13/cobra"
 )
 
@@ -277,7 +277,7 @@ func TestAStopBySignalExitsWith130(t *testing.T) {
 }
 
 // The KMCTL_ names are gone: only the KMOOT_ names are read.
-func TestOldKmctlVariablesHaveNoEffect(t *testing.T) {
+func TestOldKmootVariablesHaveNoEffect(t *testing.T) {
 	old := func(k string) string {
 		if strings.HasPrefix(k, "KMCTL_") {
 			return "1"

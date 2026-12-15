@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmoot/internal/client"
 )
 
 func TestInfoCommand_Construction(t *testing.T) {

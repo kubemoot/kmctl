@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/clierr"
 )
 
 func installWith(t *testing.T, gh *fakeGitHub, v Verifier, o Options) (*installRig, error) {

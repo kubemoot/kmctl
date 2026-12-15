@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"slices"
 
-	"github.com/kubemoot/kmctl/internal/toolcache"
+	"github.com/kubemoot/kmoot/internal/toolcache"
 )
 
 // A helm or kind on PATH is mentioned, never run: kmoot looks for the file only to tell the person that its own

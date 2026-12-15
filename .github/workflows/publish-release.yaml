@@ -10,7 +10,7 @@
 # Every release is verifiable without a stored key. cosign signs checksums.txt keylessly
 # with this workflow's GitHub OIDC identity (checksums.txt.sigstore.json), and
 # actions/attest records SLSA build provenance for every archive
-# (kmctl_<version>.intoto.jsonl, also kept in the repository's attestations). Both are
+# (kmoot_<version>.intoto.jsonl, also kept in the repository's attestations). Both are
 # attached to the draft release before it is published, since GitHub's immutable
 # releases lock the assets on publish. A dry run signs and verifies its snapshot too,
 # so a signing problem shows before anything is tagged; it attests nothing.
@@ -99,7 +99,7 @@ jobs:
           source "${RELEASE_LIB}"
           # The commit comes from the same function the tag step runs, in a dry run that
           # tags nothing, so the gate tests the candidate that step will tag, not main's head.
-          commit="$(DRY_RUN=true rl_promote_single v kmctl "${SCRATCH}" | sed -n 's/^commit=//p')"
+          commit="$(DRY_RUN=true rl_promote_single v kmoot "${SCRATCH}" | sed -n 's/^commit=//p')"
           [ -n "${commit}" ] || { echo "ERROR: could not resolve the candidate's commit" >&2; exit 1; }
           echo "commit=${commit}" >> "$GITHUB_OUTPUT"
           git worktree add --detach "${WORKTREE}" "${commit}"
@@ -136,7 +136,7 @@ jobs:
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          repositories: kmctl
+          repositories: kmoot
           permission-contents: write
           permission-workflows: write
 
@@ -162,7 +162,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # shellcheck source=/dev/null
           source "${RELEASE_LIB}"
-          rl_promote_single v kmctl "${OUT_DIR}" >> "$GITHUB_OUTPUT"
+          rl_promote_single v kmoot "${OUT_DIR}" >> "$GITHUB_OUTPUT"
           cat "${OUT_DIR}/notes.md" >> "$GITHUB_STEP_SUMMARY"
 
       # The gate must have tested the commit that was tagged. Both come from
@@ -267,7 +267,7 @@ jobs:
           FINAL_TAG: ${{ steps.tag.outputs.final_tag }}
         run: |
           mkdir -p "${RUNNER_TEMP}/provenance"
-          cp "${BUNDLE}" "${RUNNER_TEMP}/provenance/kmctl_${FINAL_TAG#v}.intoto.jsonl"
+          cp "${BUNDLE}" "${RUNNER_TEMP}/provenance/kmoot_${FINAL_TAG#v}.intoto.jsonl"
 
       - name: Keep the provenance
         if: ${{ !inputs.dry_run }}
@@ -304,7 +304,7 @@ jobs:
             --pattern 'kubectl-kmoot_*.tar.gz' --pattern 'kubectl-kmoot_*.zip'
           for archive in archives/*; do
             gh attestation verify "${archive}" --repo "${GITHUB_REPOSITORY}" \
-              --bundle "provenance/kmctl_${TAG#v}.intoto.jsonl" \
+              --bundle "provenance/kmoot_${TAG#v}.intoto.jsonl" \
               --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/publish-release.yaml"
           done
 
@@ -314,7 +314,7 @@ jobs:
           TAG: ${{ needs.prepare.outputs.final_tag }}
         run: |
           gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber \
-            "provenance/kmctl_${TAG#v}.intoto.jsonl"
+            "provenance/kmoot_${TAG#v}.intoto.jsonl"
           gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false --latest
 
   # The krew-index version bump: the krew-release-bot reads .krew.yaml, takes the checksums of the six published

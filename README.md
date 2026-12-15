@@ -5,12 +5,12 @@
 
 # kubectl kmoot
 
-[![Latest release](https://img.shields.io/github/v/release/kubemoot/kmctl?sort=semver)](https://github.com/kubemoot/kmctl/releases/latest) [![Build status](https://github.com/kubemoot/kmctl/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/kubemoot/kmctl/actions/workflows/ci.yaml?query=branch%3Amain) [![License: Apache 2.0](https://img.shields.io/github/license/kubemoot/kmctl)](https://github.com/kubemoot/kmctl/blob/main/LICENSE) [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/kubemoot/kmctl?label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/kubemoot/kmctl)
+[![Latest release](https://img.shields.io/github/v/release/kubemoot/kmoot?sort=semver)](https://github.com/kubemoot/kmoot/releases/latest) [![Build status](https://github.com/kubemoot/kmoot/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/kubemoot/kmoot/actions/workflows/ci.yaml?query=branch%3Amain) [![License: Apache 2.0](https://img.shields.io/github/license/kubemoot/kmoot)](https://github.com/kubemoot/kmoot/blob/main/LICENSE) [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/kubemoot/kmoot?label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/kubemoot/kmoot)
 
 `kubectl kmoot` is the command-line tool for working with crews and Kubemoot: the scriptable
 counterpart to [CrewForge for VS Code](https://github.com/kubemoot/vscode-crewforge). It
 is a [kubectl plugin](https://kubernetes.io/docs/tasks/extend-kubectl/kubectl-plugins/)
-(the binary is `kubectl-kmoot`, the repository is `kubemoot/kmctl`) and a client of the
+(the binary is `kubectl-kmoot`, the repository is `kubemoot/kmoot`) and a client of the
 Kubernetes resources the Kubemoot operator manages, with the same flags and output
 formats as `kubectl`. If you shorten it, one alias does it:
 
@@ -35,7 +35,7 @@ once, as the completion paragraph under [First use](#first-use) says.
 
 ### From a release
 
-Each [release](https://github.com/kubemoot/kmctl/releases) holds one archive per platform
+Each [release](https://github.com/kubemoot/kmoot/releases) holds one archive per platform
 (`linux`, `darwin` and `windows` on `amd64` and `arm64`; `.tar.gz`, and `.zip` for
 `windows`) with the `kubectl-kmoot` binary and the `LICENSE`, plus `checksums.txt` and its
 signature. kubectl finds the plugin when `kubectl-kmoot` is on your `PATH`.
@@ -54,10 +54,10 @@ sudo (add that folder to your `PATH`), and starts `kubectl kmoot install` when a
 ### Linux and macOS by hand
 
 ```bash
-V=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/kubemoot/kmctl/releases/latest | sed 's|.*/v||')
+V=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/kubemoot/kmoot/releases/latest | sed 's|.*/v||')
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-BASE="https://github.com/kubemoot/kmctl/releases/download/v${V}"
+BASE="https://github.com/kubemoot/kmoot/releases/download/v${V}"
 cd "$(mktemp -d)" \
   && curl -fsSLO "${BASE}/kubectl-kmoot_v${V}_${OS}_${ARCH}.tar.gz" \
   && curl -fsSLO "${BASE}/checksums.txt" \
@@ -72,10 +72,10 @@ kubectl kmoot version
 In PowerShell, in a new empty folder. The checksum is checked before the archive is extracted, and the command stops if it differs:
 
 ```powershell
-$V = (Invoke-RestMethod https://api.github.com/repos/kubemoot/kmctl/releases/latest).tag_name.TrimStart('v')
+$V = (Invoke-RestMethod https://api.github.com/repos/kubemoot/kmoot/releases/latest).tag_name.TrimStart('v')
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
 $Zip = "kubectl-kmoot_v${V}_windows_$Arch.zip"
-$Base = "https://github.com/kubemoot/kmctl/releases/download/v$V"
+$Base = "https://github.com/kubemoot/kmoot/releases/download/v$V"
 Invoke-WebRequest "$Base/$Zip" -OutFile $Zip
 Invoke-WebRequest "$Base/checksums.txt" -OutFile checksums.txt
 $Want = ((Get-Content checksums.txt | Where-Object { $_ -match ('\s' + [regex]::Escape($Zip) + '$') }) -split '\s+')[0]
@@ -94,13 +94,15 @@ run this in the directory the Linux and macOS commands left you in:
 ```bash
 curl -fsSLO "${BASE}/checksums.txt.sigstore.json" && cosign verify-blob checksums.txt \
   --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github.com/kubemoot/kmctl/\.github/workflows/publish-release\.yaml@' \
+  --certificate-identity-regexp '^https://github.com/kubemoot/kmoot/\.github/workflows/publish-release\.yaml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 A verified `checksums.txt` vouches for every archive in it. The release also carries
-build provenance (`kmctl_<version>.intoto.jsonl`); verify it with
-`gh attestation verify <archive> --repo kubemoot/kmctl`.
+build provenance (`kmoot_<version>.intoto.jsonl`); verify it with
+`gh attestation verify <archive> --repo kubemoot/kmoot`.
+
+A release published before the repository was renamed to kmoot verifies with `kubemoot/kmctl` in the identity and in `--repo`.
 
 ## Installing Kubemoot with kubectl kmoot
 
@@ -610,12 +612,12 @@ one. A Moot with `tokenReview: false` and no saved sign-in never falls back to i
 kubectl kmoot runs on Linux, macOS and Windows; the private-file check on the saved sign-in applies
 where file modes mean something (not Windows, where your user profile is the protection).
 
-**What your identity provider needs.** A public client for kmoot (id `kmctl` unless you pass
+**What your identity provider needs.** A public client for kmoot (id `kmoot` unless you pass
 `--oidc-client-id`; no secret, PKCE required) that allows redirects to `http://127.0.0.1` on any
 port, and, because the crew's `audience` is usually the door's client, trust from the door's
 client to kmoot's, so the issuer names the door as the token's audience when kmoot asks for the
 scope `audience:server:client_id:<door audience>`. In Dex that is `public: true` on the kmoot
-client, with no `redirectURIs` (Dex allows any loopback port only for a public client that lists none), and `trustedPeers: [kmctl]` on the door's. See the
+client, with no `redirectURIs` (Dex allows any loopback port only for a public client that lists none), and `trustedPeers: [kmoot]` on the door's. See the
 [who is asking](https://github.com/kubemoot/kubemoot/blob/main/docs/concepts/who-is-asking.md)
 page of Kubemoot for the whole setup.
 

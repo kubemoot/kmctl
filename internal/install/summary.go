@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kubemoot/kmctl/internal/accel"
+	"github.com/kubemoot/kmoot/internal/accel"
 )
 
 // ObservabilityDocs says how to add Grafana, Prometheus and Tempo, which the install leaves out.

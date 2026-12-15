@@ -11,7 +11,7 @@ check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: want [$2]
 
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "%s/args"\n' "${work}" > "${work}/docker"
 chmod +x "${work}/docker"
-export KREW_BOT_DOCKER="${work}/docker" GITHUB_REPOSITORY=kubemoot/kmctl GITHUB_ACTOR=someone GITHUB_SHA=abc123 GITHUB_WORKSPACE=/w
+export KREW_BOT_DOCKER="${work}/docker" GITHUB_REPOSITORY=kubemoot/kmoot GITHUB_ACTOR=someone GITHUB_SHA=abc123 GITHUB_WORKSPACE=/w
 # A token in the environment must not reach the container.
 export GITHUB_TOKEN=secret-value
 
@@ -22,7 +22,7 @@ check "the image is named by digest" "1" "$(grep -cE '^ghcr\.io/rajatjindal/krew
 check "no tag-pinned image is named" "0" "$(grep -cE 'krew-release-bot:' <<<"${args}")"
 check "the release tag is the input" "1" "$(grep -c '^INPUT_KREW_PLUGIN_RELEASE_TAG=v0.99.0$' <<<"${args}")"
 check "the tag is the ref" "1" "$(grep -c '^GITHUB_REF=refs/tags/v0.99.0$' <<<"${args}")"
-check "the repository is passed" "1" "$(grep -c '^GITHUB_REPOSITORY=kubemoot/kmctl$' <<<"${args}")"
+check "the repository is passed" "1" "$(grep -c '^GITHUB_REPOSITORY=kubemoot/kmoot$' <<<"${args}")"
 check "the workspace is mounted" "1" "$(grep -c '^/w:/github/workspace$' <<<"${args}")"
 check "no token is passed" "0" "$(grep -ci 'token\|secret' <<<"${args}")"
 

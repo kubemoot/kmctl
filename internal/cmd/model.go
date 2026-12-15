@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/output"
-	"github.com/kubemoot/kmctl/internal/resource"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/output"
+	"github.com/kubemoot/kmoot/internal/resource"
 	"github.com/spf13/cobra"
 )
 

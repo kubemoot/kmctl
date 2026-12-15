@@ -10,7 +10,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/kubemoot/kmctl/internal/krewtmpl"
+	"github.com/kubemoot/kmoot/internal/krewtmpl"
 )
 
 // .krew.yaml is the template the krew-release-bot renders at each release. These tests render
@@ -25,7 +25,7 @@ const (
 	krewLicense   = "LICENSE"
 	windowsOS     = "windows"
 	krewFakeSHA   = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
-	releaseURLFmt = "https://github.com/kubemoot/kmctl/releases/download/%s/%s"
+	releaseURLFmt = "https://github.com/kubemoot/kmoot/releases/download/%s/%s"
 )
 
 type krewFile struct {

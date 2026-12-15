@@ -1,6 +1,6 @@
 version: 2
 
-project_name: kmctl
+project_name: kmoot
 
 before:
   hooks:
@@ -21,9 +21,9 @@ builds:
       - arm64
     ldflags:
       - -s -w
-      - -X github.com/kubemoot/kmctl/internal/version.Version={{ .Version }}
-      - -X github.com/kubemoot/kmctl/internal/version.Commit={{ .ShortCommit }}
-      - -X github.com/kubemoot/kmctl/internal/version.Date={{ .Date }}
+      - -X github.com/kubemoot/kmoot/internal/version.Version={{ .Version }}
+      - -X github.com/kubemoot/kmoot/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/kubemoot/kmoot/internal/version.Date={{ .Date }}
 
 # One archive per OS and architecture, holding the plugin binary and the LICENSE that krew
 # extracts on install. kubectl finds the plugin by the file name kubectl-kmoot. The name
@@ -91,7 +91,7 @@ changelog:
 release:
   github:
     owner: kubemoot
-    name: kmctl
+    name: kmoot
   # GoReleaser leaves the GitHub Release a draft holding every archive, the checksums,
   # and their signature; Publish Release then attaches the build provenance and publishes
   # it. GitHub's immutable releases lock the assets once a release is published, so

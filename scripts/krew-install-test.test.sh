@@ -29,7 +29,7 @@ check() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1: want [$2] got [$3]"
 make_dist() {
   local dir="$1" os arch ext
   mkdir -p "${dir}"
-  printf '{"project_name":"kmctl","tag":"%s","version":"%s"}\n' "${tag}" "${version}" >"${dir}/metadata.json"
+  printf '{"project_name":"kmoot","tag":"%s","version":"%s"}\n' "${tag}" "${version}" >"${dir}/metadata.json"
   for os in linux darwin windows; do
     for arch in amd64 arm64; do
       ext=tar.gz

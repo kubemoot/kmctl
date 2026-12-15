@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/manifest"
+	"github.com/kubemoot/kmoot/internal/manifest"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata/golden")

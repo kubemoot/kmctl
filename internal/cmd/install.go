@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/install"
-	"github.com/kubemoot/kmctl/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/install"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/clierr"
 )
 
 // newInstallDeps builds what the install touches. A variable, so a test swaps in fakes.

@@ -30,7 +30,7 @@ func TestAccessFromMoot_ReadsTheOIDCBlock(t *testing.T) {
 	if a.Issuer == nil {
 		t.Fatal("no issuer")
 	}
-	want := Issuer{URL: "https://dex.example.org/dex", ClientID: "kmctl", Audience: "door", CABundle: "PEM"}
+	want := Issuer{URL: "https://dex.example.org/dex", ClientID: "kmoot", Audience: "door", CABundle: "PEM"}
 	if *a.Issuer != want {
 		t.Errorf("issuer = %+v, want %+v", *a.Issuer, want)
 	}
@@ -95,7 +95,7 @@ func TestIssuerValidate(t *testing.T) {
 		"javascript scheme": {"javascript://x", false},
 	}
 	for name, c := range cases {
-		err := (&Issuer{URL: c.url, ClientID: "kmctl", Audience: "kmctl"}).Validate()
+		err := (&Issuer{URL: c.url, ClientID: "kmoot", Audience: "kmoot"}).Validate()
 		if (err == nil) != c.ok {
 			t.Errorf("%s: err = %v, want ok=%v", name, err, c.ok)
 		}

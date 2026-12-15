@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/discussion"
 )
 
 // Timer is a pending call that Stop cancels.

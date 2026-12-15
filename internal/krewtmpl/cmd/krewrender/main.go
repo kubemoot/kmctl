@@ -12,7 +12,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/kubemoot/kmctl/internal/krewtmpl"
+	"github.com/kubemoot/kmoot/internal/krewtmpl"
 )
 
 const (

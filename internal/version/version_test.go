@@ -8,7 +8,7 @@ import (
 var placeholders = Info{Version: devVersion, Commit: noneCommit, Date: unknownDate}
 
 func buildInfo(mainVersion string, settings ...debug.BuildSetting) *debug.BuildInfo {
-	return &debug.BuildInfo{Main: debug.Module{Path: "github.com/kubemoot/kmctl", Version: mainVersion}, Settings: settings}
+	return &debug.BuildInfo{Main: debug.Module{Path: "github.com/kubemoot/kmoot", Version: mainVersion}, Settings: settings}
 }
 
 func TestResolve_GoInstallUsesModuleVersion(t *testing.T) {

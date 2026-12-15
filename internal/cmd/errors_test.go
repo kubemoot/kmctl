@@ -18,11 +18,11 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/conversation"
-	"github.com/kubemoot/kmctl/internal/discussion"
-	"github.com/kubemoot/kmctl/internal/svcforward"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/conversation"
+	"github.com/kubemoot/kmoot/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/svcforward"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )

@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/oidcauth/oidctest"
+	"github.com/kubemoot/kmoot/internal/oidcauth/oidctest"
 )
 
 func TestLogin_CodeFlowWithPKCESavesTheSignIn(t *testing.T) {
 	s := oidctest.New(t)
 	c := testCache(t)
-	iss := testIssuer(s, "kmctl")
+	iss := testIssuer(s, "kmoot")
 	res, out := signIn(t, iss, c)
 
 	if res.Subject != "alice-sub" || res.Email != "alice@example.org" {
@@ -58,7 +58,7 @@ func checkAuthRequest(t *testing.T, out string) {
 		}
 	}
 	if strings.Contains(q.Get("scope"), "audience:") {
-		t.Error("a cross-client scope was asked for though the audience is kmctl's own client id")
+		t.Error("a cross-client scope was asked for though the audience is kmoot's own client id")
 	}
 }
 
@@ -100,7 +100,7 @@ func TestLogin_AWrongStateIsRefusedAndNothingIsSaved(t *testing.T) {
 	s.WrongState = true
 	c := testCache(t)
 	var out bytes.Buffer
-	_, err := (&Login{Out: &out, Open: browser(t), Cache: c}).Run(shortCtx(t), testIssuer(s, "kmctl"))
+	_, err := (&Login{Out: &out, Open: browser(t), Cache: c}).Run(shortCtx(t), testIssuer(s, "kmoot"))
 	if err == nil {
 		t.Fatal("a callback with the wrong state was accepted")
 	}
@@ -120,7 +120,7 @@ func TestLogin_NoBrowserPrintsTheAddress(t *testing.T) {
 	var out bytes.Buffer
 	opened := false
 	l := &Login{Out: &out, Cache: testCache(t), Open: func(u string) error { opened = true; return browser(t)(u) }}
-	if _, err := l.Run(shortCtx(t), testIssuer(s, "kmctl")); err != nil {
+	if _, err := l.Run(shortCtx(t), testIssuer(s, "kmoot")); err != nil {
 		t.Fatal(err)
 	}
 	contains(t, "output", out.String(), s.URL+"/auth?")
@@ -133,7 +133,7 @@ func TestLogin_AFailedOpenStillPrintsTheAddress(t *testing.T) {
 	s := oidctest.New(t)
 	var out bytes.Buffer
 	open := func(u string) error { _ = browser(t)(u); return os.ErrNotExist }
-	if _, err := (&Login{Out: &out, Cache: testCache(t), Open: open}).Run(shortCtx(t), testIssuer(s, "kmctl")); err != nil {
+	if _, err := (&Login{Out: &out, Cache: testCache(t), Open: open}).Run(shortCtx(t), testIssuer(s, "kmoot")); err != nil {
 		t.Fatal(err)
 	}
 	contains(t, "output", out.String(), "Open this address")
@@ -143,7 +143,7 @@ func TestLogin_DeviceFlow(t *testing.T) {
 	s := oidctest.New(t)
 	c := testCache(t)
 	var out bytes.Buffer
-	iss := testIssuer(s, "kmctl")
+	iss := testIssuer(s, "kmoot")
 	if _, err := (&Login{Out: &out, Device: true, Cache: c}).Run(t.Context(), iss); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
@@ -156,7 +156,7 @@ func TestLogin_DeviceFlow(t *testing.T) {
 func TestLogin_DeviceFlowNeedsTheIssuerToOfferIt(t *testing.T) {
 	s := oidctest.New(t)
 	s.NoDevice = true
-	_, err := (&Login{Out: &bytes.Buffer{}, Device: true, Cache: testCache(t)}).Run(t.Context(), testIssuer(s, "kmctl"))
+	_, err := (&Login{Out: &bytes.Buffer{}, Device: true, Cache: testCache(t)}).Run(t.Context(), testIssuer(s, "kmoot"))
 	if err == nil {
 		t.Fatal("device flow without an endpoint")
 	}
@@ -164,7 +164,7 @@ func TestLogin_DeviceFlowNeedsTheIssuerToOfferIt(t *testing.T) {
 }
 
 func TestLogin_RefusesAnIssuerInClearText(t *testing.T) {
-	_, err := (&Login{Out: &bytes.Buffer{}, Cache: testCache(t)}).Run(t.Context(), &Issuer{URL: "http://dex.example.org", ClientID: "kmctl", Audience: "kmctl"})
+	_, err := (&Login{Out: &bytes.Buffer{}, Cache: testCache(t)}).Run(t.Context(), &Issuer{URL: "http://dex.example.org", ClientID: "kmoot", Audience: "kmoot"})
 	if err == nil {
 		t.Fatal("http issuer accepted")
 	}
@@ -172,7 +172,7 @@ func TestLogin_RefusesAnIssuerInClearText(t *testing.T) {
 
 func TestLogin_AnUnreachableIssuerSaysSo(t *testing.T) {
 	s := oidctest.New(t)
-	iss := testIssuer(s, "kmctl")
+	iss := testIssuer(s, "kmoot")
 	s.Close()
 	_, err := (&Login{Out: &bytes.Buffer{}, Cache: testCache(t)}).Run(shortCtx(t), iss)
 	if err == nil {
@@ -268,7 +268,7 @@ func TestCallbackListensOnLoopbackOnly(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = (&Login{Out: &out, Open: open, Cache: testCache(t)}).Run(ctx, testIssuer(s, "kmctl"))
+		_, _ = (&Login{Out: &out, Open: open, Cache: testCache(t)}).Run(ctx, testIssuer(s, "kmoot"))
 	}()
 	got := <-redirect
 	u, _ := url.Parse(got)

@@ -14,10 +14,11 @@
 # installed outside $HOME/.kmoot, no sudo is used and no shell profile is edited.
 set -eu
 
-REPO="kubemoot/kmctl"
+REPO="kubemoot/kmoot"
 BASE="https://github.com/${REPO}/releases"
-# The identity cosign saw when it signed: the release workflow, run from main.
-IDENTITY="https://github.com/${REPO}/.github/workflows/publish-release.yaml@refs/heads/main"
+# The identity cosign saw when it signed: the release workflow, run from main. A release published
+# before the repository was renamed was signed as kubemoot/kmctl, so both names are accepted.
+IDENTITY='^https://github.com/kubemoot/(kmctl|kmoot)/\.github/workflows/publish-release\.yaml@refs/heads/main$'
 ISSUER="https://token.actions.githubusercontent.com"
 
 say() { printf '%s\n' "$*"; }
@@ -114,12 +115,12 @@ verify_signature() {
     fetch "${BASE_DL}/checksums.txt.sigstore.json" "$1/checksums.txt.sigstore.json"
     cosign verify-blob "$1/checksums.txt" \
       --bundle "$1/checksums.txt.sigstore.json" \
-      --certificate-identity "$IDENTITY" \
+      --certificate-identity-regexp "$IDENTITY" \
       --certificate-oidc-issuer "$ISSUER" >/dev/null 2>&1 ||
       die "the signature of checksums.txt did not verify; nothing was installed"
     say "Signature ok: checksums.txt"
   else
-    say "cosign not found, signature not checked. To check by hand: cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json --certificate-identity ${IDENTITY} --certificate-oidc-issuer ${ISSUER}"
+    say "cosign not found, signature not checked. To check by hand: cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json --certificate-identity-regexp '${IDENTITY}' --certificate-oidc-issuer ${ISSUER}"
   fi
 }
 

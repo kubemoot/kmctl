@@ -8,7 +8,7 @@ import (
 	// run through kubectl reaches clusters whose kubeconfig uses one.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
-	"github.com/kubemoot/kmctl/internal/cmd"
+	"github.com/kubemoot/kmoot/internal/cmd"
 )
 
 func main() {

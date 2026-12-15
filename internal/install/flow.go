@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"charm.land/huh/v2"
-	"github.com/kubemoot/kmctl/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/clierr"
 )
 
 // flow is what the questions have decided so far, and which of them showed a menu.

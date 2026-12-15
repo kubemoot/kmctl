@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/output"
+	"github.com/kubemoot/kmoot/internal/output"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 

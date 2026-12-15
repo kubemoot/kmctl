@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
 )
 
 // TestMain pins the name of the commands the install prints, so no test depends on the test binary's path or on whether

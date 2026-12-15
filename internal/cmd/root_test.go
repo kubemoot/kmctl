@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmoot/internal/client"
 )
 
 // Help and usage name the command as kubectl runs it: `kubectl kmoot`, never the bare plugin name or kmctl.

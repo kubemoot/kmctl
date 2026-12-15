@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"charm.land/huh/v2"
-	"github.com/kubemoot/kmctl/internal/accel"
+	"github.com/kubemoot/kmoot/internal/accel"
 )
 
 // ModelPick is the model the crew uses, chosen on top of the model server.

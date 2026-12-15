@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"github.com/kubemoot/kmctl/internal/client"
+	"github.com/kubemoot/kmoot/internal/client"
 )
 
 // globalFlags are the --context and --kubeconfig the person passed, as " --context X --kubeconfig Y", for the

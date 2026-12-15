@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubemoot/kmctl/internal/oidcauth/oidctest"
+	"github.com/kubemoot/kmoot/internal/oidcauth/oidctest"
 	"golang.org/x/oauth2"
 )
 
@@ -33,7 +33,7 @@ func testCache(t *testing.T) *Cache {
 }
 
 func testIssuer(s *oidctest.Server, audience string) *Issuer {
-	return &Issuer{URL: s.URL, ClientID: "kmctl", Audience: audience}
+	return &Issuer{URL: s.URL, ClientID: "kmoot", Audience: audience}
 }
 
 func signIn(t *testing.T, iss *Issuer, c *Cache) (*Result, string) {

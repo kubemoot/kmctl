@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/resource"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/resource"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 

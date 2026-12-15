@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/selfcmd"
+	"github.com/kubemoot/kmoot/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/selfcmd"
 )
 
 func TestInstallAsksTheCrewAndShowsTheAnswer(t *testing.T) {
@@ -149,7 +149,7 @@ func TestAskAddsAStepAfterTheCheck(t *testing.T) {
 	expect(t, strings.Index(out, "Checking that the crew is ready") < strings.Index(out, "Asking the crew a question"), "order:\n%s", out)
 }
 
-func TestCommandNameIsKmctlOnThePathElseTheRunningBinary(t *testing.T) {
+func TestCommandNameIsKmootOnThePathElseTheRunningBinary(t *testing.T) {
 	found := func(string) (string, error) { return "/usr/bin/kubectl-kmoot", nil }
 	missing := func(string) (string, error) { return "", errors.New("not found") }
 	exe := func(p string) func() (string, error) { return func() (string, error) { return p, nil } }

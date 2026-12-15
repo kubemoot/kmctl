@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kubemoot/kmctl/internal/client"
-	"github.com/kubemoot/kmctl/internal/clierr"
-	"github.com/kubemoot/kmctl/internal/discussion"
+	"github.com/kubemoot/kmoot/internal/client"
+	"github.com/kubemoot/kmoot/internal/clierr"
+	"github.com/kubemoot/kmoot/internal/discussion"
 	"github.com/kubemoot/kubemoot/operator/pkg/conversationexport"
 	"github.com/kubemoot/kubemoot/operator/pkg/crewscope"
 	"github.com/spf13/cobra"
