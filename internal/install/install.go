@@ -45,6 +45,7 @@ type Installer struct {
 
 	imageRef   string // the operator image the install pulls, read once by operatorImage
 	imageDone  bool
+	imageWhy   string
 	archWarn   string            // the architecture warning of the target, "" for none
 	missing    []MissingTool     // tools a dry run found missing
 	acc        accel.Result      // what Run found on this machine

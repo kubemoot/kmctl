@@ -142,6 +142,18 @@ func (c *Releases) List(ctx context.Context) ([]Release, error) {
 	return out, nil
 }
 
+// releaseStatusError is an answer of GitHub that is not the list: 403 and 429 are its rate limits.
+type releaseStatusError struct{ Status int }
+
+func (e *releaseStatusError) Error() string {
+	return fmt.Sprintf("GitHub answered %d when asked for the Kubemoot releases", e.Status)
+}
+
+// rateLimited says the answer was GitHub's limit on anonymous requests.
+func (e *releaseStatusError) rateLimited() bool {
+	return e.Status == http.StatusForbidden || e.Status == http.StatusTooManyRequests
+}
+
 // fetchAll reads the release list: finals, candidates and drafts alike; the callers choose.
 func (c *Releases) fetchAll(ctx context.Context) ([]ghRelease, error) {
 	body, status, err := c.get(ctx, c.base()+"/repos/"+releaseRepo+"/releases?per_page=100")
@@ -149,7 +161,7 @@ func (c *Releases) fetchAll(ctx context.Context) ([]ghRelease, error) {
 		return nil, offline(err)
 	}
 	if status != http.StatusOK {
-		return nil, fmt.Errorf("GitHub answered %d when asked for the Kubemoot releases", status)
+		return nil, &releaseStatusError{Status: status}
 	}
 	var raw []ghRelease
 	if err := json.Unmarshal(body, &raw); err != nil {

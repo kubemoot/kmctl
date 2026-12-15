@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -16,21 +17,30 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: e2etools DIR")
-		os.Exit(64)
-	}
-	if err := link(context.Background(), os.Args[1]); err != nil {
-		fmt.Fprintln(os.Stderr, "e2etools:", err)
-		os.Exit(1)
+	if code := run(context.Background(), os.Args[1:], toolcache.New, os.Stderr); code != 0 {
+		os.Exit(code)
 	}
 }
 
-func link(ctx context.Context, dir string) error {
-	cache, err := toolcache.New()
-	if err != nil {
-		return err
+// run is main with its inputs: the arguments, the way to make the cache and where messages go. It returns the exit code.
+func run(ctx context.Context, args []string, newCache func() (*toolcache.Cache, error), stderr io.Writer) int {
+	if len(args) != 1 {
+		_, _ = fmt.Fprintln(stderr, "usage: e2etools DIR")
+		return 64
 	}
+	cache, err := newCache()
+	if err == nil {
+		err = link(ctx, cache, args[0])
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "e2etools:", err)
+		return 1
+	}
+	return 0
+}
+
+// link fetches helm and kind through cache and links each into dir.
+func link(ctx context.Context, cache *toolcache.Cache, dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

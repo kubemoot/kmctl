@@ -69,12 +69,12 @@ func RefuseUnknownContext(name string) error {
 // Preflight refuses a context that cannot take the install, naming why. It reads only: it changes
 // nothing in the cluster. It returns the cluster it read, and the memory it measured.
 func (d *Deps) Preflight(ctx context.Context, contextName string, mayRerun func(Cluster) error) (Cluster, MemoryReading, error) {
-	return d.PreflightImage(ctx, contextName, mayRerun, func(context.Context) string { return "" })
+	return d.PreflightImage(ctx, contextName, mayRerun, func(context.Context) (string, string) { return "", notInARegistry })
 }
 
 // PreflightImage is Preflight for an install whose operator image image names ("" when not known), asked only when needed: the
 // registry says whether an arm64-only cluster can run it.
-func (d *Deps) PreflightImage(ctx context.Context, contextName string, mayRerun func(Cluster) error, image func(context.Context) string) (Cluster, MemoryReading, error) {
+func (d *Deps) PreflightImage(ctx context.Context, contextName string, mayRerun func(Cluster) error, image imageFn) (Cluster, MemoryReading, error) {
 	var none MemoryReading
 	cluster, err := d.Kube.Cluster(contextName, "")
 	if err != nil {

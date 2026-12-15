@@ -44,7 +44,9 @@ func lookup(platforms []string, err error) PlatformLookup {
 }
 
 // img is an image resolver that always names ref.
-func img(ref string) func(context.Context) string { return func(context.Context) string { return ref } }
+func img(ref string) imageFn {
+	return func(context.Context) (string, string) { return ref, notInARegistry }
+}
 
 func TestArmRefusedAsksTheRegistry(t *testing.T) {
 	both := []string{platformAMD64, platformARM64}
@@ -61,7 +63,7 @@ func TestArmRefusedAsksTheRegistry(t *testing.T) {
 		{"amd64 only is refused", lookup([]string{platformAMD64}, nil), "x/y:1", true, ""},
 		{"no platforms listed is refused", lookup(nil, nil), "x/y:1", true, ""},
 		{"an unreachable registry warns and goes on", lookup(nil, errors.New("no route")), "x/y:1", false, "could not check whether x/y:1 supports arm64 (no route)"},
-		{"images in no registry warn and go on", lookup(both, nil), "", false, "could not check whether the Kubemoot images support arm64"},
+		{"images in no registry warn and go on", lookup(both, nil), "", false, "could not check whether the Kubemoot images support arm64 (the images are not in a registry kmoot can read)"},
 	} {
 		var notes []string
 		d := &Deps{Platforms: tc.look, Notice: func(label, text string) { notes = append(notes, label+": "+text) }}
@@ -183,4 +185,72 @@ func TestARegistryThatNeverAnswersWarnsAndGoesOn(t *testing.T) {
 	expect(t, !refused, "an unanswered lookup is not a refusal")
 	expect(t, time.Since(start) < platformLookupTimeout+3*time.Second, "the lookup was bounded, took %v", time.Since(start))
 	expect(t, len(notes) == 1 && strings.Contains(notes[0], "going on"), "one note, got %v", notes)
+}
+
+// githubRig serves a fake release list and returns the Installer that reads it, with the request headers seen.
+func githubRig(t *testing.T, handler http.HandlerFunc) (*Installer, *httptest.Server) {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	rel := &Releases{HTTP: srv.Client(), API: srv.URL}
+	return &Installer{D: &Deps{Releases: rel}}, srv
+}
+
+const releaseList = `[{"tag_name":"operator-chart-v0.9.0","assets":[{"name":"installer-manifests.tar.gz","browser_download_url":"https://github.com/x"}]},
+{"tag_name":"operator-chart-v0.10.0","assets":[{"name":"installer-manifests.tar.gz","browser_download_url":"https://github.com/x"}]}]`
+
+func TestOperatorImageIsTheNewestFinalReadAnonymously(t *testing.T) {
+	var auth string
+	calls := 0
+	in, _ := githubRig(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		auth = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(releaseList))
+	})
+	ref, why := in.operatorImage(t.Context())
+	expect(t, ref == "ghcr.io/kubemoot/kubemoot-operator:0.10.0" && why == "", "got %q %q", ref, why)
+	in.operatorImage(t.Context())
+	expect(t, calls == 1, "one read of the release list, got %d", calls)
+	expect(t, auth == "", "the read is anonymous, sent %q", auth)
+}
+
+func TestOperatorImageWarnsOnARateLimitOrAnUnreachableGitHub(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusTooManyRequests} {
+		in, _ := githubRig(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) })
+		ref, why := in.operatorImage(t.Context())
+		expect(t, ref == "" && strings.Contains(why, "rate-limited"), "status %d: %q %q", status, ref, why)
+		var notes []string
+		d := &Deps{Platforms: lookup([]string{platformARM64}, nil), Notice: func(_, text string) { notes = append(notes, text) }}
+		expect(t, !d.armRefused(t.Context(), in.operatorImage), "a rate limit goes on")
+		expect(t, len(notes) == 1 && strings.Contains(notes[0], "rate-limited") && strings.Contains(notes[0], "going on"), "the note: %v", notes)
+	}
+	in, srv := githubRig(t, func(http.ResponseWriter, *http.Request) {})
+	srv.Close()
+	ref, why := in.operatorImage(t.Context())
+	expect(t, ref == "" && strings.Contains(why, "could not be read"), "unreachable: %q %q", ref, why)
+	in, _ = githubRig(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	_, why = in.operatorImage(t.Context())
+	expect(t, strings.Contains(why, "could not be read"), "a server error: %q", why)
+}
+
+func TestOperatorImageWithAVersionReadsNothing(t *testing.T) {
+	in, _ := githubRig(t, func(http.ResponseWriter, *http.Request) { t.Error("GitHub was asked") })
+	in.O.Version = "0.9.0"
+	ref, _ := in.operatorImage(t.Context())
+	expect(t, ref == "ghcr.io/kubemoot/kubemoot-operator:0.9.0", "got %q", ref)
+}
+
+func TestReleaseLookupThatNeverAnswersIsBounded(t *testing.T) {
+	done := make(chan struct{})
+	in, _ := githubRig(t, func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-done:
+		}
+	})
+	defer close(done)
+	start := time.Now()
+	ref, why := in.operatorImage(t.Context())
+	expect(t, ref == "" && why != "", "got %q %q", ref, why)
+	expect(t, time.Since(start) < releaseLookupTimeout+3*time.Second, "bounded, took %v", time.Since(start))
 }
