@@ -201,14 +201,16 @@ jobs:
         if: inputs.dry_run
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: latest
+          # renovate: datasource=github-releases depName=goreleaser/goreleaser
+          version: v2.18.2
           args: release --clean --snapshot
 
       - name: Publish the release with goreleaser
         if: ${{ !inputs.dry_run }}
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: latest
+          # renovate: datasource=github-releases depName=goreleaser/goreleaser
+          version: v2.18.2
           args: release --clean --release-notes ${{ runner.temp }}/release-files/notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -329,7 +331,7 @@ jobs:
   krew-bump:
     name: Open the krew-index version bump
     needs: [prepare, publish]
-    if: ${{ needs.prepare.outputs.krew_bump == 'true' }}
+    if: ${{ success() && needs.prepare.outputs.krew_bump == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -340,10 +342,12 @@ jobs:
           ref: ${{ needs.prepare.outputs.final_tag }}
           persist-credentials: false
 
+      # Not the rajatjindal/krew-release-bot action: its action.yml runs a tag-pinned image. The script runs the same
+      # image by digest, and passes no credential of ours; the bot service opens the pull request under its own account.
       - name: Open the version bump in krew-index
-        uses: rajatjindal/krew-release-bot@c970b8a8f6dbc2f2285a26e3ae160903b87002c3 # v0.0.51
-        with:
-          krew_plugin_release_tag: ${{ needs.prepare.outputs.final_tag }}
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.final_tag }}
+        run: bash .github/scripts/run-krew-release-bot.sh "${RELEASE_TAG}"
 
   # A dry run records its verdict on the candidate commit as the release/dry-run commit
   # status, for the release preflight. A real publish records nothing. The commit is

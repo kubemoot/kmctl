@@ -18,6 +18,7 @@
 #      KREW_TEST_RENDER                  the command that runs krewrender (default: go run ./internal/krewtmpl/cmd/krewrender)
 #      KREW_TEST_INSTALL_KUBECTL         the command that installs kubectl when there is none (default: .github/scripts/install-kubectl.sh)
 # Exit: 0 passed, 1 a check failed, 64 a platform or a checksum the script does not pin.
+# shellcheck disable=SC2034 # the sum tables are read through pin_sum
 set -euo pipefail
 
 krew_version="v0.5.0"
@@ -31,6 +32,8 @@ krew_sum_windows_amd64="1fbbb665b61d8a42246818eca47b160f1eab20fe9a3673974d1f28a7
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dist="${1:-dist}"
+# shellcheck source=SCRIPTDIR/../.github/scripts/pin-lib.sh
+. "${root}/.github/scripts/pin-lib.sh"
 fail() { echo "krew-install-test: $*" >&2; exit 1; }
 unpinned() { echo "krew-install-test: $*" >&2; exit 64; }
 
@@ -55,10 +58,6 @@ goarch="${KREW_TEST_GOARCH:-$(detect_arch)}"
 exe=""
 if [ "${goos}" = windows ]; then exe=".exe"; fi
 
-sha256_of() {
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d ' ' -f 1; else shasum -a 256 "$1" | cut -d ' ' -f 1; fi
-}
-
 # native PATH: a Windows program is given Windows paths, a POSIX shell its own.
 native_path() {
   if [ "${goos}" = windows ] && command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else echo "$1"; fi
@@ -77,14 +76,7 @@ render() {
 krew_pin() {
   local krew_os="${goos}" krew_arch="${goarch}"
   if [ "${goos}" = windows ]; then krew_arch=amd64; fi
-  case "${krew_os}_${krew_arch}" in
-    linux_amd64) krew_sum="${krew_sum_linux_amd64}" ;;
-    linux_arm64) krew_sum="${krew_sum_linux_arm64}" ;;
-    darwin_amd64) krew_sum="${krew_sum_darwin_amd64}" ;;
-    darwin_arm64) krew_sum="${krew_sum_darwin_arm64}" ;;
-    windows_amd64) krew_sum="${krew_sum_windows_amd64}" ;;
-    *) unpinned "no pinned krew for ${goos}/${goarch}" ;;
-  esac
+  krew_sum="$(pin_sum krew_sum "${krew_os}" "${krew_arch}")" || unpinned "no pinned krew for ${goos}/${goarch}"
   krew_platform="${krew_os}_${krew_arch}"
 }
 

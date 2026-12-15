@@ -11,7 +11,7 @@ failures=0
 check() { if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1: want [$2] got [$3]" >&2; failures=$((failures + 1)); fi; }
 
 # The sums the script pins, read from it, so a changed table is tested as written.
-sum_of() { sed -n "s/^sum_$1=\"\\(.*\\)\"/\\1/p" "${script}"; }
+sum_of() { sed -n "s/^kubectl_sum_$1=\"\\(.*\\)\"/\\1/p" "${script}"; }
 sum_linux() { sum_of "linux_$1"; }
 version="$(sed -n 's/^version="\(.*\)"/\1/p' "${script}")"
 check "the table names a version" "yes" "$([ -n "${version}" ] && echo yes || echo no)"
