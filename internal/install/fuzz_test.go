@@ -90,16 +90,19 @@ func assertContained(t *testing.T, root, dir string) int64 {
 	return total
 }
 
+// manifestsName is the archive name the checksum seeds list.
+const manifestsName = "manifests.tar.gz"
+
 // FuzzCheckSum feeds arbitrary sha256sum files and names. A match means the file lists the bytes'
 // real digest, in any letter case, and a binary-mode marker on the name does not change the answer.
 func FuzzCheckSum(f *testing.F) {
 	data := []byte("manifests")
 	sum := sha256.Sum256(data)
 	hexSum := hex.EncodeToString(sum[:])
-	f.Add([]byte(hexSum+"  manifests.tar.gz\n"), "manifests.tar.gz", data)
-	f.Add([]byte(strings.ToUpper(hexSum)+" *manifests.tar.gz\n"), "manifests.tar.gz", data)
-	f.Add([]byte(strings.Repeat("0", 64)+"  manifests.tar.gz\n"), "manifests.tar.gz", data)
-	f.Add([]byte("garbage line\n\n  \n"), "manifests.tar.gz", data)
+	f.Add([]byte(hexSum+"  "+manifestsName+"\n"), manifestsName, data)
+	f.Add([]byte(strings.ToUpper(hexSum)+" *"+manifestsName+"\n"), manifestsName, data)
+	f.Add([]byte(strings.Repeat("0", 64)+"  "+manifestsName+"\n"), manifestsName, data)
+	f.Add([]byte("garbage line\n\n  \n"), manifestsName, data)
 	f.Add([]byte{}, "", []byte{})
 	f.Fuzz(func(t *testing.T, sums []byte, name string, payload []byte) {
 		if checkSum(sums, name, payload) != nil {
