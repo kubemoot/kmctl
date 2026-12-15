@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -75,19 +76,69 @@ func fuzzZip(t testing.TB, name string, content []byte) []byte {
 	return raw.Bytes()
 }
 
-const memberSeed = "linux-amd64/helm"
+const (
+	memberSeed = "linux-amd64/helm"
+	// helmScript is the content of the seeded helm member.
+	helmScript = "#!helm"
+)
+
+// firstTgzMember reads the first regular entry named member straight from the archive with the
+// standard library, as the oracle for what extractTgz must return.
+func firstTgzMember(data []byte, member string) ([]byte, bool) {
+	gz, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, false
+	}
+	tr := tar.NewReader(gz)
+	for {
+		hdr, err := tr.Next()
+		if err != nil {
+			return nil, false
+		}
+		if hdr.Typeflag == tar.TypeReg && path.Clean(hdr.Name) == member {
+			body, err := io.ReadAll(io.LimitReader(tr, 1<<20+1))
+			return body, err == nil
+		}
+	}
+}
+
+// firstZipMember is firstTgzMember for a zip archive.
+func firstZipMember(data []byte, member string) ([]byte, bool) {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, false
+	}
+	for _, zf := range zr.File {
+		if path.Clean(zf.Name) != member {
+			continue
+		}
+		rc, err := zf.Open()
+		if err != nil {
+			return nil, false
+		}
+		defer func() { _ = rc.Close() }()
+		body, err := io.ReadAll(io.LimitReader(rc, 1<<20+1))
+		return body, err == nil
+	}
+	return nil, false
+}
 
 // FuzzExtractTgz feeds arbitrary bytes and member names to the tar.gz extractor. It never panics,
 // and what it returns is bytes of a real entry or an error.
 func FuzzExtractTgz(f *testing.F) {
-	f.Add(fuzzTgz(f, memberSeed, []byte("#!helm")), memberSeed)
-	f.Add(fuzzTgz(f, "./"+memberSeed, []byte("#!helm")), memberSeed)
+	f.Add(fuzzTgz(f, memberSeed, []byte(helmScript)), memberSeed)
+	f.Add(fuzzTgz(f, "./"+memberSeed, []byte(helmScript)), memberSeed)
 	f.Add(fuzzTgz(f, "other/helm", []byte("x")), memberSeed)
 	f.Add([]byte("not a gzip file"), memberSeed)
 	f.Add([]byte{}, "")
 	f.Fuzz(func(t *testing.T, data []byte, member string) {
 		w := &limitWriter{max: 1 << 20}
-		_ = extractTgz(writeTemp(t, data), member, w)
+		if err := extractTgz(writeTemp(t, data), member, w); err == nil {
+			want, ok := firstTgzMember(data, member)
+			if !ok || !bytes.Equal(w.buf.Bytes(), want) {
+				t.Fatalf("a successful extract of %q returned bytes that are not the member's content", member)
+			}
+		}
 	})
 }
 
@@ -99,14 +150,19 @@ func FuzzExtractZip(f *testing.F) {
 	f.Add([]byte{}, "")
 	f.Fuzz(func(t *testing.T, data []byte, member string) {
 		w := &limitWriter{max: 1 << 20}
-		_ = extractZip(writeTemp(t, data), member, w)
+		if err := extractZip(writeTemp(t, data), member, w); err == nil {
+			want, ok := firstZipMember(data, member)
+			if !ok || !bytes.Equal(w.buf.Bytes(), want) {
+				t.Fatalf("a successful extract of %q returned bytes that are not the member's content", member)
+			}
+		}
 	})
 }
 
 // FuzzExtractRoundTrip builds a real archive holding content under a clean member name and expects
 // both extractors to return exactly that content.
 func FuzzExtractRoundTrip(f *testing.F) {
-	f.Add("linux-amd64/helm", []byte("#!helm"))
+	f.Add(memberSeed, []byte(helmScript))
 	f.Add("kind", []byte{})
 	f.Add("a/b/c", []byte("\x00\x01\x02"))
 	f.Fuzz(func(t *testing.T, name string, content []byte) {
