@@ -69,6 +69,12 @@ func RefuseUnknownContext(name string) error {
 // Preflight refuses a context that cannot take the install, naming why. It reads only: it changes
 // nothing in the cluster. It returns the cluster it read, and the memory it measured.
 func (d *Deps) Preflight(ctx context.Context, contextName string, mayRerun func(Cluster) error) (Cluster, MemoryReading, error) {
+	return d.PreflightImage(ctx, contextName, mayRerun, "")
+}
+
+// PreflightImage is Preflight for an install of the Kubemoot whose operator image is image ("" when not known): the
+// registry says whether an arm64-only cluster can run it.
+func (d *Deps) PreflightImage(ctx context.Context, contextName string, mayRerun func(Cluster) error, image string) (Cluster, MemoryReading, error) {
 	var none MemoryReading
 	cluster, err := d.Kube.Cluster(contextName, "")
 	if err != nil {
@@ -85,7 +91,7 @@ func (d *Deps) Preflight(ctx context.Context, contextName string, mayRerun func(
 		return nil, none, clierr.New(fmt.Sprintf("context %s is missing what the install needs:\n  - %s", contextName, strings.Join(missing, "\n  - ")),
 			"Choose another context (--context), or let kmoot make a kind cluster (--new-kind).", errMissingFeatures)
 	}
-	if _, refuse := d.clusterArch(ctx, cluster, contextName); refuse {
+	if _, refuse := d.clusterArch(ctx, cluster, contextName); refuse && d.armRefused(ctx, image) {
 		return nil, none, refuseARM("this cluster's nodes")
 	}
 	reading, err := CheckClusterMemory(ctx, cluster, BaseMemoryMiB)

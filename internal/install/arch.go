@@ -7,7 +7,7 @@ import (
 	"github.com/kubemoot/kmctl/internal/clierr"
 )
 
-// Kubemoot's images are published for linux/amd64 only.
+// The architectures kmoot tells apart. Whether Kubemoot's images run on arm64 is asked of the registry (imageplatforms.go).
 const (
 	archAMD64 = "amd64"
 	archARM64 = "arm64"
@@ -98,6 +98,10 @@ func (in *Installer) archWarning(ctx context.Context, t Target, c Cluster) strin
 		warn, _ = in.D.kindArch(ctx)
 	} else if c != nil {
 		warn, _ = in.D.clusterArch(ctx, c, t.Context)
+	}
+	// Images that list both platforms run natively: the warnings that say they are amd64 only are not true.
+	if warn != "" && in.D.listsBoth(ctx, operatorImageRef(in.O)) {
+		return ""
 	}
 	return warn
 }

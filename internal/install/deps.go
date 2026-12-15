@@ -22,8 +22,10 @@ type Deps struct {
 	// ToolNote says that a pinned tool is being fetched (the install screen's note); nil says nothing.
 	ToolNote func(string)
 	// Notice keeps a note for the plan, for a lookup that could not be made; nil drops it.
-	Notice   func(label, text string)
-	ReadFile func(string) ([]byte, error)
+	Notice func(label, text string)
+	// Platforms asks a registry which platforms an image lists; nil means no lookup, and an arm64-only target is refused.
+	Platforms PlatformLookup
+	ReadFile  func(string) ([]byte, error)
 	// Log records failed commands with their whole output; nil when nothing is recorded.
 	Log  *CommandLog
 	Have func(tool string) bool
@@ -84,6 +86,7 @@ func RealDeps(kube Kube) *Deps {
 		HTTP:      &http.Client{Timeout: 3 * time.Second},
 		Releases:  NewReleases(),
 		Verifier:  &SigstoreVerifier{},
+		Platforms: RegistryPlatforms,
 		Sleep:     time.Sleep,
 		Now:       time.Now,
 		StateDir:  DefaultStateDir(os.Getenv, os.UserHomeDir),
