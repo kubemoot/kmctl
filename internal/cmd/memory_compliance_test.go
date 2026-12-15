@@ -55,7 +55,7 @@ func TestOMPICompliance_PinnedToTheSpecVersion(t *testing.T) {
 	}
 }
 
-func TestOMPICompliance_TheSpecsOwnExamplesPassTheSchemaKmctlChecksWith(t *testing.T) {
+func TestOMPICompliance_TheSpecsOwnExamplesPassTheSchemaKmootChecksWith(t *testing.T) {
 	for name, check := range map[string]func([]byte) error{
 		"appendix-a-memory.json":   ompi.ValidateMemory,
 		"appendix-b-memory.json":   ompi.ValidateMemory,

@@ -72,30 +72,30 @@ expect "lint rejects an unknown statement" fail bash "${arch}/verify/lint-adl.sh
 copy() { rm -rf "${work}/arch"; mkdir "${work}/arch"; cp -r "${arch}/adl" "${arch}/fitness" "${arch}/fixtures" "${work}/arch/"; }
 copy
 expect "traceability accepts the real tree" pass bash "${arch}/verify/traceability.sh"
-rm "${work}/arch/fitness/memory-kmctl-commands.sh"
+rm "${work}/arch/fitness/memory-kmoot-commands.sh"
 expect "traceability rejects a rule with no function" fail bash "${arch}/verify/traceability.sh" "${work}/arch"
-copy; sed -i 's/^# Rule: .*/# Rule: no-such-rule/' "${work}/arch/fitness/memory-kmctl-commands.sh"
+copy; sed -i 's/^# Rule: .*/# Rule: no-such-rule/' "${work}/arch/fitness/memory-kmoot-commands.sh"
 expect "traceability rejects a function naming no rule" fail bash "${arch}/verify/traceability.sh" "${work}/arch"
-copy; sed -i 's/^# ADL: .*/# ADL: NEVER [memory-kmctl-commands] something softer/' "${work}/arch/fitness/memory-kmctl-commands.sh"
+copy; sed -i 's/^# ADL: .*/# ADL: NEVER [memory-kmoot-commands] something softer/' "${work}/arch/fitness/memory-kmoot-commands.sh"
 expect "traceability rejects a stale quote of the ADL" fail bash "${arch}/verify/traceability.sh" "${work}/arch"
-copy; rm -r "${work}/arch/fixtures/memory-kmctl-commands"
+copy; rm -r "${work}/arch/fixtures/memory-kmoot-commands"
 expect "traceability rejects a rule with no violation fixture" fail bash "${arch}/verify/traceability.sh" "${work}/arch"
-copy; cp "${work}/arch/fitness/memory-kmctl-commands.sh" "${work}/arch/fitness/extra.sh"
+copy; cp "${work}/arch/fitness/memory-kmoot-commands.sh" "${work}/arch/fitness/extra.sh"
 expect "traceability rejects a function that is not named for its rule" fail bash "${arch}/verify/traceability.sh" "${work}/arch"
 copy; mkdir -p "${work}/arch/fixtures/orphan/c"
 expect "traceability rejects a fixture of no rule" fail bash "${arch}/verify/traceability.sh" "${work}/arch"
 
 # --- the fixtures runner rejects a function that passes its own violation ---
-copy; printf '#!/usr/bin/env bash\n# Rule: memory-kmctl-commands\n# ADL: x\necho PASS\nexit 0\n' >"${work}/arch/fitness/memory-kmctl-commands.sh"
+copy; printf '#!/usr/bin/env bash\n# Rule: memory-kmoot-commands\n# ADL: x\necho PASS\nexit 0\n' >"${work}/arch/fitness/memory-kmoot-commands.sh"
 mkdir -p "${work}/arch/verify"; cp "${arch}/verify/run-fixtures.sh" "${work}/arch/verify/"
-find "${work}/arch/fixtures" -mindepth 1 -maxdepth 1 ! -name memory-kmctl-commands -exec rm -rf {} +
+find "${work}/arch/fixtures" -mindepth 1 -maxdepth 1 ! -name memory-kmoot-commands -exec rm -rf {} +
 expect "fixtures reject a function that passes its violation" fail bash "${work}/arch/verify/run-fixtures.sh" "${work}/arch"
 
-copy; printf '#!/usr/bin/env bash\n# Rule: memory-kmctl-commands\n# ADL: x\necho "FAIL [memory-kmctl-commands] it does not build" >&2\nexit 1\n' >"${work}/arch/fitness/memory-kmctl-commands.sh"
+copy; printf '#!/usr/bin/env bash\n# Rule: memory-kmoot-commands\n# ADL: x\necho "FAIL [memory-kmoot-commands] it does not build" >&2\nexit 1\n' >"${work}/arch/fitness/memory-kmoot-commands.sh"
 mkdir -p "${work}/arch/verify"; cp "${arch}/verify/run-fixtures.sh" "${work}/arch/verify/"
-find "${work}/arch/fixtures" -mindepth 1 -maxdepth 1 ! -name memory-kmctl-commands -exec rm -rf {} +
-find "${work}/arch/fixtures/memory-kmctl-commands" -mindepth 1 -maxdepth 1 ! -name import-command-removed -exec rm -rf {} +
-case_expect="${work}/arch/fixtures/memory-kmctl-commands/import-command-removed/.expect"
+find "${work}/arch/fixtures" -mindepth 1 -maxdepth 1 ! -name memory-kmoot-commands -exec rm -rf {} +
+find "${work}/arch/fixtures/memory-kmoot-commands" -mindepth 1 -maxdepth 1 ! -name import-command-removed -exec rm -rf {} +
+case_expect="${work}/arch/fixtures/memory-kmoot-commands/import-command-removed/.expect"
 echo "it does not build" >"${case_expect}"
 expect "fixtures accept a failure that is the one the case names" pass bash "${work}/arch/verify/run-fixtures.sh" "${work}/arch"
 echo "the import command is gone" >"${case_expect}"
