@@ -194,7 +194,7 @@ func TestMemoryImport_RefusesBeforeItCalls(t *testing.T) {
 		"person scope":                      {[]string{"--scope", "person", "-f", writeTemp(t, "a.json", []byte(`[]`))}, "--scope person is refused"},
 		"another scope":                     {[]string{"--scope", "all", "-f", writeTemp(t, "b.json", []byte(`[]`))}, "--scope is crew or moot"},
 		"no file":                           {nil, "required flag"},
-		"a missing file":                    {[]string{"-f", filepath.Join(t.TempDir(), "nope.zip")}, "no such file"},
+		"a missing file":                    {[]string{"-f", filepath.Join(t.TempDir(), "nope.zip")}, missingFileText()},
 		"a directory that is not an export": {[]string{"-f", notAnExport}, "is not a valid OMPI export"},
 		"too large":                         {[]string{"-f", writeTemp(t, "big.json", bytes.Repeat([]byte("a"), memoryImportLimit+1))}, "larger than the 16 MiB"},
 	}

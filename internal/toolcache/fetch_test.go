@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const (
@@ -260,7 +261,7 @@ func TestPlaceKeepsAProgramInUseThatHoldsTheSameBytes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c := &Cache{rename: func(string, string) error { return errInUse }}
+	c := &Cache{settle: time.Millisecond, rename: func(string, string) error { return errInUse }}
 	if err := c.place(from, dest); err != nil {
 		t.Fatalf("an identical program in use is the result: %v", err)
 	}
@@ -273,7 +274,7 @@ func TestPlaceFailsWhenTheProgramInUseDiffersOrIsMissing(t *testing.T) {
 	if err := os.WriteFile(from, []byte(fakeProgram), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	c := &Cache{rename: func(string, string) error { return errInUse }}
+	c := &Cache{settle: time.Millisecond, rename: func(string, string) error { return errInUse }}
 	if err := c.place(from, dest); !errors.Is(err, errInUse) {
 		t.Fatalf("no destination: want the rename error, got %v", err)
 	}
@@ -288,7 +289,7 @@ func TestPlaceFailsWhenTheProgramInUseDiffersOrIsMissing(t *testing.T) {
 func TestWriteRecordKeepsAnIdenticalRecordWhenTheRenameIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	dest := filepath.Join(dir, helmExe)
-	c := &Cache{rename: func(string, string) error { return errInUse }}
+	c := &Cache{settle: time.Millisecond, rename: func(string, string) error { return errInUse }}
 	pin, programSum := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	if err := os.WriteFile(dest+sumSuffix, []byte(pin+" "+programSum+"\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -304,7 +305,7 @@ func TestWriteRecordKeepsAnIdenticalRecordWhenTheRenameIsRefused(t *testing.T) {
 func TestWriteRecordFailsWhenTheRenameIsRefusedAndTheRecordDiffersOrIsMissing(t *testing.T) {
 	dir := t.TempDir()
 	dest := filepath.Join(dir, helmExe)
-	c := &Cache{rename: func(string, string) error { return errInUse }}
+	c := &Cache{settle: time.Millisecond, rename: func(string, string) error { return errInUse }}
 	pin, programSum := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	if err := c.writeRecord(dir, dest, pin, programSum); !errors.Is(err, errInUse) {
 		t.Fatalf("no record there: want the rename error, got %v", err)
@@ -314,6 +315,42 @@ func TestWriteRecordFailsWhenTheRenameIsRefusedAndTheRecordDiffersOrIsMissing(t 
 	}
 	if err := c.writeRecord(dir, dest, pin, programSum); !errors.Is(err, errInUse) {
 		t.Fatalf("another program's record: want the rename error, got %v", err)
+	}
+}
+
+func TestInstallDoesNotReplaceAProgramThatAlreadyVerifies(t *testing.T) {
+	archive := tgzOf(t, archiveName)
+	srv := serve(t, archive, new(atomic.Int32))
+	src := helmSrc(srv.URL, archive)
+	c := newCache(t, srv, src)
+	dest, err := c.Path(context.Background(), Helm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	downloaded := filepath.Join(t.TempDir(), "archive.tgz")
+	if err := os.WriteFile(downloaded, archive, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var renames atomic.Int32
+	c.rename = func(string, string) error { renames.Add(1); return errInUse }
+	if err := c.install(downloaded, src, dest, filepath.Dir(dest)); err != nil || renames.Load() != 0 {
+		t.Fatalf("the other process's program is the result, nothing is replaced: renames %d err %v", renames.Load(), err)
+	}
+}
+
+func TestMoveWaitsForTheFileItWasRefusedForToBecomeTheRightOne(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "from"), filepath.Join(dir, "to")
+	if err := os.WriteFile(from, []byte(fakeProgram), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &Cache{settle: 5 * time.Second, rename: func(string, string) error { return errInUse }}
+	go func() {
+		time.Sleep(30 * time.Millisecond)
+		_ = os.WriteFile(to, []byte(fakeProgram), 0o644)
+	}()
+	if err := c.move(from, to); err != nil {
+		t.Fatalf("the other process finished its rename: %v", err)
 	}
 }
 
@@ -344,7 +381,8 @@ func TestVersionAndOverride(t *testing.T) {
 		t.Fatal("no override set")
 	}
 	t.Setenv(envHelm, "/x/helm")
-	if Override(Helm) != "/x/helm" || EnvName(Kind) != envKind {
+	want, _ := filepath.Abs("/x/helm") // an absolute path names a drive on Windows
+	if Override(Helm) != want || EnvName(Kind) != envKind {
 		t.Fatal("override read from the environment")
 	}
 }

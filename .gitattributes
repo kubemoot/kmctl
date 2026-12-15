@@ -1,0 +1,2 @@
+# Text files are checked out with LF on every platform: the golden files and snapshots compare bytes.
+* text=auto eol=lf

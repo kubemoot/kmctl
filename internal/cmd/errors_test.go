@@ -343,7 +343,7 @@ func TestErrors_VerboseShowsTheCause(t *testing.T) {
 	} {
 		args := append([]string{"--kubeconfig", s.kubeconfig, "crew", "list"}, c.flag...)
 		got, code := runKmoot(t, c.o, args...)
-		if code != 1 || !strings.HasPrefix(got, head+"Cause: ") || !strings.Contains(got, "connection refused") {
+		if code != 1 || !strings.HasPrefix(got, head+"Cause: ") || !strings.Contains(got, refusedText()) {
 			t.Errorf("%s adds the underlying error on a third line, got %d:\n%s", c.label, code, got)
 		}
 	}
