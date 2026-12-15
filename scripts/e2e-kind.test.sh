@@ -2,7 +2,9 @@
 # Tests for the exit-code contract of e2e-kind.sh, with stub tools so no cluster is made:
 #   a chart with no Moot CRD exits 3 and prints "SKIP: <reason>" (never 0),
 #   the chart version lands in E2E_TARGET_FILE as "kubemoot <version>" and in the job summary,
-#   a missing tool exits 2.
+#   a missing tool exits 2,
+#   with E2E_PINNED_TOOLS=1 a helm or kind on PATH exits 2,
+#   the architecture checks (a node, a loaded image) pass for the machine's own architecture and fail for another.
 # Run: scripts/e2e-kind.test.sh
 set -euo pipefail
 
@@ -66,6 +68,58 @@ check "a chart with the Moot CRD is not skipped" test "$(grep -c '^SKIP: ' <<<"$
 rc=0
 PATH="${work}/empty:/usr/bin:/bin" "${script}" >/dev/null 2>&1 || rc=$?
 check "a missing tool exits 2 (got ${rc})" test "${rc}" = 2
+
+# E2E_PINNED_TOOLS=1: the runner's own helm or kind on PATH is refused before anything else runs.
+for tool in helm kind; do
+  rc=0
+  out="$(PATH="${work}/new:/usr/bin:/bin" E2E_PINNED_TOOLS=1 KMOOT_BIN=/bin/true "${script}" 2>&1)" || rc=$?
+  case "${tool}" in helm) ;; kind) mv "${work}/new/helm" "${work}/helm.keep" ;; esac
+  check "${tool} on PATH with E2E_PINNED_TOOLS=1 exits 2 (got ${rc})" test "${rc}" = 2
+  check "the refusal names ${tool}" grep -q "e2e: .* is on PATH" <<<"${out}"
+done
+[ ! -e "${work}/helm.keep" ] || mv "${work}/helm.keep" "${work}/new/helm"
+
+# The architecture checks, taken from the script itself: a stub uname, kubectl and docker answer.
+arch_fns="${work}/arch-fns.sh"
+{
+  sed -n '/^machine_arch() {/,/^}/p' "${script}"
+  sed -n '/^check_architecture() {/,/^}/p' "${script}"
+  sed -n '/^check_image_platform() {/,/^}/p' "${script}"
+} >"${arch_fns}"
+check "the script holds the three architecture functions" test "$(grep -c '^[a-z_]*() {' "${arch_fns}")" = 3
+
+# arch_run MACHINE NODES IMAGE_PLATFORM FUNCTION...: run a function with a machine, nodes and image of those architectures.
+arch_run() {
+  local machine="$1" nodes="$2" image="$3"
+  shift 3
+  mkdir -p "${work}/arch-bin"
+  printf '#!/bin/sh\necho %s\n' "${machine}" >"${work}/arch-bin/uname"
+  printf '#!/bin/sh\nprintf "%%s\\n" %s\n' "${nodes}" >"${work}/arch-bin/kubectl"
+  printf '#!/bin/sh\necho %s\n' "${image}" >"${work}/arch-bin/docker"
+  chmod +x "${work}"/arch-bin/*
+  rc=0
+  out="$(PATH="${work}/arch-bin:/usr/bin:/bin" bash -c 'summary() { :; }; fail() { echo "e2e FAILED: $*" >&2; exit 1; }; source "$1"; shift; "$@"' _ "${arch_fns}" "$@" 2>&1)" || rc=$?
+}
+arch_run x86_64 amd64 linux/amd64 machine_arch
+check "x86_64 is amd64" test "${out}" = amd64
+arch_run aarch64 arm64 linux/arm64 machine_arch
+check "aarch64 is arm64" test "${out}" = arm64
+arch_run aarch64 arm64 linux/arm64 check_architecture
+check "an arm64 node on an arm64 machine passes" test "${rc}" = 0
+check "the check prints uname -m and the nodes" grep -q 'uname -m aarch64, nodes: arm64' <<<"${out}"
+arch_run aarch64 amd64 linux/arm64 check_architecture
+check "an amd64 node on an arm64 machine fails" test "${rc}" = 1
+check "the failure says the cluster is not native" grep -q 'not native to this runner' <<<"${out}"
+arch_run x86_64 "amd64 arm64" linux/amd64 check_architecture
+check "any node of another architecture fails" test "${rc}" = 1
+arch_run x86_64 "" linux/amd64 check_architecture
+check "no node architecture fails" test "${rc}" = 1
+arch_run aarch64 arm64 linux/arm64 check_image_platform ghcr.io/kubemoot/x:1
+check "an arm64 image on an arm64 machine passes" test "${rc}" = 0
+check "the image check names the platform" grep -q 'ghcr.io/kubemoot/x:1 is linux/arm64' <<<"${out}"
+arch_run aarch64 arm64 linux/amd64 check_image_platform ghcr.io/kubemoot/x:1
+check "an amd64 image on an arm64 machine fails" test "${rc}" = 1
+check "the failure names both platforms" grep -q 'is linux/amd64, this machine is linux/arm64' <<<"${out}"
 
 [ "${failures}" = 0 ] || { echo "${failures} failed" >&2; exit 1; }
 echo "all passed"

@@ -27,7 +27,11 @@
 #   KMOOT_INSTALL_ARGS       extra kubectl kmoot install arguments, split on spaces (for example --manifests DIR
 #                            with a local chart)
 #   KMOOT_BIN                    the kmoot binary (default: built from this checkout)
-#   KIND_NODE_IMAGE          kind node image (default: a Kubernetes 1.35 image pinned by digest)
+#   KIND_NODE_IMAGE          kind node image (default: a Kubernetes 1.35 image pinned by the digest of its multi-arch
+#                            index, so each machine pulls its own architecture)
+#   E2E_PINNED_TOOLS         1: helm and kind must NOT be on PATH (the check fails if either is); the test then runs
+#                            with the copies kmoot pins and fetches itself (scripts/e2etools), which proves it never
+#                            used a preinstalled one. Staging sets it on both architectures.
 #   INSTALL_TIMEOUT          safety net for each wait of kubectl kmoot install (default 30m; the model download is slow on a slow link)
 #   WAIT_SECONDS             safety net for each wait (default 300); every wait polls state
 #
@@ -37,6 +41,10 @@
 #   2  a tool is missing
 #   3  SKIPPED: the target cannot be exercised (a chart with no Moot CRD, a Kubemoot older than 0.98).
 #      The script prints "SKIP: <reason>" first. A skip is never green: Staging fails the e2e job on it.
+#
+# Architecture: the script prints `uname -m`, the architecture of the cluster's nodes and the platform of each
+# loaded candidate image into the job summary, and fails when the nodes are not the machine's architecture or an
+# image is for another one: an arm64 arm that quietly ran amd64 under emulation would prove nothing.
 #
 # What was tested: the Kubemoot chart version is written as "kubemoot <version>" to E2E_TARGET_FILE (when
 # set) and to the GitHub job summary, before anything else can stop the run, so a skip or a failure
@@ -48,6 +56,14 @@ default_chart=oci://ghcr.io/kubemoot/charts/kubemoot-operator
 KUBEMOOT_CHART="${KUBEMOOT_CHART:-${default_chart}}"
 KIND_NODE_IMAGE="${KIND_NODE_IMAGE:-kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0}"
 WAIT_SECONDS="${WAIT_SECONDS:-300}"
+if [ "${E2E_PINNED_TOOLS:-}" = 1 ]; then
+  for t in helm kind; do
+    ! command -v "${t}" >/dev/null || { echo "e2e: ${t} is on PATH ($(command -v "${t}")); E2E_PINNED_TOOLS=1 needs the test to use the copy kmoot pins" >&2; exit 2; }
+  done
+  pinned_bin="$(mktemp -d)"
+  go run ./scripts/e2etools "${pinned_bin}" >&2 || { echo "e2e: could not fetch the pinned helm and kind" >&2; exit 2; }
+  export PATH="${pinned_bin}:${PATH}"
+fi
 for t in kind kubectl helm docker go; do
   command -v "$t" >/dev/null || { echo "e2e: missing tool: $t" >&2; exit 2; }
 done
@@ -58,7 +74,7 @@ export KUBECONFIG="${work}/kubeconfig"
 export XDG_CONFIG_HOME="${work}/config"  # the install's record and model file stay in this run
 cleanup() {
   kind delete cluster --name "${cluster}" >/dev/null 2>&1 || true
-  rm -rf "${work}"
+  rm -rf "${work}" "${pinned_bin:-}"
 }
 trap cleanup EXIT
 
@@ -73,6 +89,38 @@ skip() {
   summary "e2e SKIPPED (a failure, not a pass): ${msg}"
   echo "SKIP: ${msg}"
   exit 3
+}
+
+# machine_arch: this machine's architecture the way Kubernetes names it (amd64, arm64).
+machine_arch() {
+  case "$(uname -m)" in
+    x86_64 | amd64) echo amd64 ;;
+    aarch64 | arm64) echo arm64 ;;
+    *) uname -m ;;
+  esac
+}
+
+# check_architecture: print the machine and every node, and fail when a node is not the machine's architecture.
+check_architecture() {
+  local want node_archs a
+  want="$(machine_arch)"
+  node_archs="$(kubectl get nodes -o jsonpath='{range .items[*]}{.status.nodeInfo.architecture}{"\n"}{end}')"
+  echo "e2e architecture: uname -m $(uname -m), nodes: $(tr '\n' ' ' <<<"${node_archs}")"
+  summary "e2e architecture: \`uname -m\` $(uname -m), cluster nodes: $(tr '\n' ' ' <<<"${node_archs}")"
+  [ -n "${node_archs}" ] || fail "no node reports an architecture"
+  for a in ${node_archs}; do
+    [ "${a}" = "${want}" ] || fail "a node is ${a} on a ${want} machine: the cluster is not native to this runner"
+  done
+}
+
+# check_image_platform REF: an image loaded for the cluster must be for this machine's platform.
+check_image_platform() {
+  local got want
+  want="linux/$(machine_arch)"
+  got="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$1")"
+  echo "e2e image: $1 is ${got}"
+  summary "e2e image: \`$1\` ${got}"
+  [ "${got}" = "${want}" ] || fail "image $1 is ${got}, this machine is ${want}"
 }
 
 # wait_for LABEL COMMAND...: poll until COMMAND exits 0; the budget only stops a run that cannot finish.
@@ -121,6 +169,7 @@ install_args+=("${extra_args[@]}")
 step "kind cluster ${cluster}"
 kind create cluster --name "${cluster}" --kubeconfig "${KUBECONFIG}" --wait 120s --image "${KIND_NODE_IMAGE}"
 [ "$(kubectl config current-context)" = "${context}" ] || fail "the context is not ${context}"
+check_architecture
 
 # A release candidate exported from Harbor: load its images, so the cluster pulls nothing from Harbor.
 if [ -n "${KUBEMOOT_IMAGES_DIR:-}" ]; then
@@ -131,6 +180,7 @@ if [ -n "${KUBEMOOT_IMAGES_DIR:-}" ]; then
       *)
         loaded="$(docker load --input "${KUBEMOOT_IMAGES_DIR}/${tarball}" | sed -n 's/^Loaded image: //p' | head -n 1)"
         docker tag "${loaded}" "${ref}"
+        check_image_platform "${ref}"
         kind load docker-image "${ref}" --name "${cluster}" ;;
     esac
   done <"${KUBEMOOT_IMAGES_DIR}/images.tsv"
