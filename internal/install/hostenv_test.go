@@ -57,7 +57,7 @@ func TestParseServerAddress(t *testing.T) {
 			t.Errorf("ParseServerAddress(%q) = %q, %v; want %q", typed, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "   ", "ftp://x", "http://", "two words", "://x"} {
+	for _, bad := range []string{"", "   ", "ftp://x", "http://", "two words", "://x", "\x1d", "host\x00name", "ho\x7fst"} {
 		if got, err := ParseServerAddress(bad); err == nil {
 			t.Errorf("ParseServerAddress(%q) = %q, want an error", bad, got)
 		}

@@ -90,6 +90,20 @@ run a release needs). Exit codes of `e2e-kind.sh`: 0 passed, 1 failed, 2 a tool 
 (it prints `SKIP: <reason>`; Staging fails the job, a skip is never green). Each run writes
 `kubemoot <version>` to its job summary and to the `e2e-target` artifact (`e2e-target.txt`).
 
+## Fuzz targets (seeds per-push, fuzzing in Staging)
+
+The code that parses bytes from outside has native Go fuzz targets (`func FuzzXxx(f *testing.F)`
+in `fuzz_test.go`): the manifests archive extractor and the `sha256sum` line matcher, the helm and
+kind archive extractors (tar.gz and zip), the manifest YAML reader, the discussion event stream
+reader and the server address parser. Each target states a property (nothing is written outside
+the directory, a match means the digest is really listed, an accepted address is a valid URL) and
+carries a seed corpus: the `f.Add` inputs and any `testdata/fuzz/<target>/` file. The seeds run as
+ordinary unit tests in `make test`, so the Short CI covers them. The Staging workflow runs each
+target briefly through `.github/workflows/fuzz.yaml` (`fuzz-targets.sh run 30s`); a dispatch of
+`fuzz.yaml` runs them longer. A crash a fuzzer finds becomes a fix and a committed regression
+seed in the same pull request, never an ignore. Run one locally with
+`go test -run='^$' -fuzz='^FuzzUnpack$' -fuzztime=30s ./internal/install`.
+
 ## Tier 3 - e2e dogfood (manual; lives in Kubemoot's e2e)
 
 The real "does kmoot still work against real Kubemoot" check belongs in **Kubemoot's own
