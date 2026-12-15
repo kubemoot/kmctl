@@ -141,8 +141,19 @@ echo "\${KUBECTL_OS}/\${KUBECTL_MACHINE}" >"${work}/kubectl-install.log"
 cp "${fake}/kubectl" "\$1/kubectl"
 FAKEINSTALL
 chmod +x "${work}/install-kubectl-fake"
+# A PATH of its own: the system tools, linked in without any kubectl, krew or helm, so a program the host has (a hosted
+# runner ships kubectl) never answers for the fake.
+systools="${work}/systools"
+mkdir -p "${systools}"
+for d in /usr/bin /bin; do
+  for f in "${d}"/*; do
+    case "${f##*/}" in kubectl* | krew* | helm*) continue ;; esac
+    if [ -x "${f}" ] && [ ! -e "${systools}/${f##*/}" ]; then ln -s "${f}" "${systools}/${f##*/}"; fi
+  done
+done
+check "the test PATH holds no kubectl, krew or helm" "0" "$(PATH="${nokubectl}:${systools}" bash -c 'command -v kubectl krew helm kubectl-krew >/dev/null 2>&1 && echo 1 || echo 0')"
 rc=0
-out="$(env FAKE_MODE=ok PATH="${nokubectl}:/usr/bin:/bin" KREW_TEST_RENDER="${work}/krewrender" KREW_TEST_KREW="${work}/krew-program" \
+out="$(env FAKE_MODE=ok PATH="${nokubectl}:${systools}" KREW_TEST_RENDER="${work}/krewrender" KREW_TEST_KREW="${work}/krew-program" \
   KREW_TEST_GOOS=darwin KREW_TEST_GOARCH=arm64 KREW_TEST_INSTALL_KUBECTL="${work}/install-kubectl-fake" "${script}" "${dist}" 2>&1)" || rc=$?
 check "a machine without kubectl still passes" "0" "${rc}"
 check "kubectl is installed for the system and architecture under test" "darwin/arm64" "$(cat "${work}/kubectl-install.log")"

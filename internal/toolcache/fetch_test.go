@@ -83,8 +83,12 @@ func TestGoodDownloadExtractsAndCacheHitSkipsNetwork(t *testing.T) {
 	}
 	got, _ := os.ReadFile(p)
 	st, _ := os.Stat(p)
-	if string(got) != fakeProgram || st.Mode().Perm()&0o100 == 0 {
-		t.Fatalf("program %q mode %v", got, st.Mode())
+	if string(got) != fakeProgram {
+		t.Fatalf("program %q", got)
+	}
+	// Windows has no executable mode bit.
+	if runtime.GOOS != goosWindows && st.Mode().Perm()&0o100 == 0 {
+		t.Fatalf("mode %v", st.Mode())
 	}
 	if _, err := c.Path(context.Background(), Helm); err != nil || hits.Load() != 1 {
 		t.Fatalf("cache hit went to the network: hits=%d err=%v", hits.Load(), err)
@@ -278,6 +282,38 @@ func TestPlaceFailsWhenTheProgramInUseDiffersOrIsMissing(t *testing.T) {
 	}
 	if err := c.place(from, dest); !errors.Is(err, errInUse) {
 		t.Fatalf("a different program in use: want the rename error, got %v", err)
+	}
+}
+
+func TestWriteRecordKeepsAnIdenticalRecordWhenTheRenameIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, helmExe)
+	c := &Cache{rename: func(string, string) error { return errInUse }}
+	pin, programSum := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	if err := os.WriteFile(dest+sumSuffix, []byte(pin+" "+programSum+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.writeRecord(dir, dest, pin, programSum); err != nil {
+		t.Fatalf("the other process wrote this record: %v", err)
+	}
+	if got := recordedSum(dest, pin); got != programSum {
+		t.Fatalf("record %q", got)
+	}
+}
+
+func TestWriteRecordFailsWhenTheRenameIsRefusedAndTheRecordDiffersOrIsMissing(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, helmExe)
+	c := &Cache{rename: func(string, string) error { return errInUse }}
+	pin, programSum := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	if err := c.writeRecord(dir, dest, pin, programSum); !errors.Is(err, errInUse) {
+		t.Fatalf("no record there: want the rename error, got %v", err)
+	}
+	if err := os.WriteFile(dest+sumSuffix, []byte(pin+" "+strings.Repeat("c", 64)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.writeRecord(dir, dest, pin, programSum); !errors.Is(err, errInUse) {
+		t.Fatalf("another program's record: want the rename error, got %v", err)
 	}
 }
 

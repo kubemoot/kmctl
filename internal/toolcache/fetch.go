@@ -251,20 +251,7 @@ func (c *Cache) fetch(ctx context.Context, tool string, src Source, dest string)
 
 // place moves the finished program to dest. Where the destination is a program in use (Windows refuses to replace a
 // running .exe) and it already holds exactly these bytes, that program is the result and the rename is not needed.
-func (c *Cache) place(from, dest string) error {
-	rename := c.rename
-	if rename == nil {
-		rename = os.Rename
-	}
-	err := rename(from, dest)
-	if err == nil {
-		return nil
-	}
-	if sameContent(from, dest) {
-		return nil
-	}
-	return err
-}
+func (c *Cache) place(from, dest string) error { return c.move(from, dest) }
 
 // sameContent says whether both files exist and hold the same bytes.
 func sameContent(a, b string) bool {
@@ -383,7 +370,7 @@ func (c *Cache) install(downloaded string, src Source, dest, dir string) error {
 	}
 	// The record goes first, so a program that is visible always has its record beside it.
 	if src.Archive != archiveNone {
-		if err := writeRecord(dir, dest, src.SHA256, programSum); err != nil {
+		if err := c.writeRecord(dir, dest, src.SHA256, programSum); err != nil {
 			return err
 		}
 	}
@@ -391,7 +378,9 @@ func (c *Cache) install(downloaded string, src Source, dest, dir string) error {
 }
 
 // writeRecord saves the program's checksum next to it, through a temporary file and a rename so a reader never sees half of it.
-func writeRecord(dir, dest, pin, programSum string) error {
+// Where the record cannot be replaced (Windows refuses a rename onto a file another process holds or has just written)
+// and the record there already holds exactly these bytes, the other process won and its record is the result.
+func (c *Cache) writeRecord(dir, dest, pin, programSum string) error {
 	tmp, err := os.CreateTemp(dir, tempProgram+"*")
 	if err != nil {
 		return err
@@ -404,7 +393,20 @@ func writeRecord(dir, dest, pin, programSum string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), dest+sumSuffix)
+	return c.move(tmp.Name(), dest+sumSuffix)
+}
+
+// move renames from onto to, taking an identical file already at to as the result when the rename is refused.
+func (c *Cache) move(from, to string) error {
+	rename := c.rename
+	if rename == nil {
+		rename = os.Rename
+	}
+	err := rename(from, to)
+	if err == nil || sameContent(from, to) {
+		return nil
+	}
+	return err
 }
 
 // extract writes the program inside the downloaded file to w.
