@@ -1,16 +1,16 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
-	"text/template"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/kubemoot/kmctl/internal/krewtmpl"
 )
 
 // .krew.yaml is the template the krew-release-bot renders at each release. These tests render
@@ -75,30 +75,15 @@ type goreleaserArchives struct {
 	} `json:"archives"`
 }
 
-// renderKrewTemplate renders the template as the bot does: addURIAndSha renders the address
-// with the tag and adds the uri and a sha256 (a fixed one here, nothing is downloaded).
+// renderKrewTemplate renders the template as the bot does (internal/krewtmpl, the one copy of that rendering) with a
+// fixed sha256: nothing is downloaded.
 func renderKrewTemplate(t *testing.T, text, tag string) []byte {
 	t.Helper()
-	funcs := template.FuncMap{"addURIAndSha": func(url, tagName string) (string, error) {
-		var buf bytes.Buffer
-		inner, err := template.New("url").Parse(url)
-		if err != nil {
-			return "", err
-		}
-		if err := inner.Execute(&buf, struct{ TagName string }{tagName}); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("uri: %s\n    sha256: %s", buf.String(), krewFakeSHA), nil
-	}}
-	tmpl, err := template.New(krewTemplate).Funcs(funcs).Parse(text)
+	out, err := krewtmpl.Render(text, tag, krewtmpl.FixedSHA(krewFakeSHA))
 	if err != nil {
-		t.Fatalf("parse %s: %v", krewTemplate, err)
-	}
-	var out bytes.Buffer
-	if err := tmpl.Execute(&out, struct{ TagName string }{tag}); err != nil {
 		t.Fatalf("render %s: %v", krewTemplate, err)
 	}
-	return out.Bytes()
+	return out
 }
 
 func renderedPlugin(t *testing.T) krewPlugin {
