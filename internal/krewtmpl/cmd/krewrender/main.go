@@ -32,7 +32,7 @@ func main() {
 
 func run(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: krewrender render|metadata ...")
+		return errors.New("usage: krewrender render|metadata [flags]")
 	}
 	switch args[0] {
 	case cmdRender:

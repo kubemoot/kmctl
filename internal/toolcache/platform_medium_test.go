@@ -150,31 +150,35 @@ func TestRealPinsFetchRunAndAreCached(t *testing.T) {
 	}
 }
 
+// refetchAfterDamage damages the cached program of tool and checks the next use fetches it again and it runs.
+func refetchAfterDamage(ctx context.Context, t *testing.T, c *Cache, requests *atomic.Int32, tool string) {
+	t.Helper()
+	path, err := c.Path(ctx, tool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("not the program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	before := requests.Load()
+	fresh, err := c.Path(ctx, tool)
+	if err != nil || fresh != path {
+		t.Fatalf("path %q err %v", fresh, err)
+	}
+	if requests.Load() == before {
+		t.Error("a damaged cached program was used without a new fetch")
+	}
+	if out := versionOf(t, fresh); !strings.Contains(out, strings.TrimPrefix(Version(tool), "v")) {
+		t.Errorf("after the refetch %s version prints %q", tool, out)
+	}
+}
+
 func TestRealCorruptedCacheIsFetchedAgain(t *testing.T) {
 	c, requests := realCache(t)
 	ctx, cancel := context.WithTimeout(context.Background(), safetyNet)
 	defer cancel()
 	for _, tool := range pinnedHere(t, c) {
-		t.Run(tool, func(t *testing.T) {
-			path, err := c.Path(ctx, tool)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, []byte("not the program"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			before := requests.Load()
-			fresh, err := c.Path(ctx, tool)
-			if err != nil || fresh != path {
-				t.Fatalf("path %q err %v", fresh, err)
-			}
-			if requests.Load() == before {
-				t.Error("a damaged cached program was used without a new fetch")
-			}
-			if out := versionOf(t, fresh); !strings.Contains(out, strings.TrimPrefix(Version(tool), "v")) {
-				t.Errorf("after the refetch %s version prints %q", tool, out)
-			}
-		})
+		t.Run(tool, func(t *testing.T) { refetchAfterDamage(ctx, t, c, requests, tool) })
 	}
 }
 

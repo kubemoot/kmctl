@@ -124,24 +124,41 @@ func filesUnder(t *testing.T, dir string) []string {
 	return files
 }
 
-func TestRealDryRunPrintsThePlanAndFetchesNothing(t *testing.T) {
-	binary := buildKmoot(t)
+// runDryRun runs the built plugin's install --dry-run in home and returns what it printed; it must exit 0.
+func runDryRun(t *testing.T, binary, home string) string {
+	t.Helper()
 	manifests, err := filepath.Abs(dryRunManifests)
 	if err != nil {
 		t.Fatal(err)
 	}
-	home := t.TempDir()
-	env := dryRunEnv(home)
 	ctx, cancel := context.WithTimeout(context.Background(), dryRunSafetyNet)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "install", "--dry-run", "--yes", "--plain", "--new-kind", "--model-server", "cpu", "--manifests", manifests)
-	cmd.Env = env
+	cmd.Env = dryRunEnv(home)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("the dry run must exit 0: %v\n%s", err, out.String())
 	}
-	text := out.String()
+	return out.String()
+}
+
+// fetchedUnder lists what the dry run left under home that looks like a fetched tool or its cache.
+func fetchedUnder(t *testing.T, home string) []string {
+	t.Helper()
+	var fetched []string
+	for _, f := range filesUnder(t, home) {
+		base := strings.ToLower(filepath.Base(f))
+		if strings.HasPrefix(base, "helm") || strings.HasPrefix(base, "kind") || strings.Contains(filepath.ToSlash(f), "/kubemoot/tools/") {
+			fetched = append(fetched, f)
+		}
+	}
+	return fetched
+}
+
+func TestRealDryRunPrintsThePlanAndFetchesNothing(t *testing.T) {
+	home := t.TempDir()
+	text := runDryRun(t, buildKmoot(t), home)
 	for _, want := range []string{
 		"Dry run: nothing was changed",
 		"helm " + toolcache.Version(toolcache.Helm), "kind " + toolcache.Version(toolcache.Kind), dryRunFetchesNot,
@@ -153,10 +170,7 @@ func TestRealDryRunPrintsThePlanAndFetchesNothing(t *testing.T) {
 	if _, err := exec.LookPath("docker"); err != nil && !strings.Contains(strings.ToLower(text), "docker") {
 		t.Errorf("Docker is not installed and the plan does not say so:\n%s", text)
 	}
-	for _, f := range filesUnder(t, home) {
-		base := strings.ToLower(filepath.Base(f))
-		if strings.HasPrefix(base, "helm") || strings.HasPrefix(base, "kind") || strings.Contains(filepath.ToSlash(f), "/kubemoot/tools/") {
-			t.Errorf("the dry run fetched %s", f)
-		}
+	for _, f := range fetchedUnder(t, home) {
+		t.Errorf("the dry run fetched %s", f)
 	}
 }
