@@ -90,6 +90,42 @@ run a release needs). Exit codes of `e2e-kind.sh`: 0 passed, 1 failed, 2 a tool 
 (it prints `SKIP: <reason>`; Staging fails the job, a skip is never green). Each run writes
 `kubemoot <version>` to its job summary and to the `e2e-target` artifact (`e2e-target.txt`).
 
+## Platform tests (Windows, macOS, arm64) and the krew install
+
+GitHub's hosted Windows and macOS runners run no Linux containers, so no cluster starts there. What
+they can prove is kmoot's own code on each platform, and that is tested in three places:
+
+- **Windows short tests** (`ci.yaml`, job `windows-short`, every pull request and push to main):
+  `go test -short` of `internal/toolcache`, `internal/install` and `internal/cmd` on `windows-latest`.
+  No Docker, no cluster, no network. It catches path, `.exe`, zip and rename-over-a-running-program
+  bugs on every change. Zip extraction (traversal, a link or directory in place of the program, a
+  missing member), kind saved as `kind.exe`, the unpinned Windows arm64 kind, the cache under
+  `%LocalAppData%` and `KUBEMOOT_HELM` or `KUBEMOOT_KIND` paths with spaces and a drive letter are unit
+  tests that run on every OS.
+- **platforms** (`staging.yaml`, six hosted runners: Linux, macOS and Windows, amd64 and arm64, one
+  independent cell each): the `medium`-tagged tests fetch the real pinned helm and kind from their
+  publishers with the compiled-in checksums and run them (a Renovate bump without new sums fails
+  here), check a cache hit, a corrupted file fetched again and two processes fetching at once, and
+  build the real `kubectl-kmoot` and run `install --dry-run` with no helm or kind on PATH and an empty
+  home: it must print the pinned versions, fetch nothing, exit 0 and, where Docker is missing, say so.
+  Windows arm64 has no pinned kind: the test expects the refusal that names `KUBEMOOT_KIND`.
+  Run by hand: `go test -tags medium -run '^TestReal' ./internal/toolcache/ .`
+- **krew** (`staging.yaml`, the same six cells): `scripts/krew-install-test.sh` installs the plugin
+  through a pinned krew from a GoReleaser snapshot (`kubectl krew install --manifest --archive`),
+  checks the binary and `LICENSE` are installed, the stamped version and the `kubectl kmoot` prefix
+  show, and uninstalls. The manifest is rendered by `internal/krewtmpl`, the one renderer the manifest
+  unit test and the release dry run use too. krew-index is never contacted.
+  `scripts/krew-install-test.test.sh` tests the script with fakes in the short CI.
+
+The full Windows install into a cluster (the rows of the install matrix that need Docker) is a
+hand run at the release walkthrough; no Windows machine is registered as a runner.
+
+Publish Release has one more krew step: a dry run renders the manifest for its snapshot and says in
+the summary whether the krew-release-bot would run; a real run with the `krew_bump` input true opens
+the krew-index version bump after the release is public. `krew_bump` is false by default and the bot
+never runs on a dry run or for a prerelease (`.github/scripts/krew-bump-plan.sh`, tested by
+`test-krew-bump-plan.sh`); it stays off until the first krew-index pull request has been accepted.
+
 ## Fuzz targets (seeds per-push, fuzzing in Staging)
 
 The code that parses bytes from outside has native Go fuzz targets (`func FuzzXxx(f *testing.F)`

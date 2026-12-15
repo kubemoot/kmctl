@@ -14,6 +14,10 @@
 # attached to the draft release before it is published, since GitHub's immutable
 # releases lock the assets on publish. A dry run signs and verifies its snapshot too,
 # so a signing problem shows before anything is tagged; it attests nothing.
+#
+# The krew-index version bump is a separate job after the release is public, off unless the krew_bump input is
+# true and never on a dry run (krew-bump-plan.sh decides). A dry run renders the krew manifest for its snapshot
+# and says in the summary whether the bot would run; it contacts nothing.
 name: Publish Release
 
 on:
@@ -28,6 +32,11 @@ on:
         description: 'Dry run: build a snapshot and show the notes, publish nothing'
         required: true
         default: true
+        type: boolean
+      krew_bump:
+        description: 'After the release is published, open the krew-index version bump with the krew-release-bot. Leave false until the first krew-index pull request, opened by hand, has been accepted: the bot only bumps a plugin krew already lists'
+        required: true
+        default: false
         type: boolean
 
 concurrency:
@@ -52,6 +61,7 @@ jobs:
     outputs:
       final_tag: ${{ steps.tag.outputs.final_tag }}
       commit: ${{ steps.gate.outputs.commit }}
+      krew_bump: ${{ steps.krew-plan.outputs.run }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -175,6 +185,15 @@ jobs:
           COMMIT: ${{ steps.tag.outputs.commit }}
         run: git checkout --quiet "${COMMIT}"
 
+      # One decision for the dry-run summary and the bot job below (krew-bump-plan.sh, tested).
+      - name: Decide whether the krew-index bump runs
+        id: krew-plan
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          KREW_BUMP: ${{ inputs.krew_bump }}
+          FINAL_TAG: ${{ steps.tag.outputs.final_tag }}
+        run: bash .github/scripts/krew-bump-plan.sh "${DRY_RUN}" "${KREW_BUMP}" "${FINAL_TAG}" | tee -a "$GITHUB_OUTPUT"
+
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
@@ -195,6 +214,32 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: ${{ steps.tag.outputs.final_tag }}
           GORELEASER_PREVIOUS_TAG: ${{ steps.tag.outputs.previous_tag }}
+
+      # The krew manifest the bot would render from .krew.yaml, rendered here for the snapshot with the real checksums
+      # of its archives (the same renderer as the krew install test), so a template that no longer matches the archives
+      # fails the dry run. Nothing is sent anywhere.
+      - name: Render the krew manifest for the snapshot and say whether the bot would run
+        if: inputs.dry_run
+        env:
+          KREW_BUMP: ${{ inputs.krew_bump }}
+          FINAL_TAG: ${{ steps.tag.outputs.final_tag }}
+          RUN_PLAN: ${{ steps.krew-plan.outputs.reason }}
+          GOTOOLCHAIN: local
+        run: |
+          if [ ! -d internal/krewtmpl ]; then
+            echo "ERROR: ${GITHUB_SHA} predates the krew manifest renderer; release a newer candidate" >&2
+            exit 1
+          fi
+          go run ./internal/krewtmpl/cmd/krewrender render -template .krew.yaml -dist dist -out "${RUNNER_TEMP}/kmoot.yaml"
+          platforms="$(grep -c 'sha256:' "${RUNNER_TEMP}/kmoot.yaml")"
+          would="$(bash .github/scripts/krew-bump-plan.sh false "${KREW_BUMP}" "${FINAL_TAG}")"
+          {
+            echo "### krew"
+            echo "- manifest rendered for the snapshot: ${platforms} platforms, each with the checksum of its archive"
+            echo "- krew_bump input: \`${KREW_BUMP}\`; release tag: \`${FINAL_TAG}\`"
+            echo "- the bot would run on a real run with these inputs: \`$(sed -n 's/^run=//p' <<<"${would}")\` ($(sed -n 's/^reason=//p' <<<"${would}"))"
+            echo "- this dry run: ${RUN_PLAN}; nothing was sent to krew-index"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # The certificate names the workflow that signed: publish-release.yaml on main.
       - name: Verify the checksums signature
@@ -269,6 +314,36 @@ jobs:
           gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber \
             "provenance/kmctl_${TAG#v}.intoto.jsonl"
           gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false --latest
+
+  # The krew-index version bump: the krew-release-bot reads .krew.yaml, takes the checksums of the six published
+  # archives and opens the pull request against kubernetes-sigs/krew-index. It runs only after the immutable release
+  # is public (it downloads the archives), only when krew-bump-plan.sh said so (krew_bump true, a real run, a final
+  # tag), and in a job of its own: no Harbor, GHCR-write or release-token secret reaches it, and its token can read
+  # this repository and nothing more.
+  #
+  # The action is a Docker action (ghcr.io/rajatjindal/krew-release-bot, tag v0.0.50 in its action.yml at the
+  # pinned commit), pinned by commit. It takes workdir, krew_template_file and krew_plugin_release_tag as inputs, and
+  # no secret: it reads the workflow's event and the checked out .krew.yaml and sends them to the bot service. The tag
+  # input is needed because this workflow is dispatched on main, where the action would otherwise read its tag from
+  # GITHUB_REF. The action cannot create a plugin, only bump one krew lists: the first pull request is by hand.
+  krew-bump:
+    name: Open the krew-index version bump
+    needs: [prepare, publish]
+    if: ${{ needs.prepare.outputs.krew_bump == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the released tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.final_tag }}
+          persist-credentials: false
+
+      - name: Open the version bump in krew-index
+        uses: rajatjindal/krew-release-bot@c970b8a8f6dbc2f2285a26e3ae160903b87002c3 # v0.0.51
+        with:
+          krew_plugin_release_tag: ${{ needs.prepare.outputs.final_tag }}
 
   # A dry run records its verdict on the candidate commit as the release/dry-run commit
   # status, for the release preflight. A real publish records nothing. The commit is

@@ -27,8 +27,11 @@ kubectl krew install kmoot
 kubectl kmoot version
 ```
 
-The plugin is listed in the krew index after its first krew-index pull request merges;
-until then use one of the installs below.
+The plugin is listed in the krew index after its first krew-index pull request, opened by hand,
+is accepted; the release workflow then opens each later version bump itself (a Publish Release
+option that stays off until the listing exists). Until the listing exists use one of the installs
+below. krew does not link the completion helper: for tab completion link `kubectl_complete-kmoot`
+once, as the completion paragraph under [First use](#first-use) says.
 
 ### From a release
 

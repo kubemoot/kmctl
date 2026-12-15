@@ -3,6 +3,12 @@
 #   codeql          CodeQL for the chosen languages (codeql.yaml)
 #   fuzz            every Go native fuzz target, briefly (fuzz.yaml)
 #   public-safety   names of one install and secrets in the tracked files and the history
+#   platforms       the plugin's own code on six hosted platforms (Linux, macOS and Windows, amd64 and arm64): the
+#                   real pinned helm and kind are fetched and checked against their publishers' checksums, and a real
+#                   `install --dry-run` prints its plan and fetches nothing. No cluster: the hosted macOS and Windows
+#                   runners run no Linux containers, so the full Windows install is a hand run at the release walkthrough.
+#   krew            the plugin installed through krew from a GoReleaser snapshot, on the same six platforms (krew-index
+#                   is never contacted)
 #   e2e             kmoot against the Kubemoot operator in a kind cluster (scripts/e2e-kind.sh),
 #                   on the newest Kubemoot release candidate (the next release), not the last final.
 #                   A homelab runner exports the candidate from Harbor (candidate jobs, one per
@@ -34,6 +40,14 @@ on:
         default: true
       e2e:
         description: Run the kind end-to-end test (a full run needs it)
+        type: boolean
+        default: true
+      platforms:
+        description: Run the six-platform tests of the pinned tools and the install dry run (a full run needs them)
+        type: boolean
+        default: true
+      krew:
+        description: Run the six-platform krew install test (a full run needs it)
         type: boolean
         default: true
       kubemoot_version:
@@ -78,6 +92,8 @@ jobs:
           LANGUAGES: ${{ inputs.codeql_languages }}
           E2E: ${{ inputs.e2e }}
           FUZZ: ${{ inputs.fuzz }}
+          PLATFORMS: ${{ inputs.platforms }}
+          KREW: ${{ inputs.krew }}
         run: |
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           full=true
@@ -87,6 +103,8 @@ jobs:
           done
           [ "${E2E}" = true ] || full=false
           [ "${FUZZ}" = true ] || full=false
+          [ "${PLATFORMS}" = true ] || full=false
+          [ "${KREW}" = true ] || full=false
           echo "full=${full}" >> "$GITHUB_OUTPUT"
           echo "Staging $(git rev-parse HEAD) (full run: ${full})"
 
@@ -273,6 +291,104 @@ jobs:
           path: ${{ runner.temp }}/e2e-target/e2e-target.txt
           if-no-files-found: error
 
+  # The medium-tier platform tests: kmoot's own code on the six hosted platforms. Every cell is independent
+  # (fail-fast off), so one platform's failure never hides another's. It fetches the real pinned helm and kind (a
+  # Renovate bump without new sums fails here), runs them, checks the cache, and runs a real `install --dry-run` with no
+  # helm or kind on PATH. windows-11-arm has no pinned kind: the test expects the documented refusal there, not a
+  # download. No Docker, no cluster. The timeouts in the tests are safety nets (a first run of a fresh .exe can wait on
+  # a virus scan); this job's own limit is one more.
+  platforms:
+    name: platforms (${{ matrix.runner }})
+    needs: plan
+    if: inputs.platforms
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the staged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Test the pinned tools and the install dry run on this platform
+        shell: bash
+        env:
+          # setup-go installed the toolchain go.mod asks for; never download another one.
+          GOTOOLCHAIN: local
+        run: go test -tags medium -count=1 -v -run '^TestReal' ./internal/toolcache/ .
+
+  # The plugin installed through krew from a GoReleaser snapshot, on the six platforms of the krew manifest
+  # (scripts/krew-install-test.sh): krew's own install of the real archive (the .zip and .exe on Windows), the
+  # stamped version, the `kubectl kmoot` prefix in the help, and the uninstall. krew-index is never contacted.
+  krew:
+    name: krew (${{ matrix.runner }})
+    needs: plan
+    if: inputs.krew
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-latest, goos: linux, goarch: amd64}
+          - {runner: ubuntu-24.04-arm, goos: linux, goarch: arm64}
+          - {runner: macos-latest, goos: darwin, goarch: arm64}
+          - {runner: macos-15-intel, goos: darwin, goarch: amd64}
+          - {runner: windows-latest, goos: windows, goarch: amd64}
+          - {runner: windows-11-arm, goos: windows, goarch: arm64}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the staged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # GoReleaser is built by Go from a pinned version of its module, which Go checks against the checksum database.
+      - name: Install GoReleaser
+        shell: bash
+        env:
+          GOTOOLCHAIN: local
+        run: go install github.com/goreleaser/goreleaser/v2@v2.18.2
+
+      # A fixed v-prefixed tag: the archive names carry it and the krew manifest renders its addresses from it, whatever
+      # tags this checkout has. The snapshot builds the six archives of the manifest and signs and publishes nothing.
+      - name: Build the snapshot
+        shell: bash
+        env:
+          GOTOOLCHAIN: local
+          GORELEASER_CURRENT_TAG: v0.0.0-krew-test
+        run: |
+          # go install puts the program in GOPATH/bin, which a hosted runner does not put on PATH.
+          "$(go env GOPATH)/bin/goreleaser" release --snapshot --skip=sign,publish,announce --clean
+
+      - name: Install the plugin through krew
+        shell: bash
+        env:
+          GOTOOLCHAIN: local
+          KREW_TEST_GOOS: ${{ matrix.goos }}
+          KREW_TEST_GOARCH: ${{ matrix.goarch }}
+        run: bash scripts/krew-install-test.sh dist
+
   # The public-safety scan: no name that belongs to one install and no secret in a tracked file,
   # and no gitleaks finding anywhere in the history (the allowlist is .public-safety-allow, the
   # reviewed fixtures are in .gitleaksignore). Runs in every Staging run.
@@ -294,7 +410,7 @@ jobs:
 
   # Records the verdict on the commit. A full run records "staging"; a subset "staging/partial".
   record:
-    needs: [plan, codeql, fuzz, candidate, candidate-arm64, e2e, public-safety]
+    needs: [plan, codeql, fuzz, candidate, candidate-arm64, e2e, platforms, krew, public-safety]
     if: always()
     runs-on: ubuntu-latest
     permissions:
