@@ -86,35 +86,44 @@ func TestDistSHAReadsNothingOutsideDist(t *testing.T) {
 	}
 }
 
+func writeMetadata(t *testing.T, body string) string {
+	t.Helper()
+	dist := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dist, "metadata.json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dist
+}
+
 func TestReadMetadata(t *testing.T) {
 	for name, c := range map[string]struct {
-		body    string
-		want    Metadata
-		wantErr string
+		body string
+		want Metadata
 	}{
-		"a snapshot":     {`{"project_name":"kmctl","tag":"v0.98.0-rc.5","version":"0.98.1-SNAPSHOT-abc"}`, Metadata{"v0.98.0-rc.5", "0.98.1-SNAPSHOT-abc"}, ""},
-		"no tag":         {`{"version":"1.0.0"}`, Metadata{}, "no tag or no version"},
-		"no version":     {`{"tag":"v1.0.0"}`, Metadata{}, "no tag or no version"},
-		"not json":       {`tag: v1`, Metadata{}, "metadata.json"},
-		"an empty file":  {``, Metadata{}, "metadata.json"},
-		"another shape":  {`[]`, Metadata{}, "metadata.json"},
-		"extra fields":   {`{"tag":"v1.0.0","version":"1.0.0","commit":"x"}`, Metadata{"v1.0.0", "1.0.0"}, ""},
-		"numbers as tag": {`{"tag":1,"version":"1"}`, Metadata{}, "metadata.json"},
+		"a snapshot":   {`{"project_name":"kmctl","tag":"v0.98.0-rc.5","version":"0.98.1-SNAPSHOT-abc"}`, Metadata{"v0.98.0-rc.5", "0.98.1-SNAPSHOT-abc"}},
+		"extra fields": {`{"tag":"v1.0.0","version":"1.0.0","commit":"x"}`, Metadata{"v1.0.0", "1.0.0"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			dist := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dist, "metadata.json"), []byte(c.body), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			got, err := ReadMetadata(dist)
-			if c.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
-					t.Fatalf("want %q, got %v", c.wantErr, err)
-				}
-				return
-			}
+			got, err := ReadMetadata(writeMetadata(t, c.body))
 			if err != nil || got != c.want {
 				t.Fatalf("%+v %v", got, err)
+			}
+		})
+	}
+}
+
+func TestReadMetadataRefusesWhatIsNotAGoReleaserBuild(t *testing.T) {
+	for name, c := range map[string]struct{ body, wantErr string }{
+		"no tag":         {`{"version":"1.0.0"}`, "no tag or no version"},
+		"no version":     {`{"tag":"v1.0.0"}`, "no tag or no version"},
+		"not json":       {`tag: v1`, "metadata.json"},
+		"an empty file":  {``, "metadata.json"},
+		"another shape":  {`[]`, "metadata.json"},
+		"numbers as tag": {`{"tag":1,"version":"1"}`, "metadata.json"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ReadMetadata(writeMetadata(t, c.body)); err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("want %q, got %v", c.wantErr, err)
 			}
 		})
 	}
