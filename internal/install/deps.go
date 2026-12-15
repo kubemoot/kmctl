@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/kubemoot/kmctl/internal/accel"
@@ -25,6 +26,8 @@ type Deps struct {
 	Notice func(label, text string)
 	// Platforms asks a registry which platforms an image lists; nil means no lookup, and an arm64-only target is refused.
 	Platforms PlatformLookup
+	platMu    sync.Mutex
+	platCache map[string]platformAnswer
 	ReadFile  func(string) ([]byte, error)
 	// Log records failed commands with their whole output; nil when nothing is recorded.
 	Log  *CommandLog

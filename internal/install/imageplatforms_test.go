@@ -3,9 +3,11 @@ package install
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
@@ -20,16 +22,17 @@ func TestOperatorImageRef(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		o    Options
+		ver  string
 		want string
 	}{
-		{"the newest published release", Options{}, "ghcr.io/kubemoot/kubemoot-operator:latest"},
-		{"a chosen release", Options{Version: "0.99.1"}, "ghcr.io/kubemoot/kubemoot-operator:0.99.1"},
-		{"a source registry", Options{Source: "oci://registry.example/proj/", Version: "1.2.3"}, "registry.example/proj/kubemoot-operator:1.2.3"},
-		{"a chart reference that names its project", Options{Chart: "oci://registry.example/proj/charts/kubemoot-operator"}, "registry.example/proj/kubemoot-operator:latest"},
-		{"a chart reference that does not say where the images are", Options{Chart: "oci://registry.example/other"}, ""},
-		{"a chart on disk", Options{Chart: "/tmp/chart.tgz"}, ""},
+		{"a release", Options{}, "0.99.1", "ghcr.io/kubemoot/kubemoot-operator:0.99.1"},
+		{"no release known", Options{}, "", ""},
+		{"a source registry", Options{Source: "oci://registry.example/proj/"}, "1.2.3", "registry.example/proj/kubemoot-operator:1.2.3"},
+		{"a chart reference that names its project", Options{Chart: "oci://registry.example/proj/charts/kubemoot-operator"}, "1.0.0", "registry.example/proj/kubemoot-operator:1.0.0"},
+		{"a chart reference that does not say where the images are", Options{Chart: "oci://registry.example/other"}, "1.0.0", ""},
+		{"a chart on disk", Options{Chart: "/tmp/chart.tgz"}, "1.0.0", ""},
 	} {
-		if got := operatorImageRef(tc.o); got != tc.want {
+		if got := operatorImageRef(tc.o, tc.ver); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -39,6 +42,9 @@ func TestOperatorImageRef(t *testing.T) {
 func lookup(platforms []string, err error) PlatformLookup {
 	return func(context.Context, string) ([]string, error) { return platforms, err }
 }
+
+// img is an image resolver that always names ref.
+func img(ref string) func(context.Context) string { return func(context.Context) string { return ref } }
 
 func TestArmRefusedAsksTheRegistry(t *testing.T) {
 	both := []string{platformAMD64, platformARM64}
@@ -59,7 +65,7 @@ func TestArmRefusedAsksTheRegistry(t *testing.T) {
 	} {
 		var notes []string
 		d := &Deps{Platforms: tc.look, Notice: func(label, text string) { notes = append(notes, label+": "+text) }}
-		if got := d.armRefused(context.Background(), tc.image); got != tc.refused {
+		if got := d.armRefused(context.Background(), img(tc.image)); got != tc.refused {
 			t.Errorf("%s: refused %v, want %v", tc.name, got, tc.refused)
 		}
 		joined := strings.Join(notes, "\n")
@@ -75,11 +81,11 @@ func TestArmRefusedAsksTheRegistry(t *testing.T) {
 func TestListsBothSilencesTheAmd64OnlyWarnings(t *testing.T) {
 	both := []string{platformAMD64, platformARM64}
 	d := &Deps{Platforms: lookup(both, nil)}
-	expect(t, d.listsBoth(context.Background(), "x/y:1"), "an index with both is native on both")
-	expect(t, !(&Deps{Platforms: lookup([]string{platformAMD64}, nil)}).listsBoth(context.Background(), "x/y:1"), "amd64 only is not")
-	expect(t, !(&Deps{Platforms: lookup(both, errors.New("down"))}).listsBoth(context.Background(), "x/y:1"), "an unreadable registry is not")
-	expect(t, !(&Deps{}).listsBoth(context.Background(), "x/y:1"), "no lookup is not")
-	expect(t, !d.listsBoth(context.Background(), ""), "images in no registry are not")
+	expect(t, d.listsBoth(context.Background(), img("x/y:1")), "an index with both is native on both")
+	expect(t, !(&Deps{Platforms: lookup([]string{platformAMD64}, nil)}).listsBoth(context.Background(), img("x/y:1")), "amd64 only is not")
+	expect(t, !(&Deps{Platforms: lookup(both, errors.New("down"))}).listsBoth(context.Background(), img("x/y:1")), "an unreadable registry is not")
+	expect(t, !(&Deps{}).listsBoth(context.Background(), img("x/y:1")), "no lookup is not")
+	expect(t, !d.listsBoth(context.Background(), img("")), "images in no registry are not")
 }
 
 func TestArm64ClusterIsAcceptedWhenTheImagesListArm64(t *testing.T) {
@@ -95,7 +101,7 @@ func TestArm64ClusterIsAcceptedWhenTheImagesListArm64(t *testing.T) {
 		rig := newRig(t, "ollama-local", depsOpts{})
 		rig.kube.clusters["prod"] = newTestCluster(t, clusterOpts{archs: []string{"arm64"}})
 		rig.Platforms = tc.look
-		_, _, err := rig.PreflightImage(t.Context(), "prod", nil, "ghcr.io/kubemoot/kubemoot-operator:1.0.0")
+		_, _, err := rig.PreflightImage(t.Context(), "prod", nil, img("ghcr.io/kubemoot/kubemoot-operator:1.0.0"))
 		if got := errors.Is(err, errArm64); got != tc.refused {
 			t.Errorf("%s: refused %v (%v), want %v", tc.name, got, err, tc.refused)
 		}
@@ -143,4 +149,38 @@ func TestRegistryPlatformsReadsAnIndexAndASingleImage(t *testing.T) {
 	srv.Close()
 	_, err = RegistryPlatforms(t.Context(), host+"/kubemoot/both:1")
 	expect(t, err != nil, "an unreachable registry is an error")
+}
+
+func TestPlatformsAreAskedOncePerImage(t *testing.T) {
+	calls := 0
+	d := &Deps{Platforms: func(context.Context, string) ([]string, error) {
+		calls++
+		return []string{platformAMD64, platformARM64}, nil
+	}}
+	for range 3 {
+		expect(t, !d.armRefused(t.Context(), img("x/y:1")), "arm64 is listed")
+		expect(t, d.listsBoth(t.Context(), img("x/y:1")), "both are listed")
+	}
+	expect(t, calls == 1, "one round trip for one image, got %d", calls)
+	d.listsBoth(t.Context(), img("x/z:2"))
+	expect(t, calls == 2, "another image is another question, got %d", calls)
+}
+
+func TestARegistryThatNeverAnswersWarnsAndGoesOn(t *testing.T) {
+	done := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-done:
+		}
+	}))
+	defer srv.Close()
+	defer close(done)
+	var notes []string
+	d := &Deps{Platforms: RegistryPlatforms, Notice: func(_, text string) { notes = append(notes, text) }}
+	start := time.Now()
+	refused := d.armRefused(t.Context(), img(strings.TrimPrefix(srv.URL, "http://")+"/kubemoot/kubemoot-operator:1.0.0"))
+	expect(t, !refused, "an unanswered lookup is not a refusal")
+	expect(t, time.Since(start) < platformLookupTimeout+3*time.Second, "the lookup was bounded, took %v", time.Since(start))
+	expect(t, len(notes) == 1 && strings.Contains(notes[0], "going on"), "one note, got %v", notes)
 }

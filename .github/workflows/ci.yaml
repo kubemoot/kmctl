@@ -35,6 +35,7 @@ jobs:
           bash .github/scripts/test-e2e-target.sh
           bash .github/scripts/test-fuzz-targets.sh
           bash .github/scripts/test-install-kubectl.sh
+          bash .github/scripts/test-remove-from-path.sh
           scripts/e2e-kind.test.sh
 
       # The pinned helm and kind checksums in internal/toolcache/pins.go must equal the ones the

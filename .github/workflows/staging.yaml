@@ -208,11 +208,7 @@ jobs:
         run: bash .github/scripts/install-kubectl.sh
 
       - name: Remove the preinstalled kind and helm from PATH
-        run: |
-          for t in kind helm; do
-            while p="$(command -v "${t}")"; do sudo rm -f "${p}"; done
-          done
-          ! command -v kind && ! command -v helm
+        run: bash .github/scripts/remove-from-path.sh kind helm
 
       - name: Download the exported candidate
         if: needs.plan.outputs.mode == 'candidate'
