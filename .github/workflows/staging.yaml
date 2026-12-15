@@ -128,19 +128,19 @@ jobs:
   # Harbor is reachable only from the homelab runners (the Cilium Gateway hostAlias, plain HTTP), so
   # kubemoot's reusable workflow exports the Kubemoot release candidate there and the hosted e2e job
   # tests the export. One copy of the export, shared with Publish Release.
-  # Pinned to kubemoot main (kubemoot#786); the uses: pin and ref move together.
+  # Pinned to kubemoot main (kubemoot#838); the uses: pin and ref move together.
   candidate:
     needs: plan
     if: inputs.e2e && needs.plan.outputs.mode == 'candidate'
     permissions:
       contents: read
       statuses: read # the reusable workflow's job asks for it
-    uses: kubemoot/kubemoot/.github/workflows/export-candidate.yaml@d92975cb8017f92625381cf3d2477a8a5ea7b596
+    uses: kubemoot/kubemoot/.github/workflows/export-candidate.yaml@e84686e4f86f8f6a631039f8c0b370d6ace05f2f
     with:
       rc_tag: ${{ needs.plan.outputs.rc_tag }}
       format: tarball
       artifact: e2e-candidate
-      ref: d92975cb8017f92625381cf3d2477a8a5ea7b596
+      ref: e84686e4f86f8f6a631039f8c0b370d6ace05f2f
       require_staging: false
       run_tests: true
     secrets:
@@ -155,13 +155,13 @@ jobs:
     permissions:
       contents: read
       statuses: read # the reusable workflow's job asks for it
-    uses: kubemoot/kubemoot/.github/workflows/export-candidate.yaml@d92975cb8017f92625381cf3d2477a8a5ea7b596
+    uses: kubemoot/kubemoot/.github/workflows/export-candidate.yaml@e84686e4f86f8f6a631039f8c0b370d6ace05f2f
     with:
       rc_tag: ${{ needs.plan.outputs.rc_tag }}
       format: tarball
       platform: linux/arm64
       artifact: e2e-candidate-arm64
-      ref: d92975cb8017f92625381cf3d2477a8a5ea7b596
+      ref: e84686e4f86f8f6a631039f8c0b370d6ace05f2f
       require_staging: false
       run_tests: false # the amd64 export ran them
     secrets:
