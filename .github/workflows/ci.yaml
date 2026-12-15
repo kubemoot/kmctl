@@ -37,6 +37,9 @@ jobs:
           bash .github/scripts/test-install-kubectl.sh
           bash .github/scripts/test-remove-from-path.sh
           bash .github/scripts/test-krew-bump-plan.sh
+          bash .github/scripts/test-run-krew-release-bot.sh
+          bash .github/scripts/test-pin-lib.sh
+          bash .github/scripts/test-goreleaser-pin.sh
           scripts/e2e-kind.test.sh
 
       # The pinned helm and kind checksums in internal/toolcache/pins.go must equal the ones the

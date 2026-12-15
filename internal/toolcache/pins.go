@@ -10,6 +10,10 @@ import (
 
 // The pinned tools. Versions and checksums live only in this file. Each checksum is the SHA-256 of the file that is
 // downloaded (helm: the archive; kind: the binary), copied from the publisher's own .sha256sum file.
+//
+// Pins of the CI scripts live beside them, each by version and sha256 or by digest: kubectl
+// (.github/scripts/install-kubectl.sh), krew (scripts/krew-install-test.sh) and the krew-release-bot image
+// (.github/scripts/run-krew-release-bot.sh, by digest, never by tag).
 const (
 	// renovate: datasource=github-releases depName=helm/helm
 	helmVersion = "v4.3.3"
