@@ -353,6 +353,15 @@ jobs:
     permissions:
       contents: read
     steps:
+      # The same GoReleaser installer and version as Publish Release (Renovate bumps both lines together), installed
+      # before the staged commit is checked out, so no code of that commit runs before an action that touches the tool cache.
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          # renovate: datasource=github-releases depName=goreleaser/goreleaser
+          version: v2.18.2
+          install-only: true
+
       - name: Checkout the staged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -365,14 +374,6 @@ jobs:
           go-version-file: go.mod
           # No cache: this job runs a commit chosen at dispatch, which must not write the cache main's runs read.
           cache: false
-
-      # The same GoReleaser installer and version as Publish Release (Renovate bumps both lines together).
-      - name: Install GoReleaser
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          # renovate: datasource=github-releases depName=goreleaser/goreleaser
-          version: v2.18.2
-          install-only: true
 
       # A fixed v-prefixed tag: the archive names carry it and the krew manifest renders its addresses from it, whatever
       # tags this checkout has. The snapshot builds the six archives of the manifest and signs and publishes nothing.
