@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,10 +15,6 @@ import (
 	"path/filepath"
 	"text/template"
 )
-
-// ZeroSHA stands in for the checksum of an archive that was not built (a single-platform snapshot): a well-formed
-// sha256 that matches no file.
-const ZeroSHA = "0000000000000000000000000000000000000000000000000000000000000000"
 
 // SHAFunc finds the sha256 of the archive at uri, the address after the tag was put in.
 type SHAFunc func(uri string) (string, error)
@@ -30,14 +25,10 @@ func FixedSHA(sum string) SHAFunc {
 }
 
 // DistSHA hashes the file of the same name in dist, as the bot hashes the download. An archive that is not in dist is an
-// error, or ZeroSHA when missingOK (a snapshot built for one platform).
-func DistSHA(dist string, missingOK bool) SHAFunc {
+// error.
+func DistSHA(dist string) SHAFunc {
 	return func(uri string) (string, error) {
-		sum, err := FileSHA256(filepath.Join(dist, path.Base(uri)))
-		if errors.Is(err, os.ErrNotExist) && missingOK {
-			return ZeroSHA, nil
-		}
-		return sum, err
+		return FileSHA256(filepath.Join(dist, path.Base(uri)))
 	}
 }
 

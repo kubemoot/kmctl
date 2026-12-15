@@ -1,7 +1,7 @@
 // Command krewrender renders the krew manifest template for a GoReleaser build in dist/, or prints one field of its
 // metadata. scripts/krew-install-test.sh and the Publish Release dry run call it; the rendering is internal/krewtmpl.
 //
-//	krewrender render -template .krew.yaml -dist dist -out kmoot.yaml [-missing-ok] [-tag vX.Y.Z]
+//	krewrender render -template .krew.yaml -dist dist -out kmoot.yaml [-tag vX.Y.Z]
 //	krewrender metadata -dist dist tag|version
 package main
 
@@ -49,7 +49,6 @@ func render(args []string, stdout io.Writer) error {
 	dist := fs.String(flagDist, "dist", "the GoReleaser output directory holding the archives and metadata.json")
 	out := fs.String("out", "", "the manifest to write (default: standard output)")
 	tag := fs.String("tag", "", "the release tag (default: the tag in metadata.json)")
-	missingOK := fs.Bool("missing-ok", false, "an archive that was not built gets a zero checksum instead of an error")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -64,7 +63,7 @@ func render(args []string, stdout io.Writer) error {
 		}
 		*tag = m.Tag
 	}
-	rendered, err := krewtmpl.Render(string(text), *tag, krewtmpl.DistSHA(*dist, *missingOK))
+	rendered, err := krewtmpl.Render(string(text), *tag, krewtmpl.DistSHA(*dist))
 	if err != nil {
 		return err
 	}
