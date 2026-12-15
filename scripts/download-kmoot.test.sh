@@ -214,6 +214,11 @@ add_cosign
 run
 check "with cosign the checksums signature is verified against the release workflow" \
   '[ $rc = 0 ] && grep -q "cosign verify-blob" "$log" && grep -q "certificate-identity-regexp .*(kmctl|kmoot).*publish-release.*yaml@refs/heads/main" "$log" && grep -q "certificate-oidc-issuer https://token.actions.githubusercontent.com" "$log" && installed'
+fresh_env cosign-identities
+add_cosign
+run
+check "the certificate identity pins the kubemoot org and the kmctl or kmoot repository" \
+  'regexp="$(grep -o "certificate-identity-regexp [^ ]*" "$log" | head -1 | cut -d" " -f2)"; [ -n "$regexp" ] && echo "https://github.com/kubemoot/kmoot/.github/workflows/publish-release.yaml@refs/heads/main" | grep -Eq "$regexp" && ! echo "https://github.com/kubemoot/other/.github/workflows/publish-release.yaml@refs/heads/main" | grep -Eq "$regexp" && ! echo "https://github.com/otherorg/kmoot/.github/workflows/publish-release.yaml@refs/heads/main" | grep -Eq "$regexp" && ! echo "https://github.com/otherorg/other/.github/workflows/publish-release.yaml@refs/heads/main" | grep -Eq "$regexp"'
 fresh_env cosign-fails
 add_cosign
 run FAKE_COSIGN_RC=1
