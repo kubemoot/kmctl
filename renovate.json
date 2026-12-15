@@ -56,12 +56,12 @@
     },
     {
       "customType": "regex",
-      "description": "The GoReleaser version in Publish Release and the Staging krew job",
+      "description": "The GoReleaser version in Publish Release and the Staging krew job, which install it the same way",
       "managerFilePatterns": [
         "/^\\.github/workflows/(publish-release|staging)\\.ya?ml$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\n\\s+(?:version|GORELEASER_VERSION): (?<currentValue>v[^\\s]+)"
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>[^\\s]+)\\n\\s+version: (?<currentValue>v[^\\s]+)"
       ]
     }
   ]
