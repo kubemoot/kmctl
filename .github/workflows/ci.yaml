@@ -36,6 +36,7 @@ jobs:
           bash .github/scripts/test-fuzz-targets.sh
           bash .github/scripts/test-install-kubectl.sh
           bash .github/scripts/test-remove-from-path.sh
+          bash .github/scripts/test-krew-bump-plan.sh
           scripts/e2e-kind.test.sh
 
       # The pinned helm and kind checksums in internal/toolcache/pins.go must equal the ones the
@@ -61,6 +62,10 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
+      # The krew install test script, with fakes in place of kubectl, krew and the downloads (no network).
+      - name: Test the krew install test script
+        run: scripts/krew-install-test.test.sh
+
       # The linter binary is built once per Makefile pin (GOLANGCI_LINT_VERSION) and kept.
       - name: Cache the linter
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -75,6 +80,34 @@ jobs:
           # setup-go installed the toolchain go.mod asks for; never download another one.
           GOTOOLCHAIN: local
         run: make verify
+
+  # kmoot's own code on Windows, on every change: path, .exe, zip and rename-over-a-running-program bugs show here, in
+  # Go tests that need no Docker, no cluster and no network (the toolcache fetches against a local server). It proves
+  # the plugin's code on Windows, not an install into a cluster: GitHub's Windows runners run no Linux containers, so
+  # the full Windows install is a hand run at the release walkthrough. Hosted runner on every event, so a fork's pull
+  # request and a push run the same machine.
+  windows-short:
+    name: Windows short tests
+    runs-on: windows-latest
+    timeout-minutes: 20 # a safety net; the job takes minutes
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Test the toolcache, the install and the commands on Windows
+        shell: bash
+        env:
+          # setup-go installed the toolchain go.mod asks for; never download another one.
+          GOTOOLCHAIN: local
+        run: go test -short -count=1 ./internal/toolcache/... ./internal/install/... ./internal/cmd/...
 
   # Everything `kubectl kmoot crew init` writes must apply to the Kubemoot API (strict field
   # validation, read back whole). Against Kubemoot main, so a CRD change that breaks
