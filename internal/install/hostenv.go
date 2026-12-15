@@ -46,7 +46,11 @@ func OllamaHostURL(value string) (string, bool) {
 	if strings.ContainsAny(host, " \t@?#%") {
 		return "", false
 	}
-	return scheme + schemeSeparator + net.JoinHostPort(clientHost(host), port), true
+	base := scheme + schemeSeparator + net.JoinHostPort(clientHost(host), port)
+	if u, err := url.Parse(base); err != nil || u.Hostname() == "" {
+		return "", false // a control character or another byte no URL can carry
+	}
+	return base, true
 }
 
 // splitHostPort is the host and port of hostport, with the default port when it names none or a bad one.
