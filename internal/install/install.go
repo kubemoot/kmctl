@@ -239,7 +239,7 @@ func toolURL(tool string) string {
 // machine's free memory; an existing context against the cluster's allocatable memory and what it offers.
 func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReading, error) {
 	if !t.New {
-		cluster, reading, err := in.D.Preflight(ctx, t.Context, in.mayRerun(ctx, t.Context))
+		cluster, reading, err := in.D.PreflightImage(ctx, t.Context, in.mayRerun(ctx, t.Context), operatorImageRef(in.O))
 		return cluster, reading, in.rerunWithoutRecord(err, t.Context)
 	}
 	if in.toolMissing(toolDocker) {
@@ -256,7 +256,7 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if err != nil {
 		return nil, reading, err
 	}
-	if _, refuse := in.D.kindArch(ctx); refuse {
+	if _, refuse := in.D.kindArch(ctx); refuse && in.D.armRefused(ctx, operatorImageRef(in.O)) {
 		return nil, reading, refuseARM("the Docker engine here and a new kind cluster's nodes")
 	}
 	return nil, reading, in.checkKindName(ctx, t.KindName)
