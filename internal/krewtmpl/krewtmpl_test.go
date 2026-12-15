@@ -63,20 +63,15 @@ func TestDistSHAHashesTheArchiveOfTheSameName(t *testing.T) {
 	if err != nil || len(want) != 64 {
 		t.Fatalf("%q %v", want, err)
 	}
-	got, err := DistSHA(dist, false)(urlPrefix + testTag + "/" + archiveTA)
+	got, err := DistSHA(dist)(urlPrefix + testTag + "/" + archiveTA)
 	if err != nil || got != want {
 		t.Fatalf("got %q %v, want %q", got, err, want)
 	}
 }
 
 func TestDistSHAMissingArchive(t *testing.T) {
-	uri := urlPrefix + testTag + "/" + archiveTA
-	if _, err := DistSHA(t.TempDir(), false)(uri); !errors.Is(err, os.ErrNotExist) {
+	if _, err := DistSHA(t.TempDir())(urlPrefix + testTag + "/" + archiveTA); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a missing archive is an error: %v", err)
-	}
-	got, err := DistSHA(t.TempDir(), true)(uri)
-	if err != nil || got != ZeroSHA || len(ZeroSHA) != 64 {
-		t.Fatalf("missing-ok gives the zero sum: %q %v", got, err)
 	}
 }
 
@@ -86,7 +81,7 @@ func TestDistSHAReadsNothingOutsideDist(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The address's last element is the file name; a path in front of it never leaves dist.
-	if _, err := DistSHA(t.TempDir(), false)("https://example.test/../../" + filepath.ToSlash(outside) + "/evil"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := DistSHA(t.TempDir())("https://example.test/../../" + filepath.ToSlash(outside) + "/evil"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("only dist is read: %v", err)
 	}
 }

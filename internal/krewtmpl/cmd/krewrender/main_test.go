@@ -44,23 +44,24 @@ func TestRenderUsesTheTagOfTheBuildAndTheRealSum(t *testing.T) {
 		t.Fatal(err)
 	}
 	// sha256 of "zip bytes"
-	if got := out.String(); !strings.HasPrefix(got, "uri: uri: https://example.test/v9.8.7/"+archive+"\n    sha256: ") || strings.Contains(got, strings.Repeat("0", 64)) {
+	if got := out.String(); !strings.HasPrefix(got, "uri: uri: https://example.test/v9.8.7/"+archive+"\n    sha256: ") {
 		t.Errorf("rendered %q", got)
 	}
 }
 
-func TestRenderWritesTheFileAndHonoursTagAndMissingOK(t *testing.T) {
+func TestRenderWritesTheFileAndHonoursTheTag(t *testing.T) {
 	dist, template := build(t, false)
 	out := filepath.Join(t.TempDir(), "kmoot.yaml")
 	if err := run([]string{"render", "-template", template, flagDistS, dist, "-out", out}, new(bytes.Buffer)); err == nil {
-		t.Fatal("a missing archive must fail without -missing-ok")
+		t.Fatal("a missing archive must fail")
 	}
-	args := []string{"render", "-template", template, flagDistS, dist, "-out", out, "-missing-ok", "-tag", "v1.0.0"}
+	write(t, filepath.Join(dist, "a_v1.0.0.zip"), "other zip bytes")
+	args := []string{"render", "-template", template, flagDistS, dist, "-out", out, "-tag", "v1.0.0"}
 	if err := run(args, new(bytes.Buffer)); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(out)
-	if !strings.Contains(string(data), "https://example.test/v1.0.0/a_v1.0.0.zip") || !strings.Contains(string(data), strings.Repeat("0", 64)) {
+	if !strings.Contains(string(data), "https://example.test/v1.0.0/a_v1.0.0.zip\n    sha256: ") {
 		t.Errorf("manifest %q", data)
 	}
 }
