@@ -426,7 +426,12 @@ func extract(downloaded string, src Source, exe string, w io.Writer) error {
 	return fmt.Errorf("unknown archive kind %q", src.Archive)
 }
 
-var errMissingMember = errors.New("program not found in the archive")
+var (
+	errMissingMember = errors.New("program not found in the archive")
+	// errNotRegular is a member that carries the program's name but is a link or a directory: its content would be a
+	// path, not a program.
+	errNotRegular = errors.New("the archive member is not a regular file")
+)
 
 func extractTgz(file, member string, w io.Writer) error {
 	f, err := os.Open(file)
@@ -463,6 +468,9 @@ func extractZip(file, member string, w io.Writer) error {
 	for _, zf := range zr.File {
 		if path.Clean(zf.Name) != member {
 			continue
+		}
+		if !zf.Mode().IsRegular() {
+			return fmt.Errorf("%w: %s", errNotRegular, member)
 		}
 		rc, err := zf.Open()
 		if err != nil {
