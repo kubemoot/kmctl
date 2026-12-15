@@ -1,11 +1,11 @@
 # Architecture rules
 
-kmctl's own architecture, written as rules and enforced by fitness functions that run in CI. A rule is a
+kmoot's own architecture, written as rules and enforced by fitness functions that run in CI. A rule is a
 line of ADL (the Architecture Definition Language the crews' prompts use). Its fitness function is a
 script that fails a pull request that breaks the rule, naming the rule and quoting its line. The pattern,
 the four checks and the scripts that judge them are the same as in `kubemoot/architecture/`; this
-directory holds the rules that belong to kmctl (the kubemoot rule `memory-kmctl-commands` is
-`CHECKED IN kmctl`, here).
+directory holds the rules that belong to kmoot (the kubemoot rule `memory-kmoot-commands` is
+`CHECKED IN kmoot`, here).
 
 | Path | What it is | Who maintains it |
 |---|---|---|
@@ -19,9 +19,9 @@ directory holds the rules that belong to kmctl (the kubemoot rule `memory-kmctl-
 
 | Rule | What it requires | Check |
 |---|---|---|
-| `memory-kmctl-commands` | kmctl keeps its memory commands: export (crew, Moot, person), import, add, edit, delete and clear | builds kmctl and reads each command's help for the command, its documented flags and the export scopes |
-| `memory-kmctl-ompi-compliance` | kmctl keeps its OMPI export and import compliance tests and the spec fixtures, and they pass | the named tests exist, the fixtures exist, `go test -run TestOMPICompliance_` passes |
-| `moot-kmctl-commands` | kmctl keeps its moot commands: list (with --output), create (with --namespace-pattern and --dry-run) and delete (with --yes and --dry-run) | builds kmctl and reads each command's help for the command and its documented flags |
+| `memory-kmoot-commands` | kmoot keeps its memory commands: export (crew, Moot, person), import, add, edit, delete and clear | builds kmoot and reads each command's help for the command, its documented flags and the export scopes |
+| `memory-kmoot-ompi-compliance` | kmoot keeps its OMPI export and import compliance tests and the spec fixtures, and they pass | the named tests exist, the fixtures exist, `go test -run TestOMPICompliance_` passes |
+| `moot-kmoot-commands` | kmoot keeps its moot commands: list (with --output), create (with --namespace-pattern and --dry-run) and delete (with --yes and --dry-run) | builds kmoot and reads each command's help for the command and its documented flags |
 | `tools-pinned-not-path` | kmoot runs only its pinned, checksum-checked helm and kind (or the program KUBEMOOT_HELM or KUBEMOOT_KIND names, as an absolute path), never one found on PATH, in five promises | each promise names its tests, which must exist and pass: no lookup, the resolver ignores PATH, a dry run runs neither, an override is used as given, every pin is HTTPS with a SHA-256 |
 
 ## The four checks

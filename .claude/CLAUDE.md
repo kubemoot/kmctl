@@ -63,5 +63,5 @@ ASSERT the rules live in architecture/adl/, the functions in architecture/fitnes
 ASSERT run them with `bash architecture/verify/run-all.sh` and test the checks with `bash architecture/verify/test-verify.sh`; CI runs both in .github/workflows/architecture.yaml
 ASSERT kmoot keeps its memory commands (export, import, add, edit, delete, clear) and their documented flags, and its OMPI export and import compliance tests with the spec fixtures
 NEVER remove a command, a flag, a test or a rule to make a change pass: a red function means the change is wrong
-ASSERT kmoot keeps its moot commands (list, create with --namespace-pattern, delete with --yes) and their documented flags; rule moot-kmctl-commands
+ASSERT kmoot keeps its moot commands (list, create with --namespace-pattern, delete with --yes) and their documented flags; rule moot-kmoot-commands
 WHEN a memory or moot command or flag is added THEN add it to the function's list in the same pull request

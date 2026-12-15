@@ -1,6 +1,6 @@
-# Generate the kmctl architecture fitness functions
+# Generate the kmoot architecture fitness functions
 
-> This prompt generates the executable half of kmctl's own architecture: one deterministic fitness
+> This prompt generates the executable half of kmoot's own architecture: one deterministic fitness
 > function per rule in `architecture/adl/`, the violation fixtures that prove each function fires, and the
 > shared helper. It is published as provenance. The ADL is the rule, written by the maintainers and never
 > generated. Submit this prompt to a fresh AI code-generation session in the root of the repository and
@@ -47,7 +47,7 @@ For every function write `architecture/fixtures/<id>/<case>/`, one directory per
 each a violation the function must fail on:
 
 - A directory tree used as the root: a tiny Go module (`module fixture`) whose `main.go` stands in for
-  kmctl's help, or whose `internal/cmd` holds the test files, with the one thing missing or failing.
+  kmoot's help, or whose `internal/cmd` holds the test files, with the one thing missing or failing.
 - Cover each branch of the function that can fail, not only the first: a command removed, a flag
   removed, a scope gone, a test removed, a test failing, a spec fixture missing.
 
