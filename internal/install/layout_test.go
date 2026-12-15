@@ -100,6 +100,7 @@ func endScreen(t *testing.T, width int) string {
 }
 
 func TestEndScreenGolden(t *testing.T) {
+	skipLinuxCommandsOnWindowsHost(t)
 	for _, width := range []int{80, 100, 140} {
 		checkGolden(t, fmt.Sprintf("end-%d.golden", width), endScreen(t, width))
 	}
@@ -193,7 +194,19 @@ func mustAbs(t *testing.T, p string) string {
 
 // fixed replaces the temporary directories of a run with fixed names, so a golden file does not change.
 func (r *installRig) fixed(out string) string {
-	return strings.NewReplacer(r.StateDir, "STATE_DIR", r.ConfigDir, "CONFIG_DIR").Replace(out)
+	// The separator after a directory is the host's; the goldens are written with "/".
+	return strings.NewReplacer(r.StateDir+string(filepath.Separator), "STATE_DIR/", r.ConfigDir+string(filepath.Separator), "CONFIG_DIR/",
+		r.StateDir, "STATE_DIR", r.ConfigDir, "CONFIG_DIR").Replace(out)
+}
+
+// skipLinuxCommandsOnWindowsHost skips a golden that prints a command with a path in it. The goldens are a Linux
+// user's screen (the rig's GOOS is linux), but on a Windows host filepath builds the path with backslashes, which the
+// Linux quoting then quotes: a screen no real machine shows. The Windows form is covered by selfcmd's tests.
+func skipLinuxCommandsOnWindowsHost(t *testing.T) {
+	t.Helper()
+	if filepath.Separator == '\\' {
+		t.Skip("a Windows host cannot build the Linux paths this golden prints")
+	}
 }
 
 // sectionRules are the titles of the sections of a whole install, in order; each opens with a rule.
@@ -249,6 +262,7 @@ func installTrail(t *testing.T, width int, ascii bool, failAt string) string {
 }
 
 func TestTrailGolden(t *testing.T) {
+	skipLinuxCommandsOnWindowsHost(t)
 	for _, width := range []int{80, 100, 140} {
 		checkGolden(t, fmt.Sprintf("trail-%d.golden", width), installTrail(t, width, false, ""))
 		checkGolden(t, fmt.Sprintf("trail-ascii-%d.golden", width), installTrail(t, width, true, ""))
