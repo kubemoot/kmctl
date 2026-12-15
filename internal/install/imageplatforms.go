@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -17,6 +18,10 @@ const (
 	platformAMD64    = "linux/amd64"
 	chartPathSuffix  = "/charts/kubemoot-operator"
 )
+
+// platformLookupTimeout bounds the one registry round trip of the architecture check: a registry that does not answer
+// in time is an answer that cannot be had, and the install goes on with a note.
+const platformLookupTimeout = 5 * time.Second
 
 // PlatformLookup says which platforms (os/arch, as "linux/arm64") the image at ref lists, read from its registry.
 type PlatformLookup func(ctx context.Context, ref string) ([]string, error)
@@ -60,10 +65,13 @@ func RegistryPlatforms(ctx context.Context, ref string) ([]string, error) {
 	return out, nil
 }
 
-// operatorImageRef is the operator image of the Kubemoot the install is about to put in: the chosen release, or the
-// newest published one. It is "" when the images are not in a registry the install can name (a chart on disk, or a
+// operatorImageRef is the operator image of release version (the tag the install pulls: the chart's release). It is ""
+// when version is empty, or when the images are not in a registry the install can name (a chart on disk, or a
 // chart reference that does not say where its images are).
-func operatorImageRef(o Options) string {
+func operatorImageRef(o Options, version string) string {
+	if version == "" {
+		return ""
+	}
 	base := defaultImageBase
 	switch {
 	case o.Source != "":
@@ -75,11 +83,7 @@ func operatorImageRef(o Options) string {
 		}
 		base = strings.TrimSuffix(ref, chartPathSuffix)
 	}
-	tag := o.Version
-	if tag == "" {
-		tag = "latest"
-	}
-	return fmt.Sprintf("%s/%s:%s", base, operatorImage, tag)
+	return fmt.Sprintf("%s/%s:%s", base, operatorImage, version)
 }
 
 // listsPlatform says whether the lookup found plat among the platforms.
@@ -92,21 +96,45 @@ func listsPlatform(platforms []string, plat string) bool {
 	return false
 }
 
+// platformsOf asks the registry once per image and keeps the answer, so the refusal and the warning of one install
+// share one round trip. The lookup is bounded by platformLookupTimeout.
+func (d *Deps) platformsOf(ctx context.Context, image string) ([]string, error) {
+	d.platMu.Lock()
+	defer d.platMu.Unlock()
+	if r, ok := d.platCache[image]; ok {
+		return r.platforms, r.err
+	}
+	ctx, cancel := context.WithTimeout(ctx, platformLookupTimeout)
+	defer cancel()
+	platforms, err := d.Platforms(ctx, image)
+	if d.platCache == nil {
+		d.platCache = map[string]platformAnswer{}
+	}
+	d.platCache[image] = platformAnswer{platforms, err}
+	return platforms, err
+}
+
+type platformAnswer struct {
+	platforms []string
+	err       error
+}
+
 // armRefused decides, for a target whose nodes are all arm64, whether to refuse. The registry answers: an operator image
 // that lists linux/arm64 goes on silently, one that does not is refused, and an answer that cannot be had (the registry is
-// unreachable, or the images are not in one) goes on with a note, since nothing proves the images are amd64 only. With no
-// lookup wired the images are taken to be amd64 only.
-func (d *Deps) armRefused(ctx context.Context, image string) bool {
+// unreachable or too slow, or the images are not in one) goes on with a note, since nothing proves the images are amd64
+// only. With no lookup wired the images are taken to be amd64 only. image resolves the operator image when it is needed.
+func (d *Deps) armRefused(ctx context.Context, image func(context.Context) string) bool {
 	if d.Platforms == nil {
 		return true
 	}
-	if image == "" {
+	ref := image(ctx)
+	if ref == "" {
 		d.noteArch("could not check whether the Kubemoot images support arm64 (they are not in a registry kmoot can read); going on")
 		return false
 	}
-	platforms, err := d.Platforms(ctx, image)
+	platforms, err := d.platformsOf(ctx, ref)
 	if err != nil {
-		d.noteArch(fmt.Sprintf("could not check whether %s supports arm64 (%v); going on", image, err))
+		d.noteArch(fmt.Sprintf("could not check whether %s supports arm64 (%v); going on", ref, err))
 		return false
 	}
 	return !listsPlatform(platforms, platformARM64)
@@ -114,11 +142,15 @@ func (d *Deps) armRefused(ctx context.Context, image string) bool {
 
 // listsBoth says whether the operator image runs natively on both architectures, so the emulation and mixed-node
 // warnings, which say the images are amd64 only, are not true.
-func (d *Deps) listsBoth(ctx context.Context, image string) bool {
-	if d.Platforms == nil || image == "" {
+func (d *Deps) listsBoth(ctx context.Context, image func(context.Context) string) bool {
+	if d.Platforms == nil {
 		return false
 	}
-	platforms, err := d.Platforms(ctx, image)
+	ref := image(ctx)
+	if ref == "" {
+		return false
+	}
+	platforms, err := d.platformsOf(ctx, ref)
 	return err == nil && listsPlatform(platforms, platformARM64) && listsPlatform(platforms, platformAMD64)
 }
 
@@ -126,4 +158,21 @@ func (d *Deps) noteArch(text string) {
 	if d.Notice != nil {
 		d.Notice("Architecture", text)
 	}
+}
+
+// operatorImage is the operator image the install will pull, read once: the release --version names, else the newest
+// final release (what the install picks when nobody chooses). "" when it cannot be named.
+func (in *Installer) operatorImage(ctx context.Context) string {
+	if in.imageDone {
+		return in.imageRef
+	}
+	in.imageDone = true
+	version := in.O.Version
+	if version == "" && in.D.Releases != nil {
+		if all, err := in.D.Releases.List(ctx); err == nil && len(all) > 0 {
+			version = all[0].Version
+		}
+	}
+	in.imageRef = operatorImageRef(in.O, version)
+	return in.imageRef
 }

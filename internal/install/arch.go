@@ -100,7 +100,7 @@ func (in *Installer) archWarning(ctx context.Context, t Target, c Cluster) strin
 		warn, _ = in.D.clusterArch(ctx, c, t.Context)
 	}
 	// Images that list both platforms run natively: the warnings that say they are amd64 only are not true.
-	if warn != "" && in.D.listsBoth(ctx, operatorImageRef(in.O)) {
+	if warn != "" && in.D.listsBoth(ctx, in.operatorImage) {
 		return ""
 	}
 	return warn

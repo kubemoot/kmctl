@@ -43,6 +43,8 @@ type Installer struct {
 	UI *UI
 	O  Options
 
+	imageRef   string // the operator image the install pulls, read once by operatorImage
+	imageDone  bool
 	archWarn   string            // the architecture warning of the target, "" for none
 	missing    []MissingTool     // tools a dry run found missing
 	acc        accel.Result      // what Run found on this machine
@@ -239,7 +241,7 @@ func toolURL(tool string) string {
 // machine's free memory; an existing context against the cluster's allocatable memory and what it offers.
 func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReading, error) {
 	if !t.New {
-		cluster, reading, err := in.D.PreflightImage(ctx, t.Context, in.mayRerun(ctx, t.Context), operatorImageRef(in.O))
+		cluster, reading, err := in.D.PreflightImage(ctx, t.Context, in.mayRerun(ctx, t.Context), in.operatorImage)
 		return cluster, reading, in.rerunWithoutRecord(err, t.Context)
 	}
 	if in.toolMissing(toolDocker) {
@@ -256,7 +258,7 @@ func (in *Installer) check(ctx context.Context, t Target) (Cluster, MemoryReadin
 	if err != nil {
 		return nil, reading, err
 	}
-	if _, refuse := in.D.kindArch(ctx); refuse && in.D.armRefused(ctx, operatorImageRef(in.O)) {
+	if _, refuse := in.D.kindArch(ctx); refuse && in.D.armRefused(ctx, in.operatorImage) {
 		return nil, reading, refuseARM("the Docker engine here and a new kind cluster's nodes")
 	}
 	return nil, reading, in.checkKindName(ctx, t.KindName)
