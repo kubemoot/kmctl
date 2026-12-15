@@ -1,0 +1,59 @@
+# Fuzzes every Go native fuzz target (func FuzzXxx(f *testing.F)) for fuzz_time each. The Staging
+# workflow calls it briefly (staging.yaml); a dispatch runs it longer. Pull requests and pushes to
+# main do not fuzz, but the seeds of every target run as ordinary unit tests in the Short CI
+# (make test). A new input a fuzzer finds fails the run and is uploaded as a regression seed.
+name: Fuzz
+
+on:
+  workflow_call:
+    inputs:
+      fuzz_time:
+        description: How long to fuzz each target (a Go duration).
+        type: string
+        default: 10s
+  workflow_dispatch:
+    inputs:
+      fuzz_time:
+        description: How long to fuzz each target (a Go duration).
+        type: string
+        default: 2m
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      FUZZ_TIME: ${{ inputs.fuzz_time || '2m' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # Targets are found by searching the test files, so a new fuzz test runs here without a
+      # workflow change and no package is compiled only to list its tests. Go fuzzes one
+      # target per invocation.
+      - name: Fuzz each target
+        run: bash .github/scripts/fuzz-targets.sh run "${FUZZ_TIME}"
+
+      # A failing input is written under the package's testdata/fuzz/<target>/. Keep it
+      # so it can be committed as a regression seed beside the fix.
+      - name: Upload failing fuzz inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failures
+          path: '**/testdata/fuzz/'

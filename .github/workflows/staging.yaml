@@ -1,6 +1,7 @@
 # Staging: every check that is not in the Short CI, run when a release is being staged and on
 # demand. Pull requests and pushes to main run only the Short CI; this workflow runs the rest:
 #   codeql          CodeQL for the chosen languages (codeql.yaml)
+#   fuzz            every Go native fuzz target, briefly (fuzz.yaml)
 #   public-safety   names of one install and secrets in the tracked files and the history
 #   e2e             kmoot against the Kubemoot operator in a kind cluster (scripts/e2e-kind.sh),
 #                   on the newest Kubemoot release candidate (the next release), not the last final.
@@ -25,6 +26,10 @@ on:
         description: CodeQL languages, comma-separated
         type: string
         default: 'go,javascript-typescript,actions'
+      fuzz:
+        description: Go fuzz targets (a full run needs them)
+        type: boolean
+        default: true
       e2e:
         description: Run the kind end-to-end test (a full run needs it)
         type: boolean
@@ -70,6 +75,7 @@ jobs:
         env:
           LANGUAGES: ${{ inputs.codeql_languages }}
           E2E: ${{ inputs.e2e }}
+          FUZZ: ${{ inputs.fuzz }}
         run: |
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           full=true
@@ -78,6 +84,7 @@ jobs:
             case ",${LANGUAGES// /}," in *",${l},"*) ;; *) full=false ;; esac
           done
           [ "${E2E}" = true ] || full=false
+          [ "${FUZZ}" = true ] || full=false
           echo "full=${full}" >> "$GITHUB_OUTPUT"
           echo "Staging $(git rev-parse HEAD) (full run: ${full})"
 
@@ -96,6 +103,15 @@ jobs:
           full="${FULL}"
           [ "$(sed -n 's/^mode=//p' <<<"${out}")" = candidate ] && [ -z "${VERSION}" ] || full=false
           echo "full=${full}" | tee -a "$GITHUB_OUTPUT"
+
+  fuzz:
+    needs: plan
+    if: inputs.fuzz
+    permissions:
+      contents: read
+    uses: ./.github/workflows/fuzz.yaml
+    with:
+      fuzz_time: 30s
 
   codeql:
     needs: plan
@@ -251,7 +267,7 @@ jobs:
 
   # Records the verdict on the commit. A full run records "staging"; a subset "staging/partial".
   record:
-    needs: [plan, codeql, candidate, e2e, public-safety]
+    needs: [plan, codeql, fuzz, candidate, e2e, public-safety]
     if: always()
     runs-on: ubuntu-latest
     permissions:
