@@ -368,13 +368,43 @@ func unpack(tarball []byte, dir string) error {
 	}
 }
 
+// entryTarget maps an archive entry name to a file path under dir. It refuses, on every OS, a name
+// with a backslash or NUL, an empty or dot name, and any name that is not local (absolute, a volume
+// name, or climbing out with ..), then confirms the joined path stays inside dir.
+func entryTarget(dir, name string) (string, error) {
+	outside := fmt.Errorf("the manifests archive holds a path outside itself: %s", name)
+	if strings.ContainsAny(name, "\\\x00") || hasVolumeName(name) {
+		return "", outside
+	}
+	clean := path.Clean(name)
+	local := filepath.FromSlash(clean)
+	if clean == "." || path.IsAbs(clean) || !filepath.IsLocal(local) {
+		return "", outside
+	}
+	target := filepath.Join(dir, local)
+	rel, err := filepath.Rel(dir, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", outside
+	}
+	return target, nil
+}
+
+// hasVolumeName reports a Windows drive prefix such as C:, refused on every OS so an archive
+// unpacks the same everywhere.
+func hasVolumeName(name string) bool {
+	if len(name) < 2 || name[1] != ':' {
+		return false
+	}
+	c := name[0] | 0x20
+	return c >= 'a' && c <= 'z'
+}
+
 // unpackFile writes one archive entry under dir.
 func unpackFile(r io.Reader, name, dir string) error {
-	clean := path.Clean(name)
-	if path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") {
-		return fmt.Errorf("the manifests archive holds a path outside itself: %s", name)
+	target, err := entryTarget(dir, name)
+	if err != nil {
+		return err
 	}
-	target := filepath.Join(dir, filepath.FromSlash(clean))
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return err
 	}

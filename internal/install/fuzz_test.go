@@ -50,6 +50,9 @@ func FuzzUnpack(f *testing.F) {
 	f.Add(tarball(f, tar.TypeReg, [2]string{"../escape.yaml", "x"}))
 	f.Add(tarball(f, tar.TypeReg, [2]string{"a/../../escape.yaml", "x"}))
 	f.Add(tarball(f, tar.TypeReg, [2]string{"/etc/passwd", "x"}))
+	for _, bad := range []string{"..\\x", "a\\b", "C:x", "C:\\x", "\\\\host\\share\\x", ".", ""} {
+		f.Add(tarball(f, tar.TypeReg, [2]string{bad, "x"}))
+	}
 	f.Add(tarball(f, tar.TypeSymlink, [2]string{"link", "/etc/passwd"}))
 	f.Add([]byte("not a gzip file"))
 	f.Add([]byte{})

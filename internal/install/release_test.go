@@ -405,3 +405,30 @@ func TestRedirectToADisallowedHostIsRefused(t *testing.T) {
 	expect(t, checkRedirect(nil)(&http.Request{URL: &url.URL{Scheme: "https", Host: "github.com"}}, make([]*http.Request, 10)) != nil, "11th hop allowed")
 	expect(t, checkRedirect(nil)(&http.Request{URL: &url.URL{Scheme: "https", Host: "objects.githubusercontent.com"}}, nil) == nil, "github hop refused")
 }
+
+func TestEntryTargetIsLocalOnEveryOS(t *testing.T) {
+	cases := map[string]bool{
+		"a.yaml": true, "crew/crew.yaml": true, "./a/b/c.yaml": true, "a/../b.yaml": true,
+		"../x": false, "a/../../x": false, "/abs": false, "..": false, "": false, ".": false,
+		"..\\x": false, "a\\b": false, "C:x": false, "C:\\x": false,
+		"\\\\host\\share\\x": false, "a\x00b": false,
+	}
+	for name, ok := range cases {
+		parent := t.TempDir()
+		dir := filepath.Join(parent, "out")
+		expect(t, os.Mkdir(dir, 0o700) == nil, "mkdir")
+		target, err := entryTarget(dir, name)
+		expect(t, (err == nil) == ok, "%q: err = %v", name, err)
+		if err == nil {
+			rel, relErr := filepath.Rel(dir, target)
+			expect(t, relErr == nil && filepath.IsLocal(rel), "%q: target %s is outside", name, target)
+			continue
+		}
+		expect(t, strings.Contains(err.Error(), "outside itself: "), "%q: message %v", name, err)
+		err = unpackFile(strings.NewReader("x"), name, dir)
+		expect(t, err != nil, "%q: unpackFile accepted it", name)
+		entries, _ := os.ReadDir(parent)
+		files, _ := os.ReadDir(dir)
+		expect(t, len(entries) == 1 && len(files) == 0, "%q: wrote something", name)
+	}
+}
