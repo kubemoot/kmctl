@@ -5,7 +5,7 @@
 
 # kubectl kmoot
 
-[![Latest release](https://img.shields.io/github/v/release/kubemoot/kmoot?sort=semver)](https://github.com/kubemoot/kmoot/releases/latest) [![Build status](https://github.com/kubemoot/kmoot/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/kubemoot/kmoot/actions/workflows/ci.yaml?query=branch%3Amain) [![License: Apache 2.0](https://img.shields.io/github/license/kubemoot/kmoot)](https://github.com/kubemoot/kmoot/blob/main/LICENSE) [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/kubemoot/kmoot?label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/kubemoot/kmoot)
+[![Latest release](https://img.shields.io/github/v/release/kubemoot/kmoot?sort=semver)](https://github.com/kubemoot/kmoot/releases/latest) [![Build status](https://github.com/kubemoot/kmoot/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/kubemoot/kmoot/actions/workflows/ci.yaml?query=branch%3Amain) [![License: Apache 2.0](https://img.shields.io/github/license/kubemoot/kmoot)](https://github.com/kubemoot/kmoot/blob/main/LICENSE) [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/kubemoot/kmoot?label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/kubemoot/kmoot) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18213/badge)](https://www.bestpractices.dev/projects/18213)
 
 `kubectl kmoot` is the command-line tool for working with crews and Kubemoot: the scriptable
 counterpart to [CrewForge for VS Code](https://github.com/kubemoot/vscode-crewforge). It
