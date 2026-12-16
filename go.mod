@@ -11,6 +11,7 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/coreos/go-oidc/v3 v3.22.0
+	github.com/gofrs/flock v0.13.2
 	github.com/google/go-containerregistry v0.22.1
 	github.com/kubemoot/kubemoot/operator v0.0.0-20261214071648-b001f7d0bc4e
 	github.com/sigstore/sigstore-go v1.4.1

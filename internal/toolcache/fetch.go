@@ -20,6 +20,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/gofrs/flock"
 )
 
 const (
@@ -36,6 +38,10 @@ const (
 	tempDownload  = ".download-"
 	tempProgram   = ".program-"
 	sumSuffix     = ".sha256"
+	lockSuffix    = ".lock"
+	// lockRetry is how often a waiting fetch asks the lock whether it is free; the wait ends when it is, or when the
+	// caller's context ends.
+	lockRetry = 20 * time.Millisecond
 )
 
 // Source is one downloadable file: where it is, what it must hash to, and how to get the program out of it.
@@ -160,12 +166,42 @@ func (c *Cache) Path(ctx context.Context, tool string) (string, error) {
 	return dest, nil
 }
 
-// ready verifies the cached program or fetches it.
+// ready verifies the cached program or fetches it. A program that already is the pinned one is returned without
+// touching it (replacing a file another process has open is refused on Windows). Otherwise the fetch runs under a
+// file lock on the cache entry, shared by every process, and checks again once it holds the lock: the process that
+// held it first has usually left the program in place.
 func (c *Cache) ready(ctx context.Context, tool string, src Source, dest string) error {
+	if verified(src, dest) {
+		return nil
+	}
+	unlock, err := c.lock(ctx, tool, dest)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if c.cached(src, dest) {
 		return nil
 	}
 	return c.fetch(ctx, tool, src, dest)
+}
+
+// lock takes the cross-process lock of the cache entry that holds dest and returns its release. The lock file sits
+// beside the entry's directory (it is never deleted: removing a lock file others wait on is itself a race). The wait
+// ends when the lock is free or ctx ends.
+func (c *Cache) lock(ctx context.Context, tool, dest string) (func(), error) {
+	entry := filepath.Dir(dest)
+	if err := os.MkdirAll(filepath.Dir(entry), 0o755); err != nil {
+		return nil, err
+	}
+	fl := flock.New(entry + lockSuffix)
+	ok, err := fl.TryLockContext(ctx, lockRetry)
+	if err != nil || !ok {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("the wait for another kmoot fetching %s was cancelled: %w", tool, ctx.Err())
+		}
+		return nil, fmt.Errorf("lock the cache entry for %s: %w", tool, err)
+	}
+	return func() { _ = fl.Unlock() }, nil
 }
 
 // programMissing says whether dest is gone when it is about to be returned.
