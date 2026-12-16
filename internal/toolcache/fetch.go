@@ -196,6 +196,7 @@ func (c *Cache) lock(ctx context.Context, tool, dest string) (func(), error) {
 	fl := flock.New(entry + lockSuffix)
 	ok, err := fl.TryLockContext(ctx, lockRetry)
 	if err != nil || !ok {
+		_ = fl.Close()
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("the wait for another kmoot fetching %s was cancelled: %w", tool, ctx.Err())
 		}

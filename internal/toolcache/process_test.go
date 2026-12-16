@@ -38,7 +38,9 @@ func TestHelperFetchProcess(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(os.Getenv(helperSyncEnv), "ready-"+os.Getenv(helperIDEnv)), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p, err := c.Path(context.Background(), Helm)
+	ctx, cancel := context.WithTimeout(context.Background(), helperSafetyNet)
+	defer cancel()
+	p, err := c.Path(ctx, Helm)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +73,7 @@ func TestTwoProcessesFetchAtOnce(t *testing.T) {
 		})
 		_, _ = w.Write(archive)
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 	cacheDir := t.TempDir()
 
 	var cmds []*exec.Cmd
@@ -85,6 +87,8 @@ func TestTwoProcessesFetchAtOnce(t *testing.T) {
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
+		// A child still waiting when the test ends (a failed start of the other one) must not block srv.Close.
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 		cmds, outs = append(cmds, cmd), append(outs, out)
 	}
 	for i, cmd := range cmds {
