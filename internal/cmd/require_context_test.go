@@ -46,7 +46,7 @@ var stateCommands = map[string][]string{
 // readOrLocalCommands lists every command that does not change Kubemoot state: it
 // reads the cluster, or works on this machine only.
 var readOrLocalCommands = []string{
-	"kubectl kmoot agent get", "kubectl kmoot agent list", "kubectl kmoot conversation artifact", "kubectl kmoot conversation export",
+	"kubectl kmoot agent get", "kubectl kmoot agent list", "kubectl kmoot archetype list", "kubectl kmoot conversation artifact", "kubectl kmoot conversation export",
 	"kubectl kmoot conversation list", "kubectl kmoot conversation get", "kubectl kmoot conversation placements",
 	"kubectl kmoot conversation watch", "kubectl kmoot conversation workspace", "kubectl kmoot create", "kubectl kmoot crew describe", "kubectl kmoot crew get", "kubectl kmoot crew init", "kubectl kmoot agent add", "kubectl kmoot moot describe", "kubectl kmoot moot get", "kubectl kmoot options",
 	"kubectl kmoot crew list", "kubectl kmoot crew wait", "kubectl kmoot dashboard token", "kubectl kmoot fitness download", "kubectl kmoot fitness get", "kubectl kmoot fitness list",
