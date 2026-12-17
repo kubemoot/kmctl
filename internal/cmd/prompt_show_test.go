@@ -74,6 +74,20 @@ func TestPromptShowLayersTable(t *testing.T) {
 	}
 }
 
+// --layers with --file lists the one file's row: its layer, module and use, and no other file.
+func TestPromptShowLayersWithFileListsOnlyThatRow(t *testing.T) {
+	out, err := run(t, policyData(), promptShowOptions{layers: true, file: "ratify.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "FILE") || !strings.Contains(out, "ratify.md") || strings.Contains(out, "system.txt") {
+		t.Errorf("one row expected:\n%s", out)
+	}
+	if _, err := run(t, policyData(), promptShowOptions{layers: true, file: "nope.md"}); err == nil {
+		t.Error("an unknown file with --layers must fail")
+	}
+}
+
 func TestPromptShowErrors(t *testing.T) {
 	if _, err := run(t, policyData(), promptShowOptions{file: "nope.md"}); err == nil || !strings.Contains(err.Error(), "ratify.md") {
 		t.Errorf("an unknown file must list the files the agent has: %v", err)
