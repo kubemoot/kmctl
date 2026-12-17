@@ -11,10 +11,11 @@ import (
 func newPromptCommand(f *client.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "prompt",
-		Short:   "List and inspect prompt modules",
+		Short:   "List and inspect prompt modules, and show an agent's effective prompt",
 		Aliases: []string{"prompts", "promptmodule", "promptmodules"},
 		Args:    cobra.NoArgs,
 	}
 	addResourceCommands(cmd, f, resource.PromptModule)
+	cmd.AddCommand(newPromptShowCommand(f))
 	return cmd
 }
