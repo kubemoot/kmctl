@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -19,8 +20,11 @@ var testStart = time.Date(2026, 10, 15, 9, 0, 0, 0, time.UTC)
 // tickingClock returns a clock that starts at testStart and advances one second
 // on every reading, so recorded streams render with stable durations.
 func tickingClock() func() time.Time {
+	var mu sync.Mutex
 	now := testStart
 	return func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
 		now = now.Add(time.Second)
 		return now
 	}

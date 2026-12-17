@@ -32,6 +32,8 @@ type promptSource struct {
 	Layer  string `json:"layer"`
 	Module string `json:"module"`
 	Use    string `json:"use"`
+	// Role is the discussRole a crew-archetype file was written for; the operator writes it only for those.
+	Role string `json:"role,omitempty"`
 }
 
 // promptShowOptions are the flags of `prompt show`.
@@ -132,7 +134,7 @@ func promptFileNames(data map[string]string) []string {
 }
 
 func writeLayers(w io.Writer, names []string, sources map[string]promptSource) error {
-	if _, err := fmt.Fprintf(w, "%-40s %-7s %-7s %s\n", "FILE", "USE", "LAYER", "MODULE"); err != nil {
+	if _, err := fmt.Fprintf(w, "%-40s %-7s %-15s %-12s %s\n", "FILE", "USE", "LAYER", "ROLE", "MODULE"); err != nil {
 		return err
 	}
 	for _, name := range names {
@@ -140,7 +142,7 @@ func writeLayers(w io.Writer, names []string, sources map[string]promptSource) e
 		if name == policySystemKey {
 			s = promptSource{Layer: "merged", Module: "the system files, joined by layer", Use: "system"}
 		}
-		if _, err := fmt.Fprintf(w, "%-40s %-7s %-7s %s\n", name, orDash(s.Use), orDash(s.Layer), orDash(s.Module)); err != nil {
+		if _, err := fmt.Fprintf(w, "%-40s %-7s %-15s %-12s %s\n", name, orDash(s.Use), orDash(s.Layer), orDash(s.Role), orDash(s.Module)); err != nil {
 			return err
 		}
 	}
@@ -169,6 +171,9 @@ func markerSuffix(name string, sources map[string]promptSource) string {
 	s, ok := sources[name]
 	if !ok {
 		return ""
+	}
+	if s.Role != "" {
+		return fmt.Sprintf(" [%s (%s): %s]", orDash(s.Layer), s.Role, orDash(s.Module))
 	}
 	return fmt.Sprintf(" [%s: %s]", orDash(s.Layer), orDash(s.Module))
 }

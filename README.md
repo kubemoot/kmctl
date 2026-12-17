@@ -524,7 +524,7 @@ agent's policy ConfigMap. Print what the agent actually reads:
 
 ```bash
 kubectl kmoot prompt show pilot-coordinator                  # every file, each under a marker with its layer and module
-kubectl kmoot prompt show pilot-coordinator --layers         # which layer (base, moot-archetype, moot, crew-archetype, crew, agent) and module gave each file
+kubectl kmoot prompt show pilot-coordinator --layers         # which layer (base, moot-archetype, moot, crew-archetype, crew, agent), role and module gave each file
 kubectl kmoot prompt show pilot-coordinator --file ratify.md # one file, as the runtime reads it
 ```
 
