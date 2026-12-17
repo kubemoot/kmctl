@@ -155,16 +155,41 @@ func TestPromptShowLayers_PrintsTheArchetypeLayers(t *testing.T) {
 		"system.txt":       "words",
 		"participation.md": "p",
 		"asking-a-crew.md": "a",
+		"decision.md":      "d",
 		"layers.json": `{"participation.md":{"layer":"crew-archetype","module":"panel-participation","use":"turn"},` +
+			`"decision.md":{"layer":"crew-archetype","module":"panel-decision","use":"turn","role":"coordinator"},` +
 			`"asking-a-crew.md":{"layer":"moot-archetype","module":"commons-asking-a-crew","use":"turn"}}`,
 	}
 	var buf bytes.Buffer
 	if err := renderPrompt(data, promptShowOptions{layers: true}, &buf); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"crew-archetype", "moot-archetype", "panel-participation"} {
+	for _, want := range []string{"crew-archetype", "moot-archetype", "panel-participation", "ROLE"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("--layers lacks %q:\n%s", want, buf.String())
 		}
 	}
+	assertLayerRole(t, buf.String(), "decision.md", "coordinator")
+	assertLayerRole(t, buf.String(), "participation.md", "-")
+	var marked bytes.Buffer
+	if err := renderPrompt(data, promptShowOptions{}, &marked); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(marked.String(), "[crew-archetype (coordinator): panel-decision]") {
+		t.Errorf("the marker of a role file names its role:\n%s", marked.String())
+	}
+}
+
+// assertLayerRole checks the ROLE cell of a file's row in the --layers table.
+func assertLayerRole(t *testing.T, table, file, want string) {
+	t.Helper()
+	for _, line := range strings.Split(table, "\n") {
+		if f := strings.Fields(line); len(f) >= 5 && f[0] == file {
+			if f[3] != want {
+				t.Errorf("%s row = %v, want the role %q", file, f, want)
+			}
+			return
+		}
+	}
+	t.Errorf("no row for %s in:\n%s", file, table)
 }
