@@ -46,7 +46,7 @@ func newPromptShowCommand(f *client.Factory) *cobra.Command {
 		Use:   "show AGENT",
 		Short: "Print the effective prompt of an agent, with the layer each file came from",
 		Long: "Print what an agent reads: the files the operator wrote to its policy ConfigMap from the prompt layers\n" +
-			"(base, moot, crew, agent). system.txt is the system prompt; the other files are the turn, tool and\n" +
+			"(base, moot-archetype, moot, crew-archetype, crew, agent). system.txt is the system prompt; the other files are the turn, tool and\n" +
 			"schema files the runtime reads by name. layers.json says which layer and PromptModule gave each file.\n" +
 			"Each file is printed under a marker line that names its layer and module.",
 		Example: "  kubectl kmoot prompt show pilot-coordinator\n" +

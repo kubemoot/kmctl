@@ -61,6 +61,7 @@ kubectl kmoot is early. Commands are added as the tool grows.`,
 	root.AddCommand(newCrewCommand(f))
 	root.AddCommand(newAgentCommand(f))
 	root.AddCommand(newPromptCommand(f))
+	root.AddCommand(newArchetypeCommand(f))
 	root.AddCommand(newModelCommand(f))
 	conversation := newConversationCommand(f)
 	addConversationReplay(conversation, f)
