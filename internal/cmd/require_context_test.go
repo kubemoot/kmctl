@@ -52,7 +52,7 @@ var readOrLocalCommands = []string{
 	"kubectl kmoot crew list", "kubectl kmoot crew wait", "kubectl kmoot dashboard token", "kubectl kmoot fitness download", "kubectl kmoot fitness get", "kubectl kmoot fitness list",
 	"kubectl kmoot fitness scenarios", "kubectl kmoot info", "kubectl kmoot install", "kubectl kmoot uninstall", "kubectl kmoot login", "kubectl kmoot logout", "kubectl kmoot mcp report get", "kubectl kmoot mcp report list",
 	"kubectl kmoot memory export", "kubectl kmoot model footprint", "kubectl kmoot model list", "kubectl kmoot model server get",
-	"kubectl kmoot model server list", "kubectl kmoot moot list", "kubectl kmoot prompt get", "kubectl kmoot prompt list", "kubectl kmoot status", "kubectl kmoot version",
+	"kubectl kmoot model server list", "kubectl kmoot moot list", "kubectl kmoot prompt get", "kubectl kmoot prompt list", "kubectl kmoot prompt show", "kubectl kmoot status", "kubectl kmoot version",
 }
 
 func runnableCommands(c *cobra.Command) []*cobra.Command {

@@ -504,6 +504,21 @@ it first. If a store could not be cleared the report names it; repeat the delete
 has no dry run, so `delete` has no `--dry-run`; `conversation export --report` shows what a
 conversation holds. Unloading a model is still not a kmoot command.
 
+## Reading an agent's prompt
+
+An agent's prompt is files in layers (base, Moot, crew, agent), and the operator merges them into the
+agent's policy ConfigMap. Print what the agent actually reads:
+
+```bash
+kubectl kmoot prompt show pilot-coordinator                  # every file, each under a marker with its layer and module
+kubectl kmoot prompt show pilot-coordinator --layers         # which layer and module gave each file, without the text
+kubectl kmoot prompt show pilot-coordinator --file ratify.md # one file, as the runtime reads it
+```
+
+`system.txt` is the system prompt, the system files joined by layer. The other files are the turn,
+tool and schema files the runtime reads by name. `-n` picks the namespace. The command reads the
+ConfigMap, so it shows the prompt of the running pod, not the PromptModules as written.
+
 ## Taking conversations away
 
 ```bash
