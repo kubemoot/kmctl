@@ -16,7 +16,9 @@ import (
 	"github.com/kubemoot/kmoot/internal/client"
 )
 
-// The keys of an agent's policy ConfigMap that the operator writes from the prompt layers.
+// The keys of an agent's policy ConfigMap that the operator writes from the prompt layers. The names are
+// the operator's: they come from operator/internal/promptlayers in the kubemoot repository (SystemKey,
+// LayersKey and the reserved model-binding.json), and a change there is a change here.
 const (
 	policySuffix    = "-policy"
 	policySystemKey = "system.txt"
