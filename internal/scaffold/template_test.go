@@ -522,6 +522,25 @@ func TestScaffolds_NameNoArchetypeRef(t *testing.T) {
 	}
 }
 
+// The Crew names its CrewSchedulingPolicy; the policy names no crew.
+func TestScaffolds_CrewNamesItsPolicy(t *testing.T) {
+	for _, chart := range []bool{false, true} {
+		files, err := Generate(coordinatorOnly(chart))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, content := range files {
+			if strings.Contains(content, "kind: CrewSchedulingPolicy") && !strings.Contains(content, "schedulingPolicyRef: ") {
+				t.Errorf("chart=%v: %s holds a policy but the Crew does not name it", chart, name)
+			}
+			parts := strings.Split(content, "kind: CrewSchedulingPolicy")
+			if len(parts) > 1 && strings.Contains(strings.SplitN(parts[1], "\n---", 2)[0], "crewRef") {
+				t.Errorf("chart=%v: %s policy still names a crewRef", chart, name)
+			}
+		}
+	}
+}
+
 func TestCheckArchetype(t *testing.T) {
 	for _, ok := range []string{"panel", "a", "p1", "a-b", "a.b", "a-b.c-d", strings.Repeat("a", 253)} {
 		if err := CheckArchetype(ok); err != nil {

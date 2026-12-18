@@ -92,6 +92,7 @@ var (
 			{headerReady, fieldStatusReady},
 			{headerPhase, fieldStatusPhase},
 			{headerCapacity, fieldStatusConditions},
+			{"POLICY", "spec.schedulingPolicyRef"},
 			{"COORDINATOR", "status.coordinatorRef"},
 			{"AGENTS", "status.agentCount"},
 			{headerContext, "status.context"},
