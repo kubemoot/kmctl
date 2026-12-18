@@ -143,7 +143,8 @@ spec:
 `
 
 // chartPromptModulesTemplate renders each markdown file under prompts/ as one PromptModule, as the
-// reference crews' charts do (prompt-layers in the Kubemoot docs).
+// reference crews' charts do (prompt-layers in the Kubemoot docs). Their recruitment guard (a module a
+// value switches off) is left out: it belongs to one crew's feature, not to a scaffold.
 const chartPromptModulesTemplate = `{{- /*
 Each prompt of this crew is a markdown file under prompts/: prompts/crew/ for the text the crew's agents
 share, prompts/agents/<agent>/ for the text of one agent. Every file renders as one PromptModule
@@ -175,13 +176,16 @@ spec:
 {{- end }}
 {{- /*
 The module name of one prompt file: CREW.md is named for the chart, AGENT.md for the agent whose
-folder holds it.
+folder holds it, any other file for its own name without .md. spec.file is always the file name.
 */ -}}
 {{- define "[[ .Name ]].promptName" -}}
-{{- if eq (base .path) "CREW.md" -}}
+{{- $base := base .path -}}
+{{- if eq $base "CREW.md" -}}
 {{- .root.Chart.Name -}}
-{{- else -}}
+{{- else if eq $base "AGENT.md" -}}
 {{- base (dir .path) -}}
+{{- else -}}
+{{- trimSuffix ".md" $base -}}
 {{- end -}}
 {{- end }}
 {{- $order := .Files.Get "prompts/order.yaml" | fromYaml }}

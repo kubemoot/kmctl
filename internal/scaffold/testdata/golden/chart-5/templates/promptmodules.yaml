@@ -29,13 +29,16 @@ spec:
 {{- end }}
 {{- /*
 The module name of one prompt file: CREW.md is named for the chart, AGENT.md for the agent whose
-folder holds it.
+folder holds it, any other file for its own name without .md. spec.file is always the file name.
 */ -}}
 {{- define "hello.promptName" -}}
-{{- if eq (base .path) "CREW.md" -}}
+{{- $base := base .path -}}
+{{- if eq $base "CREW.md" -}}
 {{- .root.Chart.Name -}}
-{{- else -}}
+{{- else if eq $base "AGENT.md" -}}
 {{- base (dir .path) -}}
+{{- else -}}
+{{- trimSuffix ".md" $base -}}
 {{- end -}}
 {{- end }}
 {{- $order := .Files.Get "prompts/order.yaml" | fromYaml }}

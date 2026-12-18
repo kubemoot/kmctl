@@ -210,7 +210,7 @@ func TestGenerate_PromptModulesAreADL(t *testing.T) {
 		if !strings.HasPrefix(body, "DEFINE DOMAIN ") || !strings.Contains(body, "\nDESCRIPTION ") {
 			t.Errorf("PromptModule %q does not open with DEFINE DOMAIN and DESCRIPTION:\n%s", m.GetName(), body)
 		}
-		if strings.HasSuffix(m.GetName(), "-coordinator") || m.GetLabels()["kubemoot.ai/layer"] != "agent" {
+		if strings.HasSuffix(m.GetName(), "-coordinator") || m.GetLabels()[labelLayer] != "agent" {
 			continue
 		}
 		for _, kw := range []string{"WHEN ", " THEN ", "NEVER ", "ASSERT "} {
@@ -447,12 +447,12 @@ func TestGenerate_NamespaceByForm(t *testing.T) {
 		t.Errorf("chart %s names the namespace; Helm supplies it", name)
 	}
 	// A bundle names the namespace in every namespaced object, so apply puts it where the help says.
-	for _, name := range []string{"crew.yaml", "agents.yaml", "promptmodules.yaml", "tools.yaml", "access/rbac.yaml", "fitness/fitness.yaml"} {
+	for _, name := range []string{"crew.yaml", "agents.yaml", promptModulesFile, "tools.yaml", "access/rbac.yaml", "fitness/fitness.yaml"} {
 		if !strings.Contains(flat[name], "\n  namespace: team-a\n") {
 			t.Errorf("bundle %s must name the namespace team-a in its objects", name)
 		}
 	}
-	if !strings.Contains(chart["templates/promptmodules.yaml"], ".Release.Namespace") {
+	if !strings.Contains(chart[chartPromptModulesFile], ".Release.Namespace") {
 		t.Error("the chart's prompt modules take the namespace from Helm")
 	}
 	if strings.Contains(chart["templates/rbac.yaml"], "team-a") {
@@ -545,7 +545,7 @@ func TestGenerate_SpecialistPromptsFollowAccess(t *testing.T) {
 	modules := chartPromptText(chart)
 	narrow, wide := namespacedBranch(modules), clusterWideBranch(modules)
 	for _, s := range specialists {
-		t.Run(s.Key, func(t *testing.T) { checkSpecialistScope(t, s, narrow, wide, flat["promptmodules.yaml"]) })
+		t.Run(s.Key, func(t *testing.T) { checkSpecialistScope(t, s, narrow, wide, flat[promptModulesFile]) })
 	}
 	if strings.Contains(narrow+wide, "{{- if") || strings.Contains(narrow+wide, "{{- else") {
 		t.Fatal("an access switch was left open")
@@ -643,7 +643,7 @@ func bundleModuleText(t *testing.T, promptmodules string) string {
 	}
 	byPath := map[string]string{}
 	for i := range objs {
-		layer := objs[i].GetLabels()["kubemoot.ai/layer"]
+		layer := objs[i].GetLabels()[labelLayer]
 		key := "prompts/crew/CREW.md"
 		if layer == "agent" {
 			key = "prompts/agents/" + objs[i].GetName() + "/AGENT.md"
@@ -673,7 +673,7 @@ func TestGenerate_ChartLayoutKeepsTheManifests(t *testing.T) {
 		t.Error("templates/tools.yaml differs from the bundle's tools.yaml beyond the NATS address")
 	}
 	chartPrompts := strings.ReplaceAll(namespacedBranch(chartPromptText(chart)), chartData().Widen, bundleData().Widen)
-	if chartPrompts != bundleModuleText(t, flat["promptmodules.yaml"]) {
+	if chartPrompts != bundleModuleText(t, flat[promptModulesFile]) {
 		t.Error("the chart's namespaced prompt files may differ from the bundle's modules only in how to widen access")
 	}
 	if chart["fitness/fitness.yaml"] != noNamespace(flat["fitness/fitness.yaml"]) {
@@ -687,7 +687,7 @@ func TestGenerate_ChartLayoutKeepsTheManifests(t *testing.T) {
 // Helm actions appear only where Helm renders them: the chart's prompts and RBAC.
 func TestGenerate_HelmActionsOnlyWhereHelmRenders(t *testing.T) {
 	flat, chart := flatAndChart(t, MaxMembers)
-	helmFiles := map[string]bool{"templates/promptmodules.yaml": true, "templates/_helpers.tpl": true, "templates/rbac.yaml": true, "templates/fitness-scenarios.yaml": true, "templates/tools.yaml": true}
+	helmFiles := map[string]bool{chartPromptModulesFile: true, "templates/_helpers.tpl": true, "templates/rbac.yaml": true, "templates/fitness-scenarios.yaml": true, "templates/tools.yaml": true}
 	for name, content := range chart {
 		if strings.HasPrefix(name, "prompts/") {
 			continue // the prompt files hold Helm actions where they follow a value; their tests read them
@@ -719,7 +719,7 @@ func TestGenerate_ChartMetadataAndReadme(t *testing.T) {
 	if !strings.Contains(flat["README.md"], "kubectl apply -f access/") {
 		t.Error("the bundle README must apply access/ with kubectl")
 	}
-	for _, want := range []string{"Your first five minutes", "kubectl kmoot conversation ask demo", "kubectl kmoot fitness run -f fitness/fitness.yaml", "AGENT.md", "--members 5"} {
+	for _, want := range []string{"Your first five minutes", "kubectl kmoot conversation ask demo", "kubectl kmoot fitness run -f fitness/fitness.yaml", agentFile, "--members 5"} {
 		if !strings.Contains(chart["README.md"], want) {
 			t.Errorf("README lacks %q", want)
 		}
@@ -762,7 +762,7 @@ func TestWrite_ChartCreatesItsFolders(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "demo", "templates", "models.yaml")); !os.IsNotExist(err) {
 		t.Errorf("a crew ships no models.yaml: %v", err)
 	}
-	for _, rel := range []string{"Chart.yaml", "templates/agents.yaml", "templates/rbac.yaml", "templates/fitness-scenarios.yaml", "templates/promptmodules.yaml", "templates/_helpers.tpl", "prompts/crew/CREW.md", "prompts/order.yaml", "fitness/fitness.yaml", ".vscode/settings.json", ".vscode/extensions.json"} {
+	for _, rel := range []string{"Chart.yaml", "templates/agents.yaml", "templates/rbac.yaml", "templates/fitness-scenarios.yaml", chartPromptModulesFile, "templates/_helpers.tpl", "prompts/crew/CREW.md", "prompts/order.yaml", "fitness/fitness.yaml", ".vscode/settings.json", ".vscode/extensions.json"} {
 		if _, err := os.Stat(filepath.Join(dir, "demo", filepath.FromSlash(rel))); err != nil {
 			t.Errorf("expected %s written: %v", rel, err)
 		}

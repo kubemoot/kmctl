@@ -20,6 +20,10 @@ const (
 	crewFile  = "CREW.md"
 	agentFile = "AGENT.md"
 
+	// A bundle keeps every prompt in promptModulesFile; a chart renders its prompts files with the template at chartPromptModulesFile.
+	promptModulesFile      = "promptmodules.yaml"
+	chartPromptModulesFile = "templates/" + promptModulesFile
+
 	// The orders of the layers' modules: the crew's text first, an agent's after it, the coordinator's last.
 	orderCrew        = 10
 	orderAgent       = 30

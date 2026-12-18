@@ -39,6 +39,7 @@ are markdown in ADL: prompts/crew/CREW.md for what the crew's agents share, prom
 for each agent, prompts/order.yaml, and templates/promptmodules.yaml, which renders each file as a
 PromptModule (a bundle gets promptmodules.yaml with the same modules, text inline). How agents take part
 in a discussion comes from the crew's archetype, so the prompts hold only what is the crew's own.
+
 --archetype names the CrewArchetype the crew runs on (default panel) in the Crew's spec.archetype.name;
 --template picks the shape of the scaffold (and has no relation to the archetype).
 
