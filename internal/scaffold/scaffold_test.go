@@ -95,7 +95,7 @@ func TestGenerate_EverySizeIsAWholeCrew(t *testing.T) {
 				t.Errorf("agents = %v, want %v", got, order[:n+1])
 			}
 			counts := map[string]int{"Crew": 1, "CrewSchedulingPolicy": 1, "MCPServer": 1, "MCPGateway": 1, "CrewFitnessSuite": 1,
-				"ServiceAccount": 1, "Role": 1, "RoleBinding": 1, "Model": 0, "ModelServer": 0, "PromptModule": 5 + n}
+				"ServiceAccount": 1, "Role": 1, "RoleBinding": 1, "Model": 0, "ModelServer": 0, "PromptModule": 2 + n}
 			if n == MaxMembers {
 				counts["MCPServer"] = 2 // the reviewer reads stored results through the workspace server
 			}
@@ -202,23 +202,53 @@ func TestGenerate_NoModelNamed(t *testing.T) {
 	}
 }
 
-// Every module is ADL, and each specialist's module carries real rules.
+// Every module is a markdown file whose text is ADL, and each specialist's module carries real rules.
 func TestGenerate_PromptModulesAreADL(t *testing.T) {
 	p := generated(t, bundle(MaxMembers))
 	for _, m := range ofKind(p, "PromptModule") {
-		c := str(&m, "spec", "content")
-		if !strings.HasPrefix(c, "DEFINE DOMAIN ") || !strings.Contains(c, "\nDESCRIPTION ") {
-			t.Errorf("PromptModule %q does not open with DEFINE DOMAIN and DESCRIPTION:\n%s", m.GetName(), c)
+		body := promptBody(t, str(&m, "spec", "content"))
+		if !strings.HasPrefix(body, "DEFINE DOMAIN ") || !strings.Contains(body, "\nDESCRIPTION ") {
+			t.Errorf("PromptModule %q does not open with DEFINE DOMAIN and DESCRIPTION:\n%s", m.GetName(), body)
 		}
-		if !strings.HasSuffix(m.GetName(), "-system") {
+		if strings.HasSuffix(m.GetName(), "-coordinator") || m.GetLabels()["kubemoot.ai/layer"] != "agent" {
 			continue
 		}
 		for _, kw := range []string{"WHEN ", " THEN ", "NEVER ", "ASSERT "} {
-			if !strings.Contains(c, kw) {
+			if !strings.Contains(body, kw) {
 				t.Errorf("specialist module %q has no %q rule", m.GetName(), strings.TrimSpace(kw))
 			}
 		}
 	}
+}
+
+// promptBody is a prompt file's text without its frontmatter, which it must open with.
+func promptBody(t *testing.T, content string) string {
+	t.Helper()
+	rest, ok := strings.CutPrefix(content, "---\nname: ")
+	if !ok {
+		t.Fatalf("a prompt must open with frontmatter that names it:\n%s", content)
+	}
+	front, body, ok := strings.Cut(rest, "\n---\n")
+	if !ok || !strings.Contains(front, "\ndescription: ") || !strings.Contains(front, "\nuse: system") {
+		t.Fatalf("the frontmatter of a prompt must name it, describe it and say its use:\n%s", content)
+	}
+	return strings.TrimLeft(body, "\n")
+}
+
+// chartPromptText is every prompt file of a chart, joined in path order: what its PromptModules hold.
+func chartPromptText(chart map[string]string) string {
+	var paths []string
+	for name := range chart {
+		if strings.HasPrefix(name, "prompts/") && strings.HasSuffix(name, ".md") {
+			paths = append(paths, name)
+		}
+	}
+	slices.Sort(paths)
+	var b strings.Builder
+	for _, name := range paths {
+		b.WriteString(chart[name])
+	}
+	return b.String()
 }
 
 // The prompts and the tool server both keep the crew read-only.
@@ -228,10 +258,10 @@ func TestGenerate_ReadOnly(t *testing.T) {
 	if !slices.Contains(strs(&server, "spec", "command"), "--read-only") {
 		t.Error("the Kubernetes MCP server must run with --read-only")
 	}
-	protocol := str(named(ofKind(p, "PromptModule"), "demo-discussion-protocol"), "spec", "content")
-	decision := str(named(ofKind(p, "PromptModule"), "demo-coordinator-decision-logic"), "spec", "content")
-	if !strings.Contains(protocol, "READ-ONLY") || !strings.Contains(decision, "decline on principle") {
-		t.Error("the shared protocol and the coordinator must both keep the crew read-only")
+	crew := str(named(ofKind(p, "PromptModule"), "demo"), "spec", "content")
+	coordinator := str(named(ofKind(p, "PromptModule"), "demo-coordinator"), "spec", "content")
+	if !strings.Contains(crew, "READ-ONLY") || !strings.Contains(coordinator, "decline on principle") {
+		t.Error("the crew's prompt and the coordinator's must both keep the crew read-only")
 	}
 }
 
@@ -340,16 +370,16 @@ func TestGenerate_ScenariosAreGroundedAndJudged(t *testing.T) {
 // The coordinator still answers general knowledge directly and never leaks the
 // discussion's mechanics into the answer.
 func TestGenerate_SynthesisRules(t *testing.T) {
-	synth := str(named(ofKind(generated(t, bundle(1)), "PromptModule"), "demo-synthesis-prompt"), "spec", "content")
-	for _, want := range []string{"general knowledge", "NEVER mention agent names", "internal signals", "NEVER fabricate"} {
+	synth := str(named(ofKind(generated(t, bundle(1)), "PromptModule"), "demo-coordinator"), "spec", "content")
+	for _, want := range []string{"general knowledge", "NEVER fabricate", "ALWAYS list EVERY item"} {
 		if !strings.Contains(synth, want) {
-			t.Errorf("synthesis-prompt lacks %q:\n%s", want, synth)
+			t.Errorf("the coordinator's prompt lacks %q:\n%s", want, synth)
 		}
 	}
 	if strings.Contains(synth, "review flagged") {
 		t.Error("a crew without the reviewer must not mention its review")
 	}
-	full := str(named(ofKind(generated(t, bundle(MaxMembers)), "PromptModule"), "demo-synthesis-prompt"), "spec", "content")
+	full := str(named(ofKind(generated(t, bundle(MaxMembers)), "PromptModule"), "demo-coordinator"), "spec", "content")
 	if !strings.Contains(full, "review flagged") {
 		t.Error("with the reviewer, synthesis must drop the claims it flags")
 	}
@@ -359,9 +389,15 @@ func TestValidate(t *testing.T) {
 	bad := []Options{
 		{Name: "", Members: 1},
 		{Name: "Bad_Name", Members: 1},
-		{Name: "ok", Archetype: ArchetypeKubernetesReader},
-		{Name: "ok", Members: 2, Archetype: ArchetypeCoordinator},
-		{Name: "ok", Archetype: "nope"},
+		{Name: "ok", Template: TemplateKubernetesReader},
+		{Name: "ok", Members: 2, Template: TemplateCoordinator},
+		{Name: "ok", Template: "nope"},
+		{Name: "ok", Archetype: "Not_DNS"},
+		{Name: "ok", Archetype: "-panel"},
+		{Name: "ok", Archetype: "panel-"},
+		{Name: "ok", Archetype: "has space"},
+		{Name: "ok", Archetype: strings.Repeat("a", 254)},
+		{Name: "ok", Archetype: "double..dot"},
 		{Name: "ok", Members: MaxMembers + 1},
 		{Name: "ok", Members: 1, Namespace: "Team_A"},
 		{Name: "ok", Members: 1, Namespace: strings.Repeat("a", 64)},
@@ -416,8 +452,8 @@ func TestGenerate_NamespaceByForm(t *testing.T) {
 			t.Errorf("bundle %s must name the namespace team-a in its objects", name)
 		}
 	}
-	if strings.Contains(chart["templates/promptmodules.yaml"], ".Release.Namespace") {
-		t.Error("the chart's prompts take the namespace from Helm; they carry none")
+	if !strings.Contains(chart["templates/promptmodules.yaml"], ".Release.Namespace") {
+		t.Error("the chart's prompt modules take the namespace from Helm")
 	}
 	if strings.Contains(chart["templates/rbac.yaml"], "team-a") {
 		t.Error("the chart's RBAC must take the namespace from Helm")
@@ -483,17 +519,17 @@ func TestAccessBranch(t *testing.T) {
 // scope rule and the namespaced out-of-scope rule each sit in their branch.
 func TestGenerate_ChartPromptsSwitchOnClusterWide(t *testing.T) {
 	_, chart := flatAndChart(t, 1)
-	prompts := chart["templates/promptmodules.yaml"]
-	wide := strings.Index(prompts, "{{- if .Values.access.clusterWide }}\n    ASSERT this crew reads the whole cluster")
-	if wide < 0 || !strings.Contains(prompts[wide:], "{{- else }}\n    ASSERT this crew reads only its own namespace") {
-		t.Error("synthesis-prompt must hold the cluster-wide and the namespaced scope rules in the access switch")
+	prompts := chartPromptText(chart)
+	wide := strings.Index(prompts, "{{- if .Values.access.clusterWide }}\nASSERT this crew reads the whole cluster")
+	if wide < 0 || !strings.Contains(prompts[wide:], "{{- else }}\nASSERT this crew reads only its own namespace") {
+		t.Error("the coordinator's prompt must hold the cluster-wide and the namespaced scope rules in the access switch")
 	}
-	if !strings.Contains(prompts, "{{- if not .Values.access.clusterWide }}\n    WHEN the question asks about other namespaces") {
+	if !strings.Contains(prompts, "{{- if not .Values.access.clusterWide }}\nWHEN the question asks about other namespaces") {
 		t.Error("the out-of-scope rule must render only when clusterWide is false")
 	}
-	protocol := strings.Index(prompts, "{{- if .Values.access.clusterWide }}\n    ASSERT this crew reads every namespace in the cluster")
-	if protocol < 0 || !strings.Contains(prompts[protocol:], "{{- else }}\n    ASSERT this crew reads ONE Kubernetes namespace, its own: the namespace your context line says you are in") {
-		t.Error("discussion-protocol must hold the cluster-wide and the namespaced scope rules in the access switch")
+	crew := strings.Index(prompts, "{{- if .Values.access.clusterWide }}\nASSERT this crew reads every namespace in the cluster")
+	if crew < 0 || !strings.Contains(prompts[crew:], "{{- else }}\nASSERT this crew reads ONE Kubernetes namespace, its own: the namespace your context line says you are in") {
+		t.Error("CREW.md must hold the cluster-wide and the namespaced scope rules in the access switch")
 	}
 	ifs := strings.Count(prompts, "{{- if .Values.access.clusterWide }}") + strings.Count(prompts, "{{- if not .Values.access.clusterWide }}")
 	if ends := strings.Count(prompts, "{{- end }}"); ends != ifs || ifs != 4 {
@@ -506,7 +542,7 @@ func TestGenerate_ChartPromptsSwitchOnClusterWide(t *testing.T) {
 // their own, and the rules that do not depend on scope are the same in both.
 func TestGenerate_SpecialistPromptsFollowAccess(t *testing.T) {
 	flat, chart := flatAndChart(t, MaxMembers)
-	modules := chart["templates/promptmodules.yaml"]
+	modules := chartPromptText(chart)
 	narrow, wide := namespacedBranch(modules), clusterWideBranch(modules)
 	for _, s := range specialists {
 		t.Run(s.Key, func(t *testing.T) { checkSpecialistScope(t, s, narrow, wide, flat["promptmodules.yaml"]) })
@@ -515,7 +551,7 @@ func TestGenerate_SpecialistPromptsFollowAccess(t *testing.T) {
 		t.Fatal("an access switch was left open")
 	}
 	if strings.Contains(wide, "reads ONE Kubernetes namespace") || !strings.Contains(narrow, "reads ONE Kubernetes namespace") {
-		t.Error("the shared discussion-protocol scope must follow access.clusterWide too")
+		t.Error("the crew prompt's scope must follow access.clusterWide too")
 	}
 }
 
@@ -575,16 +611,16 @@ func TestSpecialists_ResumeNamesNoScope(t *testing.T) {
 // A specialist without cluster-wide rules renders the same in both forms, with no switch.
 func TestAgentPrompt_NoSwitchWithoutClusterWideRules(t *testing.T) {
 	a := agent{specialist: reviewer, Name: "demo-reviewer"}
-	if a.Prompt(true) != a.Prompt(false) || strings.Contains(a.Prompt(true), "{{") {
+	if a.PromptBody(true) != a.PromptBody(false) || strings.Contains(a.PromptBody(true), "{{") {
 		t.Error("the reviewer's prompt has no scope, so it must not switch")
 	}
 	w := agent{specialist: workloads, Name: "demo-workloads"}
-	if strings.Contains(w.Prompt(false), "{{") || !strings.Contains(w.Prompt(true), "{{- if .Values.access.clusterWide }}") {
+	if strings.Contains(w.PromptBody(false), "{{") || !strings.Contains(w.PromptBody(true), "{{- if .Values.access.clusterWide }}") {
 		t.Error("only the chart form of a scoped specialist switches on access.clusterWide")
 	}
-	for _, line := range strings.Split(w.Prompt(true), "\n") {
-		if line != "" && !strings.HasPrefix(line, "    ") && !strings.HasPrefix(line, "{{-") {
-			t.Errorf("prompt line %q is outside the block scalar", line)
+	for _, line := range strings.Split(w.PromptBody(true), "\n") {
+		if strings.HasPrefix(line, " ") {
+			t.Errorf("prompt line %q is indented; the markdown file holds the text flush left", line)
 		}
 	}
 }
@@ -596,6 +632,30 @@ func noNamespace(s string) string {
 
 func chartData() templateData  { o := bundle(1); o.Chart = true; return o.data() }
 func bundleData() templateData { return bundle(1).data() }
+
+// bundleModuleText is the content of each PromptModule of a bundle, in the order of the chart's paths:
+// the crew's, then the agents' by name.
+func bundleModuleText(t *testing.T, promptmodules string) string {
+	t.Helper()
+	objs, err := manifest.Decode(strings.NewReader(promptmodules))
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPath := map[string]string{}
+	for i := range objs {
+		layer := objs[i].GetLabels()["kubemoot.ai/layer"]
+		key := "prompts/crew/CREW.md"
+		if layer == "agent" {
+			key = "prompts/agents/" + objs[i].GetName() + "/AGENT.md"
+		}
+		byPath[key] = str(&objs[i], "spec", "content")
+	}
+	var b strings.Builder
+	for _, k := range slices.Sorted(maps.Keys(byPath)) {
+		b.WriteString(byPath[k])
+	}
+	return b.String()
+}
 
 // The chart holds the same manifests as the bundle. Only the RBAC's namespace differs,
 // which Helm supplies.
@@ -612,9 +672,9 @@ func TestGenerate_ChartLayoutKeepsTheManifests(t *testing.T) {
 	if chartTools != noNamespace(flat["tools.yaml"]) {
 		t.Error("templates/tools.yaml differs from the bundle's tools.yaml beyond the NATS address")
 	}
-	chartPrompts := strings.ReplaceAll(namespacedBranch(chart["templates/promptmodules.yaml"]), chartData().Widen, bundleData().Widen)
-	if chartPrompts != noNamespace(flat["promptmodules.yaml"]) {
-		t.Error("the chart's namespaced prompt modules may differ from the bundle's only in how to widen access")
+	chartPrompts := strings.ReplaceAll(namespacedBranch(chartPromptText(chart)), chartData().Widen, bundleData().Widen)
+	if chartPrompts != bundleModuleText(t, flat["promptmodules.yaml"]) {
+		t.Error("the chart's namespaced prompt files may differ from the bundle's modules only in how to widen access")
 	}
 	if chart["fitness/fitness.yaml"] != noNamespace(flat["fitness/fitness.yaml"]) {
 		t.Error("the fitness suite differs between the forms")
@@ -627,8 +687,11 @@ func TestGenerate_ChartLayoutKeepsTheManifests(t *testing.T) {
 // Helm actions appear only where Helm renders them: the chart's prompts and RBAC.
 func TestGenerate_HelmActionsOnlyWhereHelmRenders(t *testing.T) {
 	flat, chart := flatAndChart(t, MaxMembers)
-	helmFiles := map[string]bool{"templates/promptmodules.yaml": true, "templates/rbac.yaml": true, "templates/fitness-scenarios.yaml": true, "templates/tools.yaml": true}
+	helmFiles := map[string]bool{"templates/promptmodules.yaml": true, "templates/_helpers.tpl": true, "templates/rbac.yaml": true, "templates/fitness-scenarios.yaml": true, "templates/tools.yaml": true}
 	for name, content := range chart {
+		if strings.HasPrefix(name, "prompts/") {
+			continue // the prompt files hold Helm actions where they follow a value; their tests read them
+		}
 		if strings.Contains(content, "{{") != helmFiles[name] {
 			t.Errorf("chart file %s: holds a Helm action = %v, want %v", name, !helmFiles[name], helmFiles[name])
 		}
@@ -656,7 +719,7 @@ func TestGenerate_ChartMetadataAndReadme(t *testing.T) {
 	if !strings.Contains(flat["README.md"], "kubectl apply -f access/") {
 		t.Error("the bundle README must apply access/ with kubectl")
 	}
-	for _, want := range []string{"Your first five minutes", "kubectl kmoot conversation ask demo", "kubectl kmoot fitness run -f fitness/fitness.yaml", "synthesis-prompt", "--members 5"} {
+	for _, want := range []string{"Your first five minutes", "kubectl kmoot conversation ask demo", "kubectl kmoot fitness run -f fitness/fitness.yaml", "AGENT.md", "--members 5"} {
 		if !strings.Contains(chart["README.md"], want) {
 			t.Errorf("README lacks %q", want)
 		}
@@ -682,7 +745,7 @@ func TestWrite_RefusesOverwrite(t *testing.T) {
 }
 
 func TestWrite_RejectsInvalidOptions(t *testing.T) {
-	if _, err := Write(Options{Name: "demo", Archetype: ArchetypeKubernetesReader, OutputDir: t.TempDir()}); err == nil {
+	if _, err := Write(Options{Name: "demo", Template: TemplateKubernetesReader, OutputDir: t.TempDir()}); err == nil {
 		t.Error("Write must validate first")
 	}
 }
@@ -693,13 +756,13 @@ func TestWrite_ChartCreatesItsFolders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Write: %v", err)
 	}
-	if len(written) != 14 {
-		t.Errorf("want 13 chart files and the Moot beside it, got %d: %v", len(written), written)
+	if len(written) != 19 {
+		t.Errorf("want 18 chart files and the Moot beside it, got %d: %v", len(written), written)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "demo", "templates", "models.yaml")); !os.IsNotExist(err) {
 		t.Errorf("a crew ships no models.yaml: %v", err)
 	}
-	for _, rel := range []string{"Chart.yaml", "templates/agents.yaml", "templates/rbac.yaml", "templates/fitness-scenarios.yaml", "fitness/fitness.yaml", ".vscode/settings.json", ".vscode/extensions.json"} {
+	for _, rel := range []string{"Chart.yaml", "templates/agents.yaml", "templates/rbac.yaml", "templates/fitness-scenarios.yaml", "templates/promptmodules.yaml", "templates/_helpers.tpl", "prompts/crew/CREW.md", "prompts/order.yaml", "fitness/fitness.yaml", ".vscode/settings.json", ".vscode/extensions.json"} {
 		if _, err := os.Stat(filepath.Join(dir, "demo", filepath.FromSlash(rel))); err != nil {
 			t.Errorf("expected %s written: %v", rel, err)
 		}

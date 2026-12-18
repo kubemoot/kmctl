@@ -58,9 +58,8 @@ kubectl kmoot fitness get hello-starter -n hello
 Each scenario asks a question whose answer the namespace itself proves. Delete the suite
 before running it again: `kubectl delete crewfitnesssuite hello-starter -n hello`.
 
-**4. Change one rule and see the difference.** The crew's behavior is the ADL in
-`promptmodules.yaml`. In the `hello-synthesis-prompt` module, which shapes
-the coordinator's answer, add one rule:
+**4. Change one rule and see the difference.** The crew's behavior is markdown in ADL. The `hello-coordinator` module in `promptmodules.yaml`, which shapes the answer, holds the
+coordinator's. In its `answer` component, add one rule:
 
 ```text
 ALWAYS end with a one-line summary that starts "In short:"
@@ -74,7 +73,7 @@ same question: the answer now ends with that line.
 - `crew.yaml`: the Crew and its CrewSchedulingPolicy.
 - `agents.yaml`: the coordinator and the agents. Agents declare capabilities, never a
   model.
-- `promptmodules.yaml`: every prompt, in ADL.
+- `promptmodules.yaml`: every prompt, in ADL, one PromptModule each (spec.file and layer labels).
 - `tools.yaml`: the Kubernetes MCP server, read-only, and the MCP gateway the agents reach it through.
 - `access/rbac.yaml`: the read-only Role the tool server runs with (apply it with kubectl).
 - `access/fitness-scenarios.yaml`: the fitness scenarios as a ConfigMap, so the deployed crew carries

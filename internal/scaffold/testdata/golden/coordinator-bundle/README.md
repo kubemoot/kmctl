@@ -53,7 +53,7 @@ A tooler needs a tool server to call: add an MCPServer and list its tools in the
 
 - `crew.yaml`: the Crew and its CrewSchedulingPolicy.
 - `agents.yaml`: the coordinator. Agents declare capabilities, never a model.
-- `promptmodules.yaml`: the coordinator's prompts, in ADL.
+- `promptmodules.yaml`: the prompts, in ADL, one PromptModule each (spec.file and layer labels).
 - `../hello-moot.yaml`: the Moot for a try-out, which owns the namespace, written next to this directory.
 
 ## Where its models come from
@@ -68,4 +68,4 @@ kubectl kmoot model list
 ```
 
 For a crew that reads a Kubernetes namespace with real tools, scaffold with
-`kubectl kmoot crew init hello --archetype=kubernetes-reader`.
+`kubectl kmoot crew init hello --template=kubernetes-reader`.

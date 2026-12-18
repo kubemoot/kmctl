@@ -64,7 +64,7 @@ func TestGather_FlagsProvided_NoPrompting(t *testing.T) {
 }
 
 func TestGather_PromptsFillMissing(t *testing.T) {
-	opts := scaffold.Options{Name: "demo", Archetype: scaffold.ArchetypeKubernetesReader, Members: 1}
+	opts := scaffold.Options{Name: "demo", Template: scaffold.TemplateKubernetesReader, Members: 1}
 	fp := &fakePrompter{textVal: "  Demo Crew ", intVal: 5}
 	if err := gather(&opts, changedSet(), false, fp); err != nil {
 		t.Fatalf("gather: %v", err)
@@ -93,7 +93,7 @@ func TestCreateCommand_ScaffoldsAndHints(t *testing.T) {
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
-	cmd.SetArgs([]string{"demo", "--no-input", "--archetype", "kubernetes-reader", "--members", "2", "--dir", dir})
+	cmd.SetArgs([]string{"demo", "--no-input", "--template", "kubernetes-reader", "--members", "2", "--dir", dir})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestCreateCommand_BundleFollowsTheNamespaceFlag(t *testing.T) {
 	cmd.SetOut(&out)
 	var errBuf bytes.Buffer
 	cmd.SetErr(&errBuf)
-	cmd.SetArgs([]string{"demo", "--no-input", "--archetype", "kubernetes-reader", "--dir", dir})
+	cmd.SetArgs([]string{"demo", "--no-input", "--template", "kubernetes-reader", "--dir", dir})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestCreateCommand_RejectsTooManyMembers(t *testing.T) {
 	cmd := newCrewInitCommand(client.NewFactory())
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
-	cmd.SetArgs([]string{"demo", "--no-input", "--archetype", "kubernetes-reader", "--members", "6", "--dir", t.TempDir()})
+	cmd.SetArgs([]string{"demo", "--no-input", "--template", "kubernetes-reader", "--members", "6", "--dir", t.TempDir()})
 	err := cmd.Execute()
 	if err == nil || !strings.Contains(err.Error(), "1 to 5") {
 		t.Fatalf("want a 1 to 5 members error, got %v", err)
@@ -261,7 +261,7 @@ func TestCreateCommand_ChartHintsHelm(t *testing.T) {
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
-	cmd.SetArgs([]string{"demo", "--chart", "--no-input", "--archetype", "kubernetes-reader", "--members", "1", "--dir", dir})
+	cmd.SetArgs([]string{"demo", "--chart", "--no-input", "--template", "kubernetes-reader", "--members", "1", "--dir", dir})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -461,18 +461,18 @@ func TestCrewInit_DefaultsToOneCoordinator(t *testing.T) {
 
 func TestCrewInit_MembersNeedTheKubernetesReader(t *testing.T) {
 	_, _, err := initCmd(t, "demo", "--no-input", "--members", "3", "--dir", t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "--archetype=kubernetes-reader") || exitCode(err) != 2 {
-		t.Errorf("members on the default archetype: %v (exit %d)", err, exitCode(err))
+	if err == nil || !strings.Contains(err.Error(), "--template=kubernetes-reader") || exitCode(err) != 2 {
+		t.Errorf("members on the default template: %v (exit %d)", err, exitCode(err))
 	}
-	_, _, err = initCmd(t, "demo", "--no-input", "--archetype", "bogus", "--dir", t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "unknown archetype") || exitCode(err) != 2 {
-		t.Errorf("an unknown archetype: %v (exit %d)", err, exitCode(err))
+	_, _, err = initCmd(t, "demo", "--no-input", "--template", "bogus", "--dir", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "unknown template") || exitCode(err) != 2 {
+		t.Errorf("an unknown template: %v (exit %d)", err, exitCode(err))
 	}
 }
 
 func TestCrewInit_KubernetesReaderDefaultsToOneSpecialist(t *testing.T) {
 	dir := t.TempDir()
-	out, _, err := initCmd(t, "demo", "--no-input", "--archetype=kubernetes-reader", "--dir", dir)
+	out, _, err := initCmd(t, "demo", "--no-input", "--template=kubernetes-reader", "--dir", dir)
 	if err != nil || !strings.Contains(out, "1 agent(s) beside the coordinator") {
 		t.Errorf("%v %q", err, out)
 	}
@@ -480,7 +480,7 @@ func TestCrewInit_KubernetesReaderDefaultsToOneSpecialist(t *testing.T) {
 
 // Interactive init asks for the display name and no longer for a number of specialists.
 func TestGather_DoesNotAskForSpecialistsOfACoordinatorCrew(t *testing.T) {
-	opts := scaffold.Options{Name: "demo", Archetype: scaffold.ArchetypeCoordinator}
+	opts := scaffold.Options{Name: "demo", Template: scaffold.TemplateCoordinator}
 	fp := &fakePrompter{textVal: "Demo", intVal: 5}
 	if err := gather(&opts, changedSet(), false, fp); err != nil {
 		t.Fatal(err)
@@ -507,5 +507,73 @@ func TestCrewInit_InteractiveSaysTheCrewAnswersFromItsCoordinator(t *testing.T) 
 	_, errOut, err := runWithStdin(t, newCrewInitCommand(client.NewFactory()), "demo", "--display-name", "Demo", "--dir", t.TempDir())
 	if err != nil || strings.Contains(errOut, "answers from its own knowledge until you add agents") {
 		t.Errorf("without a terminal: %v, stderr %q", err, errOut)
+	}
+}
+
+// --archetype names the CrewArchetype (default panel) and lands in the Crew's spec.archetype.name; --template
+// picks the shape.
+func TestCrewInit_ArchetypeNamesTheCrewArchetype(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "panel"},
+		{[]string{"--archetype", "my-panel"}, "my-panel"},
+		{[]string{"--archetype=my-panel", "--template", "kubernetes-reader"}, "my-panel"},
+	} {
+		dir := t.TempDir()
+		args := append([]string{"demo", "--no-input", "--dir", dir}, tc.args...)
+		if _, _, err := initCmd(t, args...); err != nil {
+			t.Fatalf("%v: %v", tc.args, err)
+		}
+		crew, err := os.ReadFile(filepath.Join(dir, "demo", "crew.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(crew), "  archetype:\n    name: "+tc.want+"\n") || strings.Contains(string(crew), "archetypeRef") {
+			t.Errorf("%v: the Crew must name archetype %s as a map:\n%s", tc.args, tc.want, crew)
+		}
+	}
+}
+
+func TestCrewInit_ArchetypeIsValidatedAndTheOldMeaningIsGone(t *testing.T) {
+	for _, bad := range []string{"Not_DNS", "-x", "has space", "kubernetes-reader", "coordinator"} {
+		_, _, err := initCmd(t, "demo", "--no-input", "--archetype", bad, "--dir", t.TempDir())
+		if err == nil || exitCode(err) != 2 {
+			t.Errorf("--archetype %q: %v (exit %d)", bad, err, exitCode(err))
+		}
+	}
+	_, _, err := initCmd(t, "demo", "--no-input", "--archetype", "kubernetes-reader", "--dir", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "--template=kubernetes-reader") {
+		t.Errorf("the old meaning must point at --template: %v", err)
+	}
+}
+
+func TestCrewInit_TemplateAndArchetypeFlagsAreDeclared(t *testing.T) {
+	cmd := newCrewInitCommand(client.NewFactory())
+	if f := cmd.Flags().Lookup("archetype"); f == nil || f.DefValue != scaffold.DefaultArchetype || !strings.Contains(f.Usage, "CrewArchetype") {
+		t.Errorf("--archetype: %+v", f)
+	}
+	if f := cmd.Flags().Lookup("template"); f == nil || !strings.Contains(f.Usage, scaffold.TemplateKubernetesReader) {
+		t.Errorf("--template: %+v", f)
+	}
+	if strings.Contains(cmd.Long, "--archetype=kubernetes-reader") || strings.Contains(cmd.Example, "--archetype=kubernetes-reader") || strings.Contains(cmd.Example, "--archetype kubernetes-reader") {
+		t.Error("the help still teaches --archetype as the shape")
+	}
+}
+
+// The template flag completes to the two scaffold shapes.
+func TestCrewInit_TemplateCompletes(t *testing.T) {
+	cmd := newCrewInitCommand(client.NewFactory())
+	fn, ok := cmd.GetFlagCompletionFunc("template")
+	if !ok {
+		t.Fatal("--template has no completion")
+	}
+	got, _ := fn(cmd, nil, "")
+	if strings.Join(got, ",") != "coordinator,kubernetes-reader" {
+		t.Errorf("completions = %v", got)
+	}
+	if _, ok := cmd.GetFlagCompletionFunc("archetype"); ok {
+		t.Error("--archetype names a cluster's archetype, so it offers no fixed completions")
 	}
 }

@@ -372,15 +372,38 @@ kubectl kmoot apply -f ./demo
 | `researcher` | Adds background to the answer, such as a web search, without gating it: the crew does not wait on it to settle. |
 
 The coordinator is never added this way: a crew has one. `--purpose` becomes the agent's description
-and its system prompt, in ADL. Every added agent also uses the crew's shared `<crew>-discussion-protocol` and `<crew>-response-style` modules (in `promptmodules.yaml`; every object of a crew carries the crew's name, so two crews fit in one namespace), so the rules for taking part in a discussion are written once; edit them to change how every agent behaves. `--category` is a word of your own (a label value, so no spaces) kept
+and its prompt, in ADL. The prompt is a markdown file: a bundle keeps it as a `PromptModule` in the agent's
+`agent-NAME.yaml` (`spec.file: AGENT.md`, labelled `kubemoot.ai/layer: agent`); a chart keeps it as
+`prompts/agents/<crew>-NAME/AGENT.md`, with its line in `prompts/order.yaml`, and its
+`templates/promptmodules.yaml` renders the file as a PromptModule. An added agent lists the crew's own module
+(`<crew>`, from `prompts/crew/CREW.md`) and its own in `promptRefs`. How agents take part in a discussion comes from
+the crew's archetype and the base layer, so the crew's files hold only what is the crew's own; edit `CREW.md` to
+change how every agent of the crew behaves. `--category` is a word of your own (a label value, so no spaces) kept
 as `kubemoot.ai/category`; only people read it, in the CATEGORY column of `kubectl kmoot agent list` and in
 `kubectl kmoot crew describe`, and Kubemoot ignores it. Without `--purpose` or `--role`, the command asks, and
 explains each choice.
 
-The Kubernetes-reading starter (workloads, events, networking, config and a reviewer, with a
-read-only Kubernetes MCP server and a fitness suite) is an archetype:
-`kubectl kmoot crew init demo --archetype=kubernetes-reader --members 3`. `--members` (1 to 5, default 1)
-applies to that archetype only.
+A scaffolded crew is laid out as the reference crews are. As a chart (`--chart`):
+
+```text
+demo/
+  Chart.yaml  values.yaml  README.md
+  prompts/crew/CREW.md                      what the crew's agents share
+  prompts/agents/demo-coordinator/AGENT.md  one AGENT.md per agent
+  prompts/order.yaml                        each module's spec.order
+  templates/crew.yaml  agents.yaml  promptmodules.yaml  _helpers.tpl
+```
+
+Without `--chart` the same prompts are PromptModules in `promptmodules.yaml`, with `spec.file` and the layer labels.
+The Crew names its CrewArchetype in `spec.archetype.name` and the scaffolded Moot names its MootArchetype
+(`commons`). `--archetype NAME` picks the CrewArchetype (default `panel`, a DNS-1123 name; list the installed ones
+with `kubectl kmoot archetype list`).
+
+`--template` picks the shape of the scaffold. The Kubernetes-reading starter (workloads, events, networking,
+config and a reviewer, with a read-only Kubernetes MCP server and a fitness suite) is a template:
+`kubectl kmoot crew init demo --template=kubernetes-reader --members 3`. `--members` (1 to 5, default 1)
+applies to that template only. `--archetype` no longer picks the shape; `--archetype=kubernetes-reader` is refused
+with a pointer to `--template`.
 
 ## Crew status and waiting
 

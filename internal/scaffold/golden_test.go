@@ -22,6 +22,8 @@ var goldenCases = map[string]Options{
 	"chart-1":            {Name: "hello", Members: 1, Chart: true},
 	"chart-5":            {Name: "hello", Members: 5, Chart: true},
 	"bundle-1":           {Name: "hello", Members: 1},
+	// A named CrewArchetype in the Crew's spec.archetype.
+	"coordinator-archetype": {Name: "hello", Archetype: "my-panel"},
 	// With a display name: the Crew's annotation, the chart's annotation, and the README title.
 	"chart-display":  {Name: "team-health-guide", DisplayName: "Team Health Guide", Members: 1, Chart: true},
 	"bundle-display": {Name: "lab-ops-crew-2", DisplayName: `Lab-Ops "Crew" #2`, Members: 1},

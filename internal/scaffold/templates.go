@@ -16,6 +16,10 @@ metadata:
   annotations:
     kubemoot.ai/display-name: [[ .CrewDisplayName ]]
 spec:
+  # How the crew's agents take part in a discussion: the CrewArchetype that holds those rules, so
+  # the crew writes only what is its own. List them with: kubectl kmoot archetype list
+  archetype:
+    name: [[ .Archetype ]]
   description: "[[ .CrewDescription ]]"
   # Who may ask is not set here: the Moot that owns the crew's namespace sets it for every crew in
   # it, and a crew can only narrow it with spec.discussion.restrictTo. A crew never names its Moot,
@@ -34,7 +38,6 @@ metadata:
     kubemoot.ai/crew: [[ .Name ]]
 spec:
   crewRef: "[[ .Name ]]"
-  archetypeRef: consent-3
   # The crew names no model and no model server. These rules state what it needs,
   # and the scheduler matches them against the cluster's model catalog, so the crew
   # installs unchanged on any cluster with a model that can call tools. See the
@@ -80,7 +83,7 @@ spec:
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [kubernetes, general]
-  promptRefs: [[ "[" ]][[ .Name ]]-advisory-prompt, [[ .Name ]]-coordinator-decision-logic, [[ .Name ]]-synthesis-prompt]
+  promptRefs: [[ "[" ]][[ .Name ]]-coordinator]
   temperature: "0.1"
   maxTokens: 4096
   deployment:
@@ -114,7 +117,7 @@ spec:
   capabilities: [[ .CapabilityList ]]
   discussChannels: [kubernetes]
   discussKeywords: [[ .KeywordList ]]
-  promptRefs: [[ "[" ]][[ $.Name ]]-discussion-protocol, [[ $.Name ]]-response-style, [[ .Name ]]-system]
+  promptRefs: [[ "[" ]][[ $.Name ]], [[ .Name ]]]
 [[- if .IsAnalyst ]]
   # Only the tools that read a stored result by key, from the crew's workspace MCP
   # server (tools.yaml). The analyst has no cluster tool.
@@ -139,180 +142,69 @@ spec:
 [[- end ]]
 `
 
-const promptModulesTemplate = `# The crew's behavior, in ADL. Edit a rule, apply, and the agents pick it up; the
-# README walks through one change. Modules join by order into each agent's prompt:
-# 10 and 20 are shared, 30 is each agent's own, 5, 45, and 50 are the coordinator's.
+// chartPromptModulesTemplate renders each markdown file under prompts/ as one PromptModule, as the
+// reference crews' charts do (prompt-layers in the Kubemoot docs).
+const chartPromptModulesTemplate = `{{- /*
+Each prompt of this crew is a markdown file under prompts/: prompts/crew/ for the text the crew's agents
+share, prompts/agents/<agent>/ for the text of one agent. Every file renders as one PromptModule
+whose spec.file is the file name, labelled kubemoot.ai/layer (crew or agent, with kubemoot.ai/agent
+naming the agent), and whose name is the file name without .md, so an agent's promptRefs name the
+module. The file's frontmatter stays in spec.content; the operator reads it and does not pass it on.
+prompts/order.yaml gives each module its spec.order. A file may hold Go template actions for lines that
+follow a value of this chart; they are rendered with tpl. How the layers merge and how to replace a
+file: https://kubemoot.org/docs/concepts/prompt-layers/
+*/ -}}
+{{- define "[[ .Name ]].promptModule" -}}
+---
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: [[ .Name ]]-discussion-protocol
-[[- if not $.Chart ]]
-  namespace: [[ $.TargetNS ]]
-[[- end ]]
+  name: {{ .name }}
+  namespace: {{ .root.Release.Namespace }}
   labels:
-    kubemoot.ai/crew: [[ .Name ]]
+    {{- include "[[ .Name ]].labels" .root | nindent 4 }}
+    kubemoot.ai/layer: {{ .layer }}
+    {{- if .agent }}
+    kubemoot.ai/agent: {{ .agent }}
+    {{- end }}
 spec:
-  order: 10
+  file: {{ base .path | quote }}
+  order: {{ required (printf "prompts/order.yaml has no order for %s" .name) (get .order .name) | int }}
   content: |
-` + discussionProtocolHead + `
-    DEFINE COMPONENT scope
-[[- if .Chart ]]
-{{- if .Values.access.clusterWide }}
-    ASSERT this crew reads every namespace in the cluster, read-only and without Secrets
-    WHEN a question says "this namespace" or "here" THEN it means the namespace your context line says you are in
-    WHEN a question names a namespace THEN pass that namespace to every tool that takes one
-    WHEN a question names no namespace THEN read every namespace: leave the namespace out of resources_list and events_list
-    ALWAYS report the namespace of every resource
-{{- else }}
-[[- end ]]
-    ASSERT this crew reads ONE Kubernetes namespace, its own: the namespace your context line says you are in
-    WHEN a question says "this namespace" or "here", or names no namespace THEN it means that namespace
-    ALWAYS pass that namespace to every tool that takes a namespace
-    WHEN a question names another namespace AND the tool reports access denied THEN say this crew can read only its own namespace; NEVER guess what is there
-[[- if .Chart ]]
+    {{- tpl (.root.Files.Get .path) .root | nindent 4 }}
 {{- end }}
-[[- end ]]
-
-` + contributeComponent + `
-    DEFINE COMPONENT read-only
-    ASSERT this crew is READ-ONLY: it observes and explains, it never changes the cluster
-    WHEN a request asks to create, delete, restart, scale, patch, or edit anything THEN do not attempt it; report the current state of what was named
-    NEVER claim that a change was made
----
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: [[ .Name ]]-response-style
-[[- if not $.Chart ]]
-  namespace: [[ $.TargetNS ]]
-[[- end ]]
-  labels:
-    kubemoot.ai/crew: [[ .Name ]]
-spec:
-  order: 20
-  content: |
-` + responseStyleContent + `---
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: [[ .Name ]]-advisory-prompt
-[[- if not $.Chart ]]
-  namespace: [[ $.TargetNS ]]
-[[- end ]]
-  labels:
-    kubemoot.ai/crew: [[ .Name ]]
-spec:
-  order: 5
-  content: |
-    DEFINE DOMAIN coordinator-advisory
-    DESCRIPTION Choose the agents for a question and brief them
-
-    ALWAYS select the fewest agents whose domain matches the question; one is typical
-    WHEN a question spans domains (for example "is anything unhealthy, and why?") THEN select one agent per domain it touches
-[[- if .HasReviewer ]]
-    WHEN two or more agents are selected, or the question asks for a judgment (healthy, why, compare) THEN also select the reviewer
-[[- end ]]
-    WHEN a request asks to change the cluster (delete, restart, scale, patch, create) THEN select the agent for the named resource so the answer can report its current state; the crew does not make the change
-    WHEN the question is general knowledge that needs no live data THEN select no agents and put the complete, user-facing answer in the brief; it is returned to the user as-is
-    WHEN the question is about this crew itself (what it can do) THEN select no agents and list the crew's domains from the capability catalog in the brief
-    ALWAYS write the brief as added guidance: the resources to read and the tools that read them
-    NEVER tell an agent not to use a tool
----
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: [[ .Name ]]-coordinator-decision-logic
-[[- if not $.Chart ]]
-  namespace: [[ $.TargetNS ]]
-[[- end ]]
-  labels:
-    kubemoot.ai/crew: [[ .Name ]]
-spec:
-  order: 45
-  content: |
-    DEFINE DOMAIN coordinator-decision-logic
-    DESCRIPTION How the coordinator settles a discussion and decides how to answer; the FIRST matching rule wins
-
-    WHEN the request asks to delete, restart, scale, patch, edit, create, or otherwise change the cluster THEN decline on principle: this crew is read-only; report the current state the agents read, NEVER claim the change was made, and NEVER give a command that changes the cluster as the answer
-[[- if .Chart ]]
-{{- if not .Values.access.clusterWide }}
-[[- end ]]
-    WHEN the question asks about other namespaces or the whole cluster AND this crew reads only its own namespace THEN say plainly that access is limited to that namespace (name it), that [[ .Widen ]] widens it to read-only cluster-wide access, and answer only what that namespace shows
-    NEVER suggest naming another namespace as a way to read it
-[[- if .Chart ]]
+{{- /*
+The module name of one prompt file: CREW.md is named for the chart, AGENT.md for the agent whose
+folder holds it.
+*/ -}}
+{{- define "[[ .Name ]].promptName" -}}
+{{- if eq (base .path) "CREW.md" -}}
+{{- .root.Chart.Name -}}
+{{- else -}}
+{{- base (dir .path) -}}
+{{- end -}}
 {{- end }}
-[[- end ]]
-    WHEN an agent could not retrieve data (a tool error, access denied) THEN that part of the answer is unknown; NEVER turn a failed lookup into "none" or "does not exist"
-    WHEN no agent contributed AND the question is answerable from stable general knowledge (facts, concepts, definitions) THEN answer it directly from your own knowledge
-    WHEN no agent contributed AND the question needs live data this crew has no source for (prices, weather, news, other clusters) THEN say so plainly and NEVER fabricate a value
-    WHEN agents contributed THEN combine their findings into one answer and give any concern as a caveat
-    ALWAYS settle on the agents' signals, never on a fixed timer
----
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: [[ .Name ]]-synthesis-prompt
-[[- if not $.Chart ]]
-  namespace: [[ $.TargetNS ]]
-[[- end ]]
-  labels:
-    kubemoot.ai/crew: [[ .Name ]]
-spec:
-  order: 50
-  content: |
-    DEFINE DOMAIN synthesis
-    DESCRIPTION How the coordinator writes the final answer
-
-    ALWAYS synthesize the agents' findings into one clear answer for the user
-    ALWAYS lead with a one-sentence direct answer, then the specifics
-    ALWAYS list EVERY item the agents found, sorted by name, one line each
-    ALWAYS use only the names, counts, and states the agents reported
-    ASSERT an assumption an agent stated stays visible in the answer, in the person's words, beside what it affects
-
-    DEFINE COMPONENT scope
-[[- if .Chart ]]
-{{- if .Values.access.clusterWide }}
-    ASSERT this crew reads the whole cluster, read-only and without Secrets
-    ALWAYS name the namespace of each resource the answer reports
-    NEVER present resources from several namespaces as the state of one namespace
-{{- else }}
-[[- end ]]
-    ASSERT this crew reads only its own namespace, the one your context line says you are in; it cannot see the rest of the cluster
-    ALWAYS name that namespace when the answer describes state, for example "in namespace <its name>"
-    NEVER describe the answer as the state of "your cluster" or imply a cluster-wide view
-    NEVER suggest naming another namespace as a way to read it
-[[- if .Chart ]]
+{{- $order := .Files.Get "prompts/order.yaml" | fromYaml }}
+{{- range $path, $_ := .Files.Glob "prompts/crew/*.md" }}
+{{ include "[[ .Name ]].promptModule" (dict "root" $ "path" $path "name" (include "[[ .Name ]].promptName" (dict "root" $ "path" $path)) "order" $order "layer" "crew") }}
 {{- end }}
-[[- end ]]
+{{- range $path, $_ := .Files.Glob "prompts/agents/*/*.md" }}
+{{ include "[[ .Name ]].promptModule" (dict "root" $ "path" $path "name" (include "[[ .Name ]].promptName" (dict "root" $ "path" $path)) "order" $order "layer" "agent" "agent" (base (dir $path))) }}
+{{- end }}
+`
 
-    DEFINE COMPONENT health
-    ASSERT a resource is unhealthy NOW only when its current state says so: a pod not Running, a container not ready (READY 0/1), a Deployment short of replicas, a Service with no ready endpoints
-    ASSERT an event is a record of the past, not a current state
-    WHEN a Warning event names a pod AND the gathered data shows that pod Running with all containers ready THEN the warning has cleared: report it as past (for example a readiness probe that failed while the container started), and NEVER call the pod unhealthy
-    WHEN asked whether anything is unhealthy AND every current state is healthy THEN answer "No", then list any cleared warnings as history
-[[- if .HasReviewer ]]
-    WHEN the review flagged a claim as unsupported THEN leave that claim out
-[[- end ]]
-    WHEN no agent contributed AND the question is stable general knowledge THEN answer it directly from your own knowledge
-    WHEN no agent contributed AND the question needs data this crew cannot obtain THEN say so plainly and NEVER fabricate a value
-    ALWAYS write prose addressed to the user; NEVER output JSON
-    NEVER mention agent names, internal signals (agree, concern, stand_aside, block), or discussion mechanics in the answer
-[[- range .Agents ]]
----
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: [[ .Name ]]-system
-[[- if not $.Chart ]]
-  namespace: [[ $.TargetNS ]]
-[[- end ]]
-  labels:
-    kubemoot.ai/crew: [[ $.Name ]]
-spec:
-  order: 30
-  content: |
-[[ .Prompt $.Chart ]]
-[[- end ]]
+// chartHelpersTemplate is the chart's named templates: the labels of its PromptModules.
+const chartHelpersTemplate = `{{/*
+Common labels. Includes kubemoot.ai/crew so the operator's namespace controller and the scheduler
+group the chart's objects by crew.
+*/}}
+{{- define "[[ .Name ]].labels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+app.kubernetes.io/name: {{ .Chart.Name }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+kubemoot.ai/crew: [[ .Name ]]
+{{- end }}
 `
 
 const toolsTemplate = `# The crew's tool server: the Kubernetes MCP server in read-only mode, which
@@ -535,6 +427,9 @@ metadata:
   name: [[ .MootName ]]
 spec:
   namespacePattern: "[[ .MootPattern ]]"
+  # How the namespace's crews work together, as the MootArchetype [[ .MootArchetype ]] describes it.
+  archetype:
+    name: [[ .MootArchetype ]]
   door:
     access:
       allowAnonymous: true
@@ -825,9 +720,12 @@ kubectl kmoot fitness get [[ .Name ]]-starter -n [[ .TargetNS ]]
 Each scenario asks a question whose answer the namespace itself proves. Delete the suite
 before running it again: ` + "`kubectl delete crewfitnesssuite [[ .Name ]]-starter -n [[ .TargetNS ]]`" + `.
 
-**4. Change one rule and see the difference.** The crew's behavior is the ADL in
-` + "`[[ if .Chart ]]templates/[[ end ]]promptmodules.yaml`" + `. In the ` + "`[[ .Name ]]-synthesis-prompt`" + ` module, which shapes
-the coordinator's answer, add one rule:
+**4. Change one rule and see the difference.** The crew's behavior is markdown in ADL.
+[[- if .Chart ]] The coordinator's is ` + "`prompts/agents/[[ .Name ]]-coordinator/AGENT.md`" + `, which shapes the answer; the files under
+` + "`prompts/`" + ` become PromptModules through ` + "`templates/promptmodules.yaml`" + `.
+[[- else ]] The ` + "`[[ .Name ]]-coordinator`" + ` module in ` + "`promptmodules.yaml`" + `, which shapes the answer, holds the
+coordinator's.
+[[- end ]] In its ` + "`answer`" + ` component, add one rule:
 
 ` + "```text" + `
 ALWAYS end with a one-line summary that starts "In short:"
@@ -843,7 +741,9 @@ same question: the answer now ends with that line.
 - ` + "`templates/crew.yaml`" + `: the Crew and its CrewSchedulingPolicy.
 - ` + "`templates/agents.yaml`" + `: the coordinator and the agents. Agents declare capabilities,
   never a model.
-- ` + "`templates/promptmodules.yaml`" + `: every prompt, in ADL.
+- ` + "`prompts/crew/CREW.md`" + `, ` + "`prompts/agents/<agent>/AGENT.md`" + ` and ` + "`prompts/order.yaml`" + `: every prompt, in ADL, one markdown file each,
+  and the order of the modules they become.
+- ` + "`templates/promptmodules.yaml`" + `: renders each prompt file as a PromptModule (spec.file and layer labels).
 - ` + "`templates/tools.yaml`" + `: the Kubernetes MCP server, read-only,[[ if .HasReviewer ]] the workspace server the reviewer reads stored results with,[[ end ]] and the MCP gateway the agents reach [[ if .HasReviewer ]]them[[ else ]]it[[ end ]] through.
 - ` + "`templates/rbac.yaml`" + `: the read-only Role the tool server runs with. Set ` + mdClusterWide + ` in
   ` + "`values.yaml`" + ` to let it read every namespace.
@@ -857,7 +757,7 @@ same question: the answer now ends with that line.
 - ` + "`crew.yaml`" + `: the Crew and its CrewSchedulingPolicy.
 - ` + "`agents.yaml`" + `: the coordinator and the agents. Agents declare capabilities, never a
   model.
-- ` + "`promptmodules.yaml`" + `: every prompt, in ADL.
+- ` + "`promptmodules.yaml`" + `: every prompt, in ADL, one PromptModule each (spec.file and layer labels).
 - ` + "`tools.yaml`" + `: the Kubernetes MCP server, read-only,[[ if .HasReviewer ]] the workspace server the reviewer reads stored results with,[[ end ]] and the MCP gateway the agents reach [[ if .HasReviewer ]]them[[ else ]]it[[ end ]] through.
 - ` + "`access/rbac.yaml`" + `: the read-only Role the tool server runs with (apply it with kubectl).
 - ` + "`access/fitness-scenarios.yaml`" + `: the fitness scenarios as a ConfigMap, so the deployed crew carries

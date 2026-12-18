@@ -238,20 +238,18 @@ func (a agent) WorkspaceAccess() string {
 // IsAnalyst reports whether the agent reasons over gathered data with no tools.
 func (a agent) IsAnalyst() bool { return a.Role == "analyst" }
 
-// Prompt is the content of the agent's <crew>-<Key>-system PromptModule,
-// indented for its block scalar. A bundle reads one namespace, so it gets the
-// namespaced rules; a chart holds both scopes behind access.clusterWide, so a
-// widened crew's agents gather across namespaces and a namespaced crew's do not.
-func (a agent) Prompt(chart bool) string {
+// PromptBody is the text of the agent's AGENT.md, without the frontmatter. A bundle reads one
+// namespace, so it gets the namespaced rules; a chart holds both scopes behind access.clusterWide,
+// so a widened crew's agents gather across namespaces and a namespaced crew's do not.
+func (a agent) PromptBody(chart bool) string {
 	head := "DEFINE DOMAIN " + a.Key + "\n"
-	rules := "\n\n" + indent(promptIndent, a.Rules)
 	if !chart || !a.scoped() {
-		return indent(promptIndent, head) + indent(promptIndent, a.Namespaced.text()) + rules
+		return head + a.Namespaced.text() + "\n\n" + a.Rules + "\n"
 	}
-	return indent(promptIndent, head) +
-		helmIfClusterWide + "\n" + indent(promptIndent, a.ClusterWide.text()) + "\n" +
-		helmElse + "\n" + indent(promptIndent, a.Namespaced.text()) + "\n" +
-		helmEnd + rules
+	return head +
+		helmIfClusterWide + "\n" + a.ClusterWide.text() + "\n" +
+		helmElse + "\n" + a.Namespaced.text() + "\n" +
+		helmEnd + "\n\n" + a.Rules + "\n"
 }
 
 // The Helm actions of the access switch, as the chart's prompts write them, one per line.

@@ -259,3 +259,24 @@ func TestAgentAdd_InteractiveAsksOnlyForWhatIsMissing(t *testing.T) {
 		})
 	}
 }
+
+// In a chart the command lists the Agent, its markdown prompt and the order file it wrote.
+func TestAgentAdd_ChartListsThePromptFiles(t *testing.T) {
+	dir := t.TempDir()
+	if _, _, err := initCmd(t, "demo", "--chart", "--no-input", "--dir", dir); err != nil {
+		t.Fatal(err)
+	}
+	cmd := newAgentAddCommand(client.NewFactory())
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"pods", "--crew", filepath.Join(dir, "demo"), "--role", "tooler", "--purpose", "Reads pods", "--no-input"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"templates/agent-pods.yaml", "prompts/agents/demo-pods/AGENT.md", "prompts/order.yaml"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
