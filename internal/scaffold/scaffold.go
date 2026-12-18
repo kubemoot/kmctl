@@ -217,10 +217,10 @@ func (o Options) promptOutputs(d templateData) (map[string]string, error) {
 		return nil, err
 	}
 	if !o.Chart {
-		return map[string]string{"promptmodules.yaml": bundlePromptModules(o.Name, d.TargetNS, files)}, nil
+		return map[string]string{promptModulesFile: bundlePromptModules(o.Name, d.TargetNS, files)}, nil
 	}
 	out := chartPromptFiles(files)
-	for name, tmpl := range map[string]string{"templates/promptmodules.yaml": chartPromptModulesTemplate, "templates/_helpers.tpl": chartHelpersTemplate} {
+	for name, tmpl := range map[string]string{chartPromptModulesFile: chartPromptModulesTemplate, "templates/_helpers.tpl": chartHelpersTemplate} {
 		rendered, err := render(name, tmpl, d)
 		if err != nil {
 			return nil, fmt.Errorf("render %s: %w", name, err)

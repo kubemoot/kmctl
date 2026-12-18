@@ -324,7 +324,6 @@ spec:
     WHEN no agent contributed AND the question is answerable from stable general knowledge (facts, concepts, definitions) THEN answer it directly from your own knowledge
     WHEN no agent contributed AND the question needs live data this crew has no source for (prices, weather, news, other clusters) THEN say so plainly and NEVER fabricate a value
     ALWAYS list EVERY item the agents found, sorted by name, one line each
-    ASSERT an assumption an agent stated stays visible in the answer, in the person's words, beside what it affects
     
     DEFINE COMPONENT scope
     ASSERT this crew reads the whole cluster, read-only and without Secrets

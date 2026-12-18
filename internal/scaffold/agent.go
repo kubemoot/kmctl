@@ -189,6 +189,8 @@ func AddAgent(o AgentOptions) ([]string, error) {
 func addChartAgent(o AgentOptions, crew crewDir, full, agentPath string) ([]string, error) {
 	prompt := agentPromptFile(o, full)
 	promptPath := filepath.Join(o.Dir, filepath.FromSlash(prompt.Path()))
+	// refuseExisting checked that the agent's prompt directory does not exist, so the RemoveAll calls
+	// below remove only what this call made.
 	if err := os.MkdirAll(filepath.Dir(promptPath), 0o755); err != nil {
 		return nil, err
 	}

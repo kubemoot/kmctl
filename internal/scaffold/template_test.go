@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -165,10 +166,10 @@ func checkPromptObject(t *testing.T, role string, agent, module *unstructured.Un
 	if want := []string{"demo", "demo-pods"}; !reflect.DeepEqual(refs, want) || module.GetName() != "demo-pods" {
 		t.Errorf("promptRefs = %v, module %s", refs, module.GetName())
 	}
-	if file, _, _ := unstructured.NestedString(module.Object, "spec", "file"); file != "AGENT.md" {
+	if file, _, _ := unstructured.NestedString(module.Object, "spec", "file"); file != agentFile {
 		t.Errorf("%s: spec.file = %q, want AGENT.md", role, file)
 	}
-	if labels := module.GetLabels(); labels["kubemoot.ai/layer"] != "agent" || labels["kubemoot.ai/agent"] != "demo-pods" || labels["kubemoot.ai/crew"] != "demo" {
+	if labels := module.GetLabels(); labels[labelLayer] != "agent" || labels["kubemoot.ai/agent"] != "demo-pods" || labels["kubemoot.ai/crew"] != "demo" {
 		t.Errorf("%s: module labels = %v", role, labels)
 	}
 	if body := promptBody(t, content); !strings.HasPrefix(body, "DEFINE DOMAIN pods") {
@@ -207,7 +208,7 @@ func TestAddAgent_ChartAgentGetsAMarkdownPromptAndAnOrder(t *testing.T) {
 	if _, err := AddAgent(AgentOptions{Dir: dir, Name: "writer", Purpose: "Drafts answers", Role: RoleAnalyst}); err != nil {
 		t.Fatal(err)
 	}
-	prompt, err := os.ReadFile(filepath.Join(dir, "prompts", "agents", "demo-writer", "AGENT.md"))
+	prompt, err := os.ReadFile(filepath.Join(dir, "prompts", "agents", "demo-writer", agentFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,11 +313,11 @@ func TestScaffolds_ShipOnlyTheCrewsOwnPrompts(t *testing.T) {
 		modules := ofKind(generated(t, o), "PromptModule")
 		checkNoRetiredModules(t, name, modules)
 		crew := named(modules, "demo")
-		if crew == nil || str(crew, "spec", "file") != "CREW.md" || crew.GetLabels()["kubemoot.ai/layer"] != "crew" {
+		if crew == nil || str(crew, "spec", "file") != crewFile || crew.GetLabels()[labelLayer] != "crew" {
 			t.Errorf("%s: the crew's module must be demo, from CREW.md, in the crew layer", name)
 		}
 		coord := named(modules, "demo-coordinator")
-		if coord == nil || str(coord, "spec", "file") != "AGENT.md" || coord.GetLabels()["kubemoot.ai/agent"] != "demo-coordinator" {
+		if coord == nil || str(coord, "spec", "file") != agentFile || coord.GetLabels()["kubemoot.ai/agent"] != "demo-coordinator" {
 			t.Errorf("%s: the coordinator's module must be demo-coordinator, from AGENT.md, labelled with its agent", name)
 		}
 	}
@@ -332,7 +333,7 @@ func checkNoRetiredModules(t *testing.T, scaffold string, modules []unstructured
 				t.Errorf("%s: module %q has the retired name %q", scaffold, modules[i].GetName(), old)
 			}
 		}
-		if str(&modules[i], "spec", "file") == "" || modules[i].GetLabels()["kubemoot.ai/layer"] == "" {
+		if str(&modules[i], "spec", "file") == "" || modules[i].GetLabels()[labelLayer] == "" {
 			t.Errorf("%s: module %q has no spec.file or no layer label", scaffold, modules[i].GetName())
 		}
 	}
@@ -342,7 +343,7 @@ func checkNoRetiredModules(t *testing.T, scaffold string, modules []unstructured
 // promptmodules.yaml renders them; the same names as the bundle's modules.
 func TestChart_PromptTreeMirrorsTheReferenceCrews(t *testing.T) {
 	_, chart := flatAndChart(t, 2)
-	for _, path := range []string{"prompts/crew/CREW.md", "prompts/agents/demo-coordinator/AGENT.md", "prompts/agents/demo-workloads/AGENT.md", "prompts/agents/demo-events/AGENT.md", "prompts/order.yaml", "templates/promptmodules.yaml", "templates/_helpers.tpl"} {
+	for _, path := range []string{"prompts/crew/CREW.md", "prompts/agents/demo-coordinator/AGENT.md", "prompts/agents/demo-workloads/AGENT.md", "prompts/agents/demo-events/AGENT.md", "prompts/order.yaml", chartPromptModulesFile, "templates/_helpers.tpl"} {
 		if chart[path] == "" {
 			t.Errorf("the chart lacks %s", path)
 		}
@@ -353,7 +354,7 @@ func TestChart_PromptTreeMirrorsTheReferenceCrews(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"spec:\n  file:", "kubemoot.ai/layer: {{ .layer }}", "kubemoot.ai/agent: {{ .agent }}", "tpl (.root.Files.Get .path)"} {
-		if !strings.Contains(chart["templates/promptmodules.yaml"], want) {
+		if !strings.Contains(chart[chartPromptModulesFile], want) {
 			t.Errorf("templates/promptmodules.yaml lacks %q", want)
 		}
 	}
@@ -559,4 +560,53 @@ func TestValidate_RefusesATemplateNameAsAnArchetype(t *testing.T) {
 			t.Errorf("archetype %q: %v", name, err)
 		}
 	}
+}
+
+// A chart renders every markdown file under prompts/crew/ as its own module: a file other than CREW.md
+// takes its name without .md, so a second file does not collide with the crew's module.
+func TestChart_PromptNameHasABranchForAnyOtherFile(t *testing.T) {
+	_, chart := flatAndChart(t, 1)
+	tpl := chart[chartPromptModulesFile]
+	for _, want := range []string{`{{- $base := base .path -}}`, `{{- else if eq $base "AGENT.md" -}}`, `{{- trimSuffix ".md" $base -}}`} {
+		if !strings.Contains(tpl, want) {
+			t.Errorf("the promptName define lacks %q", want)
+		}
+	}
+	helm, err := exec.LookPath("helm")
+	if err != nil {
+		t.Skip("helm is not on PATH")
+	}
+	root := chartWithSecondCrewFile(t)
+	objs := decodeFile(t, helmTemplate(t, helm, root, nil))
+	modules := map[string]string{}
+	for i := range objs {
+		if objs[i].GetKind() == "PromptModule" {
+			modules[objs[i].GetName()] = str(&objs[i], "spec", "file")
+		}
+	}
+	if modules["demo"] != crewFile || modules["style"] != "style.md" || modules["demo-coordinator"] != agentFile || len(modules) != 3 {
+		t.Errorf("modules by name and file = %v", modules)
+	}
+}
+
+// chartWithSecondCrewFile is a scaffolded chart with prompts/crew/style.md beside CREW.md, and its order.
+func chartWithSecondCrewFile(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if _, err := Write(Options{Name: "demo", Chart: true, OutputDir: dir}); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(dir, "demo")
+	style := "---\nname: style\ndescription: \"Style\"\nuse: system\n---\n\nALWAYS be brief\n"
+	if err := os.WriteFile(filepath.Join(root, "prompts", "crew", "style.md"), []byte(style), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	order, err := os.ReadFile(filepath.Join(root, "prompts", "order.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "prompts", "order.yaml"), append(order, "style: 20\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
 }
