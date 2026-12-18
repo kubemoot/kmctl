@@ -275,7 +275,7 @@ func TestAgentAdd_ChartListsThePromptFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"templates/agent-pods.yaml", "prompts/agents/demo-pods/AGENT.md", "prompts/order.yaml"} {
-		if !strings.Contains(out.String(), want) {
+		if !strings.Contains(out.String(), filepath.FromSlash(want)) {
 			t.Errorf("the output lacks %q:\n%s", want, out.String())
 		}
 	}
