@@ -98,7 +98,7 @@ func runAgentAdd(cmd *cobra.Command, name string, in agentAddInputs, p prompter)
 	if err := o.Validate(); err != nil {
 		return usageError{err}
 	}
-	path, err := scaffold.AddAgent(o)
+	paths, err := scaffold.AddAgent(o)
 	if errors.Is(err, scaffold.ErrFullNameTooLong) {
 		return usageError{err}
 	}
@@ -106,7 +106,7 @@ func runAgentAdd(cmd *cobra.Command, name string, in agentAddInputs, p prompter)
 		return err
 	}
 	out := cmd.OutOrStdout()
-	if _, err := fmt.Fprintf(out, "Added agent %s (%s) to the crew in %s:\n  %s\n", name, o.Role, o.Dir, path); err != nil {
+	if _, err := fmt.Fprintf(out, "Added agent %s (%s) to the crew in %s:\n  %s\n", name, o.Role, o.Dir, strings.Join(paths, "\n  ")); err != nil {
 		return err
 	}
 	writeLine(cmd.ErrOrStderr(), fmt.Sprintf("\nNext: apply the crew again, for example: %s apply -f %s", selfcmd.Name(), o.Dir))

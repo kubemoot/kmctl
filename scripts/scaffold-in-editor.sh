@@ -39,7 +39,7 @@ for form in bundle chart; do
   flag=""
   [ "$form" = chart ] && flag="--chart"
   # shellcheck disable=SC2086 # $flag is empty or one word
-  "${work}/kubectl-kmoot" crew init "demo-${form}" --archetype kubernetes-reader --members 5 --no-input --dir "$work" $flag >/dev/null
+  "${work}/kubectl-kmoot" crew init "demo-${form}" --template kubernetes-reader --members 5 --no-input --dir "$work" $flag >/dev/null
   echo "== ${form}: expect no Problems"
   node "${check}/check.mjs" "${work}/demo-${form}" "${work}/schemas" --expect-clean
 done

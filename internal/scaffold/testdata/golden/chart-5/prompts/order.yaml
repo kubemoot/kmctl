@@ -1,0 +1,10 @@
+# The order of each prompt: the number a module's spec.order gets, by the module's name. Lower
+# comes earlier in an agent's system prompt among the files of one layer. A module is named for
+# its file without .md; CREW.md takes the chart's name and AGENT.md the name of its agent's folder.
+hello: 10
+hello-workloads: 30
+hello-events: 30
+hello-networking: 30
+hello-config: 30
+hello-reviewer: 30
+hello-coordinator: 50

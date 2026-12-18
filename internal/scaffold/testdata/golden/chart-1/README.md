@@ -53,9 +53,8 @@ kubectl kmoot fitness get hello-starter -n hello
 Each scenario asks a question whose answer the namespace itself proves. Delete the suite
 before running it again: `kubectl delete crewfitnesssuite hello-starter -n hello`.
 
-**4. Change one rule and see the difference.** The crew's behavior is the ADL in
-`templates/promptmodules.yaml`. In the `hello-synthesis-prompt` module, which shapes
-the coordinator's answer, add one rule:
+**4. Change one rule and see the difference.** The crew's behavior is markdown in ADL. The coordinator's is `prompts/agents/hello-coordinator/AGENT.md`, which shapes the answer; the files under
+`prompts/` become PromptModules through `templates/promptmodules.yaml`. In its `answer` component, add one rule:
 
 ```text
 ALWAYS end with a one-line summary that starts "In short:"
@@ -69,7 +68,9 @@ same question: the answer now ends with that line.
 - `templates/crew.yaml`: the Crew and its CrewSchedulingPolicy.
 - `templates/agents.yaml`: the coordinator and the agents. Agents declare capabilities,
   never a model.
-- `templates/promptmodules.yaml`: every prompt, in ADL.
+- `prompts/crew/CREW.md`, `prompts/agents/<agent>/AGENT.md` and `prompts/order.yaml`: every prompt, in ADL, one markdown file each,
+  and the order of the modules they become.
+- `templates/promptmodules.yaml`: renders each prompt file as a PromptModule (spec.file and layer labels).
 - `templates/tools.yaml`: the Kubernetes MCP server, read-only, and the MCP gateway the agents reach it through.
 - `templates/rbac.yaml`: the read-only Role the tool server runs with. Set `access.clusterWide: true` in
   `values.yaml` to let it read every namespace.

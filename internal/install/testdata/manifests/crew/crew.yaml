@@ -13,6 +13,9 @@ metadata:
   labels:
     kubemoot.ai/crew: hello
 spec:
+  # How the crew's agents take part in a discussion: the CrewArchetype panel holds those rules.
+  archetype:
+    name: panel
   description: "Quickstart crew: a coordinator and one general-knowledge specialist."
   discussion:
     enabled: true

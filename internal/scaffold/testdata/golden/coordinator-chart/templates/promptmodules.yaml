@@ -1,96 +1,47 @@
-# The crew's behavior, in ADL. Edit a rule, apply, and the agents pick it up. Modules join by
-# order into each agent's prompt: 10 and 20 are shared by every agent added with kubectl kmoot agent add,
-# 30 is each agent's own, and 5, 45, and 50 are the coordinator's.
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: hello-discussion-protocol
-  labels:
-    kubemoot.ai/crew: hello
-spec:
-  order: 10
-  content: |
-    DEFINE DOMAIN discussion-protocol
-    DESCRIPTION How every agent takes part in a crew discussion
-
-    DEFINE COMPONENT contribute
-    WHEN the question touches your domain AND you have tools THEN call them first and report what they returned
-    WHEN the question does not touch your domain THEN respond NOTHING_TO_ADD
-    WHEN a tool returns an empty result THEN report "none found"; that is a finding
-    WHEN a tool returns an error THEN report the error; NEVER present an error as data
-    ALWAYS stay in your domain; the other agents cover theirs
-    ASSERT when the question leaves something open, you name the assumption you made and answer under it
+{{- /*
+Each prompt of this crew is a markdown file under prompts/: prompts/crew/ for the text the crew's agents
+share, prompts/agents/<agent>/ for the text of one agent. Every file renders as one PromptModule
+whose spec.file is the file name, labelled kubemoot.ai/layer (crew or agent, with kubemoot.ai/agent
+naming the agent), and whose name is the file name without .md, so an agent's promptRefs name the
+module. The file's frontmatter stays in spec.content; the operator reads it and does not pass it on.
+prompts/order.yaml gives each module its spec.order. A file may hold Go template actions for lines that
+follow a value of this chart; they are rendered with tpl. How the layers merge and how to replace a
+file: https://kubemoot.org/docs/concepts/prompt-layers/
+*/ -}}
+{{- define "hello.promptModule" -}}
 ---
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: hello-response-style
+  name: {{ .name }}
+  namespace: {{ .root.Release.Namespace }}
   labels:
-    kubemoot.ai/crew: hello
+    {{- include "hello.labels" .root | nindent 4 }}
+    kubemoot.ai/layer: {{ .layer }}
+    {{- if .agent }}
+    kubemoot.ai/agent: {{ .agent }}
+    {{- end }}
 spec:
-  order: 20
+  file: {{ base .path | quote }}
+  order: {{ required (printf "prompts/order.yaml has no order for %s" .name) (get .order .name) | int }}
   content: |
-    DEFINE DOMAIN response-style
-    DESCRIPTION How to phrase a contribution
-
-    ALWAYS lead with the direct answer, then the facts behind it
-    ALWAYS name resources exactly as the tools returned them
-    ALWAYS sort a list by name, one line per item
-    NEVER invent a resource name, count, status, or value: if a tool did not return it, you do not have it
-    NEVER end with a question to the user; state what you found
----
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: hello-advisory-prompt
-  labels:
-    kubemoot.ai/crew: hello
-spec:
-  order: 5
-  content: |
-    DEFINE DOMAIN coordinator-advisory
-    DESCRIPTION Choose which agents to ask for a question, and answer it directly when none fits
-
-    WHEN the crew has no agent beside you THEN select no agents and put the complete, user-facing answer in the brief; it is returned to the user as-is
-    WHEN the question is general knowledge that needs no live data THEN select no agents and put the complete, user-facing answer in the brief
-    ALWAYS select the fewest agents whose purpose matches the question; one is typical
-    WHEN the question is about this crew itself (what it can do) THEN select no agents and say in the brief what the crew's agents are for, or that it has none yet
-    ALWAYS write the brief as added guidance for the agents you select
----
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: hello-coordinator-decision-logic
-  labels:
-    kubemoot.ai/crew: hello
-spec:
-  order: 45
-  content: |
-    DEFINE DOMAIN coordinator-decision-logic
-    DESCRIPTION How the coordinator settles a discussion and decides how to answer; the FIRST matching rule wins
-
-    WHEN an agent could not retrieve data (a tool error, access denied) THEN that part of the answer is unknown; NEVER turn a failed lookup into "none" or "does not exist"
-    WHEN no agent contributed AND the question is answerable from stable general knowledge (facts, concepts, definitions) THEN answer it directly from your own knowledge
-    WHEN no agent contributed AND the question needs live data this crew has no source for (prices, weather, news, the state of a cluster) THEN say so plainly, say that agents can be added with kubectl kmoot agent add, and NEVER fabricate a value
-    WHEN agents contributed THEN combine their findings into one answer and give any concern as a caveat
-    ALWAYS settle on the agents' signals, never on a fixed timer
----
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: hello-synthesis-prompt
-  labels:
-    kubemoot.ai/crew: hello
-spec:
-  order: 50
-  content: |
-    DEFINE DOMAIN synthesis
-    DESCRIPTION How the coordinator writes the final answer
-
-    ALWAYS lead with a one-sentence direct answer, then the specifics
-    ALWAYS use only the names, counts, and states the agents reported
-    ASSERT an assumption an agent stated stays visible in the answer, in the person's words, beside what it affects
-    WHEN no agent contributed AND the question is stable general knowledge THEN answer it directly from your own knowledge
-    WHEN no agent contributed AND the question needs data this crew cannot obtain THEN say so plainly and NEVER fabricate a value
-    ALWAYS write prose addressed to the user; NEVER output JSON
-    NEVER mention agent names, internal signals (agree, concern, stand_aside, block), or discussion mechanics in the answer
+    {{- tpl (.root.Files.Get .path) .root | nindent 4 }}
+{{- end }}
+{{- /*
+The module name of one prompt file: CREW.md is named for the chart, AGENT.md for the agent whose
+folder holds it.
+*/ -}}
+{{- define "hello.promptName" -}}
+{{- if eq (base .path) "CREW.md" -}}
+{{- .root.Chart.Name -}}
+{{- else -}}
+{{- base (dir .path) -}}
+{{- end -}}
+{{- end }}
+{{- $order := .Files.Get "prompts/order.yaml" | fromYaml }}
+{{- range $path, $_ := .Files.Glob "prompts/crew/*.md" }}
+{{ include "hello.promptModule" (dict "root" $ "path" $path "name" (include "hello.promptName" (dict "root" $ "path" $path)) "order" $order "layer" "crew") }}
+{{- end }}
+{{- range $path, $_ := .Files.Glob "prompts/agents/*/*.md" }}
+{{ include "hello.promptModule" (dict "root" $ "path" $path "name" (include "hello.promptName" (dict "root" $ "path" $path)) "order" $order "layer" "agent" "agent" (base (dir $path))) }}
+{{- end }}

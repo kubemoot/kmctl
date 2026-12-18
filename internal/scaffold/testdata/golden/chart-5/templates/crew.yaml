@@ -7,6 +7,10 @@ metadata:
   annotations:
     kubemoot.ai/display-name: "hello"
 spec:
+  # How the crew's agents take part in a discussion: the CrewArchetype that holds those rules, so
+  # the crew writes only what is its own. List them with: kubectl kmoot archetype list
+  archetype:
+    name: panel
   description: "A read-only guide to its own Kubernetes namespace, scaffolded by kubectl kmoot crew init."
   # Who may ask is not set here: the Moot that owns the crew's namespace sets it for every crew in
   # it, and a crew can only narrow it with spec.discussion.restrictTo. A crew never names its Moot,
@@ -22,7 +26,6 @@ metadata:
     kubemoot.ai/crew: hello
 spec:
   crewRef: "hello"
-  archetypeRef: consent-3
   # The crew names no model and no model server. These rules state what it needs,
   # and the scheduler matches them against the cluster's model catalog, so the crew
   # installs unchanged on any cluster with a model that can call tools. See the

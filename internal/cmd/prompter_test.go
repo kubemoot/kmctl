@@ -160,7 +160,7 @@ func TestPrompts_NeverWithoutATerminal(t *testing.T) {
 		}
 	})
 	t.Run("crew init of the starter takes the default size", func(t *testing.T) {
-		_, _, err := runWithStdin(t, newCrewInitCommand(f()), "starter", "--archetype", "kubernetes-reader", "--dir", dir)
+		_, _, err := runWithStdin(t, newCrewInitCommand(f()), "starter", "--template", "kubernetes-reader", "--dir", dir)
 		if err != nil {
 			t.Fatal(err)
 		}

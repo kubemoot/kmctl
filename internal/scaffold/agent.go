@@ -153,44 +153,104 @@ func checkCategory(category string) error {
 	return nil
 }
 
-// AddAgent writes the files of one more agent into a crew's directory: an Agent and its system
-// PromptModule, in agent-NAME.yaml (templates/agent-NAME.yaml in a chart). It changes no cluster and
-// refuses to overwrite an agent that is already there. It returns the written path.
-func AddAgent(o AgentOptions) (string, error) {
+// AddAgent writes the files of one more agent into a crew's directory: an Agent in agent-NAME.yaml
+// (templates/agent-NAME.yaml in a chart) and its prompt as markdown. A chart gets
+// prompts/agents/<agent>/AGENT.md and an entry in prompts/order.yaml, which its
+// templates/promptmodules.yaml renders; a bundle gets the PromptModule, text inline, in the same file
+// as the Agent. It changes no cluster and refuses to overwrite an agent that is already there. It
+// returns the written paths, the Agent's first.
+func AddAgent(o AgentOptions) ([]string, error) {
 	if err := o.Validate(); err != nil {
-		return "", err
+		return nil, err
 	}
 	crew, err := readCrewDir(o.Dir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	full := crew.Name + "-" + o.Name
 	if len(full) > maxAgentName {
-		return "", fmt.Errorf("%w: %q (the crew's name, a hyphen and the agent's) is %d characters, over the %d a name may have; choose a shorter agent name", ErrFullNameTooLong, full, len(full), maxAgentName)
+		return nil, fmt.Errorf("%w: %q (the crew's name, a hyphen and the agent's) is %d characters, over the %d a name may have; choose a shorter agent name", ErrFullNameTooLong, full, len(full), maxAgentName)
 	}
 	dir := o.Dir
 	if crew.Chart {
 		dir = filepath.Join(o.Dir, "templates")
 	}
 	path := filepath.Join(dir, "agent-"+o.Name+".yaml")
-	if err := refuseExisting(o.Dir, path, full); err != nil {
-		return "", err
+	if err := refuseExisting(o.Dir, path, full, crew.Chart); err != nil {
+		return nil, err
 	}
-	if err := os.WriteFile(path, []byte(renderAgent(o, crew, full)), 0o644); err != nil {
-		return "", err
+	if !crew.Chart {
+		return []string{path}, os.WriteFile(path, []byte(renderAgent(o, crew, full)), 0o644)
 	}
-	return path, nil
+	return addChartAgent(o, crew, full, path)
+}
+
+// addChartAgent writes a chart's Agent, its AGENT.md and its line of prompts/order.yaml.
+func addChartAgent(o AgentOptions, crew crewDir, full, agentPath string) ([]string, error) {
+	prompt := agentPromptFile(o, full)
+	promptPath := filepath.Join(o.Dir, filepath.FromSlash(prompt.Path()))
+	if err := os.MkdirAll(filepath.Dir(promptPath), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(promptPath, []byte(prompt.Text), 0o644); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(agentPath, []byte(renderAgent(o, crew, full)), 0o644); err != nil {
+		_ = os.RemoveAll(filepath.Dir(promptPath))
+		return nil, err
+	}
+	orderPath := filepath.Join(o.Dir, filepath.FromSlash(orderFile))
+	if err := appendOrder(orderPath, full, orderAgent); err != nil {
+		_ = os.RemoveAll(filepath.Dir(promptPath))
+		_ = os.Remove(agentPath)
+		return nil, err
+	}
+	return []string{agentPath, promptPath, orderPath}, nil
+}
+
+// appendOrder adds the module's line to prompts/order.yaml, which it creates when the crew has none.
+func appendOrder(orderPath, module string, order int) error {
+	body, err := os.ReadFile(orderPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		body = []byte(orderHeader)
+	} else if err != nil {
+		return err
+	}
+	text := string(body)
+	if !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	if err := os.MkdirAll(filepath.Dir(orderPath), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(orderPath, []byte(fmt.Sprintf("%s%s: %d\n", text, module, order)), 0o644)
+}
+
+// agentPromptFile is the prompt of an added agent, built from its purpose.
+func agentPromptFile(o AgentOptions, full string) promptFile {
+	purpose := strings.TrimSpace(o.Purpose)
+	return promptFile{Layer: layerAgent, Agent: full, Name: full, Order: orderAgent,
+		Text: markdownPrompt(full, purpose, systemPrompt(o.Name, o.Role, purpose))}
 }
 
 // refuseExisting fails when the agent's file exists or any file of the crew already holds an Agent
 // of that name or the PromptModule the agent adds. It parses every YAML document under the crew's
 // directory, in any subdirectory, and compares kind and name, so quoting, line endings and a
 // comment that mentions the name make no difference.
-func refuseExisting(root, path, full string) error {
+func refuseExisting(root, path, full string, chart bool) error {
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("%w: file %q already exists; choose another agent name or remove it", ErrAgentExists, path)
 	}
-	taken := map[objectID]bool{{"Agent", full}: true, {"PromptModule", full + systemSuffix}: true}
+	if chart {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(agentPromptPath(full)))); err == nil {
+			return fmt.Errorf("%w: the crew already has the prompt %s; choose another agent name", ErrAgentExists, agentPromptPath(full))
+		}
+	}
+	return refuseTakenObject(root, map[objectID]bool{{"Agent", full}: true, {"PromptModule", full}: true})
+}
+
+// refuseTakenObject walks the crew's YAML and fails for an object whose identity is in taken.
+func refuseTakenObject(root string, taken map[objectID]bool) error {
 	var clash error
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		switch {
@@ -337,17 +397,15 @@ func renderAgent(o AgentOptions, crew crewDir, full string) string {
 	if o.Role == RoleResearcher {
 		b.WriteString("  discussKeywords: [\"*\"]   # a researcher takes part in every question\n")
 	}
-	b.WriteString("  promptRefs: [" + strings.Join(append(sharedModuleNames(crew.Name), full+systemSuffix), ", ") + "]\n")
+	b.WriteString("  promptRefs: [" + crew.Name + ", " + full + "]\n")
 	b.WriteString("  temperature: \"" + spec.temperature + "\"\n  maxTokens: 4096\n")
 	b.WriteString("  deployment:\n    replicas: 1\n    port: 8080\n")
 	if o.Role == RoleTooler {
 		b.WriteString(toolerNote)
 	}
-	b.WriteString("---\napiVersion: kubemoot.ai/v1alpha1\nkind: PromptModule\n")
-	meta(full + systemSuffix)
-	b.WriteString("  labels:\n    kubemoot.ai/crew: " + crew.Name + "\nspec:\n  order: 30\n  content: |\n")
-	b.WriteString(indent(promptIndent, systemPrompt(o.Name, o.Role, purpose)))
-	b.WriteString("\n")
+	if !crew.Chart {
+		b.WriteString("---\n" + promptModuleYAML(crew.Name, crew.Namespace, agentPromptFile(o, full)))
+	}
 	return b.String()
 }
 
@@ -387,6 +445,3 @@ func roleRules(role, purpose string) []string {
 		"NEVER report anything the tools did not return",
 	}
 }
-
-// systemSuffix ends the name of an agent's system PromptModule.
-const systemSuffix = "-system"

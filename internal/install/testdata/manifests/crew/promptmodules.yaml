@@ -1,34 +1,29 @@
-# Prompts are Kubernetes resources written in ADL (Architecture Definition Language):
-# WHEN/THEN, ALWAYS/NEVER, ASSERT. Change a rule, kubectl apply, and the agents reason
-# differently on their next turn; no image rebuild.
+# Prompts are markdown files written in ADL (Architecture Definition Language):
+# WHEN/THEN, ALWAYS/NEVER, ASSERT. One PromptModule per file: the crew's own text (layer crew, from
+# CREW.md) and each agent's (layer agent, from AGENT.md). Change a rule, kubectl apply, and the agents
+# reason differently on their next turn; no image rebuild. How agents take part in a discussion comes
+# from the crew's archetype (panel), so these hold only what is the hello crew's own.
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: discussion-protocol
+  name: hello
   labels:
     kubemoot.ai/crew: hello
+    kubemoot.ai/layer: crew
 spec:
+  file: CREW.md
   order: 10
   content: |
-    DEFINE DOMAIN discussion-protocol
-    DESCRIPTION How agents take part in a consensus discussion over NATS
+    ---
+    name: hello
+    description: "How the agents of the hello crew answer: plain, short, from what they know"
+    use: system
+    ---
 
-    ALWAYS publish a signal: agree, concern, block, or stand_aside
-    WHEN you have nothing to add THEN publish stand_aside
-    NEVER answer outside your declared responsibility
----
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: response-style
-  labels:
-    kubemoot.ai/crew: hello
-spec:
-  order: 20
-  content: |
-    DEFINE DOMAIN response-style
-    DESCRIPTION How to phrase contributions
+    DEFINE DOMAIN hello
+    DESCRIPTION How the agents of the hello crew answer
 
+    ASSERT the crew has no tools and no data source of its own: a specialist answers from what the model knows
     ALWAYS be concise and concrete
     ALWAYS say plainly when you do not know
     NEVER fabricate names, values, or status
@@ -36,45 +31,25 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: advisory-prompt
+  name: hello-coordinator
   labels:
     kubemoot.ai/crew: hello
+    kubemoot.ai/layer: agent
+    kubemoot.ai/agent: hello-coordinator
 spec:
-  order: 5
-  content: |
-    DEFINE DOMAIN coordinator-advisory
-    DESCRIPTION Inline triage advice the coordinator forms before delegating
-
-    WHEN a question arrives THEN identify which specialists are relevant
-    NEVER wake a specialist whose responsibility does not match the question
----
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: coordinator-decision-logic
-  labels:
-    kubemoot.ai/crew: hello
-spec:
-  order: 45
-  content: |
-    DEFINE DOMAIN coordinator-decision-logic
-    DESCRIPTION How the coordinator settles a discussion
-
-    WHEN all woken specialists have responded or expired THEN move to synthesis
-    NEVER conclude on a fixed timer - settle on signals
----
-apiVersion: kubemoot.ai/v1alpha1
-kind: PromptModule
-metadata:
-  name: synthesis-prompt
-  labels:
-    kubemoot.ai/crew: hello
-spec:
+  file: AGENT.md
   order: 50
   content: |
-    DEFINE DOMAIN synthesis
-    DESCRIPTION How the coordinator composes the final answer
+    ---
+    name: hello-coordinator
+    description: "How the hello coordinator picks the specialist for a question and writes the answer"
+    use: system
+    ---
 
+    DEFINE DOMAIN hello-coordinator
+    DESCRIPTION How the hello coordinator picks the specialist for a question and writes the answer
+
+    ASSERT hello-facts answers factual questions from its own knowledge; any other specialist is chosen from its resume
     ALWAYS base the answer only on specialist contributions
     ALWAYS answer in one or two plain sentences
     WHEN no specialist contributed THEN say so plainly and do not invent an answer
@@ -84,12 +59,21 @@ spec:
 apiVersion: kubemoot.ai/v1alpha1
 kind: PromptModule
 metadata:
-  name: hello-facts-system
+  name: hello-facts
   labels:
     kubemoot.ai/crew: hello
+    kubemoot.ai/layer: agent
+    kubemoot.ai/agent: hello-facts
 spec:
+  file: AGENT.md
   order: 30
   content: |
+    ---
+    name: hello-facts
+    description: "General-knowledge specialist for the hello crew"
+    use: system
+    ---
+
     DEFINE DOMAIN hello-facts
     DESCRIPTION General-knowledge specialist for the hello crew
 

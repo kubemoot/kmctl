@@ -21,8 +21,9 @@ import (
 type Options struct {
 	Name        string // technical crew name, a DNS-1123 label: the Kubernetes name of the crew's objects
 	DisplayName string // the name people read, any one line of text; "" means Name
-	Archetype   string // ArchetypeCoordinator (the default) or ArchetypeKubernetesReader; see ArchetypeName
-	Members     int    // agents beside the coordinator, 1 to MaxMembers; only the kubernetes-reader archetype has any
+	Template    string // TemplateCoordinator (the default) or TemplateKubernetesReader; see TemplateName
+	Archetype   string // the CrewArchetype the crew runs on (Crew spec.archetype.name), a DNS-1123 name; "" means panel
+	Members     int    // agents beside the coordinator, 1 to MaxMembers; only the kubernetes-reader template has any
 	Namespace   string // the project: the name of the Moot and of the namespace it owns (the RBAC binds there); default Name
 	OutputDir   string // directory to write into
 	Chart       bool   // lay the crew out as a Helm chart (Chart.yaml, templates/, fitness/)
@@ -43,7 +44,10 @@ func (o Options) Validate() error {
 	if o.Namespace != "" && (len(o.Namespace) > 63 || !dnsLabel.MatchString(o.Namespace)) {
 		return fmt.Errorf("the project name %q (-n) is the Moot's name and its namespace, so it must be a DNS label: lowercase letters, digits and hyphens, starting and ending with a letter or digit, at most 63 characters", o.Namespace)
 	}
-	return o.validateArchetype()
+	if err := o.validateArchetype(); err != nil {
+		return err
+	}
+	return o.validateTemplate()
 }
 
 // Display is the crew's display name: DisplayName without surrounding spaces,
@@ -76,6 +80,9 @@ func (o Options) MootPattern() string {
 	return "*"
 }
 
+// DefaultMootArchetype is the MootArchetype the scaffolded Moot names in spec.archetype.name.
+const DefaultMootArchetype = "commons"
+
 // kubernetesMCPImage is the Kubernetes MCP server the starter crew reads its
 // namespace with, the release the reference crews run. Bump it here.
 const kubernetesMCPImage = "quay.io/containers/kubernetes_mcp_server:v0.0.63"
@@ -93,6 +100,8 @@ type templateData struct {
 	Renamed            bool   // the display name differs from the Kubernetes name
 	Agents             []agent
 	CrewDescription    string // the Crew's spec.description
+	Archetype          string // the CrewArchetype the Crew names in spec.archetype.name
+	MootArchetype      string // the MootArchetype the Moot names in spec.archetype.name
 	HasReviewer        bool
 	Has                map[string]bool // agent key -> in this crew
 	TargetNS           string          // the namespace the README installs into
@@ -122,7 +131,9 @@ func (o Options) data() templateData {
 		Rules:              rbacRules,
 		KubernetesMCPImage: kubernetesMCPImage,
 		Agents:             o.agents(),
-		CrewDescription:    crewDescription(o.ArchetypeName()),
+		CrewDescription:    crewDescription(o.TemplateName()),
+		Archetype:          o.ArchetypeOrDefault(),
+		MootArchetype:      DefaultMootArchetype,
 	}
 	d.NATSURL = quoted(defaultNATSURL, false)
 	d.NATSNote = "Change it if your cluster runs NATS elsewhere."
@@ -146,7 +157,7 @@ func (o Options) data() templateData {
 // agents is the crew's agents, or none when Members is out of range
 // (Generate validates first).
 func (o Options) agents() []agent {
-	if o.ArchetypeName() != ArchetypeKubernetesReader || o.Members < 1 || o.Members > MaxMembers {
+	if o.TemplateName() != TemplateKubernetesReader || o.Members < 1 || o.Members > MaxMembers {
 		return nil
 	}
 	return crewAgents(o.Name, o.Members)
@@ -157,7 +168,7 @@ func Generate(o Options) (map[string]string, error) {
 	if err := o.Validate(); err != nil {
 		return nil, err
 	}
-	if o.ArchetypeName() == ArchetypeCoordinator {
+	if o.TemplateName() == TemplateCoordinator {
 		return generateCoordinator(o)
 	}
 	d := o.data()
@@ -166,7 +177,11 @@ func Generate(o Options) (map[string]string, error) {
 		return nil, fmt.Errorf("render fitness/fitness.yaml: %w", err)
 	}
 	d.Fitness = fitness
-	files := layout(o.Chart)
+	return o.renderFiles(layout(o.Chart), d)
+}
+
+// renderFiles renders the templates of a layout, then adds the crew's prompts and the editor's files.
+func (o Options) renderFiles(files map[string]string, d templateData) (map[string]string, error) {
 	out := make(map[string]string, len(files))
 	for name, tmpl := range files {
 		rendered, err := render(name, tmpl, d)
@@ -175,15 +190,42 @@ func Generate(o Options) (map[string]string, error) {
 		}
 		out[name] = rendered
 	}
+	prompts, err := o.promptOutputs(d)
+	if err != nil {
+		return nil, err
+	}
 	editor, err := editorFiles(o)
 	if err != nil {
 		return nil, err
 	}
-	for name, content := range editor {
-		if _, taken := out[name]; taken {
-			return nil, fmt.Errorf("the editor file %s is also a crew file", name)
+	for _, extra := range []map[string]string{prompts, editor} {
+		for name, content := range extra {
+			if _, taken := out[name]; taken {
+				return nil, fmt.Errorf("the generated file %s is also a crew file", name)
+			}
+			out[name] = content
 		}
-		out[name] = content
+	}
+	return out, nil
+}
+
+// promptOutputs are the files that carry the crew's prompts: the markdown tree and the template that
+// renders it for a chart, one promptmodules.yaml with the text inline for a bundle.
+func (o Options) promptOutputs(d templateData) (map[string]string, error) {
+	files, err := o.promptFiles(d)
+	if err != nil {
+		return nil, err
+	}
+	if !o.Chart {
+		return map[string]string{"promptmodules.yaml": bundlePromptModules(o.Name, d.TargetNS, files)}, nil
+	}
+	out := chartPromptFiles(files)
+	for name, tmpl := range map[string]string{"templates/promptmodules.yaml": chartPromptModulesTemplate, "templates/_helpers.tpl": chartHelpersTemplate} {
+		rendered, err := render(name, tmpl, d)
+		if err != nil {
+			return nil, fmt.Errorf("render %s: %w", name, err)
+		}
+		out[name] = rendered
 	}
 	return out, nil
 }
@@ -209,10 +251,9 @@ func GenerateMoot(o Options) (string, error) {
 // The chart's RBAC is a Helm template, so values.yaml can widen it.
 func layout(chart bool) map[string]string {
 	files := map[string]string{
-		"crew.yaml":          crewTemplate,
-		"agents.yaml":        agentsTemplate,
-		"promptmodules.yaml": promptModulesTemplate,
-		"tools.yaml":         toolsTemplate,
+		"crew.yaml":   crewTemplate,
+		"agents.yaml": agentsTemplate,
+		"tools.yaml":  toolsTemplate,
 	}
 	out := map[string]string{
 		"fitness/fitness.yaml": fitnessTemplate,

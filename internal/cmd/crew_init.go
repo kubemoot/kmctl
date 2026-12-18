@@ -34,20 +34,27 @@ from its coordinator, which means from the model's own knowledge; it has no tool
 your cluster. Add agents one at a time with "kubectl kmoot agent add", each with a purpose in your own words; it writes
 files only, so apply the crew again to deploy them.
 
-The coordinator, a Crew and a CrewSchedulingPolicy, and the coordinator's ADL prompt modules are
-written. The crew ships no models and names no model server. Agents declare capabilities,
+The coordinator, a Crew and a CrewSchedulingPolicy, and the crew's prompts are written. The prompts
+are markdown in ADL: prompts/crew/CREW.md for what the crew's agents share, prompts/agents/<agent>/AGENT.md
+for each agent, prompts/order.yaml, and templates/promptmodules.yaml, which renders each file as a
+PromptModule (a bundle gets promptmodules.yaml with the same modules, text inline). How agents take part
+in a discussion comes from the crew's archetype, so the prompts hold only what is the crew's own.
+--archetype names the CrewArchetype the crew runs on (default panel) in the Crew's spec.archetype.name;
+--template picks the shape of the scaffold (and has no relation to the archetype).
+
+The crew ships no models and names no model server. Agents declare capabilities,
 and the CrewSchedulingPolicy states what the crew needs: a model that can call
 tools. The scheduler matches it against the cluster's model catalog, so the crew installs unchanged on
 any cluster with such a model. Init reads the current cluster's catalog and warns when it has none
 (kubectl kmoot model list shows it).
 
---archetype=kubernetes-reader scaffolds the Kubernetes-reading starter instead: a read-only guide
+--template=kubernetes-reader scaffolds the Kubernetes-reading starter instead: a read-only guide
 to its own Kubernetes namespace that works on any cluster with no configuration. It has a
 coordinator, one to five agents (--members N, default 1), one Kubernetes MCP server in
 read-only mode with a read-only Role, ADL prompt modules, a scheduling policy, and a fitness suite
 that uses the crew's own pods as ground truth.
 
-Agents of that archetype, in the order --members adds them:
+Agents of that template, in the order --members adds them:
 ` + agentHelp() + `
 NAME is the crew's Kubernetes name: lowercase letters, digits and hyphens, at
 most ` + strconv.Itoa(scaffold.MaxNameLength) + ` characters; it becomes the Kubernetes name of the crew's objects.
@@ -72,8 +79,8 @@ checks the crew's manifests against the Kubemoot JSON Schemas (a Kubemoot releas
 asset) as you type and recommends the extensions that do it. --schema-url points the
 settings at a mirror of the schema, for a network that cannot reach GitHub.`,
 		Example: `  kubectl kmoot crew init demo
-  kubectl kmoot crew init demo --archetype=kubernetes-reader
-  kubectl kmoot crew init demo --chart --archetype=kubernetes-reader --members 5 --no-input
+  kubectl kmoot crew init demo --template=kubernetes-reader
+  kubectl kmoot crew init demo --chart --template=kubernetes-reader --members 5 --no-input
   kubectl kmoot crew init team-health-guide --display-name "Team Health Guide"
   kubectl kmoot crew init demo --dir ./crews
   kubectl kmoot crew init demo --no-input --moot team-a
@@ -88,7 +95,7 @@ settings at a mirror of the schema, for a network that cannot reach GitHub.`,
 				return err
 			}
 			asking := canPrompt(cmd, in.noInput)
-			if asking && opts.ArchetypeName() == scaffold.ArchetypeCoordinator {
+			if asking && opts.TemplateName() == scaffold.TemplateCoordinator {
 				writeLine(cmd.ErrOrStderr(), coordinatorIntro)
 			}
 			if err := gather(&opts, cmd.Flags().Changed, !asking, &huhPrompter{}); err != nil {
@@ -98,12 +105,13 @@ settings at a mirror of the schema, for a network that cannot reach GitHub.`,
 		},
 	}
 	cmd.Flags().StringVar(&in.displayName, "display-name", "", "The name people read, any one line of text (default NAME; prompted if unset)")
-	cmd.Flags().StringVar(&in.archetype, "archetype", "", "What to scaffold: "+scaffold.ArchetypeCoordinator+" (the default, one coordinator) or "+scaffold.ArchetypeKubernetesReader+" (the read-only Kubernetes starter)")
-	cmd.Flags().IntVar(&in.members, "members", 0, fmt.Sprintf("With --archetype=%s: agents beside the coordinator, 1 to %d (default 1, prompted if unset)", scaffold.ArchetypeKubernetesReader, scaffold.MaxMembers))
-	_ = cmd.RegisterFlagCompletionFunc("archetype", cobra.FixedCompletions(scaffold.Archetypes, cobra.ShellCompDirectiveNoFileComp))
+	cmd.Flags().StringVar(&in.template, "template", "", "What to scaffold: "+scaffold.TemplateCoordinator+" (the default, one coordinator) or "+scaffold.TemplateKubernetesReader+" (the read-only Kubernetes starter)")
+	cmd.Flags().StringVar(&in.archetype, "archetype", scaffold.DefaultArchetype, "The CrewArchetype the crew runs on (Crew spec.archetype.name), a DNS-1123 name; list them with kubectl kmoot archetype list")
+	cmd.Flags().IntVar(&in.members, "members", 0, fmt.Sprintf("With --template=%s: agents beside the coordinator, 1 to %d (default 1, prompted if unset)", scaffold.TemplateKubernetesReader, scaffold.MaxMembers))
+	_ = cmd.RegisterFlagCompletionFunc("template", cobra.FixedCompletions(scaffold.Templates, cobra.ShellCompDirectiveNoFileComp))
 	cmd.Flags().BoolVar(&in.noInput, "no-input", false, "Never prompt; unset inputs take their defaults")
 	outputDirFlag.add(cmd.Flags(), &in.outputDir, ".", "Directory to write the scaffold into")
-	cmd.Flags().BoolVar(&in.chart, "chart", false, "Lay the crew out as a Helm chart (Chart.yaml, templates/, fitness/)")
+	cmd.Flags().BoolVar(&in.chart, "chart", false, "Lay the crew out as a Helm chart (Chart.yaml, templates/, prompts/, fitness/)")
 	cmd.Flags().StringVar(&in.schemaURL, "schema-url", "", "JSON Schema the editor checks the manifests against, for a mirror (default: the newest Kubemoot release's)")
 	cmd.Flags().StringVar(&in.moot, "moot", "", "The Moot (the project) the crew belongs to; it owns the crew's namespace, which the manifests name (default NAME; -n is the same)")
 	return cmd
@@ -112,6 +120,7 @@ settings at a mirror of the schema, for a network that cannot reach GitHub.`,
 // initInputs are the flags of `crew init`.
 type initInputs struct {
 	displayName string
+	template    string
 	archetype   string
 	members     int
 	noInput     bool
@@ -127,15 +136,15 @@ func (in initInputs) options(name string, f *client.Factory, membersGiven bool) 
 	if in.moot != "" {
 		project = in.moot
 	}
-	archetype, members := in.archetype, in.members
-	if archetype == "" {
-		archetype = scaffold.ArchetypeCoordinator
+	template, members := in.template, in.members
+	if template == "" {
+		template = scaffold.TemplateCoordinator
 	}
-	if archetype == scaffold.ArchetypeKubernetesReader && !membersGiven {
+	if template == scaffold.TemplateKubernetesReader && !membersGiven {
 		members = 1
 	}
 	return scaffold.Options{
-		Name: name, DisplayName: in.displayName, Archetype: archetype, Members: members, OutputDir: in.outputDir,
+		Name: name, DisplayName: in.displayName, Template: template, Archetype: in.archetype, Members: members, OutputDir: in.outputDir,
 		Chart: in.chart, Namespace: project, SchemaURL: in.schemaURL,
 	}
 }
@@ -145,8 +154,8 @@ const coordinatorIntro = "A new crew is one coordinator. It answers from its own
 
 // validateInit rejects a bad name before anything is asked or written: a usage error.
 func validateInit(opts scaffold.Options) error {
-	if opts.Archetype == scaffold.ArchetypeCoordinator && opts.Members != 0 {
-		return usageError{fmt.Errorf("--members sizes the %s starter; add --archetype=%s", scaffold.ArchetypeKubernetesReader, scaffold.ArchetypeKubernetesReader)}
+	if opts.Template == scaffold.TemplateCoordinator && opts.Members != 0 {
+		return usageError{fmt.Errorf("--members sizes the %s starter; add --template=%s", scaffold.TemplateKubernetesReader, scaffold.TemplateKubernetesReader)}
 	}
 	if err := opts.Validate(); err != nil {
 		return usageError{err}
@@ -203,7 +212,7 @@ func crewNamed(opts scaffold.Options) string {
 
 // crewSize says what the scaffold holds, for its summary line.
 func crewSize(opts scaffold.Options) string {
-	if opts.ArchetypeName() == scaffold.ArchetypeCoordinator {
+	if opts.TemplateName() == scaffold.TemplateCoordinator {
 		return "one coordinator"
 	}
 	return fmt.Sprintf("%d agent(s) beside the coordinator", opts.Members)
@@ -219,7 +228,7 @@ func nextStep(opts scaffold.Options) string {
 	if opts.Chart {
 		return fmt.Sprintf("%s && helm upgrade --install %s %s --namespace %s", moot, opts.Name, dir, ns)
 	}
-	if opts.ArchetypeName() == scaffold.ArchetypeCoordinator {
+	if opts.TemplateName() == scaffold.TemplateCoordinator {
 		return fmt.Sprintf("%s && kubectl kmoot apply -f %[2]s && kubectl kmoot crew wait %[3]s -n %[4]s\nTo give it agents: kubectl kmoot agent add NAME --crew %[2]s --role tooler --purpose \"...\" (it writes files only), then kubectl kmoot apply -f %[2]s again", moot, dir, opts.Name, ns)
 	}
 	return fmt.Sprintf("%s && kubectl apply -f %s/access && kubectl kmoot apply -f %s", moot, dir, dir)
@@ -255,7 +264,7 @@ func gather(opts *scaffold.Options, changed func(string) bool, noInput bool, p p
 		{"members", askMembers},
 	}
 	for _, s := range steps {
-		if changed(s.flag) || (s.flag == "members" && opts.ArchetypeName() != scaffold.ArchetypeKubernetesReader) {
+		if changed(s.flag) || (s.flag == "members" && opts.TemplateName() != scaffold.TemplateKubernetesReader) {
 			continue
 		}
 		if err := s.ask(opts, p); err != nil {
