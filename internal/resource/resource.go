@@ -45,6 +45,7 @@ const (
 	headerCapacity       = "CAPACITY"
 	headerMoot           = "MOOT"
 	headerCategory       = "CATEGORY"
+	headerPolicy         = "POLICY"
 	headerReady          = "READY" // computed only where its path is the conditions (a Moot's)
 	headerCapacityReason = "CAPACITY-REASON"
 )
@@ -92,7 +93,7 @@ var (
 			{headerReady, fieldStatusReady},
 			{headerPhase, fieldStatusPhase},
 			{headerCapacity, fieldStatusConditions},
-			{"POLICY", "spec.schedulingPolicyRef"},
+			{headerPolicy, "spec.schedulingPolicyRef"},
 			{"COORDINATOR", "status.coordinatorRef"},
 			{"AGENTS", "status.agentCount"},
 			{headerContext, "status.context"},

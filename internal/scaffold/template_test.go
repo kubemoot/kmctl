@@ -522,22 +522,19 @@ func TestScaffolds_NameNoArchetypeRef(t *testing.T) {
 	}
 }
 
-// The Crew names its CrewSchedulingPolicy; the policy names no crew.
+// The Crew names its CrewSchedulingPolicy by the policy's own name; the policy names no crew.
 func TestScaffolds_CrewNamesItsPolicy(t *testing.T) {
-	for _, chart := range []bool{false, true} {
-		files, err := Generate(coordinatorOnly(chart))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for name, content := range files {
-			if strings.Contains(content, "kind: CrewSchedulingPolicy") && !strings.Contains(content, "schedulingPolicyRef: ") {
-				t.Errorf("chart=%v: %s holds a policy but the Crew does not name it", chart, name)
-			}
-			parts := strings.Split(content, "kind: CrewSchedulingPolicy")
-			if len(parts) > 1 && strings.Contains(strings.SplitN(parts[1], "\n---", 2)[0], "crewRef") {
-				t.Errorf("chart=%v: %s policy still names a crewRef", chart, name)
-			}
-		}
+	p := generated(t, coordinatorOnly(false))
+	crews, policies := ofKind(p, "Crew"), ofKind(p, "CrewSchedulingPolicy")
+	if len(crews) != 1 || len(policies) != 1 {
+		t.Fatalf("want one Crew and one CrewSchedulingPolicy, got %d and %d", len(crews), len(policies))
+	}
+	ref, _, _ := unstructured.NestedString(crews[0].Object, "spec", "schedulingPolicyRef")
+	if want := crews[0].GetName() + "-scheduling"; ref != want || ref != policies[0].GetName() {
+		t.Errorf("schedulingPolicyRef = %q, want %q and the policy's name %q", ref, want, policies[0].GetName())
+	}
+	if _, found, _ := unstructured.NestedString(policies[0].Object, "spec", "crewRef"); found {
+		t.Error("the policy still names a crewRef")
 	}
 }
 

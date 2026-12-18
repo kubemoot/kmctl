@@ -44,8 +44,8 @@ in a discussion comes from the crew's archetype, so the prompts hold only what i
 --template picks the shape of the scaffold (and has no relation to the archetype).
 
 The crew ships no models and names no model server. Agents declare capabilities,
-and the CrewSchedulingPolicy, which the Crew names with spec.schedulingPolicyRef, states what the crew needs: a model that can call
-tools. The scheduler matches it against the cluster's model catalog, so the crew installs unchanged on
+and the CrewSchedulingPolicy, which the Crew names with spec.schedulingPolicyRef, states what the
+crew needs: a model that can call tools. The scheduler matches it against the cluster's model catalog, so the crew installs unchanged on
 any cluster with such a model. Init reads the current cluster's catalog and warns when it has none
 (kubectl kmoot model list shows it).
 
