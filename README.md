@@ -703,6 +703,19 @@ Errors name the door you reached: "the Moot door of namespace ...".
   another caller, so an id cannot be probed. Only a door that lacks the state route at all is
   called older than this kmoot.
 
+## Crews asking crews
+
+A crew may ask another crew of the same Moot for part of an answer. `kubectl kmoot` has no command or flag for it: the crew's agents make the call with the `ask_crew` tool, through the Moot's door, and the Moot's `spec.peers` names which crews may call which (off until a pair is listed).
+
+What you see when you ask:
+
+- Your question stays one conversation. The second crew's thread is part of it, shown under that crew, and `conversation get`, `stop`, `pause`, `resume` and `delete` reach every crew's thread of it.
+- The second crew's asker rule applies to you, as it would if you asked that crew directly. If you may not ask it, the calling crew gets a refusal as a message and answers with what it has.
+- An incognito conversation stays incognito on the second crew: it keeps nothing about you.
+- When the door restarts, a door that verifies callers cannot check you again from what it stored (only a hash of your id and the token's expiry), so it refuses the call in flight and you ask once more. The next question brings a fresh token and is checked in full.
+
+See [Crews asking crews](https://kubemoot.org/docs/ecosystem/crews-asking-crews/) and [Crews as Peers](https://kubemoot.org/docs/concepts/crews-as-peers/).
+
 ## Moots, deleting, output and exit codes
 
 ```bash
