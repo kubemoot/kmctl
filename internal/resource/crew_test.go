@@ -19,6 +19,11 @@ func crewWith(name string, status map[string]any) unstructured.Unstructured {
 	}}
 }
 
+func withPolicy(c unstructured.Unstructured, policy string) unstructured.Unstructured {
+	c.Object["spec"] = map[string]any{"schedulingPolicyRef": policy}
+	return c
+}
+
 func capacity(status, reason, message string) []any {
 	return []any{map[string]any{"type": "CapacityAvailable", "status": status, "reason": reason, "message": message}}
 }
@@ -31,6 +36,7 @@ func crewFixtures() []unstructured.Unstructured {
 			"conditions": capacity("False", "NoModelAvailable", "no model in the cluster catalog (2 available)")}),
 		crewWith("mooted", map[string]any{"ready": true, "phase": "Ready", "coordinatorRef": "mooted-coordinator", "agentCount": int64(3),
 			"conditions": []any{map[string]any{"type": "Moot", "status": "True", "reason": "InMoot"}}}),
+		withPolicy(crewWith("pinned", map[string]any{"ready": true, "phase": "Ready", "coordinatorRef": "pinned-coordinator", "agentCount": int64(3)}), "pinned-scheduling"),
 		crewWith("old", map[string]any{"ready": true, "phase": "Ready", "coordinatorRef": "old-coordinator", "agentCount": int64(3)}),
 	}
 }
